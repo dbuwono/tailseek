@@ -1,25 +1,54 @@
 {
   "expo": {
-    "name": "Tailseek",
-    "slug": "tailseek",
-    "version": "0.1.0",
-    "orientation": "portrait",
-    "scheme": "tailseek",
-    "platforms": ["android"],
-    "userInterfaceStyle": "dark",
-    "backgroundColor": "#030303",
     "android": {
-      "package": "io.monklabs.tailseek",
-      "allowBackup": false,
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
+      "package": "com.anonymous.tailseek",
       "predictiveBackGestureEnabled": false
     },
-    "plugins": [
-      "expo-router",
-      ["expo-splash-screen", { "backgroundColor": "#030303" }]
-    ],
     "experiments": {
-      "typedRoutes": true,
-      "reactCompiler": true
+      "reactCompiler": true,
+      "typedRoutes": true
+    },
+    "icon": "./assets/images/icon.png",
+    "ios": {
+      "icon": "./assets/expo.icon"
+    },
+    "name": "Tailseek",
+    "orientation": "portrait",
+    "plugins": [
+      [
+        "expo-dev-client",
+        {
+          "showMenuAtLaunch": false,
+          "skipOnboarding": true
+        }
+      ],
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "android": {
+            "image": "./assets/images/splash-icon.png",
+            "imageWidth": 76
+          },
+          "backgroundColor": "#208AEF"
+        }
+      ],
+      "expo-status-bar",
+      "expo-font"
+    ],
+    "scheme": "tailseek",
+    "slug": "tailseek",
+    "userInterfaceStyle": "automatic",
+    "web": {
+      "favicon": "./assets/images/favicon.png",
+      "output": "static"
     }
   }
 }
