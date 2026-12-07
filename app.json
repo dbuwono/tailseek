@@ -8,7 +8,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
-      "package": "com.anonymous.tailseek",
+      "package": "io.monklabs.tailseek",
       "predictiveBackGestureEnabled": false
     },
     "experiments": {
@@ -16,11 +16,9 @@
       "typedRoutes": true
     },
     "icon": "./assets/images/icon.png",
-    "ios": {
-      "icon": "./assets/expo.icon"
-    },
     "name": "Tailseek",
     "orientation": "portrait",
+    "platforms": ["android"],
     "plugins": [
       [
         "expo-dev-client",
@@ -46,9 +44,6 @@
     "scheme": "tailseek",
     "slug": "tailseek",
     "userInterfaceStyle": "automatic",
-    "web": {
-      "favicon": "./assets/images/favicon.png",
-      "output": "static"
-    }
+    "version": "0.1.0"
   }
 }

@@ -1,63 +1,61 @@
-# tailseek
+# Tailseek Mobile
 
-This is an [Expo](https://expo.dev) development-client app template for Solana Mobile wallets. It uses
-[@solana/kit](https://www.solanakit.com/) and [@wallet-ui/react-native-kit](https://wallet-ui.dev/) to connect to a
-mobile wallet, read account state, and run example wallet actions.
+A React Native (Expo) app for the Solana Mobile Seeker. Android only.
 
-## Technologies
+Started from the official Solana Mobile [`expo-kit-wallet`](https://templates.solanamobile.com) template
+(`npx solana-mobile@latest create`). It uses [@solana/kit](https://www.solanakit.com/) and
+[@wallet-ui/react-native-kit](https://wallet-ui.dev/) to connect to a mobile wallet through Mobile Wallet Adapter,
+with [HeroUI Native](https://heroui.com/docs/native) and [Uniwind](https://uniwind.dev/) for the interface.
 
-- [@solana/kit](https://www.solanakit.com/)
-- [@wallet-ui/react-native-kit](https://wallet-ui.dev/)
-- [Expo](https://expo.dev)
-- [HeroUI Native](https://heroui.com/docs/native)
-- [Uniwind](https://uniwind.dev/) (Tailwind CSS for React Native)
-
-## Included wallet flows
+## What works today
 
 - Connect and disconnect a mobile wallet.
-- Read the connected account balance and recent activity for the selected cluster.
-- Show the connected wallet's primary `.skr` domain and a "Seeker verified" badge when it holds a Seeker Genesis Token.
-- Sign a message with the connected account.
-- Sign a memo transaction.
-- Sign a Solana Sign-In payload.
-- Sign and submit a memo transaction after checking the connected account can pay the transaction fee.
+- Read the connected account's balance and recent activity for the selected cluster.
+- Show the wallet's primary `.skr` domain and a "Seeker verified" badge when it holds a Seeker Genesis Token.
+- Sign a message, a memo transaction and a Solana Sign-In payload.
+- Sign and submit a memo transaction, after checking the account can pay the fee.
 
-## Get started
+## Requirements
 
-1. Install dependencies.
+- Node 22+
+- Android Studio with the SDK, `ANDROID_HOME` set, and `platform-tools` on `PATH`
+- A Seeker, or an Android emulator with a Mobile Wallet Adapter wallet installed
 
-   ```bash
-   npm install
-   ```
+Check the Android setup with `npx -y solana-mobile@latest doctor`.
 
-2. Build and run the Android development client.
+## Run
 
-   ```bash
-   npm run android
-   ```
+```bash
+npm install
+npm run android    # builds the development client and installs it
+npm run dev        # afterwards: Metro only
+```
 
-This template depends on native modules and `expo-dev-client`, so use a development build instead of Expo Go.
+The app depends on native modules, so it runs in a development build and not in Expo Go.
 
-You can start developing by editing the files inside the `src` directory. Expo Router routes live in `src/app`, and
-feature code lives in `src/features`.
+## Check
 
-## Wallet and network notes
+```bash
+npm run ci         # typecheck, lint, format, unit tests, dependency audit, Android bundle
+```
+
+GitHub Actions runs the same command on every push to a branch other than `main`.
+
+## Layout
+
+Expo Router routes live in `src/app`, feature code in `src/features/<feature>`:
+
+```
+src/features/<feature>/
+  data-access/   hooks, stores, RPC calls
+  ui/            presentational components
+  util/          pure helpers
+  <feature>-feature-*.tsx   screens composed from the above
+```
+
+## Network notes
 
 - Devnet and Testnet have default RPC URLs. Localhost and Mainnet are disabled until you add an RPC URL in
   Settings > Cluster.
 - The `.skr` domain and Seeker Genesis Token lookups always read from mainnet through the public
   `https://api.mainnet-beta.solana.com` RPC, whichever cluster is selected.
-- The app asks the selected mobile wallet to approve connection, message signing, sign-in, transaction signing, and
-  transaction submission requests.
-- The sign-and-send demo creates a Memo Program transaction with the text entered in the app. It checks the wallet
-  balance for the estimated fee before submitting.
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Solana documentation](https://solana.com/docs): Learn how to build on Solana.
-- [Solana Kit documentation](https://www.solanakit.com/): Learn how to use the JavaScript SDK for Solana.
-- [Uniwind documentation](https://uniwind.dev/): Learn how to style your app with Tailwind CSS.
-- [Wallet UI documentation](https://wallet-ui.dev/): Learn how to build wallet-enabled Solana apps on web and mobile.
