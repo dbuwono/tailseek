@@ -23,7 +23,7 @@ export function gate(report, allowed) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const run = spawnSync('npm', ['audit', '--omit=dev', '--json'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  const run = spawnSync('npm audit --omit=dev --json', { shell: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   const report = JSON.parse(run.stdout || '{}')
   if (report.error || !report.metadata) {
     console.error('npm audit did not return a report:', report.error?.summary ?? run.stderr)
