@@ -37,4 +37,15 @@ eas build --platform android --profile preview
 
 ## Layout
 
-See [AGENTS.md](AGENTS.md) for the layers and the rules.
+Dependencies point inward: `presentation → domain ← data`. Only `core/container.ts` sees all three.
+
+```
+src/
+  app/           expo-router routes
+  core/          container.ts (composition root), cluster.ts (env → chain)
+  domain/        entities, repository interfaces, use cases
+  data/          repositories that satisfy the domain interfaces
+  presentation/  components, hooks, lib
+  services/      wallet provider, query client
+  constants/     theme tokens
+```
