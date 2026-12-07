@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "Tailseek",
+    "slug": "tailseek",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "tailseek",
+    "platforms": ["android"],
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#030303",
+    "android": {
+      "package": "io.monklabs.tailseek",
+      "allowBackup": false,
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-router",
+      ["expo-splash-screen", { "backgroundColor": "#030303" }]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}
