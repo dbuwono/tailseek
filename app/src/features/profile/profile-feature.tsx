@@ -47,14 +47,23 @@ export function ProfileFeature() {
         contentContainerStyle={{ paddingBottom: insets.bottom + 16, paddingTop: insets.top + 32 }}
       >
         <View className="items-center gap-3">
-          <View style={{ filter: `drop-shadow(0 0 14px ${PX.orange}99)` }}>
+          <View
+            accessibilityLabel="Your avatar"
+            accessibilityRole="image"
+            accessible
+            style={{ filter: `drop-shadow(0 0 14px ${PX.orange}99)` }}
+          >
             <SvgXml height={112} width={112} xml={avatarSvg(profile.address)} />
           </View>
           <PixelText className="text-center text-xl" variant="title">
             {profile.skrName ?? ellipsify(profile.address, 4)}
           </PixelText>
           <View className="flex-row gap-2">
-            {profile.verified ? <PixelChip label="✓ VERIFIED" tone="check" /> : null}
+            {profile.verified ? (
+              <View accessibilityLabel="Verified" accessible>
+                <PixelChip label="✓ VERIFIED" tone="check" />
+              </View>
+            ) : null}
             <PixelChip label={profile.preset.toUpperCase()} tone="violet" />
           </View>
           {profile.skrName ? <PixelText variant="small">{ellipsify(profile.address, 4)}</PixelText> : null}
@@ -64,7 +73,14 @@ export function ProfileFeature() {
           <View className="gap-3 p-3">
             <PixelText variant="label">PRIVACY</PixelText>
             <PixelText>{PRESET_LINES[profile.preset]}</PixelText>
-            <PixelText>{hidden > 0 ? `${hidden} tokens hidden from everyone` : 'Every token can show'}</PixelText>
+            <PixelText>
+              {hidden === 1
+                ? '1 token hidden from everyone.'
+                : hidden > 1
+                  ? `${hidden} tokens hidden from everyone.`
+                  : 'No tokens hidden.'}{' '}
+              Stablecoins never show.
+            </PixelText>
             <PixelButton
               label="EDIT TOKENS"
               onPress={() => setSession({ ...session, pickerDone: false })}
