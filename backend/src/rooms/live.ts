@@ -23,12 +23,12 @@ const PUBLISH_DELAY_MS = 100
  * 2 KB, so one update is about 20 MB of JSON; send diffs if a load test with holdings is too slow.
  *
  * The member and Ghost counts change at once. The numbers from holdings (`sharedBag`, `roomPnlPct`) and Fear & Greed
- * change on the 30-second sweep, in a message of their own after the waiting update, so a join or new metrics never
- * change the counts and these numbers in one message. After a leave or a privacy change, the next update carries the
- * new numbers too (see `recount`), so the numbers never count a card that is gone. A room of fewer than 3 members
- * shows no tick numbers, so the members who stay never see the numbers of a group that no longer exists. The Shared
- * Bag counts only what the member cards show, and the room PnL passes the gate of `gatedPnl`. Limit: after new
- * metrics, the Shared Bag can count the old holdings until the next sweep.
+ * change on the 30-second sweep, in a message of their own after the waiting update, so a join or new metrics alone
+ * never change the counts and these numbers in one message. After a leave, a re-join or a privacy change, the next
+ * update carries the new numbers too (see `recount`), so the Shared Bag never counts a card that is gone. A room of
+ * fewer than 3 members shows no tick numbers, so the members who stay never see the numbers of a group that no longer
+ * exists. The Shared Bag counts only what the member cards show, and the room PnL passes the gate of `gatedPnl`.
+ * Limit: after new metrics, the Shared Bag can count the old holdings until the next sweep.
  */
 export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () => number }) {
   const registry = createRegistry()
