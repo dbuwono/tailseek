@@ -44,6 +44,29 @@ export type Profile = {
   hiddenTokens: string[]
 }
 
+/** The SIWS payload from `POST /auth/nonce`. The app passes it unchanged to the wallet `signIn` call. */
+export type SignInInput = {
+  domain: string
+  address: string
+  statement: string
+  uri: string
+  version: '1'
+  nonce: string
+  issuedAt: string
+  expirationTime: string
+}
+
+/**
+ * The wallet `signIn` result as JSON: the bytes as arrays of numbers. No address: the backend uses the address of the
+ * stored payload, so a wallet that signs with another account fails the check.
+ */
+export type SignInOutputBody = { signature: number[]; signedMessage: number[] }
+
+/** `signInInput` is the object from `POST /auth/nonce`, sent back unchanged. The backend reads only its nonce. */
+export type VerifyRequest = { signInInput: SignInInput; signInOutput: SignInOutputBody }
+export type VerifyResponse = { token: string; profile: Profile }
+export type MeResponse = { profile: Profile; metricsStatus: MetricsStatus }
+
 /** One row of the token picker. No amount and no USD value; `holdDays` is null until the trade scan ends. */
 export type PickerHolding = { token: string; symbol: string; holdDays: number | null; isStable: boolean }
 
