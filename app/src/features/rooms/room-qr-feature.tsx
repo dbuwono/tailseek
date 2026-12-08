@@ -16,6 +16,8 @@ import { PX } from '@/features/pixel/util/pixel-colors'
 import { readHosted, removeHosted } from '@/features/rooms/data-access/hosted-store'
 
 const QR_SIZE = 240
+/** About 4 modules for a link this long. */
+const QUIET = 16
 
 /** The QR of a room you host, with share, join and close. The QR is the only way into a private room. */
 export function RoomQrFeature() {
@@ -29,12 +31,19 @@ export function RoomQrFeature() {
   const [joinBusy, setJoinBusy] = useState(false)
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/'))
 
+  function gone() {
+    removeHosted(id)
+    void client.invalidateQueries({ queryKey: ['rooms'] })
+    leave()
+  }
+
   const close = useMutation({
     mutationFn: () => authFetch(`/rooms/${id}/close`, { method: 'POST' }),
-    onSuccess: () => {
-      removeHosted(id)
-      void client.invalidateQueries({ queryKey: ['rooms'] })
-      leave()
+    onSuccess: gone,
+    // Not yours or already gone: nothing left to close, so drop it from this phone too.
+    onError: (error) => {
+      const code = error instanceof Error && 'code' in error ? error.code : undefined
+      if (code === 'forbidden' || code === 'not_found') gone()
     },
   })
 
@@ -71,11 +80,13 @@ export function RoomQrFeature() {
         <PixelPanel>
           <View
             accessibilityLabel="QR code to join this room"
+            accessibilityRole="image"
+            accessible
             className="items-center gap-3 p-4"
             style={{ backgroundColor: PX.sunk }}
           >
-            {/* White modules on the dark panel; the quiet zone keeps it scannable. */}
-            <QRCode backgroundColor={PX.sunk} color="#FFFFFF" quietZone={12} size={QR_SIZE} value={hosted.url} />
+            {/* Dark modules on a white square: scanners read inverted codes unreliably. The quiet zone is inside the white. */}
+            <QRCode backgroundColor="#FFFFFF" color="#000000" quietZone={QUIET} size={QR_SIZE} value={hosted.url} />
             <PixelText className="text-center" style={{ color: PX.dim }} variant="small">
               {hosted.url}
             </PixelText>
@@ -84,11 +95,9 @@ export function RoomQrFeature() {
         <PixelText className="text-center" variant="small">
           Scan to join. Works only for people standing inside the circle.
         </PixelText>
-        {close.isError ? (
-          <PixelText accessibilityLiveRegion="polite" style={{ color: PX.coral }} variant="small">
-            Could not close the room. Try again.
-          </PixelText>
-        ) : null}
+        <PixelText accessibilityLiveRegion="polite" style={{ color: PX.coral }} variant="small">
+          {close.isError ? 'Could not close the room. Try again.' : ''}
+        </PixelText>
       </ScrollView>
       <View style={{ gap: 8, padding: 12 }}>
         <PixelButton disabled={close.isPending} label="JOIN YOUR ROOM" onPress={() => setJoining(true)} />

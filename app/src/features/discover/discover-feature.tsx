@@ -123,17 +123,18 @@ export function DiscoverFeature() {
               <PixelText variant="label">{`${list.length} LIVE HERE`}</PixelText>
             </View>
           </Glass>
-          <View className="flex-row gap-2">
-            <PixelButton
-              accessibilityLabel="Scan a room QR"
-              icon="qr"
-              onPress={() => router.push('/scan')}
-              variant="secondary"
-            />
+          {/* The dev-client's floating button sits at the top right of debug builds; keep the buttons clear of it. */}
+          <View className="flex-row gap-2" style={{ marginRight: __DEV__ ? 56 : 0 }}>
             <PixelButton
               accessibilityLabel="Create a room"
               icon="plus"
               onPress={() => router.push('/create')}
+              variant="secondary"
+            />
+            <PixelButton
+              accessibilityLabel="Scan a room QR"
+              icon="qr"
+              onPress={() => router.push('/scan')}
               variant="secondary"
             />
           </View>

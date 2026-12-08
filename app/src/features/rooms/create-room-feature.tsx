@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
@@ -34,12 +34,32 @@ export function CreateRoomFeature() {
   const ready = loc.status === 'ready'
   const pending = create.isPending
 
-  const submit = () => create.mutate({ isPublic: verified && isPublic, name: name.trim(), radiusM })
+  // isPending flips only after a render; a second tap in the same frame would make a second room.
+  const sent = useRef(false)
+  const submit = () => {
+    if (sent.current) return
+    sent.current = true
+    create.mutate(
+      { isPublic: verified && isPublic, name: name.trim(), radiusM },
+      {
+        onSettled: () => {
+          sent.current = false
+        },
+      },
+    )
+  }
 
   return (
     <NightSky>
       <View className="flex-row items-center gap-3 px-4 pb-3" style={{ paddingTop: insets.top + 16 }}>
-        <Pressable accessibilityLabel="Back" accessibilityRole="button" hitSlop={12} onPress={() => router.back()}>
+        <Pressable
+          accessibilityLabel="Back"
+          accessibilityRole="button"
+          accessibilityState={{ disabled: pending }}
+          disabled={pending}
+          hitSlop={12}
+          onPress={() => router.back()}
+        >
           <PixelIcon color={PX.cream} name="back" />
         </Pressable>
         <PixelText accessibilityRole="header" className="flex-1" variant="title">
@@ -99,11 +119,9 @@ export function CreateRoomFeature() {
           <PixelText variant="small">Private rooms only: public rooms need a Seeker Genesis Token.</PixelText>
         )}
         <PixelText variant="small">The circle is centred on where you stand now. It closes after 12 hours.</PixelText>
-        {create.errorMessage ? (
-          <PixelText accessibilityLiveRegion="polite" style={{ color: PX.coral }} variant="small">
-            {create.errorMessage}
-          </PixelText>
-        ) : null}
+        <PixelText accessibilityLiveRegion="polite" style={{ color: PX.coral }} variant="small">
+          {create.errorMessage ?? ''}
+        </PixelText>
       </ScrollView>
       <View style={{ padding: 12 }}>
         {ready ? (

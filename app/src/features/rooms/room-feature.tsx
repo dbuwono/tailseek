@@ -1,6 +1,7 @@
 import type { JoinResponse } from '@tailseek/sdk'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { useCallback, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import Svg, { Circle } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -25,7 +26,9 @@ export function RoomFeature() {
   const router = useRouter()
   const client = useQueryClient()
   const { authFetch } = useSession()
-  const hosted = readHosted().some((r) => r.roomId === id)
+  // Read again each time this screen comes back, so a room closed from the QR screen loses its SHOW QR.
+  const [hosted, setHosted] = useState(false)
+  useFocusEffect(useCallback(() => setHosted(readHosted().some((r) => r.roomId === id)), [id]))
   const { data } = useQuery<JoinResponse>({
     enabled: false,
     queryFn: () => Promise.reject(new Error('The room is filled by joining.')),

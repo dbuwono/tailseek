@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
+import { FixTimeoutError, FixUnavailableError } from '../../discover/util/join-failure-message.ts'
 import { createRoomErrorMessage } from './create-room-error.ts'
 
 const apiError = (code: string, message: string) => Object.assign(new Error(message), { code })
@@ -16,4 +17,9 @@ test('anything else gets the generic line', () => {
   assert.equal(createRoomErrorMessage(apiError('bad_request', 'Send name')), generic)
   assert.equal(createRoomErrorMessage(new Error('boom')), generic)
   assert.equal(createRoomErrorMessage('x'), generic)
+})
+
+test('a missing fix says what to do', () => {
+  assert.match(createRoomErrorMessage(new FixUnavailableError()), /Location is off/)
+  assert.match(createRoomErrorMessage(new FixTimeoutError()), /location/)
 })

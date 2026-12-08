@@ -2,7 +2,7 @@ import type { SpectateResponse } from '@tailseek/sdk'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import { useIsFocused, useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
-import { Linking, Pressable, StyleSheet, View } from 'react-native'
+import { AppState, Linking, Pressable, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { API_URL, apiFetch } from '@/features/auth/data-access/api-fetch'
@@ -18,6 +18,7 @@ import { PX } from '@/features/pixel/util/pixel-colors'
 
 const TOAST_EVERY_MS = 2000
 const NAME_WAIT_MS = 3000
+const REOPEN_MS = 3000
 
 /** Opens the room's name when it is public (the server tells only public rooms); a private room is "Private room". */
 async function roomName(id: string) {
@@ -42,13 +43,23 @@ export function ScanFeature() {
   const insets = useSafeAreaInsets()
   const router = useRouter()
   const focused = useIsFocused()
-  const [permission, request] = useCameraPermissions()
+  const [permission, request, refresh] = useCameraPermissions()
   const [found, setFound] = useState<{ id: string; name: string } | null>(null)
   const [joinBusy, setJoinBusy] = useState(false)
   const [note, setNote] = useState(false)
   // Set at the first QR of a room, so the frames that follow cannot start a second lookup.
   const locked = useRef(false)
   const lastToast = useRef(0)
+  // The room whose sheet was just dismissed; the camera may still point at its QR.
+  const dismissed = useRef({ at: 0, id: '' })
+
+  // Back from the system settings after granting the camera: look again.
+  const granted = permission?.granted === true
+  useEffect(() => {
+    if (granted) return
+    const sub = AppState.addEventListener('change', (next) => next === 'active' && void refresh())
+    return () => sub.remove()
+  }, [granted, refresh])
 
   useEffect(() => {
     if (!note) return
@@ -68,6 +79,7 @@ export function ScanFeature() {
       }
       return
     }
+    if (id === dismissed.current.id && Date.now() - dismissed.current.at < REOPEN_MS) return
     locked.current = true
     void roomName(id).then((name) => setFound({ id, name }))
   }
@@ -146,6 +158,7 @@ export function ScanFeature() {
           onBusy={setJoinBusy}
           onClose={() => {
             if (joinBusy) return
+            dismissed.current = { at: Date.now(), id: found.id }
             setFound(null)
             locked.current = false
           }}
