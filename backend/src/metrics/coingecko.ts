@@ -1,6 +1,8 @@
 const BASE_URL = 'https://pro-api.coingecko.com/api/v3'
 const TIMEOUT_MS = 8_000
 const CALLS_PER_MINUTE = 400
+const BACKGROUND_PER_MINUTE = 350
+const INTERACTIVE_WAIT_MS = 1_000
 const MINUTE_MS = 60_000
 const MAX_PAGES = 10
 const PAGE_SIZE = '300'
@@ -25,6 +27,8 @@ export type TokenPnl = {
   soldAmount: number
   unrealizedPnlUsd: number | null
 }
+/** The rows of one scan window. `truncated` is true when the window had more than 10 pages, so the oldest rows miss. */
+export type Window<T> = { rows: T[]; truncated: boolean }
 export type Trade = { at: number; from: string; to: string }
 export type Transfer = { at: number; token: string; inbound: boolean }
 export type Candle = { at: number; close: number }
@@ -52,22 +56,34 @@ function list(what: string, value: unknown): Row[] {
   return value.filter((row): row is Row => !!row && typeof row === 'object')
 }
 
-const attributes = (body: unknown): Row => ((body as { data?: { attributes?: Row } })?.data?.attributes ?? {}) as Row
+function attributes(what: string, body: unknown): Row {
+  const found = (body as { data?: { attributes?: unknown } } | null)?.data?.attributes
+  if (!found || typeof found !== 'object') throw new UpstreamError(`${what}: an unknown body shape`)
+  return found as Row
+}
+
+/** A row without a valid time is dropped: a NaN time would win every earliest-time check. */
+const timed = <T extends { at: number }>(rows: T[]) => rows.filter((row) => Number.isFinite(row.at))
 
 /**
- * The Coingecko Pro client. It sends at most 400 calls in any 60 seconds and makes the next call wait, under the key's
- * limit of 500. Each call stops after 8 seconds, before the 10-second idle timeout of `Bun.serve`, so the client gets
+ * The Coingecko Pro client, under the key's limit of 500 calls a minute. Background calls (the wallet scan) stop at 350
+ * in any 60 seconds and wait. An interactive call (the picker) can use the last 50, and waits at most 1 second, else it
+ * fails with UpstreamError: thus a scan never holds a screen for a minute. Each call stops after 8 seconds, before the 10-second idle timeout of `Bun.serve`, so the client gets
  * 502 and not a dropped connection. An error message names the call and the status only: never the key, and never
  * the wallet address.
  */
 export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.now, sleep = Bun.sleep }: Options) {
   const sent: number[] = []
 
-  async function slot() {
+  async function slot(what: string, interactive: boolean) {
+    const limit = interactive ? CALLS_PER_MINUTE : BACKGROUND_PER_MINUTE
+    const giveUp = now() + INTERACTIVE_WAIT_MS
     for (;;) {
       while (sent.length > 0 && sent[0]! <= now() - MINUTE_MS) sent.shift()
-      if (sent.length < CALLS_PER_MINUTE) return void sent.push(now())
-      await sleep(sent[0]! + MINUTE_MS - now())
+      if (sent.length < limit) return void sent.push(now())
+      const free = sent[sent.length - limit]! + MINUTE_MS
+      if (interactive && free > giveUp) throw new UpstreamError(`${what}: rate limit`)
+      await sleep(free - now())
     }
   }
 
@@ -75,10 +91,13 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
   async function get(
     what: string,
     path: string,
-    query: Record<string, string> = {},
-    optional = false,
+    {
+      query = {},
+      optional = false,
+      interactive = false,
+    }: { query?: Record<string, string>; optional?: boolean; interactive?: boolean } = {},
   ): Promise<unknown> {
-    await slot()
+    await slot(what, interactive)
     const url = new URL(BASE_URL + path)
     for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value)
     const response = await fetch(url, {
@@ -95,28 +114,30 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
   }
 
   /** The rows of one time window, at most 10 pages, so one very active wallet cannot spend the credit budget. */
-  async function pages(what: string, path: string, from: number, to: number): Promise<Row[]> {
+  async function pages(what: string, path: string, from: number, to: number): Promise<Window<Row>> {
     const rows: Row[] = []
     let cursor: string | null = null
     for (let page = 0; page < MAX_PAGES; page++) {
       const query: Record<string, string> = { from: String(from), to: String(to), per_page: PAGE_SIZE }
       if (cursor) query.cursor = cursor
-      const body = (await get(what, path, query)) as { data?: unknown; meta?: { next_cursor?: unknown } }
+      const body = (await get(what, path, { query })) as { data?: unknown; meta?: { next_cursor?: unknown } }
       rows.push(...list(what, body?.data).map((row) => (row.attributes ?? {}) as Row))
       cursor = typeof body?.meta?.next_cursor === 'string' ? body.meta.next_cursor : null
       if (!cursor) break
     }
-    return rows
+    return { rows, truncated: cursor !== null }
   }
 
   return {
-    /** The Solana balances of a wallet, at most 50 rows (data gate), and the USD value of the whole wallet. */
-    async walletBalances(owner: string): Promise<Balances> {
+    /**
+     * The Solana balances of a wallet, at most 50 rows (data gate), and the USD value of the whole wallet. Native SOL
+     * and wrapped SOL become one row with the sum of both values.
+     */
+    async walletBalances(owner: string, interactive = false): Promise<Balances> {
       const what = 'wallet balances'
-      const body = attributes(
-        await get(what, `/onchain/wallets/${owner}/balances`, { networks: 'solana', sort: 'value_usd_desc' }),
-      )
-      const balances = list(what, body.balances).flatMap((row) =>
+      const query = { networks: 'solana', sort: 'value_usd_desc' }
+      const body = attributes(what, await get(what, `/onchain/wallets/${owner}/balances`, { query, interactive }))
+      const rows = list(what, body.balances).flatMap((row): Balance[] =>
         typeof row.address === 'string'
           ? [
               {
@@ -130,13 +151,19 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
             ]
           : [],
       )
-      return { totalValueUsd: num(body.total_value_usd), balances }
+      const balances = new Map<string, Balance>()
+      for (const row of rows) {
+        const seen = balances.get(row.address)
+        if (!seen) balances.set(row.address, row)
+        else Object.assign(seen, { valueUsd: seen.valueUsd + row.valueUsd, coinId: seen.coinId ?? row.coinId })
+      }
+      return { totalValueUsd: num(body.total_value_usd), balances: [...balances.values()] }
     },
 
     /** Buy and sell counts, amounts and the average buy price per token, all time, at most 100 tokens (data gate). */
     async walletPnl(owner: string): Promise<TokenPnl[]> {
       const what = 'wallet PnL'
-      const body = attributes(await get(what, `/onchain/wallets/${owner}/pnl`, { networks: 'solana' }))
+      const body = attributes(what, await get(what, `/onchain/wallets/${owner}/pnl`, { query: { networks: 'solana' } }))
       return list(what, body.token_stats).map((row) => ({
         address: str(row.address),
         buyCount: num(row.total_buy_count),
@@ -149,23 +176,27 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
     },
 
     /** The swaps of one window of 30 days or less, in seconds. A route split gives several rows: keep them all. */
-    async walletTrades(owner: string, from: number, to: number): Promise<Trade[]> {
-      const rows = await pages('wallet trades', `/onchain/networks/solana/wallets/${owner}/trades`, from, to)
-      return rows.map((row) => ({
+    async walletTrades(owner: string, from: number, to: number): Promise<Window<Trade>> {
+      const path = `/onchain/networks/solana/wallets/${owner}/trades`
+      const { rows, truncated } = await pages('wallet trades', path, from, to)
+      const trades = rows.map((row) => ({
         at: Date.parse(str(row.block_timestamp)),
         from: str(row.from_token_address),
         to: str(row.to_token_address),
       }))
+      return { rows: timed(trades), truncated }
     },
 
     /** The token transfers of one window of 30 days or less. Native SOL transfers are not in this endpoint. */
-    async walletTransfers(owner: string, from: number, to: number): Promise<Transfer[]> {
-      const rows = await pages('wallet transfers', `/onchain/networks/solana/wallets/${owner}/transfers`, from, to)
-      return rows.map((row) => ({
+    async walletTransfers(owner: string, from: number, to: number): Promise<Window<Transfer>> {
+      const path = `/onchain/networks/solana/wallets/${owner}/transfers`
+      const { rows, truncated } = await pages('wallet transfers', path, from, to)
+      const transfers = rows.map((row) => ({
         at: Date.parse(str(row.block_timestamp)),
         token: str(row.token_address),
         inbound: row.direction === 'in',
       }))
+      return { rows: timed(transfers), truncated }
     },
 
     /**
@@ -175,9 +206,9 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
     async tokenOhlcvDay(token: string): Promise<Candle[]> {
       const what = 'token OHLCV'
       const query = { limit: CANDLE_DAYS, currency: 'usd' }
-      const found = await get(what, `/onchain/networks/solana/tokens/${token}/ohlcv/day`, query, true)
+      const found = await get(what, `/onchain/networks/solana/tokens/${token}/ohlcv/day`, { query, optional: true })
       if (found === null) return []
-      const body = attributes(found)
+      const body = attributes(what, found)
       if (!Array.isArray(body.ohlcv_list)) throw new UpstreamError(`${what}: an unknown body shape`)
       return body.ohlcv_list
         .flatMap((row: unknown) => (Array.isArray(row) ? [{ at: num(row[0]) * 1000, close: num(row[4]) }] : []))
@@ -188,7 +219,7 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
     async coinDailyCloses(coinId: string): Promise<Candle[]> {
       const what = 'coin chart'
       const query = { vs_currency: 'usd', days: CANDLE_DAYS, interval: 'daily' }
-      const found = await get(what, `/coins/${encodeURIComponent(coinId)}/market_chart`, query, true)
+      const found = await get(what, `/coins/${encodeURIComponent(coinId)}/market_chart`, { query, optional: true })
       if (found === null) return []
       const prices = (found as { prices?: unknown }).prices
       if (!Array.isArray(prices)) throw new UpstreamError(`${what}: an unknown body shape`)
@@ -197,9 +228,12 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
         .sort((a, b) => a.at - b.at)
     },
 
+    /** The categories of a token. A 404 gives none; a 200 of another shape is an error, so it is not cached a day. */
     async tokenInfo(token: string): Promise<{ categories: string[] }> {
-      const found = await get('token info', `/onchain/networks/solana/tokens/${token}/info`, {}, true)
-      const body = attributes(found)
+      const what = 'token info'
+      const found = await get(what, `/onchain/networks/solana/tokens/${token}/info`, { optional: true })
+      if (found === null) return { categories: [] }
+      const body = attributes(what, found)
       const categories = Array.isArray(body.categories)
         ? body.categories.filter((item) => typeof item === 'string')
         : []

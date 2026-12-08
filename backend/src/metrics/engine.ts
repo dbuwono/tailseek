@@ -34,7 +34,7 @@ const SOLD_HALF = 0.5
  */
 export type WalletMetrics = { holdings: TokenMetrics[]; dna: DnaInput[]; valueUsd: number; unrealizedPnlUsd: number }
 export type Metrics = ReturnType<typeof createMetrics>
-type Scan = { trades: Trade[]; transfers: Transfer[] }
+type Scan = { trades: Trade[]; transfers: Transfer[]; truncated: boolean }
 type Built = { status: 'ready' | 'partial'; metrics: WalletMetrics }
 type Row = { status: 'ready' | 'partial'; data: string; fetched_at: string }
 
@@ -75,7 +75,11 @@ export function createMetrics({ db, coingecko, now }: { db: Database; coingecko:
       Promise.all(windows.map((to) => coingecko.walletTrades(address, to - WINDOW_S + 1, to))),
       Promise.all(windows.map((to) => coingecko.walletTransfers(address, to - WINDOW_S + 1, to))),
     ])
-    return { trades: trades.flat(), transfers: transfers.flat() }
+    return {
+      trades: trades.flatMap((window) => window.rows),
+      transfers: transfers.flatMap((window) => window.rows),
+      truncated: [...trades, ...transfers].some((window) => window.truncated),
+    }
   }
 
   async function build(address: string): Promise<Built> {
