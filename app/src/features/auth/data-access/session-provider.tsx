@@ -25,7 +25,7 @@ export function newSession(address: string, token: string, profile: Profile): Se
 
 const SessionContext = createContext<{ session: Session | null; setSession: (s: Session | null) => void } | null>(null)
 
-/** The backend session, kept in MMKV so a restart does not ask for a new signature. */
+/** The backend session, kept in MMKV so a restart does not ask for a new signature; dropped when it expires. */
 export function SessionProvider({ children }: PropsWithChildren) {
   const [session, setState] = useState<Session | null>(() => {
     const stored = sessionCache.get()
@@ -40,7 +40,6 @@ export function SessionProvider({ children }: PropsWithChildren) {
     }
     setState(next)
   }
-  // Drop the session when it expires while the app stays open.
   useEffect(() => {
     if (!session) return
     const id = setTimeout(() => setState(null), Math.max(0, session.expiresAt - Date.now()))
@@ -67,8 +66,8 @@ export function useSession() {
     try {
       return await apiFetch<T>(path, { ...init, token: live.token })
     } catch (error) {
-      if (error instanceof ApiError && (error.code === 'unauthorized' || error.code === 'session_expired'))
-        setSession(null)
+      const dead = error instanceof ApiError && (error.code === 'unauthorized' || error.code === 'session_expired')
+      if (dead && sessionCache.get()?.token === live.token) setSession(null)
       throw error
     }
   }
