@@ -58,8 +58,8 @@ export function PixelTicker({ text }: { text: string }) {
       accessibilityLabel={text}
       accessible
       style={{
-        backgroundColor: PX.navyDeep,
-        borderColor: PX.ink,
+        backgroundColor: '#0B0518',
+        borderColor: PX.edge,
         borderWidth: 3,
         height: 36,
         justifyContent: 'center',
@@ -78,10 +78,14 @@ export function PixelTicker({ text }: { text: string }) {
           transform: [{ translateX: x }],
         }}
       >
-        <PixelText onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ flexShrink: 0 }} variant="led">
+        <PixelText
+          onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+          style={{ flexShrink: 0, textShadowColor: PX.orange, textShadowRadius: 8 }}
+          variant="number"
+        >
           {line}
         </PixelText>
-        <PixelText style={{ flexShrink: 0 }} variant="led">
+        <PixelText style={{ flexShrink: 0, textShadowColor: PX.orange, textShadowRadius: 8 }} variant="number">
           {line}
         </PixelText>
       </Animated.View>

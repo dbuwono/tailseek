@@ -1,30 +1,26 @@
-/** JS copies of the pixel theme colours, for the places a class cannot reach (border colours, SVG fills). */
+/** JS copies of the night theme colours (global.css has the same as px-* classes), for border colours and SVG fills. */
 export const PX = {
-  body: '#2456B8',
-  check: '#1D9BF0',
-  cream: '#FFE7A8',
-  frame: '#86BFF0',
-  frameDark: '#5B97CF',
-  frameLight: '#B9DDFB',
-  gold: '#FFC94A',
-  ink: '#14213D',
-  led: '#7CFF8A',
-  mist: '#DCE8F5',
-  navy: '#10224A',
-  navyDeep: '#0B1324',
-  paper: '#FFF6E5',
+  amber: '#FFB25B',
+  coral: '#FF6B7A',
+  cream: '#FFF1DC',
+  dim: '#7E6A9E',
+  dusk: '#2A0F4A',
+  edge: '#3B1D63',
+  edgeLight: '#6A3FA0',
+  gold: '#FFC27A',
+  green: '#7CFF8A',
+  ink: '#1B0A2E',
+  lavender: '#B9A6D9',
+  magenta: '#FF4F8B',
+  mint: '#9FFFE0',
+  night: '#0E0619',
+  orange: '#FF7A2F',
+  panel: '#1B0D33',
+  plum: '#5B1A5E',
+  raised: '#2A1547',
+  sunk: '#140826',
+  violet: '#8A2BE2',
 } as const
 
-/** A raised block: face colour, lit top-left edge, shaded bottom-right edge. */
-export type PixelTone = { dark: string; face: string; light: string }
-
-export const PIXEL_TONES = {
-  check: { dark: '#1279B8', face: '#1D9BF0', light: '#7CC7F7' },
-  coral: { dark: '#C04E42', face: '#F07D6B', light: '#FFB3A6' },
-  frame: { dark: PX.frameDark, face: PX.frame, light: PX.frameLight },
-  green: { dark: '#3E9A48', face: '#6CCB6F', light: '#A8EBA6' },
-  orange: { dark: '#C46F25', face: '#F7A24B', light: '#FFD08A' },
-  slate: { dark: '#8EA6BF', face: '#C7D7E8', light: '#EEF4FA' },
-} as const satisfies Record<string, PixelTone>
-
-export type PixelToneName = keyof typeof PIXEL_TONES
+/** The radial glow behind a hero or a live radar: plum core fading to the night sky. */
+export const NIGHT_GLOW = `radial-gradient(circle at 50% 35%, ${PX.plum} 0%, ${PX.dusk} 45%, ${PX.night} 80%)`

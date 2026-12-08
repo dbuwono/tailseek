@@ -4,25 +4,27 @@
 @import 'heroui-native/styles';
 @source '../node_modules/heroui-native/lib';
 
-/* Pixel HUD theme (spec C11). Fonts are embedded by the expo-font plugin in app.json. */
+/* Night theme (spec C13): dark sky, glow, pixel edges. Fonts are embedded by the expo-font plugin in app.json. */
 @theme {
-  --color-px-ink: #14213d;
-  --color-px-navy: #10224a;
-  --color-px-navy-deep: #0b1324;
-  --color-px-body: #2456b8;
-  --color-px-frame: #86bff0;
-  --color-px-frame-light: #b9ddfb;
-  --color-px-frame-dark: #5b97cf;
-  --color-px-cream: #ffe7a8;
-  --color-px-paper: #fff6e5;
-  --color-px-mist: #dce8f5;
-  --color-px-led: #7cff8a;
-  --color-px-orange: #f7a24b;
-  --color-px-green: #6ccb6f;
-  --color-px-coral: #f07d6b;
-  --color-px-slate: #c7d7e8;
-  --color-px-gold: #ffc94a;
-  --color-px-check: #1d9bf0;
+  --color-px-night: #0e0619;
+  --color-px-dusk: #2a0f4a;
+  --color-px-plum: #5b1a5e;
+  --color-px-panel: #1b0d33;
+  --color-px-sunk: #140826;
+  --color-px-edge: #3b1d63;
+  --color-px-raised: #2a1547;
+  --color-px-violet: #8a2be2;
+  --color-px-magenta: #ff4f8b;
+  --color-px-orange: #ff7a2f;
+  --color-px-amber: #ffb25b;
+  --color-px-gold: #ffc27a;
+  --color-px-cream: #fff1dc;
+  --color-px-lavender: #b9a6d9;
+  --color-px-dim: #7e6a9e;
+  --color-px-mint: #9fffe0;
+  --color-px-green: #7cff8a;
+  --color-px-coral: #ff6b7a;
+  --color-px-ink: #1b0a2e;
 
   --font-pixel: 'Silkscreen-Regular';
   --font-pixel-bold: 'Silkscreen-Bold';

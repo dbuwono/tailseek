@@ -27,7 +27,7 @@ const toolItems = [
     title: 'Wallet actions',
   },
   {
-    description: 'Every pixel theme component on one screen: frame, buttons, text roles, callout, ticker.',
+    description: 'Every night-theme component on one screen: buttons, fields, controls, chips, toasts, icons.',
     href: '/tools/ui-kit',
     icon: 'color-palette-outline',
     id: 'ui-kit',
