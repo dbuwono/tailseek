@@ -286,6 +286,27 @@ test('a room that drops below 3 members or closes stops its pulse and frees its 
   expect(t.live.aggregates('r').pulsePct).toBe(null)
   fillBonk()
   expect(t.carried()).toEqual(['bonk'])
+  expect(t.live.aggregates('r').pulsePct).toBe(null)
   t.live.close('r')
   expect(t.carried()).toEqual([])
+})
+
+test('no pulse goes out while a recount waits, and the recounted bag does not move the pulse', async () => {
+  const t = setup()
+  for (const id of ['p1', 'p2', 'p3', 'p4']) {
+    t.join(id)
+    t.live.setMetrics(id, BONK)
+  }
+  t.live.sweep()
+  t.price('bonk', 1)
+  t.ghost('p4')
+  t.live.refresh('p4')
+  t.clock.now = 5_000
+  t.price('bonk', 1.2)
+  expect(t.pulses('p1')).toEqual([0])
+  await Bun.sleep(FLUSHED_MS)
+  expect(t.live.aggregates('r').pulsePct).toBe(20)
+  t.clock.now = 10_000
+  t.price('bonk', 1.32)
+  expect(t.pulses('p1')).toEqual([0, 32])
 })
