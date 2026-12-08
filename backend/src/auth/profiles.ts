@@ -1,13 +1,6 @@
 import type { Database } from 'bun:sqlite'
 import { isAddress } from '@solana/kit'
-import {
-  PRESET_TOGGLES,
-  PRIVACY_FIELDS,
-  type MetricsStatus,
-  type Preset,
-  type PrivacyUpdate,
-  type Profile,
-} from '@tailseek/sdk'
+import { PRESET_TOGGLES, PRIVACY_FIELDS, type Preset, type PrivacyUpdate, type Profile } from '@tailseek/sdk'
 
 import type { Identity } from '../chain'
 import { iso } from '../http'
@@ -103,12 +96,4 @@ export function updatePrivacy(db: Database, id: string, update: PrivacyUpdate): 
       JSON.stringify(update.hiddenTokens),
       id,
     ) as ProfileRow
-}
-
-/** The metrics state of a wallet. Until the metrics engine writes a row, it is pending. */
-export function readMetricsStatus(db: Database, owner: string): MetricsStatus {
-  const row = db.query('select status from wallet_metrics_cache where address = ?').get(owner) as {
-    status: MetricsStatus
-  } | null
-  return row?.status ?? 'pending'
 }

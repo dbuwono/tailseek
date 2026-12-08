@@ -5,6 +5,7 @@ import { createChain } from './chain'
 import { openDb } from './db'
 import { loadEnv } from './env'
 import { createCoinGecko } from './metrics/coingecko'
+import { createMetrics } from './metrics/engine'
 import { createLive } from './rooms/live'
 import { createHub } from './ws/hub'
 
@@ -15,8 +16,8 @@ const db = openDb(env.dbPath)
 const hub = createHub()
 const live = createLive({ db, hub, now: Date.now })
 const chain = createChain(createSolanaRpc(env.mainnetRpcUrl))
-const coingecko = createCoinGecko({ apiKey: env.coingeckoApiKey })
-const app = createApp({ env, db, now: Date.now, chain, coingecko, hub, live })
+const metrics = createMetrics({ db, coingecko: createCoinGecko({ apiKey: env.coingeckoApiKey }), now: Date.now })
+const app = createApp({ env, db, now: Date.now, chain, metrics, hub, live })
 const server = Bun.serve({ port: env.port, fetch: app.fetch, websocket: hub.websocket })
 
 setInterval(() => {
