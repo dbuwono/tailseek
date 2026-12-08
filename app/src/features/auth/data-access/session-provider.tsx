@@ -1,45 +1,87 @@
 import type { Profile } from '@tailseek/sdk'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
-import { createContext, type PropsWithChildren, use, useState } from 'react'
+import { createContext, type PropsWithChildren, use, useEffect, useState } from 'react'
 import { createMMKV } from 'react-native-mmkv'
 
+import { ApiError, apiFetch } from '@/features/auth/data-access/api-fetch'
 import { APP_STORAGE_ID } from '@/features/cluster/data-access/create-cluster-props'
 import { createMmkvCache } from '@/features/cluster/data-access/mmkv-cache'
 
-/** `pickerDone`: the user has been through the token picker once, so later launches go straight in. */
-export type Session = { address: string; pickerDone: boolean; profile: Profile; token: string }
+/** The backend keeps a session 24 h (`SESSION_TTL_MS` in backend/src/auth/sessions.ts); we drop ours 5 min earlier. */
+const SESSION_TTL_MS = 24 * 60 * 60 * 1000 - 5 * 60 * 1000
 
-const cache = createMmkvCache<Session>({
-  storage: createMMKV({ id: APP_STORAGE_ID }),
-  storageKey: 'tailseek:session',
-})
+/** `pickerDone`: this wallet has been through the token picker, so a new sign-in goes straight in. */
+export type Session = { address: string; expiresAt: number; pickerDone: boolean; profile: Profile; token: string }
+
+const storage = createMMKV({ id: APP_STORAGE_ID })
+const sessionCache = createMmkvCache<Session>({ storage, storageKey: 'tailseek:session' })
+const pickedCache = createMmkvCache<string[]>({ storage, storageKey: 'tailseek:picked' })
+
+/** A fresh session after `/auth/verify`. */
+export function newSession(address: string, token: string, profile: Profile): Session {
+  const pickerDone = pickedCache.get()?.includes(address) ?? false
+  return { address, expiresAt: Date.now() + SESSION_TTL_MS, pickerDone, profile, token }
+}
 
 const SessionContext = createContext<{ session: Session | null; setSession: (s: Session | null) => void } | null>(null)
 
 /** The backend session, kept in MMKV so a restart does not ask for a new signature. */
 export function SessionProvider({ children }: PropsWithChildren) {
-  const [session, setState] = useState<Session | null>(() => cache.get() ?? null)
+  const [session, setState] = useState<Session | null>(() => {
+    const stored = sessionCache.get()
+    return stored && stored.expiresAt > Date.now() ? stored : null
+  })
   const setSession = (next: Session | null) => {
-    if (next) cache.set(next)
-    else cache.clear()
+    if (next) sessionCache.set(next)
+    else sessionCache.clear()
+    if (next?.pickerDone) {
+      const picked = pickedCache.get() ?? []
+      if (!picked.includes(next.address)) pickedCache.set([...picked, next.address])
+    }
     setState(next)
   }
+  // Drop the session when it expires while the app stays open.
+  useEffect(() => {
+    if (!session) return
+    const id = setTimeout(() => setState(null), Math.max(0, session.expiresAt - Date.now()))
+    return () => clearTimeout(id)
+  }, [session])
+
   return <SessionContext value={{ session, setSession }}>{children}</SessionContext>
 }
 
+/**
+ * The live session: it belongs to the connected account and has not expired, else null. `signOut` drops it and
+ * disconnects the wallet. `authFetch` is `apiFetch` with the token; on `unauthorized` or `session_expired` it drops
+ * the session, so the layout shows sign-in again with the wallet still connected.
+ */
 export function useSession() {
   const context = use(SessionContext)
   if (!context) throw new Error('useSession needs SessionProvider')
   const { account, disconnect } = useMobileWallet()
   const { session, setSession } = context
+  const live = session && session.address === account?.address ? session : null
+
+  async function authFetch<T>(path: string, init: { body?: unknown; method?: string } = {}): Promise<T> {
+    if (!live) throw new ApiError('unauthorized', 'Sign in first.')
+    try {
+      return await apiFetch<T>(path, { ...init, token: live.token })
+    } catch (error) {
+      if (error instanceof ApiError && (error.code === 'unauthorized' || error.code === 'session_expired'))
+        setSession(null)
+      throw error
+    }
+  }
+
   return {
-    /** The session of the connected account only: a session of another wallet does not count. */
-    session: session && session.address === account?.address ? session : null,
+    authFetch,
+    profile: live?.profile ?? null,
+    session: live,
     setSession,
-    /** Signing out drops the session and disconnects the wallet. */
     signOut: async () => {
       setSession(null)
       await disconnect()
     },
+    token: live?.token ?? null,
   }
 }

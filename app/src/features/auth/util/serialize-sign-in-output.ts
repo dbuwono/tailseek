@@ -5,7 +5,9 @@ const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/
 /**
  * MWA returns the signature and the signed message as base64 text, and @wallet-ui/react-native-kit (4.4) turns that
  * text into bytes with TextEncoder instead of decoding it. So the bytes we get are often the base64 characters. Decode
- * them when they read as base64; raw bytes (a binary signature, a SIWS message with spaces) never do.
+ * them when they read as base64; raw bytes (a binary signature, a SIWS message with spaces) never do. Ceiling: base64url
+ * or unpadded base64 from another wallet is not decoded (the backend then answers 400). Delete this once wallet-ui
+ * decodes base64 itself.
  */
 function realBytes(bytes: Uint8Array): number[] {
   const text = String.fromCharCode(...bytes)

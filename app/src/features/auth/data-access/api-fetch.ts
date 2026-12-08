@@ -1,7 +1,13 @@
 import type { ApiErrorCode } from '@tailseek/sdk'
 
-/** The backend. 10.0.2.2 is the host machine as seen from the Android emulator. */
-export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:8787'
+/** Node (unit tests) has no __DEV__; treat it as dev. */
+function isDev() {
+  return typeof __DEV__ === 'undefined' || __DEV__
+}
+
+/** The backend; a release build must set EXPO_PUBLIC_API_URL (https). 10.0.2.2 is the host machine as seen from the Android emulator. */
+export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? (isDev() ? 'http://10.0.2.2:8787' : '')
+if (!API_URL) throw new Error('EXPO_PUBLIC_API_URL is not set for this release build.')
 
 /** `network`: the server could not be reached at all. Every other code comes from the server. */
 export class ApiError extends Error {

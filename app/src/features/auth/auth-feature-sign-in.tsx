@@ -5,7 +5,7 @@ import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { ApiError, apiFetch } from '@/features/auth/data-access/api-fetch'
-import { useSession } from '@/features/auth/data-access/session-provider'
+import { newSession, useSession } from '@/features/auth/data-access/session-provider'
 import { serializeSignInOutput } from '@/features/auth/util/serialize-sign-in-output'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { TaliIcon } from '@/features/pixel/ui/pixel-art'
@@ -17,13 +17,23 @@ import { PX } from '@/features/pixel/util/pixel-colors'
 import { isWalletConnectionCanceled } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
 
-class WrongAccountError extends Error {}
+class WrongAccountError extends Error {
+  readonly address: string
+
+  constructor(address: string) {
+    super('The wallet signed with another account.')
+    this.address = address
+  }
+}
 
 /** What went wrong, in words a user can act on. */
 function describe(error: unknown): { text: string; title: string } {
   if (isWalletConnectionCanceled(error)) return { text: 'Sign when you are ready.', title: 'YOU CLOSED THE WALLET' }
   if (error instanceof WrongAccountError)
-    return { text: 'Pick the same account in your wallet and try again.', title: 'ANOTHER ACCOUNT SIGNED' }
+    return {
+      text: `Your wallet switched to ${ellipsify(error.address, 4)}. Sign in with it, or pick the other account in your wallet.`,
+      title: 'ANOTHER ACCOUNT SIGNED',
+    }
   if (error instanceof ApiError) {
     if (error.code === 'network') return { text: error.message, title: 'OFFLINE' }
     if (error.code === 'nonce_expired' || error.code === 'nonce_used')
@@ -49,11 +59,11 @@ function useServerSignIn() {
         body: { address: account.address },
       })
       const output = await signIn(signInInput)
-      if (output.account.address !== account.address) throw new WrongAccountError()
+      if (output.account.address !== account.address) throw new WrongAccountError(output.account.address)
       const { profile, token } = await apiFetch<VerifyResponse>('/auth/verify', {
         body: { signInInput, signInOutput: serializeSignInOutput(output) },
       })
-      setSession({ address: account.address, pickerDone: false, profile, token })
+      setSession(newSession(account.address, token, profile))
     },
   })
 }
@@ -97,7 +107,12 @@ export function AuthFeatureSignIn() {
             onPress={() => signIn.mutate()}
             size="lg"
           />
-          <PixelButton label="USE ANOTHER WALLET" onPress={() => void signOut()} variant="ghost" />
+          <PixelButton
+            disabled={signIn.isPending}
+            label="USE ANOTHER WALLET"
+            onPress={() => void signOut().catch(() => undefined)}
+            variant="ghost"
+          />
         </View>
       </View>
     </NightSky>
