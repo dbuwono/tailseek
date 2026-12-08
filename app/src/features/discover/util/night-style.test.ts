@@ -1,4 +1,4 @@
-import type { StyleSpecification } from '@maplibre/maplibre-gl-style-spec'
+import type { StyleSpecification } from '@maplibre/maplibre-react-native'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

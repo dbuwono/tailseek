@@ -1,4 +1,4 @@
-import type { StyleSpecification } from '@maplibre/maplibre-gl-style-spec'
+import type { StyleSpecification } from '@maplibre/maplibre-react-native'
 
 import { PX } from '../../pixel/util/pixel-colors.ts'
 
@@ -46,5 +46,6 @@ function recolour(layer: Layer): Layer {
 
 /** A copy of the OpenFreeMap dark style recoloured to the night palette. The input is not changed. */
 export function nightStyle(style: StyleSpecification): StyleSpecification {
-  return { ...structuredClone(style), layers: structuredClone(style.layers).map(recolour) }
+  const copy = structuredClone(style)
+  return { ...copy, layers: copy.layers.map(recolour) }
 }

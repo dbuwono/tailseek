@@ -1,27 +1,45 @@
-import { Camera, GeoJSONSource, Layer, Map as MapView, Marker } from '@maplibre/maplibre-react-native'
-import type { StyleSpecification } from '@maplibre/maplibre-gl-style-spec'
-import type { LatLng, PublicRoom } from '@tailseek/sdk'
+import {
+  Camera,
+  type CameraRef,
+  GeoJSONSource,
+  Layer,
+  Map as MapView,
+  Marker,
+  type StyleSpecification,
+} from '@maplibre/maplibre-react-native'
+import { distanceM, type LatLng, type PublicRoom } from '@tailseek/sdk'
 import { useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
-import { View } from 'react-native'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Animated, View } from 'react-native'
 
+import { PixelAvatar } from '@/features/discover/ui/pixel-avatar'
 import { circlePolygon } from '@/features/discover/util/circle-polygon'
 import { nightStyle } from '@/features/discover/util/night-style'
-import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
-import { TaliSays } from '@/features/pixel/ui/pixel-toast'
+import { useReduceMotion } from '@/features/pixel/data-access/use-reduce-motion'
 import { PX } from '@/features/pixel/util/pixel-colors'
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/dark'
-const MAP_HEIGHT = 300
-/** About 500 m in degrees: a lone fix gets a 1 km view, and a pair of points never sits on the frame edge. */
-const MIN_PAD_DEG = 0.005
+/** The view around you: about 1.5 km each way. */
+const NEAR_M = 1500
+/** A selected room joins the view only when it is this close. */
+const FAR_M = 5000
+const M_PER_DEG = 111_320
+const AVATAR = 44
 
 type Props = {
+  /** Where the map's attribution "i" sits, so the overlays never cover it. */
+  attributionTop: number
+  /** Screen space the overlays use, so the fit lands in the clear middle. */
+  padding: { bottom: number; top: number }
   fix: LatLng | null
   insideIds: Set<string>
-  nearest: PublicRoom | null
-  onSelect: (roomId: string) => void
+  /** Bumps each time the user taps recenter. */
+  recenter: number
   rooms: PublicRoom[]
+  selected: PublicRoom | null
+  onFailed: (failed: boolean) => void
+  onSelect: (roomId: string) => void
+  seed: string
 }
 
 async function fetchStyle(): Promise<StyleSpecification> {
@@ -39,23 +57,75 @@ function styleFont(style: StyleSpecification): string[] {
   return ['Noto Sans Regular']
 }
 
-/** [west, south, east, north] around the points, or null with no points (then the camera keeps its world view). */
-function boundsOf(points: LatLng[]): [number, number, number, number] | null {
+/** [west, south, east, north]: 1.5 km around the fix, widened to the selected room when it is within 5 km; with no fix, around all rooms. */
+function viewBounds(fix: LatLng | null, selected: PublicRoom | null, rooms: PublicRoom[]) {
+  const points: LatLng[] = fix ? [fix] : rooms
   if (points.length === 0) return null
-  const lats = points.map((p) => p.lat)
-  const lngs = points.map((p) => p.lng)
-  return [
-    Math.min(...lngs) - MIN_PAD_DEG,
-    Math.min(...lats) - MIN_PAD_DEG,
-    Math.max(...lngs) + MIN_PAD_DEG,
-    Math.max(...lats) + MIN_PAD_DEG,
+  const dLat = (fix ? NEAR_M : 500) / M_PER_DEG
+  const dLng = dLat / Math.max(Math.cos(((fix ?? points[0]).lat * Math.PI) / 180), 0.01)
+  const all = fix && selected && distanceM(fix, selected) <= FAR_M ? [fix, selected] : points
+  const lats = all.map((p) => p.lat)
+  const lngs = all.map((p) => p.lng)
+  return [Math.min(...lngs) - dLng, Math.min(...lats) - dLat, Math.max(...lngs) + dLng, Math.max(...lats) + dLat] as [
+    number,
+    number,
+    number,
+    number,
   ]
 }
 
-/** Live public rooms as their real circles on a night map. The screen's list never depends on this. */
-export function DiscoverMap({ fix, insideIds, nearest, onSelect, rooms }: Props) {
+/** Your avatar with a slow pulse ring under it. The ring stands still when Reduce Motion is on. */
+function MeMarker({ seed }: { seed: string }) {
+  const reduce = useReduceMotion()
+  const [t] = useState(() => new Animated.Value(0))
+  useEffect(() => {
+    if (reduce) return
+    const loop = Animated.loop(Animated.timing(t, { duration: 2400, toValue: 1, useNativeDriver: true }))
+    loop.start()
+    return () => loop.stop()
+  }, [reduce, t])
+  return (
+    <View style={{ alignItems: 'center', height: AVATAR * 2, justifyContent: 'center', width: AVATAR * 2 }}>
+      <Animated.View
+        style={{
+          backgroundColor: `${PX.amber}55`,
+          borderRadius: AVATAR,
+          height: AVATAR,
+          opacity: reduce ? 0.5 : t.interpolate({ inputRange: [0, 1], outputRange: [0.8, 0] }),
+          position: 'absolute',
+          transform: [{ scale: reduce ? 1.3 : t.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1.9] }) }],
+          width: AVATAR,
+        }}
+      />
+      <View style={{ filter: `drop-shadow(0 0 8px ${PX.amber})` }}>
+        <PixelAvatar seed={seed} size={AVATAR} />
+      </View>
+    </View>
+  )
+}
+
+/**
+ * The whole Discover screen's map: live public rooms as their real circles on a night map. With no style it is just the
+ * night background, so the overlays on top still work. The camera fits once per fix (and on recenter), never on a poll.
+ */
+export function DiscoverMap({
+  attributionTop,
+  fix,
+  insideIds,
+  onFailed,
+  onSelect,
+  padding,
+  recenter,
+  rooms,
+  seed,
+  selected,
+}: Props) {
   const style = useQuery({ queryFn: fetchStyle, queryKey: ['map-style'], retry: false, staleTime: Infinity })
   const [failed, setFailed] = useState(false)
+  const camera = useRef<CameraRef>(null)
+  const ready = !!style.data && !failed
+  const offline = style.isError || failed
+  useEffect(() => onFailed(offline), [offline, onFailed])
 
   const data = useMemo<GeoJSON.FeatureCollection>(
     () => ({
@@ -69,75 +139,78 @@ export function DiscoverMap({ fix, insideIds, nearest, onSelect, rooms }: Props)
     [rooms, insideIds],
   )
 
-  // Fit the user and the nearest room; with no fix, all rooms; with neither, the style's own world view.
-  const bounds = useMemo(() => boundsOf(fix ? [fix, ...(nearest ? [nearest] : [])] : rooms), [fix, nearest, rooms])
+  // Fit when the first fix arrives (or the first rooms, with no fix), when the fix changes, and on recenter. Not on a poll.
+  const bounds = viewBounds(fix, selected, rooms)
+  const latest = useRef(bounds)
+  useEffect(() => {
+    latest.current = bounds
+  })
+  const fitKey = fix ? `${fix.lat},${fix.lng}` : rooms.length > 0 ? 'rooms' : ''
+  useEffect(() => {
+    if (!ready || !latest.current) return
+    camera.current?.fitBounds(latest.current, {
+      duration: 600,
+      padding: { bottom: padding.bottom, left: 32, right: 32, top: padding.top },
+    })
+  }, [ready, fitKey, recenter, padding.bottom, padding.top])
 
-  if (!style.data || failed) {
-    return (
-      <PixelPanel>
-        <View className="items-center justify-center p-3" style={{ height: MAP_HEIGHT }}>
-          <TaliSays text={style.isError || failed ? 'The map is offline. The list still works.' : 'Loading the map…'} />
-        </View>
-      </PixelPanel>
-    )
-  }
+  if (!ready) return <View style={{ backgroundColor: PX.night, flex: 1 }} />
 
-  const font = styleFont(style.data)
+  const font = styleFont(style.data!)
   return (
-    <PixelPanel>
-      <View style={{ height: MAP_HEIGHT, overflow: 'hidden' }}>
-        <MapView
-          attribution
-          compass={false}
-          logo={false}
-          mapStyle={style.data}
-          onDidFailLoadingMap={() => setFailed(true)}
-          style={{ flex: 1 }}
-          touchPitch={false}
-          touchRotate={false}
+    // ponytail: hidden from TalkBack on purpose; the room card and the Explore page carry the same data.
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flex: 1 }}>
+      <MapView
+        attribution
+        attributionPosition={{ right: 12, top: attributionTop }}
+        compass={false}
+        logo={false}
+        mapStyle={style.data}
+        onDidFailLoadingMap={() => setFailed(true)}
+        style={{ flex: 1 }}
+        tintColor={PX.cream}
+        touchPitch={false}
+        touchRotate={false}
+      >
+        <Camera ref={camera} />
+        <GeoJSONSource
+          data={data}
+          onPress={(e) => {
+            const id = e.nativeEvent.features[0]?.properties?.id
+            if (typeof id === 'string') onSelect(id)
+          }}
         >
-          <Camera bounds={bounds ?? undefined} padding={{ bottom: 24, left: 24, right: 24, top: 24 }} />
-          <GeoJSONSource
-            data={data}
-            onPress={(e) => {
-              const id = e.nativeEvent.features[0]?.properties?.id
-              if (typeof id === 'string') onSelect(id)
+          <Layer
+            id="room-fill"
+            paint={{
+              'fill-color': ['case', ['get', 'inside'], PX.magenta, PX.amber],
+              'fill-opacity': ['case', ['get', 'inside'], 0.25, 0.15],
             }}
-          >
-            <Layer
-              id="room-fill"
-              paint={{
-                'fill-color': ['case', ['get', 'inside'], PX.magenta, PX.amber],
-                'fill-opacity': ['case', ['get', 'inside'], 0.25, 0.15],
-              }}
-              type="fill"
-            />
-            <Layer
-              id="room-line"
-              paint={{ 'line-color': ['case', ['get', 'inside'], PX.magenta, PX.amber], 'line-width': 2 }}
-              type="line"
-            />
-            <Layer
-              id="room-count"
-              layout={{
-                'text-allow-overlap': true,
-                'text-field': ['get', 'label'],
-                'text-font': font,
-                'text-size': 13,
-              }}
-              paint={{ 'text-color': PX.cream, 'text-halo-color': PX.ink, 'text-halo-width': 2 }}
-              type="symbol"
-            />
-          </GeoJSONSource>
-          {fix ? (
-            <Marker id="me" lngLat={[fix.lng, fix.lat]}>
-              <View
-                style={{ backgroundColor: PX.amber, borderColor: PX.cream, borderWidth: 2, height: 12, width: 12 }}
-              />
-            </Marker>
-          ) : null}
-        </MapView>
-      </View>
-    </PixelPanel>
+            type="fill"
+          />
+          <Layer
+            id="room-line"
+            paint={{ 'line-color': ['case', ['get', 'inside'], PX.magenta, PX.amber], 'line-width': 2 }}
+            type="line"
+          />
+          <Layer
+            id="room-count"
+            layout={{
+              'text-allow-overlap': true,
+              'text-field': ['get', 'label'],
+              'text-font': font,
+              'text-size': 13,
+            }}
+            paint={{ 'text-color': PX.cream, 'text-halo-color': PX.ink, 'text-halo-width': 2 }}
+            type="symbol"
+          />
+        </GeoJSONSource>
+        {fix ? (
+          <Marker id="me" lngLat={[fix.lng, fix.lat]}>
+            <MeMarker seed={seed} />
+          </Marker>
+        ) : null}
+      </MapView>
+    </View>
   )
 }
