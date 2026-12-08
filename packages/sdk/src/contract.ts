@@ -143,6 +143,7 @@ export const ROOM_LIMITS = { minRadiusM: 50, maxRadiusM: 500, maxNameLength: 60,
  */
 export const WS_CLOSE = { sessionExpired: 4001, replaced: 4002, rateLimited: 4008 } as const
 
+/** `isPublic: true` needs `Profile.verified`; else 403 `not_verified`. The app shows the switch only to a verified user. */
 export type CreateRoomRequest = { name: string; lat: number; lng: number; radiusM: number; isPublic: boolean }
 export type JoinRequest = {
   lat: number
