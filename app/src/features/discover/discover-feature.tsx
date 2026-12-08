@@ -186,7 +186,7 @@ export function DiscoverFeature() {
               </Glass>
             </Pressable>
           ) : null}
-          <PixelButton label="EXPLORE ALL ROOMS →" onPress={() => router.push('/explore')} variant="ghost" />
+          <PixelButton label="EXPLORE ALL ROOMS →" onPress={() => router.push('/explore')} variant="secondary" />
         </View>
       )}
     </NightSky>

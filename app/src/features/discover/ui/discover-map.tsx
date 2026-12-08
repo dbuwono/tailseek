@@ -93,7 +93,17 @@ function MeMarker({ seed }: { seed: string }) {
           width: AVATAR,
         }}
       />
-      <View style={{ filter: `drop-shadow(0 0 8px ${PX.amber})` }}>
+      <View
+        style={{
+          borderColor: PX.amber,
+          borderRadius: AVATAR,
+          borderWidth: 2,
+          filter: `drop-shadow(0 0 8px ${PX.amber})`,
+          height: AVATAR + 4,
+          overflow: 'hidden',
+          width: AVATAR + 4,
+        }}
+      >
         <PixelAvatar seed={seed} size={AVATAR} />
       </View>
     </View>
@@ -148,6 +158,11 @@ export function DiscoverMap({
   const style = useQuery({ queryFn: fetchStyle, queryKey: ['map-style'], retry: false, staleTime: Infinity })
   const [failed, setFailed] = useState(false)
   const camera = useRef<CameraRef>(null)
+  const selectedAt = useRef(0)
+  const select = (id: string) => {
+    selectedAt.current = Date.now()
+    onSelect(id)
+  }
   const [loaded, setLoaded] = useState(false)
   const ready = !!style.data && !failed
   const offline = style.isError || failed
@@ -203,7 +218,10 @@ export function DiscoverMap({
         compass={false}
         logo={false}
         mapStyle={style.data}
-        onPress={onClose}
+        onPress={() => {
+          // ponytail: Android fires the map press right after a marker press; ignore it for a moment
+          if (Date.now() - selectedAt.current > 400) onClose()
+        }}
         onDidFailLoadingMap={() => setFailed(true)}
         onDidFinishLoadingMap={() => setLoaded(true)}
         style={{ flex: 1 }}
@@ -217,7 +235,7 @@ export function DiscoverMap({
           onPress={(e) => {
             e.stopPropagation()
             const id = e.nativeEvent.features[0]?.properties?.id
-            if (typeof id === 'string') onSelect(id)
+            if (typeof id === 'string') select(id)
           }}
         >
           <Layer
@@ -235,7 +253,7 @@ export function DiscoverMap({
           />
         </GeoJSONSource>
         {rooms.map((room) => (
-          <Marker id={`room-${room.id}`} key={room.id} lngLat={[room.lng, room.lat]} onPress={() => onSelect(room.id)}>
+          <Marker id={`room-${room.id}`} key={room.id} lngLat={[room.lng, room.lat]} onPress={() => select(room.id)}>
             <RoomBadge count={room.memberCount} inside={insideIds.has(room.id)} />
           </Marker>
         ))}
