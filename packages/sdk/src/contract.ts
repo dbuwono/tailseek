@@ -112,7 +112,9 @@ export type SharedToken = { token: string; symbol: string; holders: number; avgH
  * holdings until the next 30-second tick. `roomPnlPct` is null below 3 members with a PnL value, and it takes a new
  * value only when it differs in at least 3 members from every value shown in the room, so it can be an older value.
  * Both are empty in a room of fewer than 3 members, and while a recount waits (up to 100 ms after a leave, a re-join
- * or a privacy change).
+ * or a privacy change). `pulsePct` is the Room Pulse: the % change of the Shared Bag since the room got it, with each
+ * holder of a token counted as the same USD amount. It is the value of the last `pulse` message, and null when the
+ * Shared Bag is empty or empty to this viewer.
  */
 export type Aggregates = {
   memberCount: number
@@ -207,6 +209,7 @@ export type WsClientMessage =
 
 export type WsServerMessage =
   | { t: 'room'; aggregates: Aggregates; members: VisibleMember[] }
+  /** The Room Pulse of `Aggregates.pulsePct`, at most every 5 seconds; `ts` in epoch milliseconds. */
   | { t: 'pulse'; roomId: string; pct: number; ts: number }
   | { t: 'pin'; address: string; dxM: number; dyM: number }
   | { t: 'wave'; waveId: string; from: string }

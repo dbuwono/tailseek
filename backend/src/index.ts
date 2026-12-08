@@ -6,6 +6,8 @@ import { openDb } from './db'
 import { loadEnv } from './env'
 import { createCoinGecko } from './metrics/coingecko'
 import { createMetrics } from './metrics/engine'
+import { createPulse } from './pulse/pulse'
+import { createPriceStream } from './pulse/stream'
 import { createLive } from './rooms/live'
 import { createHub } from './ws/hub'
 
@@ -14,9 +16,16 @@ const SWEEP_MS = 30_000
 const env = loadEnv()
 const db = openDb(env.dbPath)
 const hub = createHub()
-const live = createLive({ db, hub, now: Date.now })
+const coingecko = createCoinGecko({ apiKey: env.coingeckoApiKey })
+const pulse = createPulse({
+  openStream: (events) => createPriceStream({ apiKey: env.coingeckoApiKey, events }),
+  poll: coingecko.tokenPrices,
+  now: Date.now,
+  every: (run, ms) => void setInterval(run, ms),
+})
+const live = createLive({ db, hub, now: Date.now, pulse })
 const chain = createChain(createSolanaRpc(env.mainnetRpcUrl))
-const metrics = createMetrics({ db, coingecko: createCoinGecko({ apiKey: env.coingeckoApiKey }), now: Date.now })
+const metrics = createMetrics({ db, coingecko, now: Date.now })
 const app = createApp({ env, db, now: Date.now, chain, metrics, hub, live })
 const server = Bun.serve({ port: env.port, fetch: app.fetch, websocket: hub.websocket })
 

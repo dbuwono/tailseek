@@ -4,6 +4,7 @@ import { isInside, type Aggregates, type LatLng, type SharedToken, type VisibleM
 import { toProfile, type ProfileRow } from '../auth/profiles'
 import { iso } from '../http'
 import type { WalletMetrics } from '../metrics/engine'
+import type { Pulse } from '../pulse/pulse'
 import type { Hub } from '../ws/hub'
 import { offsetM } from './join'
 import { createRegistry, type Member, type Removal } from './registry'
@@ -11,6 +12,7 @@ import { computeAggregates, MIN_GROUP, pnlChanges, pnlParts, visibleMember } fro
 
 export type Live = ReturnType<typeof createLive>
 type Place = { center: LatLng; radiusM: number }
+type Numbers = { sharedBag: SharedToken[]; roomPnlPct: number | null; fearGreed: number | null }
 
 const PIN_INTERVAL_MS = 5_000
 const PUBLISH_DELAY_MS = 100
@@ -29,11 +31,13 @@ const PUBLISH_DELAY_MS = 100
  * fewer than 3 members shows no tick numbers, so the members who stay never see the numbers of a group that no longer
  * exists. The Shared Bag counts only what the member cards show, and the room PnL passes the gate of `gatedPnl`.
  * Limit: after new metrics, the Shared Bag can count the old holdings until the next sweep.
+ *
+ * The Room Pulse follows the Shared Bag that the room shows, and goes to the members of the room.
  */
-export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () => number }) {
+export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; now: () => number; pulse: Pulse }) {
   const registry = createRegistry()
   const dirty = new Set<string>()
-  const ticked = new Map<string, { sharedBag: SharedToken[]; roomPnlPct: number | null; fearGreed: number | null }>()
+  const ticked = new Map<string, Numbers>()
   const pnlShown = new Map<string, Map<string, string>[]>()
   const recounts = new Set<string>()
   let fearGreed: number | null = null
@@ -46,7 +50,9 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
     sharedBag: [],
     roomPnlPct: null,
     fearGreed,
-    ...(members.length >= MIN_GROUP && !recounts.has(roomId) ? ticked.get(roomId) : undefined),
+    ...(members.length >= MIN_GROUP && !recounts.has(roomId)
+      ? { ...ticked.get(roomId), pulsePct: pulse.pct(roomId) }
+      : undefined),
   })
 
   const viewOf = (roomId: string, viewer: Member, members: Member[]) => ({
@@ -65,9 +71,19 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
     const rooms = [...dirty]
     dirty.clear()
     for (const roomId of rooms) {
-      if (recounts.delete(roomId)) ticked.set(roomId, numbers(roomId))
+      if (recounts.delete(roomId)) setNumbers(roomId, numbers(roomId))
       send(roomId)
     }
+  }
+
+  /** Sets the numbers of a room and gives the pulse its Shared Bag. Without numbers the room has no pulse. */
+  function setNumbers(roomId: string, next?: Numbers) {
+    if (!next) {
+      ticked.delete(roomId)
+      return pulse.untrack(roomId)
+    }
+    ticked.set(roomId, next)
+    pulse.track(roomId, new Map(next.sharedBag.map(({ token, holders }) => [token, holders])))
   }
 
   function publish(roomId: string) {
@@ -104,13 +120,13 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
    * with the old numbers, then the new numbers at once; a room with a recount waiting gets both in one message.
    */
   function tick() {
-    for (const roomId of ticked.keys()) if (registry.count(roomId) === 0) ticked.delete(roomId)
+    for (const roomId of ticked.keys()) if (registry.count(roomId) === 0) setNumbers(roomId)
     for (const roomId of registry.rooms()) {
       const recount = recounts.delete(roomId)
       const next = numbers(roomId)
       if (JSON.stringify(next) === JSON.stringify(ticked.get(roomId))) continue
       if (dirty.delete(roomId) && !recount) send(roomId)
-      ticked.set(roomId, next)
+      setNumbers(roomId, next)
       send(roomId)
     }
   }
@@ -172,8 +188,13 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
 
   function closeMembers(roomId: string) {
     pnlShown.delete(roomId)
+    setNumbers(roomId)
     for (const member of registry.close(roomId)) notify({ roomId, profileId: member.profileId, reason: 'closed' })
   }
+
+  pulse.listen((message) => {
+    for (const member of registry.members(message.roomId)) hub.send(member.profileId, message)
+  })
 
   hub.listen({
     message(profileId, message) {
@@ -198,7 +219,7 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
      * members who left; the room PnL gate keeps its list. Returns what the joiner sees.
      */
     join(roomId: string, place: Place, row: ProfileRow, meetPoint: string | null) {
-      if (registry.count(roomId) === 0) ticked.delete(roomId)
+      if (registry.count(roomId) === 0) setNumbers(roomId)
       const member = toMember(row, meetPoint)
       const before = registry.member(roomId, row.id)
       member.pinAt = before?.pinAt ?? null
