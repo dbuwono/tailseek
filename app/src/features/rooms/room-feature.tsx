@@ -33,10 +33,12 @@ export function RoomFeature() {
   const leave = useMutation({
     mutationFn: () => authFetch(`/rooms/${id}/leave`, { method: 'POST' }),
     onSettled: () => {
+      const cached = client.getQueryData(['room', id])
       router.back()
       // After the screen is gone, so it does not flash "You left this room." while it slides away.
       setTimeout(() => {
-        client.removeQueries({ queryKey: ['room', id] })
+        // Not if you joined again meanwhile: that is a newer room.
+        if (client.getQueryData(['room', id]) === cached) client.removeQueries({ queryKey: ['room', id] })
         void client.invalidateQueries({ queryKey: ['rooms'] })
       }, 600)
     },

@@ -12,6 +12,7 @@ import {
 import { useEffect, useReducer } from 'react'
 
 import { apiFetch } from '@/features/auth/data-access/api-fetch'
+import { newestFix } from '@/features/discover/util/newest-fix'
 import type { Bbox } from '@/features/discover/util/map-bbox'
 
 const POLL_MS = 30_000
@@ -19,7 +20,8 @@ const PAGE_SIZE = 20
 export const EXPLORE_KEY = ['rooms', 'explore']
 const FIX_KEY = ['location-fix']
 
-export type SharedFix = { accuracyM: number; fix: LatLng }
+/** `at`: when the request for this fix started; an older request never replaces a newer one. */
+export type SharedFix = { accuracyM: number; at: number; fix: LatLng }
 
 /** The live public rooms in the map view. It waits for the first bbox, and keeps the last rooms on screen while a pan loads. */
 export function useMapRooms(bbox: Bbox | null) {
@@ -72,16 +74,16 @@ export function useRefreshExplore(refetch: () => unknown) {
 }
 
 /** Discover owns the one location fix; it hands it to Explore through the query cache, in memory only. */
-export function usePublishFix(fix: LatLng | undefined, accuracyM: number | undefined) {
+export function usePublishFix(fix: LatLng | undefined, accuracyM: number | undefined, at: number | undefined) {
   const client = useQueryClient()
   useEffect(() => {
-    if (fix) publishFix(client, fix, accuracyM ?? 0)
-  }, [client, fix, accuracyM])
+    if (fix) publishFix(client, { accuracyM: accuracyM ?? 0, at: at ?? Date.now(), fix })
+  }, [client, fix, accuracyM, at])
 }
 
 /** Puts a fix in the shared in-memory slot, so the map, Explore and the sheets judge "inside" on the same one. */
-export function publishFix(client: QueryClient, fix: LatLng, accuracyM: number) {
-  client.setQueryData<SharedFix>(FIX_KEY, { accuracyM, fix })
+export function publishFix(client: QueryClient, next: SharedFix) {
+  client.setQueryData<SharedFix | null>(FIX_KEY, (current) => newestFix(current, next))
 }
 
 export function useSharedFix(): SharedFix | null {

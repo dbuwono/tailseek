@@ -22,6 +22,7 @@ export function useJoinRoom(roomId: string, onJoined: () => void) {
   const join = useMutation({
     mutationFn: async (preset: Preset) => {
       if (!(await Location.getForegroundPermissionsAsync()).granted) throw new FixUnavailableError()
+      const at = Date.now()
       let timer: ReturnType<typeof setTimeout> | undefined
       const { coords, mocked } = await Promise.race([
         Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest }),
@@ -30,7 +31,7 @@ export function useJoinRoom(roomId: string, onJoined: () => void) {
         }),
       ]).finally(() => clearTimeout(timer))
       const accuracyM = coords.accuracy ?? 9999
-      publishFix(client, { lat: coords.latitude, lng: coords.longitude }, accuracyM)
+      publishFix(client, { accuracyM, at, fix: { lat: coords.latitude, lng: coords.longitude } })
       const body: JoinRequest = { accuracyM, lat: coords.latitude, lng: coords.longitude, mocked: !!mocked, preset }
       return authFetch<JoinResponse>(`/rooms/${roomId}/join`, { body })
     },

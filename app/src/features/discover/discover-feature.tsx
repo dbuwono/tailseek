@@ -48,7 +48,7 @@ export function DiscoverFeature() {
   const [recenter, setRecenter] = useState(0)
   const [mapOffline, setMapOffline] = useState(false)
 
-  usePublishFix(loc.fix, loc.accuracyM)
+  usePublishFix(loc.fix, loc.accuracyM, loc.at)
   // The join takes a more precise fix and shares it; the map judges "inside" on whichever is newest, as the server did.
   const shared = useSharedFix()
   const live = loc.status === 'ready' ? shared : null

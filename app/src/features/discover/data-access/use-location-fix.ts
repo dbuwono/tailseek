@@ -20,7 +20,12 @@ export async function askLocationPermission() {
 }
 
 /** `needs`: never asked, or asked and can ask again. `blocked`: the user chose "don't ask again"; only Settings helps. */
-type LocationFix = { accuracyM?: number; fix?: LatLng; status: 'asking' | 'blocked' | 'error' | 'needs' | 'ready' }
+type LocationFix = {
+  accuracyM?: number
+  at?: number
+  fix?: LatLng
+  status: 'asking' | 'blocked' | 'error' | 'needs' | 'ready'
+}
 
 /**
  * Checks the foreground permission without prompting, then takes one fix. The prompt only comes from `ask()`, after the
@@ -29,7 +34,8 @@ type LocationFix = { accuracyM?: number; fix?: LatLng; status: 'asking' | 'block
 export function useLocationFix() {
   const [state, setState] = useState<LocationFix>({ status: 'asking' })
   const [tick, setTick] = useState(0)
-  const [prompt, setPrompt] = useState(false)
+  // Set only by `ask()`, and used up by the next run: a refresh never shows the system dialog.
+  const prompt = useRef(false)
   const quiet = useRef(false)
   const refresh = useCallback(() => {
     quiet.current = false
@@ -39,10 +45,13 @@ export function useLocationFix() {
 
   useEffect(() => {
     let live = true
+    const at = Date.now()
+    const wantPrompt = prompt.current
+    prompt.current = false
     const set = (s: LocationFix) => live && setState(s)
     ;(async () => {
       try {
-        const { canAskAgain, granted } = prompt
+        const { canAskAgain, granted } = wantPrompt
           ? await Location.requestForegroundPermissionsAsync()
           : await Location.getForegroundPermissionsAsync()
         if (!granted) return set({ status: canAskAgain ? 'needs' : 'blocked' })
@@ -52,6 +61,7 @@ export function useLocationFix() {
         ])
         set({
           accuracyM: coords.accuracy ?? undefined,
+          at,
           fix: { lat: coords.latitude, lng: coords.longitude },
           status: 'ready',
         })
@@ -63,7 +73,7 @@ export function useLocationFix() {
     return () => {
       live = false
     }
-  }, [tick, prompt])
+  }, [tick])
 
   // Take the fix again when Discover comes back to the front and once a minute while it is there. The first run is the mount.
   const focused = useIsFocused()
@@ -83,7 +93,8 @@ export function useLocationFix() {
   /** Shows the system prompt when Android still allows it, else opens the app's settings. */
   const ask = useCallback(() => {
     if (state.status === 'blocked') return void Linking.openSettings()
-    setPrompt(true)
+    quiet.current = false
+    prompt.current = true
     setTick((n) => n + 1)
   }, [state.status])
 
