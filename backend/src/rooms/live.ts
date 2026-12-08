@@ -143,15 +143,11 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
   return {
     /**
      * Adds the member and sends the update to the room, and to the room it left. A second join of the same room keeps
-     * the pin time, so a re-join does not reset the pin limit. A member keeps its metrics when it moves. Returns what
-     * the joiner sees.
+     * the pin time, so a re-join does not reset the pin limit. Returns what the joiner sees.
      */
     join(roomId: string, place: Place, row: ProfileRow, meetPoint: string | null) {
       const member = toMember(row, meetPoint)
-      const previous = registry.roomOf(row.id)
-      const before = previous === undefined ? undefined : registry.member(previous, row.id)
-      member.pinAt = previous === roomId ? (before?.pinAt ?? null) : null
-      member.metrics = before?.metrics ?? null
+      member.pinAt = registry.member(roomId, row.id)?.pinAt ?? null
       const left = registry.join(roomId, place.center, place.radiusM, member)
       if (left !== undefined) publish(left)
       publish(roomId)

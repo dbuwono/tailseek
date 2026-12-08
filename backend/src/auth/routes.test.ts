@@ -64,7 +64,7 @@ function setup() {
 
 const errorOf = async (response: Response) => [response.status, (await response.json()).error]
 
-test('verify with a valid signature returns a token and the profile', async () => {
+test('verify with a valid signature returns a token and the profile, and starts the wallet scan', async () => {
   const t = setup()
   const wallet = await makeWallet()
   t.state.identities.set(wallet.address, { sgtMint: SGT_MINT, skrName: 'fox.skr' })
@@ -84,7 +84,7 @@ test('verify with a valid signature returns a token and the profile', async () =
   const body = await response.json()
   expect(body.token).toMatch(/^[A-Za-z0-9_-]{43}$/)
   expect(body.profile).toMatchObject({ address: wallet.address, verified: true, skrName: 'fox.skr', preset: 'ghost' })
-  await t.metrics.load(wallet.address)
+  for (let i = 0; i < 100 && t.metrics.read(wallet.address).status === 'pending'; i++) await Bun.sleep(2)
   const me = await t.me(body.token)
   expect(me.status).toBe(200)
   expect(await me.json()).toMatchObject({
