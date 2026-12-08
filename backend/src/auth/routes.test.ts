@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { createApp } from '../app'
 import type { Identity } from '../chain'
 import { openDb } from '../db'
-import { loadEnv } from '../env'
+import { makeDeps } from '../test-deps'
 
 const START = Date.parse('2026-12-08T00:00:00Z')
 const NO_IDENTITY: Identity = { sgtMint: null, skrName: null }
@@ -40,12 +40,7 @@ function setup() {
       state.chainFails ? FAILED_READ : (state.identities.get(address) ?? NO_IDENTITY),
   }
   const db = openDb(':memory:')
-  const app = createApp({
-    env: loadEnv({ COINGECKO_API_KEY: 'test-key', PUBLIC_BASE_URL: 'https://api.tailseek.test' }),
-    db,
-    now: () => state.clock,
-    chain,
-  })
+  const app = createApp(makeDeps({ db, now: () => state.clock, chain }))
   const send = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
     app.request(path, {
       method,

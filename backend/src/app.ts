@@ -7,10 +7,23 @@ import { bearerToken, readSession } from './auth/sessions'
 import type { Chain } from './chain'
 import type { Env } from './env'
 import { fail } from './http'
+import type { Live } from './rooms/live'
+import { roomRoutes } from './rooms/routes'
+import type { Hub, SocketData } from './ws/hub'
 
-export type Deps = { env: Env; db: Database; now: () => number; chain: Chain }
+export type Deps = {
+  env: Env
+  db: Database
+  now: () => number
+  chain: Chain
+  hub: Hub
+  live: Live
+}
 
-type Server = { requestIP?: (request: Request) => { address: string } | null }
+type Server = {
+  requestIP?: (request: Request) => { address: string } | null
+  upgrade?: (request: Request, options: { data: SocketData }) => boolean
+}
 
 const RATE_LIMIT = 120
 const RATE_WINDOW_MS = 60_000
@@ -73,6 +86,16 @@ export function createApp(deps: Deps) {
 
   app.get('/health', (c) => c.json({ ok: true }))
   app.route('/', authRoutes(deps))
+  app.route('/', roomRoutes(deps))
+
+  app.get('/ws', (c) => {
+    const token = c.req.query('token')
+    const session = token ? readSession(deps.db, token, deps.now()) : null
+    if (!session) return fail(c, 401, 'unauthorized', 'Sign in first.')
+    if (session.expired) return fail(c, 401, 'session_expired', 'The session is over. Sign in again.')
+    if (c.env?.upgrade?.(c.req.raw, { data: { profileId: session.profile.id } })) return new Response(null)
+    return fail(c, 400, 'bad_request', 'Send a WebSocket upgrade request.')
+  })
 
   app.notFound((c) => fail(c, 404, 'not_found', `No route for ${c.req.method} ${c.req.path}`))
   app.onError((error, c) => {
