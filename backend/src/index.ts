@@ -9,6 +9,7 @@ import { createMetrics } from './metrics/engine'
 import { createPulse } from './pulse/pulse'
 import { createPriceStream } from './pulse/stream'
 import { createLive } from './rooms/live'
+import { createMemoCheck } from './social/memo'
 import { createHub } from './ws/hub'
 
 const SWEEP_MS = 30_000
@@ -26,7 +27,8 @@ const pulse = createPulse({
 const live = createLive({ db, hub, now: Date.now, pulse })
 const chain = createChain(createSolanaRpc(env.mainnetRpcUrl))
 const metrics = createMetrics({ db, coingecko, now: Date.now })
-const app = createApp({ env, db, now: Date.now, chain, metrics, hub, live })
+const memos = createMemoCheck({ rpcUrl: env.devnetRpcUrl })
+const app = createApp({ env, db, now: Date.now, chain, metrics, hub, live, memos })
 const server = Bun.serve({ port: env.port, fetch: app.fetch, websocket: hub.websocket })
 
 setInterval(() => {

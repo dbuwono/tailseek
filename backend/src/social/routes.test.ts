@@ -5,16 +5,34 @@ import { expect, test } from 'bun:test'
 import { createApp } from '../app'
 import { createSession } from '../auth/sessions'
 import { makeDeps } from '../test-deps'
+import { handshakeMemo, type MemoResult } from './memo'
 
 const START = Date.parse('2026-12-09T10:00:00Z')
 const CENTER = { lat: -6.2, lng: 106.8166 }
 const GOOD_FIX = { lat: -6.19991, lng: 106.8166, accuracyM: 10, mocked: false }
 const MINUTE = 60_000
 
-/** A fresh app with a clock the test moves. `sent` keeps every socket message by profile. */
+type Tx = { memo: string | string[]; signer: string; failed?: boolean }
+
+/**
+ * A fresh app with a clock the test moves. `txs` is the fake devnet: a signature maps to the memos and the signer of
+ * its transaction, and `rpcDown` makes every read fail. While `gate` is set, each read waits for it. `sent` keeps
+ * every socket message by profile.
+ */
 function setup() {
-  const state = { clock: START }
-  const deps = makeDeps({ now: () => state.clock })
+  const state = { clock: START, rpcDown: false, reads: 0, gate: null as Promise<void> | null }
+  const txs = new Map<string, Tx>()
+  const memos = async (signature: string, memo: string, signer: string): Promise<MemoResult> => {
+    state.reads++
+    if (state.gate) await state.gate
+    if (state.rpcDown) return 'rpc_error'
+    const tx = txs.get(signature)
+    if (!tx) return 'not_found'
+    if (tx.failed) return 'failed'
+    if (![tx.memo].flat().includes(memo)) return 'wrong_memo'
+    return tx.signer === signer ? 'ok' : 'wrong_signer'
+  }
+  const deps = makeDeps({ now: () => state.clock, memos })
   const sent: { profileId: string; message: WsServerMessage }[] = []
   const hubSend = deps.hub.send
   deps.hub.send = (profileId, message) => {
@@ -51,7 +69,7 @@ function setup() {
     send('POST', `/rooms/${roomId}/waves`, { to: to.address }, from.token)
   const messages = (who: { id: string }, t: WsServerMessage['t']) =>
     sent.filter(({ profileId, message }) => profileId === who.id && message.t === t).map(({ message }) => message)
-  return { state, deps, send, user, room, join, wave, messages }
+  return { state, deps, txs, send, user, room, join, wave, messages }
 }
 
 const json = async (response: Response) => [response.status, await response.json()]
@@ -220,12 +238,175 @@ test('a declined wave looks pending to its sender until it expires; it and a wav
   expect(t.messages(a, 'wave_accepted')).toEqual([])
 })
 
+/** An accepted wave between `a` and `b`, and the handshake that `a` starts for it. */
+async function handshake(t: ReturnType<typeof setup>) {
+  const people = await pair(t)
+  const { waveId } = await (await t.wave(people.roomId, people.a, people.b)).json()
+  await t.send('POST', `/waves/${waveId}/accept`, undefined, people.b.token)
+  const [status, body] = await json(await t.send('POST', '/handshakes', { waveId }, people.a.token))
+  expect(status).toBe(200)
+  return { ...people, waveId, handshakeId: body.handshakeId as string, memo: body.memo as string }
+}
+
+const confirm = (t: ReturnType<typeof setup>, handshakeId: string, who: { token: string }, txSignature: unknown) =>
+  t.send('POST', `/handshakes/${handshakeId}/confirm`, { txSignature }, who.token)
+
+const SIG_A = '5'.repeat(87)
+const SIG_B = '4'.repeat(87)
+const SIG_C = '3'.repeat(87)
+
+test('a handshake needs an accepted wave of the caller, and the same wave gives the same handshake', async () => {
+  const t = setup()
+  const { a, b, roomId, waveId, handshakeId, memo } = await handshake(t)
+  expect(memo).toMatch(/^lt1:[0-9a-f]{64}$/)
+  expect(memo).not.toBe(handshakeMemo(roomId, a.address, b.address, ''))
+  expect(await json(await t.send('POST', '/handshakes', { waveId }, b.token))).toEqual([200, { handshakeId, memo }])
+  const stranger = t.user()
+  expect(await errorOf(await t.send('POST', '/handshakes', { waveId }, stranger.token))).toEqual([404, 'not_found'])
+  const c = t.user()
+  await t.join(roomId, c)
+  const pending = (await (await t.wave(roomId, c, a)).json()).waveId
+  expect(await errorOf(await t.send('POST', '/handshakes', { waveId: pending }, a.token))).toEqual([404, 'not_found'])
+  const row = t.deps.db.query('select salt from handshakes where id = ?').get(handshakeId) as { salt: string }
+  expect(row.salt).toMatch(/^[0-9a-f]{32}$/)
+  expect(memo).toBe(handshakeMemo(roomId, a.address, b.address, row.salt))
+})
+
+test('people who blocked each other after the accept cannot start a handshake', async () => {
+  const t = setup()
+  const { a, b, roomId } = await pair(t)
+  const { waveId } = await (await t.wave(roomId, a, b)).json()
+  await t.send('POST', `/waves/${waveId}/accept`, undefined, b.token)
+  t.deps.db.run('insert into blocks (blocker_profile_id, blocked_address, created_at) values (?, ?, ?)', [
+    b.id,
+    a.address,
+    'now',
+  ])
+  expect(await errorOf(await t.send('POST', '/handshakes', { waveId }, a.token))).toEqual([404, 'not_found'])
+})
+
+test('the handshake completes when both signed the memo, and both people hear it', async () => {
+  const t = setup()
+  const { a, b, handshakeId, memo } = await handshake(t)
+  t.txs.set(SIG_A, { memo, signer: a.address })
+  t.txs.set(SIG_B, { memo, signer: b.address })
+  expect(await json(await confirm(t, handshakeId, a, SIG_A))).toEqual([200, { status: 'waiting' }])
+  expect(await json(await confirm(t, handshakeId, b, SIG_B))).toEqual([200, { status: 'complete' }])
+  expect(t.messages(a, 'handshake')).toEqual([
+    { t: 'handshake', handshakeId, status: 'waiting' },
+    { t: 'handshake', handshakeId, status: 'complete' },
+  ])
+  expect(t.messages(b, 'handshake')).toHaveLength(2)
+  const reads = t.state.reads
+  expect(await json(await confirm(t, handshakeId, a, SIG_A))).toEqual([200, { status: 'complete' }])
+  expect(t.state.reads).toBe(reads)
+})
+
+test('a used signature gets 409 tx_used; a signature by the other person gets 400 wrong_signer', async () => {
+  const t = setup()
+  const { a, b, handshakeId, memo } = await handshake(t)
+  t.txs.set(SIG_A, { memo, signer: a.address })
+  expect((await confirm(t, handshakeId, a, SIG_A)).status).toBe(200)
+  expect(await errorOf(await confirm(t, handshakeId, b, SIG_A))).toEqual([409, 'tx_used'])
+  t.txs.set(SIG_B, { memo, signer: a.address })
+  expect(await errorOf(await confirm(t, handshakeId, b, SIG_B))).toEqual([400, 'wrong_signer'])
+  t.txs.set(SIG_C, { memo, signer: b.address })
+  expect((await confirm(t, handshakeId, b, SIG_C)).status).toBe(200)
+  const other = await handshake(t)
+  expect(await errorOf(await confirm(t, other.handshakeId, other.a, SIG_A))).toEqual([409, 'tx_used'])
+  expect(await errorOf(await confirm(t, other.handshakeId, other.a, SIG_C))).toEqual([409, 'tx_used'])
+})
+
+test('a confirm maps each failed check to its own error', async () => {
+  const t = setup()
+  const { a, handshakeId, memo } = await handshake(t)
+  expect(await errorOf(await confirm(t, handshakeId, a, 'not a signature'))).toEqual([400, 'bad_request'])
+  expect(await errorOf(await confirm(t, handshakeId, a, '2'.repeat(70)))).toEqual([400, 'bad_request'])
+  expect(t.state.reads).toBe(0)
+  expect(await errorOf(await confirm(t, handshakeId, a, SIG_A))).toEqual([404, 'tx_not_found'])
+  t.txs.set(SIG_B, { memo, signer: a.address, failed: true })
+  expect(await errorOf(await confirm(t, handshakeId, a, SIG_B))).toEqual([400, 'bad_request'])
+  t.txs.set(SIG_A, { memo: 'lt1:other', signer: a.address })
+  expect(await errorOf(await confirm(t, handshakeId, a, SIG_A))).toEqual([400, 'bad_request'])
+  t.state.rpcDown = true
+  expect(await errorOf(await confirm(t, handshakeId, a, SIG_A))).toEqual([502, 'upstream_error'])
+  const stranger = t.user()
+  expect(await errorOf(await confirm(t, handshakeId, stranger, SIG_A))).toEqual([404, 'not_found'])
+})
+
+/**
+ * Holds every devnet read behind a gate. The returned `release` waits until `reads` reads wait at the gate, runs
+ * `meanwhile`, then lets them go.
+ */
+function hold(t: ReturnType<typeof setup>) {
+  let open = () => {}
+  t.state.gate = new Promise<void>((resolve) => (open = resolve))
+  return async (reads: number, meanwhile = () => {}) => {
+    while (t.state.reads < reads) await Bun.sleep(1)
+    meanwhile()
+    open()
+  }
+}
+
+test('two confirms of one person at the same time count once', async () => {
+  const t = setup()
+  const { a, handshakeId, memo } = await handshake(t)
+  t.txs.set(SIG_A, { memo, signer: a.address })
+  t.txs.set(SIG_B, { memo, signer: a.address })
+  const release = hold(t)
+  const both = Promise.all([confirm(t, handshakeId, a, SIG_A), confirm(t, handshakeId, a, SIG_B)])
+  await release(2)
+  expect((await both).map((response) => response.status)).toEqual([200, 200])
+  expect(t.messages(a, 'handshake')).toHaveLength(1)
+  const row = t.deps.db.query('select signature_a from handshakes where id = ?').get(handshakeId)
+  expect(row).toEqual({ signature_a: SIG_A })
+})
+
+test('one transaction with two memos, sent to two handshakes at the same time, counts once', async () => {
+  const t = setup()
+  const [a, b, c] = [t.user(), t.user(), t.user()]
+  const roomId = await t.room(a)
+  for (const who of [a, b, c]) await t.join(roomId, who)
+  const start = async (to: typeof b) => {
+    const { waveId } = await (await t.wave(roomId, a, to)).json()
+    await t.send('POST', `/waves/${waveId}/accept`, undefined, to.token)
+    return (await (await t.send('POST', '/handshakes', { waveId }, a.token)).json()) as {
+      handshakeId: string
+      memo: string
+    }
+  }
+  const [withB, withC] = [await start(b), await start(c)]
+  t.txs.set(SIG_A, { memo: [withB.memo, withC.memo], signer: a.address })
+  const release = hold(t)
+  const both = Promise.all([confirm(t, withB.handshakeId, a, SIG_A), confirm(t, withC.handshakeId, a, SIG_A)])
+  await release(2)
+  expect(await Promise.all((await both).map(errorOf))).toEqual([
+    [200, undefined],
+    [409, 'tx_used'],
+  ])
+})
+
 const block = (t: ReturnType<typeof setup>, who: { id: string }, whom: { address: string }) =>
   t.deps.db.run('insert into blocks (blocker_profile_id, blocked_address, created_at) values (?, ?, ?)', [
     who.id,
     whom.address,
     'now',
   ])
+
+test('a block stops the confirm, also a block that comes during the devnet read', async () => {
+  const t = setup()
+  const { a, b, handshakeId, memo } = await handshake(t)
+  t.txs.set(SIG_A, { memo, signer: a.address })
+  t.txs.set(SIG_B, { memo, signer: b.address })
+  const release = hold(t)
+  const during = confirm(t, handshakeId, a, SIG_A)
+  await release(1, () => block(t, b, a))
+  expect(await errorOf(await during)).toEqual([404, 'not_found'])
+  const reads = t.state.reads
+  expect(await errorOf(await confirm(t, handshakeId, b, SIG_B))).toEqual([404, 'not_found'])
+  expect(t.state.reads).toBe(reads)
+  expect(t.messages(b, 'handshake')).toEqual([])
+})
 
 test('a block in the database stops a wave before the room hears of it, also to an auto-approve target', async () => {
   const t = setup()
