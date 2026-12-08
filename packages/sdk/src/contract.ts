@@ -1,0 +1,162 @@
+export type Preset = 'ghost' | 'social' | 'open'
+export type Tier = 'diamond' | 'paper' | 'rock' | 'tourist'
+export type MetricsStatus = 'pending' | 'partial' | 'ready'
+
+/** The switches of the Customize screen, in screen order. The waitlist adds `valueRange` and `photo` when they ship. */
+export const PRIVACY_FIELDS = [
+  'token',
+  'portfolioPct',
+  'holdDays',
+  'tier',
+  'drawdown',
+  'vsEntry',
+  'dipBuyer',
+  'neverSold',
+  'narrativeDna',
+  'skrName',
+  'meetPoint',
+  'pin',
+] as const
+
+export type PrivacyField = (typeof PRIVACY_FIELDS)[number]
+export type Toggles = Record<PrivacyField, boolean>
+
+const OPEN_ONLY: readonly PrivacyField[] = ['skrName', 'meetPoint', 'pin']
+
+function toggles(isOn: (field: PrivacyField) => boolean): Toggles {
+  return Object.fromEntries(PRIVACY_FIELDS.map((field) => [field, isOn(field)])) as Toggles
+}
+
+/** Default switches per preset. Social shows holdings and metrics; Open adds the fields that help find the person. */
+export const PRESET_TOGGLES: Record<Preset, Toggles> = {
+  ghost: toggles(() => false),
+  social: toggles((field) => !OPEN_ONLY.includes(field)),
+  open: toggles(() => true),
+}
+
+export type Profile = {
+  address: string
+  skrName: string | null
+  verified: boolean
+  preset: Preset
+  toggles: Toggles
+  autoApprove: boolean
+  hiddenTokens: string[]
+}
+
+/** One row of the token picker. No amount and no USD value; `holdDays` is null until the trade scan ends. */
+export type PickerHolding = { token: string; symbol: string; holdDays: number | null; isStable: boolean }
+
+export type TokenMetrics = {
+  token: string
+  symbol: string
+  portfolioPct: number
+  holdDays: number | null
+  drawdown: number | null
+  vsEntry: number | null
+  dipBuyer: boolean
+  neverSold: boolean
+  tier: Tier
+}
+
+export type NarrativeSlice = { category: string; pct: number }
+export type Badge = { id: string; earnedAt: string }
+
+export type Card = {
+  holdings: TokenMetrics[]
+  narrativeDna: NarrativeSlice[]
+  badges: Badge[]
+  metricsStatus: MetricsStatus
+}
+
+export type Room = {
+  id: string
+  name: string
+  lat: number
+  lng: number
+  radiusM: number
+  isPublic: boolean
+  closesAt: string
+}
+
+export type PublicRoom = { id: string; name: string; lat: number; lng: number; radiusM: number; memberCount: number }
+
+export type SharedToken = { token: string; symbol: string; holders: number; avgHoldDays: number | null }
+
+export type Aggregates = {
+  memberCount: number
+  ghostCount: number
+  sharedBag: SharedToken[]
+  roomPnlPct: number | null
+  fearGreed: number | null
+  pulsePct: number | null
+}
+
+export type ValueBucket = '<$100' | '$100–1K' | '$1K–10K' | '$10K–100K' | '$100K+'
+
+/** One member as one viewer sees it. A field is absent when the member's switch or the viewer's rights hide it. */
+export type VisibleMember = {
+  address: string
+  preset: 'social' | 'open'
+  verified: boolean
+  skrName?: string | null
+  meetPoint?: string
+  pinOn?: boolean
+  holdings: Partial<TokenMetrics>[]
+  narrativeDna?: NarrativeSlice[]
+  valueRange?: ValueBucket
+}
+
+export type Contact = { address: string; skrName: string | null; meetPoint: string | null }
+export type Quest = { id: string; title: string; progress: number; target: number; badge: string }
+
+export type CreateRoomRequest = { name: string; lat: number; lng: number; radiusM: number; isPublic: boolean }
+export type JoinRequest = {
+  lat: number
+  lng: number
+  accuracyM: number
+  mocked: boolean
+  preset: Preset
+  meetPoint?: string
+}
+export type PrivacyUpdate = { preset: Preset; toggles: Partial<Toggles>; autoApprove: boolean; hiddenTokens: string[] }
+
+export type JoinError = 'room_closed' | 'mocked_location' | 'coarse_location' | 'outside_radius'
+
+export type ApiErrorCode =
+  | JoinError
+  | 'bad_request'
+  | 'bad_radius'
+  | 'unauthorized'
+  | 'session_expired'
+  | 'nonce_used'
+  | 'nonce_expired'
+  | 'bad_signature'
+  | 'forbidden'
+  | 'not_found'
+  | 'payload_too_large'
+  | 'rate_limited'
+  | 'too_many_waves'
+  | 'wave_expired'
+  | 'tx_used'
+  | 'wrong_signer'
+  | 'internal'
+
+/** The body of every error response. */
+export type ApiError = { error: ApiErrorCode; message: string }
+
+export type HandshakeStatus = 'waiting' | 'complete'
+export type RemovedReason = 'outside' | 'timeout' | 'closed'
+
+export type WsClientMessage =
+  { t: 'hb'; roomId: string; inside: boolean } | { t: 'pos'; roomId: string; lat: number; lng: number }
+
+export type WsServerMessage =
+  | { t: 'room'; aggregates: Aggregates; members: VisibleMember[] }
+  | { t: 'pulse'; roomId: string; pct: number; ts: number }
+  | { t: 'pin'; address: string; dxM: number; dyM: number }
+  | { t: 'wave'; waveId: string; from: string }
+  | { t: 'wave_accepted'; waveId: string; contact: Contact }
+  | { t: 'handshake'; handshakeId: string; status: HandshakeStatus }
+  | { t: 'removed'; roomId: string; reason: RemovedReason }
+  | { t: 'quest'; roomId: string; questId: string; progress: number }
