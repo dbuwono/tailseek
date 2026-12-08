@@ -8,14 +8,13 @@ import { useHandshake } from '@/features/rooms/data-access/use-handshake'
 
 /** The HANDSHAKE button of an accepted wave and where it stands: signing, waiting for the other person, or done. */
 export function HandshakeAction({ name, waveId }: { name: string; waveId: string }) {
-  const { error, phase, signature, start, status } = useHandshake(waveId)
-  const working = phase !== 'idle'
+  const { error, onDevnet, running, signature, start, status } = useHandshake(waveId)
   return (
     <View className="gap-2">
       {status === null ? (
         <PixelButton
-          disabled={working}
-          label={phase === 'signing' ? 'SIGNING…' : phase === 'confirming' ? 'CONFIRMING…' : 'HANDSHAKE'}
+          disabled={running || !onDevnet}
+          label={running ? (signature ? 'CONFIRMING…' : 'SIGNING…') : 'HANDSHAKE'}
           onPress={start}
           variant="success"
         />

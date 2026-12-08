@@ -48,3 +48,17 @@ test('the first match wins', () => {
 test('one memo among several in a transaction matches', () => {
   assert.equal(findMemoSignature([{ memo: `[5] hello; [${MEMO.length}] ${MEMO}`, signature: 's1' }], MEMO), 's1')
 })
+
+test('a failed transaction is skipped', () => {
+  const memo = `[${MEMO.length}] ${MEMO}`
+  assert.equal(
+    findMemoSignature(
+      [
+        { err: { InstructionError: [0, 'Custom'] }, memo, signature: 's1' },
+        { err: null, memo, signature: 's2' },
+      ],
+      MEMO,
+    ),
+    's2',
+  )
+})

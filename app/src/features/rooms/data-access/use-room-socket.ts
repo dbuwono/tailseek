@@ -13,7 +13,7 @@ import { AppState } from 'react-native'
 
 import { API_URL, ApiError } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
-import type { HandshakeData } from '@/features/rooms/data-access/use-handshake'
+import { type HandshakeData, keepComplete } from '@/features/rooms/data-access/use-handshake'
 import { joinWithFix } from '@/features/discover/data-access/join-with-fix'
 import { FixUnavailableError } from '@/features/discover/util/join-failure-message'
 import { type SharedFix, useSharedFix } from '@/features/discover/data-access/use-public-rooms'
@@ -189,7 +189,7 @@ export function useRoomSocket(roomId: string): { room: RoomState; send: (msg: Ws
         }
         case 'handshake':
           client.setQueriesData<HandshakeData | null>({ queryKey: ['handshake'] }, (prev) =>
-            prev?.handshakeId === msg.handshakeId ? { ...prev, status: msg.status } : prev,
+            prev?.handshakeId === msg.handshakeId ? keepComplete(prev, { ...prev, status: msg.status }) : prev,
           )
           break
         case 'removed': {

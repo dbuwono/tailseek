@@ -1,51 +1,87 @@
-import { SolanaMobileWalletAdapterError } from '@solana-mobile/mobile-wallet-adapter-protocol'
 import type { ConfirmHandshakeResponse, HandshakeResponse, HandshakeStatus } from '@tailseek/sdk'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as Haptics from 'expo-haptics'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect } from 'react'
 import { createSolanaDevnet, useMobileWallet } from '@wallet-ui/react-native-kit'
 
 import { ApiError } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
-import { createSolanaClient } from '@/features/cluster/data-access/create-solana-client'
 import { DEFAULT_CLUSTERS } from '@/features/cluster/data-access/cluster-store'
+import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { createSolanaClient, type SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 import { findMemoSignature } from '@/features/rooms/util/find-memo-signature'
-import { CONFIRM_RETRY_MS, handshakeErrorMessage, NOT_ON_DEVNET } from '@/features/rooms/util/handshake-error'
+import {
+  CONFIRM_RETRY_MS,
+  DROP_SIGNATURE_CODES,
+  handshakeErrorMessage,
+  isSessionClosed,
+  NOT_ON_DEVNET,
+} from '@/features/rooms/util/handshake-error'
 import { executeWalletSignAndSendTransaction } from '@/features/wallet/util/execute-wallet-sign-and-send-transaction'
 
 /** `status` is null from the moment the memo is signed until the server has counted it. */
 export type HandshakeData = { handshakeId: string; signature: string; status: HandshakeStatus | null }
-export type HandshakePhase = 'idle' | 'signing' | 'confirming'
+
+export const SWITCH_TO_DEVNET = 'Switch to Devnet in Settings to sign the handshake.'
 
 const DEVNET = DEFAULT_CLUSTERS.find((c) => c.id === 'solana:devnet')!
+const LOOKUP_POLLS = 3
+const LOOKUP_GAP_MS = 2000
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+const rejected = new Set<string>()
+const buzzed = new Set<string>()
+
+/** The status that stays: a finished handshake is never taken back to waiting by a late answer. */
+export function keepComplete(prev: HandshakeData | null | undefined, next: HandshakeData): HandshakeData {
+  return prev?.status === 'complete' ? prev : next
+}
 
 /** Confirms the signature, asking again after 2, 4 and 8 seconds while the server cannot see the transaction yet. */
 async function confirmWithRetry(post: () => Promise<ConfirmHandshakeResponse>): Promise<HandshakeStatus> {
-  for (const delay of [...CONFIRM_RETRY_MS, null]) {
+  const attempt = async () => {
     try {
       return (await post()).status
     } catch (error) {
-      if (!(error instanceof ApiError && error.code === 'tx_not_found')) throw error
-      if (delay === null) throw Object.assign(new Error(NOT_ON_DEVNET), { code: 'tx_not_found' })
-      await wait(delay)
+      if (error instanceof ApiError && error.code === 'tx_not_found') return null
+      throw error
     }
   }
-  throw new Error(NOT_ON_DEVNET)
+  for (const delay of CONFIRM_RETRY_MS) {
+    const status = await attempt()
+    if (status) return status
+    await wait(delay)
+  }
+  const status = await attempt()
+  if (status) return status
+  throw Object.assign(new Error(NOT_ON_DEVNET), { code: 'tx_not_found' })
+}
+
+async function lookupMemo(
+  devnet: SolanaClient,
+  address: Parameters<SolanaClient['rpc']['getSignaturesForAddress']>[0],
+  memo: string,
+) {
+  const infos = await devnet.rpc.getSignaturesForAddress(address, { limit: 10 }).send()
+  return findMemoSignature(
+    infos.filter((i) => !rejected.has(i.signature)).map((i) => ({ err: i.err, memo: i.memo, signature: i.signature })),
+    memo,
+  )
 }
 
 /**
- * The handshake of one accepted wave, kept in `['handshake', waveId]`. `start` asks for the memo, signs it on devnet
- * with the signed-in wallet account, and confirms the signature; the socket turns `waiting` into `complete`. A
- * wallet that closes its session after sending is looked up on devnet by memo before giving up. A confirm that
- * failed after signing is retried without signing again.
+ * The handshake of one accepted wave, kept in `['handshake', waveId]`. `start` asks for the memo, looks on devnet
+ * for a transaction that already carries it, signs one with the signed-in wallet account only when there is none,
+ * and confirms the signature; the socket turns `waiting` into `complete`. A wallet that closes its session after
+ * sending is looked up again a few times before giving up. A confirm that failed for a reason the next try can fix
+ * keeps the signature, so it is not signed twice. Only one run per wave, across every screen showing it.
  */
 export function useHandshake(waveId: string) {
   const client = useQueryClient()
   const { authFetch } = useSession()
   const wallet = useMobileWallet()
+  const { cluster } = useAppCluster()
   const key = ['handshake', waveId]
-  const [phase, setPhase] = useState<HandshakePhase>('idle')
+  const running = useIsMutating({ mutationKey: key }) > 0
   const { data } = useQuery<HandshakeData | null>({
     enabled: false,
     queryFn: () => Promise.resolve(null),
@@ -56,6 +92,8 @@ export function useHandshake(waveId: string) {
     const account = wallet.account
     if (!account) throw new Error('No wallet account.')
     const devnet = createSolanaClient(createSolanaDevnet({ label: DEVNET.label, url: DEVNET.url }))
+    const sent = await lookupMemo(devnet, account.address, memo)
+    if (sent) return sent
     try {
       return await executeWalletSignAndSendTransaction({
         account,
@@ -64,55 +102,59 @@ export function useHandshake(waveId: string) {
         text: memo,
       })
     } catch (error) {
-      if (!(error instanceof SolanaMobileWalletAdapterError && error.code === 'ERROR_SESSION_CLOSED')) throw error
-      const infos = await devnet.rpc.getSignaturesForAddress(account.address, { limit: 10 }).send()
-      const found = findMemoSignature(
-        infos.map((i) => ({ memo: i.memo, signature: i.signature })),
-        memo,
-      )
-      if (!found) throw error
-      return found
+      if (!isSessionClosed(error)) throw error
+      for (let i = 0; i < LOOKUP_POLLS; i++) {
+        await wait(LOOKUP_GAP_MS)
+        const found = await lookupMemo(devnet, account.address, memo)
+        if (found) return found
+      }
+      throw error
     }
   }
 
   const start = useMutation<void, Error>({
     mutationFn: async () => {
+      let current = client.getQueryData<HandshakeData | null>(key) ?? null
+      if (current?.status) return
       try {
-        let current = client.getQueryData<HandshakeData | null>(key) ?? null
-        if (current?.status) return
         if (!current) {
-          setPhase('signing')
           const { handshakeId, memo } = await authFetch<HandshakeResponse>('/handshakes', { body: { waveId } })
           const signature = await signMemo(memo)
           current = { handshakeId, signature, status: null }
           client.setQueryData<HandshakeData>(key, current)
         }
-        setPhase('confirming')
         const { handshakeId, signature } = current
         const status = await confirmWithRetry(() =>
           authFetch<ConfirmHandshakeResponse>(`/handshakes/${handshakeId}/confirm`, {
             body: { txSignature: signature },
           }),
         )
-        client.setQueryData<HandshakeData>(key, { handshakeId, signature, status })
-      } finally {
-        setPhase('idle')
+        client.setQueryData<HandshakeData | null>(key, (prev) => keepComplete(prev, { handshakeId, signature, status }))
+      } catch (error) {
+        if (error instanceof ApiError && DROP_SIGNATURE_CODES.includes(error.code) && current) {
+          rejected.add(current.signature)
+          client.setQueryData<HandshakeData | null>(key, null)
+        }
+        throw error
       }
     },
+    mutationKey: key,
   })
 
   const status = data?.status ?? null
-  const before = useRef(status)
+  const handshakeId = data?.handshakeId
   useEffect(() => {
-    if (status === 'complete' && before.current !== 'complete') {
+    if (status === 'complete' && handshakeId && !buzzed.has(handshakeId)) {
+      buzzed.add(handshakeId)
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
     }
-    before.current = status
-  }, [status])
+  }, [status, handshakeId])
 
+  const onDevnet = cluster.id === 'solana:devnet'
   return {
-    error: start.isError ? handshakeErrorMessage(start.error) : null,
-    phase,
+    error: !onDevnet ? SWITCH_TO_DEVNET : start.isError ? handshakeErrorMessage(start.error) : null,
+    onDevnet,
+    running,
     signature: data?.signature ?? null,
     start: () => start.mutate(),
     status,
