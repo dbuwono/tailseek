@@ -12,18 +12,32 @@ const average = (values: number[]) =>
   values.length === 0 ? null : Math.round(values.reduce((sum, value) => sum + value, 0) / values.length)
 
 /**
- * The room numbers. Ghost members and hidden tokens count here, because no number names a person: a token needs 3
- * holders to show, and the room PnL needs 3 members with a PnL row (one decimal). The caller sets Fear & Greed; Pulse
- * comes with B5.
+ * The holdings a member shows in its card to every viewer who may see it: none from a Ghost or with the token switch
+ * off, and never a hidden token or a stablecoin.
+ */
+function shownHoldings(member: Member): TokenMetrics[] {
+  if (member.preset === 'ghost' || !member.toggles.token) return []
+  const hidden = new Set(member.hiddenTokens)
+  return (member.metrics?.holdings ?? []).filter(
+    (holding) => !hidden.has(holding.token) && !STABLE_MINTS.has(holding.token),
+  )
+}
+
+/**
+ * The room numbers. The Shared Bag counts only what the members show in their cards, and averages hold days only of
+ * the members who show them: thus it never tells a viewer more than the cards do, not even across two ticks. A token
+ * needs 3 such holders. The room PnL counts every member with a PnL value, Ghosts included, because no card shows a
+ * PnL in USD; it needs 3 of them and has one decimal. The caller sets Fear & Greed; Pulse comes with B5.
  */
 export function computeAggregates(members: Member[]): Aggregates {
   const holders = new Map<string, { symbol: string; count: number; holdDays: number[] }>()
-  for (const holding of members.flatMap((member) => member.metrics?.holdings ?? [])) {
-    const entry = holders.get(holding.token) ?? { symbol: holding.symbol, count: 0, holdDays: [] }
-    entry.count++
-    if (holding.holdDays !== null) entry.holdDays.push(holding.holdDays)
-    holders.set(holding.token, entry)
-  }
+  for (const member of members)
+    for (const holding of shownHoldings(member)) {
+      const entry = holders.get(holding.token) ?? { symbol: holding.symbol, count: 0, holdDays: [] }
+      entry.count++
+      if (member.toggles.holdDays && holding.holdDays !== null) entry.holdDays.push(holding.holdDays)
+      holders.set(holding.token, entry)
+    }
   const sharedBag: SharedToken[] = [...holders]
     .filter(([, entry]) => entry.count >= MIN_GROUP)
     .sort(([tokenA, a], [tokenB, b]) => b.count - a.count || tokenA.localeCompare(tokenB))
@@ -68,11 +82,7 @@ export function visibleMember(viewer: Member, target: Member): VisibleMember | n
     address: target.address,
     preset: target.preset,
     verified: target.verified,
-    holdings: toggles.token
-      ? (metrics?.holdings ?? [])
-          .filter((holding) => !hidden.has(holding.token) && !STABLE_MINTS.has(holding.token))
-          .map((holding) => visibleHolding(holding, toggles))
-      : [],
+    holdings: shownHoldings(target).map((holding) => visibleHolding(holding, toggles)),
   }
   if (toggles.narrativeDna && metrics)
     shown.narrativeDna = narrativeDna(metrics.dna.filter((item) => !hidden.has(item.token)))

@@ -44,16 +44,29 @@ test('room PnL needs 3 members with a PnL row, not only 3 members', () => {
   )
 })
 
-test('a ghost and a hidden token count in aggregates but are never shown', () => {
-  const ghost = member('g', { preset: 'ghost', toggles: PRESET_TOGGLES.ghost, metrics: metrics(['bonk']) })
-  const hider = member('h', { hiddenTokens: ['bonk'], metrics: metrics(['bonk', 'wif']) })
-  const third = member('t', { metrics: metrics(['bonk']) })
-  const aggregates = computeAggregates([ghost, hider, third])
-  expect(aggregates.memberCount).toBe(3)
-  expect(aggregates.ghostCount).toBe(1)
+test('the Shared Bag counts only what cards show; the room PnL still counts a Ghost', () => {
+  const shown = ['a', 'b', 'c'].map((id) => member(id, { metrics: metrics(['bonk']) }))
+  const ghost = member('g', {
+    preset: 'ghost',
+    toggles: PRESET_TOGGLES.open,
+    metrics: metrics(['bonk', 'wif'], 400, -100),
+  })
+  const hider = member('h', { hiddenTokens: ['wif'], metrics: metrics(['wif']) })
+  const quiet = member('q', { toggles: { ...PRESET_TOGGLES.social, token: false }, metrics: metrics(['wif']) })
+  const aggregates = computeAggregates([...shown, ghost, hider, quiet])
+  expect(aggregates).toMatchObject({ memberCount: 6, ghostCount: 1, roomPnlPct: 8 })
   expect(aggregates.sharedBag.map((token) => [token.token, token.holders])).toEqual([['bonk', 3]])
-  expect(visibleMember(third, ghost)).toBeNull()
-  expect(visibleMember(third, hider)?.holdings.map((h) => h.token)).toEqual(['wif'])
+  expect(visibleMember(shown[0]!, ghost)).toBeNull()
+  expect(visibleMember(shown[0]!, hider)?.holdings).toEqual([])
+})
+
+test('the Shared Bag averages hold days only of the members who show them', () => {
+  const holder = (id: string, days: number, patch = {}) =>
+    member(id, { ...patch, metrics: { ...metrics(['bonk']), holdings: [holding('bonk', days)] } })
+  const quiet = holder('q', 300, { toggles: { ...PRESET_TOGGLES.social, holdDays: false } })
+  expect(computeAggregates([holder('a', 10), holder('b', 20), quiet]).sharedBag).toEqual([
+    { token: 'bonk', symbol: 'BONK', holders: 3, avgHoldDays: 15 },
+  ])
 })
 
 test('visibility: an unverified viewer of an Open member sees Social fields only', () => {
