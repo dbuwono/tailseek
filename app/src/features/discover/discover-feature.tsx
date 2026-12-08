@@ -1,0 +1,119 @@
+import { distanceM, type PublicRoom, type PublicRoomsResponse } from '@tailseek/sdk'
+import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { Linking, ScrollView, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+
+import { apiFetch, type ApiError } from '@/features/auth/data-access/api-fetch'
+import { useLocationFix } from '@/features/discover/data-access/use-location-fix'
+import { formatDistance } from '@/features/discover/util/format-distance'
+import { pickRoom } from '@/features/discover/util/pick-room'
+import { NightSky } from '@/features/pixel/ui/night-sky'
+import { PixelButton } from '@/features/pixel/ui/pixel-button'
+import { PixelChip } from '@/features/pixel/ui/pixel-chip'
+import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
+import { PixelText } from '@/features/pixel/ui/pixel-text'
+import { PixelToast, TaliSays } from '@/features/pixel/ui/pixel-toast'
+
+const POLL_MS = 30_000
+
+/** The Discover tab: live public rooms near you, nearest first. The map slots in above the list later. */
+export function DiscoverFeature() {
+  const insets = useSafeAreaInsets()
+  const loc = useLocationFix()
+  const [note, setNote] = useState<string | null>(null)
+  const rooms = useQuery({
+    queryFn: () => apiFetch<PublicRoomsResponse>('/rooms/public'),
+    queryKey: ['rooms', 'public'],
+    refetchInterval: POLL_MS,
+    retry: false,
+  })
+
+  const { fix, accuracyM } = loc
+  const list: PublicRoom[] = rooms.data?.rooms ?? []
+  const picked = fix ? pickRoom(list, fix, accuracyM ?? 0) : null
+  const insideIds = new Set(picked?.inside.map((r) => r.id))
+  const rows = list.map((room) => ({ distance: fix ? distanceM(fix, room) : null, room }))
+  if (fix) rows.sort((a, b) => (a.distance ?? 0) - (b.distance ?? 0))
+
+  // ponytail: toasts until create and join land, in their own tasks.
+  const create = () => setNote('Creating rooms comes next.')
+  const join = () => setNote('Joining comes next.')
+
+  return (
+    <NightSky>
+      <ScrollView
+        contentContainerClassName="gap-4 px-4"
+        contentContainerStyle={{ paddingBottom: insets.bottom + 16, paddingTop: insets.top + 32 }}
+      >
+        <View className="flex-row items-center justify-between">
+          <View className="flex-1 gap-1">
+            <PixelText variant="title">DISCOVER</PixelText>
+            <PixelText variant="small">Live rooms near you</PixelText>
+          </View>
+          <PixelButton accessibilityLabel="Create a room" icon="plus" onPress={create} variant="secondary" />
+        </View>
+
+        {note ? <PixelToast text={note} title="SOON" /> : null}
+
+        {/* ponytail: the map (react-native-maps, Google provider) lands here once the Maps key and native rebuild are in. */}
+        <PixelPanel>
+          <View className="items-center justify-center p-3" style={{ height: 220 }}>
+            <TaliSays text="The map lands here." />
+          </View>
+        </PixelPanel>
+
+        {loc.status === 'asking' ? <PixelText variant="small">Finding you…</PixelText> : null}
+        {loc.status === 'denied' ? (
+          <View className="gap-2">
+            <PixelText variant="small">
+              Allow location to see which rooms you are inside and how far they are.
+            </PixelText>
+            <PixelButton label="ALLOW LOCATION" onPress={() => void Linking.openSettings()} variant="secondary" />
+          </View>
+        ) : null}
+        {loc.status === 'error' ? (
+          <View className="gap-2">
+            <PixelText variant="small">Could not get a location fix.</PixelText>
+            <PixelButton label="RETRY" onPress={loc.refresh} variant="secondary" />
+          </View>
+        ) : null}
+
+        {rooms.isError ? (
+          <View className="gap-2">
+            <PixelToast text={(rooms.error as ApiError).message} title="CAN'T LOAD ROOMS" tone="danger" />
+            <PixelButton label="RETRY" onPress={() => void rooms.refetch()} variant="secondary" />
+          </View>
+        ) : null}
+
+        {rooms.isSuccess && list.length === 0 ? (
+          <View className="gap-3">
+            <TaliSays text="No live rooms nearby yet. Start one." />
+            <PixelButton label="CREATE A ROOM" onPress={create} />
+          </View>
+        ) : null}
+
+        {insideIds.size > 1 ? (
+          <PixelText variant="label">{`You are inside ${insideIds.size} rooms. Pick one.`}</PixelText>
+        ) : null}
+
+        {rows.map(({ distance, room }) => {
+          const inside = insideIds.has(room.id)
+          return (
+            <PixelPanel key={room.id}>
+              <View className="gap-2 p-3">
+                <PixelText variant="title">{room.name}</PixelText>
+                {distance !== null ? <PixelText variant="small">{formatDistance(distance)}</PixelText> : null}
+                <View className="flex-row gap-2">
+                  <PixelChip label={`${room.memberCount} IN`} />
+                  {inside ? <PixelChip label="INSIDE" tone="green" /> : null}
+                </View>
+                <PixelButton label={inside ? 'JOIN' : 'WATCH'} onPress={join} variant={inside ? 'primary' : 'ghost'} />
+              </View>
+            </PixelPanel>
+          )
+        })}
+      </ScrollView>
+    </NightSky>
+  )
+}
