@@ -41,7 +41,7 @@ export function pnlChanges(before: Map<string, string>, after: Map<string, strin
 
 /**
  * The room numbers. The Shared Bag counts only what the members show in their cards, and averages hold days only of
- * the members who show them: thus it never tells a viewer more than the cards do, not even across two ticks. A token
+ * the members who show them: thus it tells a viewer no more than the cards do, also across two ticks. A token
  * needs 3 such holders. The room PnL counts every member with a PnL value, Ghosts included, because no card shows a
  * PnL in USD; it needs 3 of them and has one decimal. The caller gates its changes and sets Fear & Greed; Pulse comes
  * with B5.

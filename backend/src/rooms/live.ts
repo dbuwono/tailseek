@@ -23,16 +23,19 @@ const PUBLISH_DELAY_MS = 100
  * 2 KB, so one update is about 20 MB of JSON; send diffs if a load test with holdings is too slow.
  *
  * The member and Ghost counts change at once. The numbers from holdings (`sharedBag`, `roomPnlPct`) and Fear & Greed
- * change only on the 30-second sweep. The tick first sends a waiting update with the old numbers, then the new numbers
- * in a message of their own. Thus no message changes both the counts and the holdings numbers. A room of fewer than 3
- * members shows no tick numbers, so the members who stay never see the numbers of a group that no longer exists. The
- * Shared Bag counts only what the member cards show, and the room PnL passes the gate of `gatedPnl`.
+ * change on the 30-second sweep, in a message of their own after the waiting update, so a join or new metrics never
+ * change the counts and these numbers in one message. After a leave or a privacy change, the next update carries the
+ * new numbers too (see `recount`), so the numbers never count a card that is gone. A room of fewer than 3 members
+ * shows no tick numbers, so the members who stay never see the numbers of a group that no longer exists. The Shared
+ * Bag counts only what the member cards show, and the room PnL passes the gate of `gatedPnl`. Limit: after new
+ * metrics, the Shared Bag can count the old holdings until the next sweep.
  */
 export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () => number }) {
   const registry = createRegistry()
   const dirty = new Set<string>()
   const ticked = new Map<string, { sharedBag: SharedToken[]; roomPnlPct: number | null; fearGreed: number | null }>()
   const pnlShown = new Map<string, Map<string, string>[]>()
+  const recounts = new Set<string>()
   let fearGreed: number | null = null
 
   const visibleTo = (viewer: Member, members: Member[]): VisibleMember[] =>
@@ -43,7 +46,7 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
     sharedBag: [],
     roomPnlPct: null,
     fearGreed,
-    ...(members.length >= MIN_GROUP ? ticked.get(roomId) : undefined),
+    ...(members.length >= MIN_GROUP && !recounts.has(roomId) ? ticked.get(roomId) : undefined),
   })
 
   const viewOf = (roomId: string, viewer: Member, members: Member[]) => ({
@@ -61,7 +64,10 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
   function flush() {
     const rooms = [...dirty]
     dirty.clear()
-    for (const roomId of rooms) send(roomId)
+    for (const roomId of rooms) {
+      if (recounts.delete(roomId)) ticked.set(roomId, numbers(roomId))
+      send(roomId)
+    }
   }
 
   function publish(roomId: string) {
@@ -84,21 +90,37 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
     return value
   }
 
+  /** The numbers of one room from its members now, after the room PnL gate. */
+  function numbers(roomId: string) {
+    const members = registry.members(roomId)
+    const { sharedBag, roomPnlPct } = computeAggregates(members)
+    return { sharedBag, roomPnlPct: gatedPnl(roomId, members, roomPnlPct), fearGreed }
+  }
+
   /**
    * Recomputes the numbers from holdings for every room. A room whose numbers changed gets its waiting update first,
-   * with the old numbers, then the new numbers at once.
+   * with the old numbers, then the new numbers at once; a room with a recount waiting gets both in one message.
    */
   function tick() {
     for (const roomId of ticked.keys()) if (registry.count(roomId) === 0) ticked.delete(roomId)
     for (const roomId of registry.rooms()) {
-      const members = registry.members(roomId)
-      const { sharedBag, roomPnlPct } = computeAggregates(members)
-      const next = { sharedBag, roomPnlPct: gatedPnl(roomId, members, roomPnlPct), fearGreed }
+      const recount = recounts.delete(roomId)
+      const next = numbers(roomId)
       if (JSON.stringify(next) === JSON.stringify(ticked.get(roomId))) continue
-      if (dirty.delete(roomId)) send(roomId)
+      if (dirty.delete(roomId) && !recount) send(roomId)
       ticked.set(roomId, next)
       send(roomId)
     }
+  }
+
+  /**
+   * After a member left or changed its privacy: the next update of the room carries new numbers. Until it goes out, a
+   * viewer gets no holdings numbers, so a joiner never sees a number that counts a card that is gone. A burst of
+   * changes within 100 ms makes one recount, not one per change.
+   */
+  function recount(roomId: string) {
+    recounts.add(roomId)
+    publish(roomId)
   }
 
   const notify = ({ roomId, profileId, reason }: Removal) => hub.send(profileId, { t: 'removed', roomId, reason })
@@ -157,7 +179,7 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
       const removal = registry.heartbeat(message.roomId, profileId, message.inside, now())
       if (!removal) return
       notify(removal)
-      if (removal.reason === 'outside') publish(removal.roomId)
+      if (removal.reason === 'outside') recount(removal.roomId)
     },
     open(profileId) {
       const roomId = registry.roomOf(profileId)
@@ -178,12 +200,12 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
       const member = toMember(row, meetPoint)
       member.pinAt = registry.member(roomId, row.id)?.pinAt ?? null
       const left = registry.join(roomId, place.center, place.radiusM, member)
-      if (left !== undefined) publish(left)
+      if (left !== undefined) recount(left)
       publish(roomId)
       return viewOf(roomId, member, registry.members(roomId))
     },
     leave(roomId: string, profileId: string) {
-      if (registry.leave(roomId, profileId)) publish(roomId)
+      if (registry.leave(roomId, profileId)) recount(roomId)
     },
     /**
      * Reads the profile and its blocks again for the room the profile is in, so the others see a change at once. Every
@@ -202,7 +224,7 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
         lastSeen: member.lastSeen,
         pinAt: canPin(fresh) ? member.pinAt : null,
       })
-      publish(roomId)
+      recount(roomId)
     },
     /**
      * Puts the wallet metrics on the member, in whatever room it is now. The room numbers follow at the next tick. The
