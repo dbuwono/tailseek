@@ -1,6 +1,7 @@
 import type { Aggregates, SharedToken, TokenMetrics, VisibleMember } from '@tailseek/sdk'
 
 import { STABLE_MINTS } from '../metrics/holdings'
+import { narrativeDna } from '../metrics/metrics'
 import type { Member } from './registry'
 
 const MIN_GROUP = 3
@@ -12,7 +13,7 @@ const average = (values: number[]) =>
 
 /**
  * The room numbers. Ghost members and hidden tokens count here, because no number names a person: a token needs 3
- * holders to show, and the room PnL needs 3 members with metrics. Fear & Greed and Pulse come with later tasks.
+ * holders to show, and the room PnL needs 3 members with metrics. The caller sets Fear & Greed; Pulse comes with B5.
  */
 export function computeAggregates(members: Member[]): Aggregates {
   const holders = new Map<string, { symbol: string; count: number; holdDays: number[] }>()
@@ -72,7 +73,8 @@ export function visibleMember(viewer: Member, target: Member): VisibleMember | n
           .map((holding) => visibleHolding(holding, toggles))
       : [],
   }
-  if (toggles.narrativeDna && metrics) shown.narrativeDna = metrics.narrativeDna
+  if (toggles.narrativeDna && metrics)
+    shown.narrativeDna = narrativeDna(metrics.dna.filter((item) => !hidden.has(item.token)))
   if (target.preset === 'open' && viewer.verified) {
     if (toggles.skrName) shown.skrName = target.skrName
     if (toggles.meetPoint && target.meetPoint !== null) shown.meetPoint = target.meetPoint

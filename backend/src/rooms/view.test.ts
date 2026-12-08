@@ -6,7 +6,7 @@ import { computeAggregates, visibleMember } from './view'
 
 const metrics = (tokens: string[], valueUsd = 1000, unrealizedPnlUsd = 100) => ({
   holdings: tokens.map((token) => holding(token)),
-  narrativeDna: [{ category: 'Meme', pct: 100 }],
+  dna: tokens.map((token) => ({ token, categories: [token === 'wif' ? 'Dog' : 'Meme'], valueUsd: 100 })),
   valueUsd,
   unrealizedPnlUsd,
 })
@@ -90,6 +90,16 @@ test('visibility: a switched-off metric is absent, and the token switch hides ev
   expect(shown).not.toHaveProperty('narrativeDna')
   const hidden = member('h', { toggles: { ...PRESET_TOGGLES.social, token: false }, metrics: metrics(['bonk']) })
   expect(visibleMember(member('v'), hidden)!.holdings).toEqual([])
+})
+
+test('narrative DNA comes only from the holdings that are not hidden', () => {
+  const viewer = member('v')
+  expect(visibleMember(viewer, member('a', { metrics: metrics(['bonk', 'wif']) }))?.narrativeDna).toEqual([
+    { category: 'Dog', pct: 50 },
+    { category: 'Meme', pct: 50 },
+  ])
+  const hider = member('h', { hiddenTokens: ['bonk'], metrics: metrics(['bonk', 'wif']) })
+  expect(visibleMember(viewer, hider)?.narrativeDna).toEqual([{ category: 'Dog', pct: 100 }])
 })
 
 test('visibility: a blocked pair sees nothing of each other, in both directions, and nobody sees themselves', () => {

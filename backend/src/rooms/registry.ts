@@ -1,12 +1,6 @@
-import type { LatLng, NarrativeSlice, Preset, RemovedReason, TokenMetrics, Toggles } from '@tailseek/sdk'
+import type { LatLng, Preset, RemovedReason, Toggles } from '@tailseek/sdk'
 
-/** The numbers the metrics engine gives for one member. Only aggregates read `valueUsd` and `unrealizedPnlUsd`. */
-export type MemberMetrics = {
-  holdings: TokenMetrics[]
-  narrativeDna: NarrativeSlice[]
-  valueUsd: number
-  unrealizedPnlUsd: number
-}
+import type { WalletMetrics } from '../metrics/engine'
 
 /**
  * One person in one room, in memory only. `meetPoint` lives here and never in the database. `blocks` holds the
@@ -22,7 +16,7 @@ export type Member = {
   hiddenTokens: string[]
   meetPoint: string | null
   blocks: Set<string>
-  metrics: MemberMetrics | null
+  metrics: WalletMetrics | null
   lastSeen: number
   pinAt: number | null
 }
@@ -95,6 +89,7 @@ export function createRegistry() {
       return room && { center: room.center, radiusM: room.radiusM }
     },
     roomOf: (profileId: string) => roomOf.get(profileId),
+    rooms: () => [...rooms.keys()],
     count: (roomId: string) => rooms.get(roomId)?.members.size ?? 0,
   }
 }
