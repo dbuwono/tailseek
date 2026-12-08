@@ -6,6 +6,7 @@ import { View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import type { PropsWithChildren, ReactNode } from 'react'
 
+import { SessionProvider } from '@/features/auth/data-access/session-provider'
 import { ClusterProvider, useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { createClusterProps } from '@/features/cluster/data-access/create-cluster-props'
 import { ShellUiThemeStatusBar } from '@/features/shell/ui/shell-ui-theme-status-bar'
@@ -33,10 +34,12 @@ function AppWalletProviders({ children }: PropsWithChildren) {
 
   return (
     <MobileWalletProvider cluster={cluster} identity={identity}>
-      <View className="flex-1 bg-background">
-        {children}
-        <ShellUiThemeStatusBar />
-      </View>
+      <SessionProvider>
+        <View className="flex-1 bg-background">
+          {children}
+          <ShellUiThemeStatusBar />
+        </View>
+      </SessionProvider>
     </MobileWalletProvider>
   )
 }

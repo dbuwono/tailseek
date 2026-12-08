@@ -4,6 +4,7 @@ import { Link } from 'expo-router'
 import { Button } from 'heroui-native/button'
 import { View } from 'react-native'
 
+import { useSession } from '@/features/auth/data-access/session-provider'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
 import { WalletFeatureBalance } from '@/features/wallet/wallet-feature-balance'
@@ -16,10 +17,11 @@ export function WalletFeatureConnected({
   wallet: ReturnType<typeof useMobileWallet>
 }) {
   const { tintColor } = useTheme()
+  const { signOut } = useSession()
 
   return (
     <View className="gap-6">
-      <WalletFeatureAccount account={account} disconnect={wallet.disconnect} />
+      <WalletFeatureAccount account={account} disconnect={signOut} />
       <WalletFeatureBalance account={account} />
       <Link asChild href="./activity">
         <Button variant="outline">
