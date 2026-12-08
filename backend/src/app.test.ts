@@ -3,12 +3,10 @@ import { expect, test } from 'bun:test'
 import { createApp } from './app'
 import { createSession } from './auth/sessions'
 import { openDb } from './db'
-import { loadEnv } from './env'
+import { makeDeps } from './test-deps'
 
 const minute = 60_000
-const NO_CHAIN = { readIdentity: async () => ({ sgtMint: null, skrName: null }) }
-const makeApp = (now: () => number = () => 0, db = openDb(':memory:')) =>
-  createApp({ env: loadEnv({ COINGECKO_API_KEY: 'test-key' }), db, now, chain: NO_CHAIN })
+const makeApp = (now: () => number = () => 0, db = openDb(':memory:')) => createApp(makeDeps({ db, now }))
 
 /** Two live sessions for one profile, and one for a second profile, made straight in the database. */
 function withSessions() {

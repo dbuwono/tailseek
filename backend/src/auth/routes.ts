@@ -27,10 +27,11 @@ function parseOutput(value: unknown): SignInOutputBody | null {
 }
 
 /**
- * Sign-in (`/auth/nonce`, `/auth/verify`) and the signed-in profile (`/me`, `/me/privacy`). Verify reads only the
- * nonce from `signInInput`; everything else comes from the stored copy.
+ * Sign-in (`/auth/nonce`, `/auth/verify`) and the signed-in profile (`/me`, `/me/privacy`). Verify
+ * reads only the nonce from `signInInput`; everything else comes from the stored copy. A privacy change reaches the
+ * room the user is in at once.
  */
-export function authRoutes({ db, env, now, chain }: Deps) {
+export function authRoutes({ db, env, now, chain, live }: Deps) {
   const app = new Hono<AuthEnv>()
   const session = requireSession(db, now)
 
@@ -64,7 +65,9 @@ export function authRoutes({ db, env, now, chain }: Deps) {
   app.put('/me/privacy', session, async (c) => {
     const update = parsePrivacyUpdate(await readJson(c))
     if (!update) return fail(c, 400, 'bad_request', 'Send preset, toggles, autoApprove and hiddenTokens.')
-    return c.json({ profile: toProfile(updatePrivacy(db, c.var.profile.id, update)) })
+    const row = updatePrivacy(db, c.var.profile.id, update)
+    live.updateProfile(row)
+    return c.json({ profile: toProfile(row) })
   })
 
   return app

@@ -26,7 +26,8 @@ export type ProfileRow = {
 const MAX_HIDDEN_TOKENS = 200
 const FIELDS = new Set<string>(PRIVACY_FIELDS)
 
-const isPreset = (value: unknown): value is Preset => typeof value === 'string' && Object.hasOwn(PRESET_TOGGLES, value)
+export const isPreset = (value: unknown): value is Preset =>
+  typeof value === 'string' && Object.hasOwn(PRESET_TOGGLES, value)
 
 /**
  * The contract view of a row. The row stores only the switches the user sent; the others take the preset defaults

@@ -1,0 +1,360 @@
+import { getAddressDecoder } from '@solana/kit'
+import type { WsServerMessage } from '@tailseek/sdk'
+import { afterEach, expect, spyOn, test } from 'bun:test'
+
+import { createApp } from '../app'
+import { createSession } from '../auth/sessions'
+import { makeDeps } from '../test-deps'
+
+const START = Date.parse('2026-12-09T10:00:00Z')
+const CENTER = { lat: -6.2, lng: 106.8166 }
+const METERS_PER_DEGREE = 111_194.93
+const north = (meters: number) => ({ lat: CENTER.lat + meters / METERS_PER_DEGREE, lng: CENTER.lng })
+const GOOD_FIX = { ...north(10), accuracyM: 10, mocked: false }
+
+const servers: { stop(force?: boolean): void }[] = []
+afterEach(() => servers.splice(0).forEach((server) => server.stop(true)))
+
+/** A fresh app with a clock the test moves, and helpers that act as signed-in users. */
+function setup() {
+  const state = { clock: START }
+  const deps = makeDeps({ now: () => state.clock })
+  const app = createApp(deps)
+  const send = (method: string, path: string, body?: unknown, token?: string) =>
+    app.request(path, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        'x-forwarded-for': '2.2.2.2',
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  const user = (verified = false) => {
+    const id = crypto.randomUUID()
+    const address: string = getAddressDecoder().decode(crypto.getRandomValues(new Uint8Array(32)))
+    deps.db.run('insert into profiles (id, address, sgt_mint, created_at) values (?, ?, ?, ?)', [
+      id,
+      address,
+      verified ? `mint-${id}` : null,
+      'now',
+    ])
+    return { id, address, token: createSession(deps.db, id, state.clock) }
+  }
+  const createRoom = async (token: string, patch: Record<string, unknown> = {}) => {
+    const body = { name: 'Solana meetup', ...CENTER, radiusM: 50, isPublic: true, ...patch }
+    return (await (await send('POST', '/rooms', body, token)).json()).roomId as string
+  }
+  const join = (roomId: string, token: string, patch: Record<string, unknown> = {}) =>
+    send('POST', `/rooms/${roomId}/join`, { ...GOOD_FIX, preset: 'social', ...patch }, token)
+  const serve = () => {
+    const server = Bun.serve({ port: 0, fetch: app.fetch, websocket: deps.hub.websocket })
+    servers.push(server)
+    return server.url.host
+  }
+  return { state, deps, send, user, createRoom, join, serve }
+}
+
+const errorOf = async (response: Response) => [response.status, (await response.json()).error]
+
+/** A WebSocket client that keeps every message, so a test can wait for one or check that none came. */
+async function connect(host: string, token: string) {
+  const ws = new WebSocket(`ws://${host}/ws?token=${token}`)
+  const inbox: WsServerMessage[] = []
+  ws.onmessage = (event) => inbox.push(JSON.parse(String(event.data)))
+  await new Promise((resolve, reject) => {
+    ws.onopen = resolve
+    ws.onerror = reject
+  })
+  const until = async (match: (message: WsServerMessage) => boolean, ms = 1500) => {
+    for (const end = Date.now() + ms; Date.now() < end; await Bun.sleep(10)) {
+      const found = inbox.find(match)
+      if (found) return found
+    }
+    throw new Error(`no matching message; got ${JSON.stringify(inbox)}`)
+  }
+  const none = async (match: (message: WsServerMessage) => boolean) => {
+    await Bun.sleep(150)
+    expect(inbox.filter(match)).toEqual([])
+  }
+  return { ws, inbox, until, none, say: (message: unknown) => ws.send(JSON.stringify(message)) }
+}
+
+test('a room gets a 128-bit ID and a URL, and a public room appears on the map list', async () => {
+  const t = setup()
+  const host = t.user()
+  const response = await t.send(
+    'POST',
+    '/rooms',
+    { name: 'Solana meetup', ...CENTER, radiusM: 50, isPublic: true },
+    host.token,
+  )
+  expect(response.status).toBe(200)
+  const { roomId, url } = await response.json()
+  expect(roomId).toMatch(/^[0-9a-f]{32}$/)
+  expect(url).toBe(`https://api.tailseek.test/r/${roomId}`)
+  const list = await (await t.send('GET', '/rooms/public')).json()
+  expect(list.rooms).toEqual([{ id: roomId, name: 'Solana meetup', ...CENTER, radiusM: 50, memberCount: 0 }])
+})
+
+test('a radius of 49 or 501 gets 400 bad_radius; a bad name or center gets 400 bad_request', async () => {
+  const t = setup()
+  const { token } = t.user()
+  const room = { name: 'x', ...CENTER, radiusM: 50, isPublic: false }
+  for (const radiusM of [49, 501, 50.5, '100'])
+    expect(await errorOf(await t.send('POST', '/rooms', { ...room, radiusM }, token))).toEqual([400, 'bad_radius'])
+  for (const patch of [{ name: ' ' }, { name: 'x'.repeat(61) }, { lat: 91 }, { lng: 'east' }, { isPublic: 1 }])
+    expect(await errorOf(await t.send('POST', '/rooms', { ...room, ...patch }, token))).toEqual([400, 'bad_request'])
+  expect((await t.send('POST', '/rooms', room)).status).toBe(401)
+})
+
+test('a host with 3 open rooms gets 403 forbidden on the fourth', async () => {
+  const t = setup()
+  const { token } = t.user()
+  for (let i = 0; i < 3; i++) await t.createRoom(token)
+  expect(
+    await errorOf(await t.send('POST', '/rooms', { name: 'x', ...CENTER, radiusM: 50, isPublic: true }, token)),
+  ).toEqual([403, 'forbidden'])
+})
+
+test('a join returns the room, the aggregates and the visible members, and saves the preset', async () => {
+  const t = setup()
+  const host = t.user()
+  const roomId = await t.createRoom(host.token)
+  expect((await t.join(roomId, host.token)).status).toBe(200)
+  const guest = t.user()
+  const response = await t.join(roomId, guest.token, { preset: 'open', meetPoint: '  near the stage  ' })
+  expect(response.status).toBe(200)
+  const body = await response.json()
+  expect(body.room).toMatchObject({ id: roomId, ...CENTER, radiusM: 50, isPublic: true })
+  expect(body.aggregates).toMatchObject({ memberCount: 2, ghostCount: 0 })
+  expect(body.members.map((m: { address: string }) => m.address)).toEqual([host.address])
+  expect((await (await t.send('GET', '/me', undefined, guest.token)).json()).profile.preset).toBe('open')
+})
+
+test('the join errors name the failed check', async () => {
+  const t = setup()
+  const { token } = t.user()
+  const roomId = await t.createRoom(token)
+  expect(await errorOf(await t.join(roomId, token, { ...north(200), accuracyM: 10 }))).toEqual([403, 'outside_radius'])
+  expect(await errorOf(await t.join(roomId, token, { mocked: true }))).toEqual([403, 'mocked_location'])
+  expect(await errorOf(await t.join(roomId, token, { accuracyM: 150 }))).toEqual([403, 'coarse_location'])
+  expect(await errorOf(await t.join('0'.repeat(32), token))).toEqual([404, 'not_found'])
+  for (const patch of [{ preset: 'loud' }, { lat: 'x' }, { mocked: 'no' }, { meetPoint: 'x'.repeat(81) }])
+    expect(await errorOf(await t.join(roomId, token, patch))).toEqual([400, 'bad_request'])
+})
+
+test('GET /rooms/public lists open public rooms with memberCount and never a private or closed room', async () => {
+  const t = setup()
+  const host = t.user()
+  const open = await t.createRoom(host.token)
+  await t.createRoom(host.token, { isPublic: false })
+  const closed = await t.createRoom(host.token)
+  await t.join(open, t.user().token)
+  expect((await t.send('POST', `/rooms/${closed}/close`, undefined, host.token)).status).toBe(204)
+  const { rooms } = await (await t.send('GET', '/rooms/public')).json()
+  expect(rooms.map((room: { id: string; memberCount: number }) => [room.id, room.memberCount])).toEqual([[open, 1]])
+})
+
+test('a spectator sees the aggregates of a public room and nothing of a private one', async () => {
+  const t = setup()
+  const { token } = t.user()
+  const open = await t.createRoom(token)
+  const hidden = await t.createRoom(token, { isPublic: false })
+  const response = await t.send('GET', `/rooms/${open}/public`)
+  expect(response.status).toBe(200)
+  expect(await response.json()).toMatchObject({ room: { id: open }, aggregates: { memberCount: 0 } })
+  expect(await errorOf(await t.send('GET', `/rooms/${hidden}/public`))).toEqual([404, 'not_found'])
+})
+
+test('only the host closes a room; closing deletes the center and stops joins', async () => {
+  const t = setup()
+  const host = t.user()
+  const guest = t.user()
+  const roomId = await t.createRoom(host.token)
+  expect(await errorOf(await t.send('POST', `/rooms/${roomId}/close`, undefined, guest.token))).toEqual([
+    403,
+    'forbidden',
+  ])
+  expect((await t.send('POST', `/rooms/${roomId}/close`, undefined, host.token)).status).toBe(204)
+  expect((await t.send('POST', `/rooms/${roomId}/close`, undefined, host.token)).status).toBe(204)
+  expect(t.deps.db.query('select lat, lng, closed_at from rooms where id = ?').get(roomId)).toMatchObject({
+    lat: null,
+    lng: null,
+  })
+  expect(await errorOf(await t.join(roomId, guest.token))).toEqual([410, 'room_closed'])
+})
+
+test('the sweep closes a room after 12 hours and deletes its center', async () => {
+  const t = setup()
+  const { token } = t.user()
+  const roomId = await t.createRoom(token)
+  t.state.clock += 12 * 3_600_000 - 1
+  t.deps.live.sweep()
+  expect(t.deps.db.query('select closed_at from rooms where id = ?').get(roomId)).toEqual({ closed_at: null })
+  t.state.clock += 1
+  t.deps.live.sweep()
+  expect(t.deps.db.query('select lat, closed_at from rooms where id = ?').get(roomId)).toEqual({
+    lat: null,
+    closed_at: new Date(t.state.clock).toISOString(),
+  })
+})
+
+test('member details: only for members of the same room, never for a ghost', async () => {
+  const t = setup()
+  const host = t.user()
+  const ghost = t.user()
+  const outsider = t.user()
+  const roomId = await t.createRoom(host.token)
+  await t.join(roomId, host.token)
+  await t.join(roomId, ghost.token, { preset: 'ghost' })
+  expect(
+    await errorOf(await t.send('GET', `/rooms/${roomId}/members/${host.address}`, undefined, outsider.token)),
+  ).toEqual([403, 'forbidden'])
+  expect(
+    await errorOf(await t.send('GET', `/rooms/${roomId}/members/${ghost.address}`, undefined, host.token)),
+  ).toEqual([404, 'not_found'])
+  const shown = await t.send('GET', `/rooms/${roomId}/members/${host.address}`, undefined, ghost.token)
+  expect(await shown.json()).toMatchObject({ address: host.address, preset: 'social', holdings: [] })
+})
+
+test('the join request body never reaches the log or the database', async () => {
+  const t = setup()
+  const { token } = t.user()
+  const roomId = await t.createRoom(token)
+  const lines: string[] = []
+  const spy = spyOn(console, 'log').mockImplementation((...parts: unknown[]) => void lines.push(parts.join(' ')))
+  const fix = { lat: -6.200012345, lng: 106.816654321, accuracyM: 12.3456, mocked: false, meetPoint: 'blue door' }
+  await t.join(roomId, token, fix)
+  spy.mockRestore()
+  const logged = lines.join('\n')
+  const stored = JSON.stringify(
+    ['profiles', 'rooms', 'sessions'].map((table) => t.deps.db.query(`select * from ${table}`).all()),
+  )
+  for (const secret of ['6.200012345', '106.816654321', '12.3456', 'blue door']) {
+    expect(logged).not.toContain(secret)
+    expect(stored).not.toContain(secret)
+  }
+})
+
+test('a WebSocket without a live session gets 401', async () => {
+  const t = setup()
+  const server = t.serve()
+  for (const query of ['', '?token=nope'])
+    expect((await fetch(`http://${server}/ws${query}`, { headers: { upgrade: 'websocket' } })).status).toBe(401)
+})
+
+test('hb from a profile that is not a member gets removed with reason timeout', async () => {
+  const t = setup()
+  const server = t.serve()
+  const { token } = t.user()
+  const socket = await connect(server, token)
+  socket.say({ t: 'hb', roomId: 'f'.repeat(32), inside: true })
+  expect(await socket.until((m) => m.t === 'removed')).toEqual({
+    t: 'removed',
+    roomId: 'f'.repeat(32),
+    reason: 'timeout',
+  })
+})
+
+test('a join, a leave and an inside:false heartbeat each send the room update to the others', async () => {
+  const t = setup()
+  const server = t.serve()
+  const host = t.user()
+  const guest = t.user()
+  const roomId = await t.createRoom(host.token)
+  await t.join(roomId, host.token)
+  const hostSocket = await connect(server, host.token)
+  const guestSocket = await connect(server, guest.token)
+  await t.join(roomId, guest.token)
+  const update = await hostSocket.until((m) => m.t === 'room' && m.aggregates.memberCount === 2)
+  expect(update.t === 'room' && update.members.map((m) => m.address)).toEqual([guest.address])
+  guestSocket.say({ t: 'hb', roomId, inside: false })
+  expect(await guestSocket.until((m) => m.t === 'removed')).toEqual({ t: 'removed', roomId, reason: 'outside' })
+  await hostSocket.until((m) => m.t === 'room' && m.aggregates.memberCount === 1)
+  await t.join(roomId, guest.token)
+  await hostSocket.until((m) => m.t === 'room' && m.aggregates.memberCount === 2)
+  hostSocket.inbox.length = 0
+  expect((await t.send('POST', `/rooms/${roomId}/leave`, undefined, guest.token)).status).toBe(204)
+  await hostSocket.until((m) => m.t === 'room' && m.aggregates.memberCount === 1)
+})
+
+test('silence for 5 minutes removes a member with reason timeout', async () => {
+  const t = setup()
+  const server = t.serve()
+  const { token } = t.user()
+  const roomId = await t.createRoom(token)
+  await t.join(roomId, token)
+  const socket = await connect(server, token)
+  t.state.clock += 300_001
+  t.deps.live.sweep()
+  expect(await socket.until((m) => m.t === 'removed')).toEqual({ t: 'removed', roomId, reason: 'timeout' })
+})
+
+test('closing a room sends removed closed to every member', async () => {
+  const t = setup()
+  const server = t.serve()
+  const host = t.user()
+  const guest = t.user()
+  const roomId = await t.createRoom(host.token)
+  await t.join(roomId, guest.token)
+  const socket = await connect(server, guest.token)
+  await t.send('POST', `/rooms/${roomId}/close`, undefined, host.token)
+  expect(await socket.until((m) => m.t === 'removed')).toEqual({ t: 'removed', roomId, reason: 'closed' })
+})
+
+test('a live pin goes only to verified members, only from inside the room, at most every 5 s', async () => {
+  const t = setup()
+  const server = t.serve()
+  const pinner = t.user()
+  const verified = t.user(true)
+  const unverified = t.user()
+  const roomId = await t.createRoom(pinner.token)
+  await t.join(roomId, pinner.token, { preset: 'open' })
+  await t.join(roomId, verified.token)
+  await t.join(roomId, unverified.token)
+  const pinnerSocket = await connect(server, pinner.token)
+  const verifiedSocket = await connect(server, verified.token)
+  const unverifiedSocket = await connect(server, unverified.token)
+  pinnerSocket.say({ t: 'pos', roomId, ...north(30) })
+  const pin = await verifiedSocket.until((m) => m.t === 'pin')
+  expect(pin).toMatchObject({ t: 'pin', address: pinner.address })
+  expect(pin.t === 'pin' && Math.round(pin.dyM)).toBe(30)
+  await verifiedSocket.until((m) => m.t === 'room' && m.members.some((member) => member.pinOn === true))
+  await unverifiedSocket.none((m) => m.t === 'pin')
+  verifiedSocket.inbox.length = 0
+  pinnerSocket.say({ t: 'pos', roomId, ...north(20) })
+  await verifiedSocket.none((m) => m.t === 'pin')
+  t.state.clock += 5_000
+  pinnerSocket.say({ t: 'pos', roomId, ...north(400) })
+  await verifiedSocket.none((m) => m.t === 'pin')
+})
+
+test('a Social member cannot send a pin', async () => {
+  const t = setup()
+  const server = t.serve()
+  const social = t.user()
+  const verified = t.user(true)
+  const roomId = await t.createRoom(social.token)
+  await t.join(roomId, social.token)
+  await t.join(roomId, verified.token)
+  const socialSocket = await connect(server, social.token)
+  const verifiedSocket = await connect(server, verified.token)
+  socialSocket.say({ t: 'pos', roomId, ...north(10) })
+  await verifiedSocket.none((m) => m.t === 'pin')
+})
+
+test('a privacy change while in a room updates what the others see', async () => {
+  const t = setup()
+  const server = t.serve()
+  const host = t.user()
+  const guest = t.user()
+  const roomId = await t.createRoom(host.token)
+  await t.join(roomId, host.token)
+  await t.join(roomId, guest.token)
+  const hostSocket = await connect(server, host.token)
+  const update = { preset: 'ghost', toggles: {}, autoApprove: false, hiddenTokens: [] }
+  expect((await t.send('PUT', '/me/privacy', update, guest.token)).status).toBe(200)
+  const room = await hostSocket.until((m) => m.t === 'room' && m.aggregates.ghostCount === 1)
+  expect(room.t === 'room' && room.members).toEqual([])
+})
