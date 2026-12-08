@@ -39,7 +39,18 @@
         }
       ],
       "expo-status-bar",
-      "expo-font"
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/Silkscreen-Regular.ttf",
+            "./assets/fonts/Silkscreen-Bold.ttf",
+            "./assets/fonts/PixelifySans-Regular.ttf",
+            "./assets/fonts/PixelifySans-Bold.ttf",
+            "./assets/fonts/VT323-Regular.ttf"
+          ]
+        }
+      ]
     ],
     "scheme": "tailseek",
     "slug": "tailseek",

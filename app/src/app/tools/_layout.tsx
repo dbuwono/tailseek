@@ -27,6 +27,7 @@ export default function ToolsLayout() {
           title: 'Tools',
         }}
       />
+      <Stack.Screen name="ui-kit" options={{ title: 'Pixel UI kit' }} />
       <Stack.Screen name="network" options={{ title: 'Network tools' }} />
       <Stack.Screen name="transaction" options={{ title: 'Transaction tools' }} />
       <Stack.Screen

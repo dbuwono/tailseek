@@ -3,3 +3,30 @@
 
 @import 'heroui-native/styles';
 @source '../node_modules/heroui-native/lib';
+
+/* Pixel HUD theme (spec C11). Fonts are embedded by the expo-font plugin in app.json. */
+@theme {
+  --color-px-ink: #14213d;
+  --color-px-navy: #10224a;
+  --color-px-navy-deep: #0b1324;
+  --color-px-body: #2456b8;
+  --color-px-frame: #86bff0;
+  --color-px-frame-light: #b9ddfb;
+  --color-px-frame-dark: #5b97cf;
+  --color-px-cream: #ffe7a8;
+  --color-px-paper: #fff6e5;
+  --color-px-mist: #dce8f5;
+  --color-px-led: #7cff8a;
+  --color-px-orange: #f7a24b;
+  --color-px-green: #6ccb6f;
+  --color-px-coral: #f07d6b;
+  --color-px-slate: #c7d7e8;
+  --color-px-gold: #ffc94a;
+  --color-px-check: #1d9bf0;
+
+  --font-pixel: 'Silkscreen-Regular';
+  --font-pixel-bold: 'Silkscreen-Bold';
+  --font-body: 'PixelifySans-Regular';
+  --font-body-bold: 'PixelifySans-Bold';
+  --font-led: 'VT323-Regular';
+}
