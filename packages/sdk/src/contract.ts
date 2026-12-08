@@ -69,6 +69,7 @@ export type MeResponse = { profile: Profile; metricsStatus: MetricsStatus }
 
 /** One row of the token picker. No amount and no USD value; `holdDays` is null until the trade scan ends. */
 export type PickerHolding = { token: string; symbol: string; holdDays: number | null; isStable: boolean }
+export type HoldingsResponse = { holdings: PickerHolding[] }
 
 export type TokenMetrics = {
   token: string
@@ -144,6 +145,15 @@ export type JoinRequest = {
 }
 export type PrivacyUpdate = { preset: Preset; toggles: Partial<Toggles>; autoApprove: boolean; hiddenTokens: string[] }
 
+/** `url` is the link in the room QR. */
+export type CreateRoomResponse = { roomId: string; url: string }
+/** `members` holds the other members as this caller sees them; Ghost members are only in `aggregates`. */
+export type JoinResponse = { room: Room; aggregates: Aggregates; members: VisibleMember[] }
+/** Every open public room. The app computes the distance on the phone, so no user position goes to the server. */
+export type PublicRoomsResponse = { rooms: PublicRoom[] }
+/** `GET /rooms/:id/public`: spectate a public room without signing in. */
+export type SpectateResponse = { room: Room; aggregates: Aggregates }
+
 export type JoinError = 'room_closed' | 'mocked_location' | 'coarse_location' | 'outside_radius'
 
 export type ApiErrorCode =
@@ -163,6 +173,7 @@ export type ApiErrorCode =
   | 'wave_expired'
   | 'tx_used'
   | 'wrong_signer'
+  | 'upstream_error'
   | 'internal'
 
 /** The body of every error response. */
