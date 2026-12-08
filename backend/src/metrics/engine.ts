@@ -29,8 +29,9 @@ const GLOBAL_TTL_MS = 10 * 60_000
 const SOLD_HALF = 0.5
 
 /**
- * The metrics of one wallet: its top 10 tokens without stablecoins, the inputs of Narrative DNA, and the USD value
- * and unrealized PnL of the tokens that have a PnL row. Only room aggregates read the two sums.
+ * The metrics of one wallet: the tokens of its picker rows (the top 10 balances) without stablecoins, the inputs of
+ * Narrative DNA, and the USD value and unrealized PnL of the tokens that have a PnL row. Only the room PnL reads the
+ * two sums.
  */
 export type WalletMetrics = { holdings: TokenMetrics[]; dna: DnaInput[]; valueUsd: number; unrealizedPnlUsd: number }
 export type Metrics = ReturnType<typeof createMetrics>
@@ -38,16 +39,36 @@ type Scan = { trades: Trade[]; transfers: Transfer[]; truncated: boolean }
 type Built = { status: 'ready' | 'partial'; metrics: WalletMetrics }
 type Row = { status: 'ready' | 'partial'; data: string; fetched_at: string }
 
+const EMPTY: WalletMetrics = { holdings: [], dna: [], valueUsd: 0, unrealizedPnlUsd: 0 }
+
+/** Logs a failure by its kind and place only: a message can hold the wallet address, for example in a URL. */
+const logFailure = (error: unknown) =>
+  console.error(
+    `metrics failed: ${error instanceof Error ? `${error.name} ${error.stack?.split('\n')[1]?.trim()}` : 'unknown'}`,
+  )
+
 /**
  * The metrics engine (spec section 5.4). A wallet is read once per 15 minutes, with one build in flight per wallet. A
  * Coingecko failure does not stop a build: the build keeps what it has and stores `partial` for 1 minute, so the next
- * read tries again. Without the scan, `holdDays` is null and the tiers use the reduced set. Rows older than a day
- * are deleted.
+ * read tries again. A partial build does not replace ready metrics of the last day: they stay, and the next build
+ * waits 1 minute. Without the scan, `holdDays` is null and the tiers use the reduced set. Rows older than a day are
+ * deleted. `later` runs the one retry after a partial build; tests pass their own.
  */
-export function createMetrics({ db, coingecko, now }: { db: Database; coingecko: CoinGecko; now: () => number }) {
+export function createMetrics({
+  db,
+  coingecko,
+  now,
+  later = (run, ms) => void setTimeout(run, ms).unref(),
+}: {
+  db: Database
+  coingecko: CoinGecko
+  now: () => number
+  later?: (run: () => void, ms: number) => void
+}) {
   const cache = createCache(db, now)
   const picker = createHoldingsReader({ cache, coingecko })
   const inflight = new Map<string, Promise<WalletMetrics>>()
+  const retryAt = new Map<string, number>()
 
   function stored(address: string) {
     const row = db
@@ -157,8 +178,13 @@ export function createMetrics({ db, coingecko, now }: { db: Database; coingecko:
     return { status: partial ? 'partial' : 'ready', metrics: { holdings, dna, valueUsd, unrealizedPnlUsd } }
   }
 
+  /** Stores a build. A partial build after ready metrics of the last day keeps them, and returns them. */
   function store(address: string, { status, metrics }: Built) {
     db.run('delete from wallet_metrics_cache where fetched_at <= ?', [iso(now() - KEEP_MS)])
+    if (status === 'ready') retryAt.delete(address)
+    else retryAt.set(address, now() + PARTIAL_TTL_MS)
+    const previous = stored(address)
+    if (status === 'partial' && previous?.status === 'ready') return previous.metrics
     db.run(
       'insert into wallet_metrics_cache (address, status, data, fetched_at) values (?, ?, ?, ?) on conflict (address) do update set status = excluded.status, data = excluded.data, fetched_at = excluded.fetched_at',
       [address, status, JSON.stringify(metrics), iso(now())],
@@ -166,13 +192,21 @@ export function createMetrics({ db, coingecko, now }: { db: Database; coingecko:
     return metrics
   }
 
-  /** The stored metrics, or a new build when they are older than their time to live. */
+  /**
+   * The stored metrics, or a new build when they are older than their time to live and no retry wait is on. An error
+   * that is not from Coingecko is logged and stored as an empty partial build, so a poll does not build again at once.
+   */
   function load(address: string): Promise<WalletMetrics> {
     const row = stored(address)
     if (row?.fresh) return Promise.resolve(row.metrics)
+    if (row && (retryAt.get(address) ?? 0) > now()) return Promise.resolve(row.metrics)
     const running =
       inflight.get(address) ??
       build(address)
+        .catch((error: unknown): Built => {
+          logFailure(error)
+          return { status: 'partial', metrics: EMPTY }
+        })
         .then((built) => store(address, built))
         .finally(() => inflight.delete(address))
     inflight.set(address, running)
@@ -188,11 +222,21 @@ export function createMetrics({ db, coingecko, now }: { db: Database; coingecko:
   return {
     load,
     read,
-    /** Starts a build in the background, then calls `onReady`. A failure is logged without the wallet address. */
-    start(address: string, onReady: (metrics: WalletMetrics) => void = () => {}) {
-      load(address)
-        .then(onReady)
-        .catch((error: unknown) => console.error(`metrics: ${error instanceof Error ? error.message : 'failed'}`))
+    /**
+     * Gives `onMetrics` the stored metrics at once when they are old, then loads in the background and gives it the
+     * result. After a partial build it loads once more 1 minute later. A failure is logged without the wallet address.
+     */
+    start(address: string, onMetrics: (metrics: WalletMetrics) => void = () => {}) {
+      const { status, metrics } = read(address)
+      if (metrics && status === 'pending') onMetrics(metrics)
+      const run = (retry: boolean) =>
+        load(address)
+          .then((result) => {
+            onMetrics(result)
+            if (retry && retryAt.has(address)) later(() => run(false), PARTIAL_TTL_MS)
+          })
+          .catch(logFailure)
+      run(true)
     },
     /** The picker list, with `holdDays` from the last stored scan. */
     holdings(address: string): Promise<PickerHolding[]> {

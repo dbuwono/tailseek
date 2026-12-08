@@ -532,32 +532,31 @@ test('a socket closes with code sessionExpired on its first message after the se
   expect(await socket.closed).toBe(WS_CLOSE.sessionExpired)
 })
 
-/** Every wallet holds 100 USD of BONK with 10 USD unrealized PnL; the trade scan gets 429. */
-const bonkHolders = createCoinGecko({
-  apiKey: 'test-key',
-  fetch: async (input) => {
-    const path = new URL(String(input)).pathname
-    if (path.endsWith('/balances'))
-      return Response.json({
-        data: {
-          attributes: {
-            total_value_usd: '100',
-            balances: [{ address: 'bonkmint', symbol: 'BONK', value_usd: '100', price_usd: '1' }],
+/** Every wallet holds 100 USD of one token, BONK unless `held` says otherwise, with 10 USD unrealized PnL; the trade scan gets 429. */
+const holders = (held = { address: 'bonkmint', symbol: 'BONK' }) =>
+  createCoinGecko({
+    apiKey: 'test-key',
+    fetch: async (input) => {
+      const path = new URL(String(input)).pathname
+      if (path.endsWith('/balances'))
+        return Response.json({
+          data: { attributes: { total_value_usd: '100', balances: [{ ...held, value_usd: '100', price_usd: '1' }] } },
+        })
+      if (path.endsWith('/pnl'))
+        return Response.json({
+          data: {
+            attributes: {
+              token_stats: [
+                { address: held.address, total_buy_count: 1, total_sell_count: 0, unrealized_pnl_usd: '10' },
+              ],
+            },
           },
-        },
-      })
-    if (path.endsWith('/pnl'))
-      return Response.json({
-        data: {
-          attributes: {
-            token_stats: [{ address: 'bonkmint', total_buy_count: 1, total_sell_count: 0, unrealized_pnl_usd: '10' }],
-          },
-        },
-      })
-    if (path.endsWith('/info')) return Response.json({ data: { attributes: { categories: ['Meme'] } } })
-    return new Response('slow down', { status: 429 })
-  },
-})
+        })
+      if (path.endsWith('/info')) return Response.json({ data: { attributes: { categories: ['Meme'] } } })
+      return new Response('slow down', { status: 429 })
+    },
+  })
+const bonkHolders = holders()
 
 test('a join starts the wallet scan; a 429 gives partial metrics and the join still returns 200', async () => {
   const t = setup(bonkHolders)
@@ -607,4 +606,21 @@ test('holdings numbers change only on the sweep tick; the counts change at once;
   expect((await t.send('PUT', '/me/privacy', privacy, users[3]!.token)).status).toBe(200)
   t.deps.live.sweep()
   expect(t.deps.live.aggregates(roomId).sharedBag).toMatchObject([{ holders: 4 }])
+})
+
+test('My card after the metrics expire updates the holdings that the room sees', async () => {
+  const held = { address: 'bonkmint', symbol: 'BONK' }
+  const t = setup(holders(held))
+  const [host, guest] = [t.user(), t.user()]
+  const roomId = await t.createRoom(host.token)
+  await t.join(roomId, host.token)
+  await t.join(roomId, guest.token)
+  await t.deps.metrics.load(host.address)
+  const seen = () => t.deps.live.view(roomId, guest.id, host.address).member?.holdings.map((holding) => holding.token)
+  expect(seen()).toEqual(['bonkmint'])
+  Object.assign(held, { address: 'wifmint', symbol: 'WIF' })
+  t.state.clock += 61_000
+  expect((await (await t.send('GET', '/me/card', undefined, host.token)).json()).metricsStatus).toBe('pending')
+  await t.deps.metrics.load(host.address)
+  expect(seen()).toEqual(['wifmint'])
 })

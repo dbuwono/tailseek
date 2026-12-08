@@ -1,9 +1,11 @@
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
 
 import { createApp } from '../app'
 import { createSession } from '../auth/sessions'
+import { openDb } from '../db'
 import { makeDeps } from '../test-deps'
-import { createCoinGecko, WSOL } from './coingecko'
+import { createCoinGecko, WSOL, type CoinGecko } from './coingecko'
+import { createMetrics, type WalletMetrics } from './engine'
 
 const DAY = 86_400_000
 const START = Date.UTC(2026, 11, 8, 12)
@@ -87,19 +89,24 @@ const FULL: Wallet = {
 
 /**
  * An app whose Coingecko answers from `wallet`, by path, and records each path. A trade window waits for `hold` when
- * the test passes one. `fail` gives the paths that answer 429; `endless` gives every trade page a next cursor.
+ * the test passes one. `state.fail` gives the paths that answer 429; `endless` gives every trade page a next cursor;
+ * `patch` replaces client methods. `timers` keeps each retry that the engine asks for, to run by hand.
  */
-function setup(wallet: Wallet, options: { hold?: Promise<void>; fail?: RegExp; endless?: boolean } = {}) {
+function setup(
+  wallet: Wallet,
+  options: { hold?: Promise<void>; fail?: RegExp; endless?: boolean; patch?: Partial<CoinGecko> } = {},
+) {
   const paths: string[] = []
-  const state = { clock: START }
-  const coingecko = createCoinGecko({
+  const timers: (() => void)[] = []
+  const state: { clock: number; fail?: RegExp } = { clock: START, fail: options.fail }
+  const client = createCoinGecko({
     apiKey: 'test-key',
     now: () => state.clock,
     fetch: async (input) => {
       const url = new URL(String(input))
       const path = url.pathname.replace('/api/v3', '')
       paths.push(path)
-      if (options.fail?.test(path)) return new Response('slow down', { status: 429 })
+      if (state.fail?.test(path)) return new Response('slow down', { status: 429 })
       if (path.endsWith('/balances')) {
         const total = wallet.balances.reduce((sum, row) => sum + Number(row.value_usd), 0)
         return Response.json({ data: { attributes: { total_value_usd: String(total), balances: wallet.balances } } })
@@ -125,14 +132,23 @@ function setup(wallet: Wallet, options: { hold?: Promise<void>; fail?: RegExp; e
       return Response.json({ data: { attributes: { categories: CATEGORIES[token] ?? [] } } })
     },
   })
-  const deps = makeDeps({ now: () => state.clock, coingecko })
+  const db = openDb(':memory:')
+  const coingecko = { ...client, ...options.patch }
+  const later = (run: () => void) => void timers.push(run)
+  const metrics = createMetrics({ db, coingecko, now: () => state.clock, later })
+  const deps = makeDeps({ db, now: () => state.clock, metrics })
   deps.db.run("insert into profiles (id, address, created_at) values ('p1', ?, 'now')", [OWNER])
   const token = createSession(deps.db, 'p1', START)
   const app = createApp(deps)
   const get = async (path: string) =>
     (await app.request(path, { headers: { authorization: `Bearer ${token}` } })).json()
   const count = (pattern: RegExp) => paths.filter((path) => pattern.test(path)).length
-  return { state, deps, paths, get, count }
+  return { state, deps, paths, get, count, timers }
+}
+
+/** Waits up to 200 ms for `done`, because a background build ends on its own. */
+async function until(done: () => boolean) {
+  for (let i = 0; i < 100 && !done(); i++) await Bun.sleep(2)
 }
 
 test('My card: every metric and tier from one scan; no stablecoin; a second read costs no call', async () => {
@@ -245,7 +261,7 @@ test('a 429 on the scan gives metricsStatus partial with the reduced tiers, and 
 test('a wallet with no holdings gives an empty card with metricsStatus ready and no scan', async () => {
   const t = setup({ balances: [], pnl: [], trades: [] })
   expect((await t.get('/me/card')).metricsStatus).toBe('pending')
-  for (let i = 0; i < 100 && t.deps.metrics.read(OWNER).status === 'pending'; i++) await Bun.sleep(2)
+  await until(() => t.deps.metrics.read(OWNER).status !== 'pending')
   expect(await t.get('/me/card')).toEqual({ holdings: [], narrativeDna: [], badges: [], metricsStatus: 'ready' })
   expect(t.paths.toSorted()).toEqual([`/onchain/wallets/${OWNER}/balances`, `/onchain/wallets/${OWNER}/pnl`])
 })
@@ -255,6 +271,82 @@ test('one build per wallet when many reads come at once', async () => {
   await Promise.all([t.deps.metrics.load(OWNER), t.deps.metrics.load(OWNER), t.get('/me/card')])
   expect(t.count(/\/balances$/)).toBe(1)
   expect(t.count(/\/info$/)).toBe(4)
+})
+
+test('a partial build after ready metrics keeps them, and the next build waits 1 minute', async () => {
+  const t = setup(FULL)
+  await t.deps.metrics.load(OWNER)
+  t.state.clock += 15 * 60_000
+  t.state.fail = /\/trades$/
+  const kept = await t.deps.metrics.load(OWNER)
+  expect(kept.holdings[0]).toMatchObject({ token: BONK, holdDays: 200, tier: 'diamond' })
+  const calls = t.paths.length
+  const card = await t.get('/me/card')
+  expect(card.metricsStatus).toBe('pending')
+  expect(card.holdings[0].holdDays).toBe(200)
+  await t.deps.metrics.load(OWNER)
+  expect(t.paths).toHaveLength(calls)
+  t.state.fail = undefined
+  t.state.clock += 60_000
+  await t.deps.metrics.load(OWNER)
+  expect((await t.get('/me')).metricsStatus).toBe('ready')
+  expect(t.paths.length).toBeGreaterThan(calls)
+})
+
+test('an error that is not from Coingecko stores an empty partial build, logs no address, and waits 1 minute', async () => {
+  const t = setup(FULL, {
+    patch: {
+      walletPnl: async () => {
+        throw new TypeError(`no PnL for ${OWNER}`)
+      },
+    },
+  })
+  const errors = spyOn(console, 'error').mockImplementation(() => {})
+  expect(await t.deps.metrics.load(OWNER)).toEqual({ holdings: [], dna: [], valueUsd: 0, unrealizedPnlUsd: 0 })
+  expect((await t.get('/me')).metricsStatus).toBe('partial')
+  expect(errors).toHaveBeenCalledTimes(1)
+  expect(String(errors.mock.calls[0])).toContain('TypeError')
+  expect(String(errors.mock.calls[0])).not.toContain(OWNER)
+  errors.mockRestore()
+  const calls = t.paths.length
+  await t.get('/me/card')
+  await t.deps.metrics.load(OWNER)
+  expect(t.paths).toHaveLength(calls)
+})
+
+test('start tries a partial build once more after 1 minute, and only once', async () => {
+  const t = setup(FULL, { fail: /\/trades$/ })
+  const seen: (number | null)[] = []
+  const onMetrics = (metrics: WalletMetrics) => void seen.push(metrics.holdings[0]?.holdDays ?? null)
+  t.deps.metrics.start(OWNER, onMetrics)
+  await until(() => t.timers.length > 0)
+  expect(seen).toEqual([null])
+  t.state.clock += 60_000
+  t.timers[0]!()
+  await until(() => seen.length > 1)
+  expect(seen).toEqual([null, null])
+  expect(t.timers).toHaveLength(1)
+  expect(t.count(/\/balances$/)).toBe(2)
+})
+
+test('start gives old metrics at once, then the new build, and asks no retry after a ready build', async () => {
+  const t = setup(FULL)
+  const seen: (number | null)[] = []
+  const onMetrics = (metrics: WalletMetrics) => void seen.push(metrics.holdings[0]?.holdDays ?? null)
+  t.state.fail = /\/trades$/
+  await t.deps.metrics.load(OWNER)
+  t.state.fail = undefined
+  t.state.clock += 60_000
+  t.deps.metrics.start(OWNER, onMetrics)
+  expect(seen).toEqual([null])
+  await until(() => seen.length > 1)
+  expect(seen).toEqual([null, 200])
+  t.state.clock += 15 * 60_000
+  t.deps.metrics.start(OWNER, onMetrics)
+  expect(seen).toEqual([null, 200, 200])
+  await until(() => seen.length > 3)
+  expect(seen).toEqual([null, 200, 200, 200])
+  expect(t.timers).toHaveLength(0)
 })
 
 test('a scan window of more than 10 pages leaves hold days unknown, with the reduced tiers', async () => {
