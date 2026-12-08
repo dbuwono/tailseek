@@ -4,7 +4,7 @@ import { Hono } from 'hono'
 
 import type { Deps } from '../app'
 import { fail, readJson } from '../http'
-import { pickerHoldings } from '../metrics/holdings'
+import { createHoldingsReader } from '../metrics/holdings'
 import { parsePrivacyUpdate, readMetricsStatus, signInProfile, toProfile, updatePrivacy } from './profiles'
 import { createSession, requireSession, type AuthEnv } from './sessions'
 import { isExpired, issueSignIn, takeSignIn, verifySiws } from './siws'
@@ -35,6 +35,7 @@ function parseOutput(value: unknown): SignInOutputBody | null {
 export function authRoutes({ db, env, now, chain, coingecko, live }: Deps) {
   const app = new Hono<AuthEnv>()
   const session = requireSession(db, now)
+  const holdings = createHoldingsReader({ db, coingecko, now })
 
   app.post('/auth/nonce', async (c) => {
     const body = await readJson(c)
@@ -72,8 +73,7 @@ export function authRoutes({ db, env, now, chain, coingecko, live }: Deps) {
   })
 
   app.get('/me/holdings', session, async (c) => {
-    const balances = await coingecko.walletBalances(c.var.profile.address)
-    return c.json({ holdings: pickerHoldings(balances) } satisfies HoldingsResponse)
+    return c.json({ holdings: await holdings(c.var.profile.address) } satisfies HoldingsResponse)
   })
 
   return app

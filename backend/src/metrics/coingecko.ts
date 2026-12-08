@@ -1,5 +1,5 @@
 const BASE_URL = 'https://pro-api.coingecko.com/api/v3'
-const TIMEOUT_MS = 10_000
+const TIMEOUT_MS = 8_000
 
 /** One wallet balance, without the amount: no caller needs it, so it never leaves this module. */
 export type Balance = { address: string; symbol: string; valueUsd: number }
@@ -13,7 +13,8 @@ export class UpstreamError extends Error {
 type Options = { apiKey: string; fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response> }
 
 /**
- * The Coingecko Pro client. Each call stops after 10 seconds. An error message names the call and the status only:
+ * The Coingecko Pro client. Each call stops after 8 seconds, before the 10-second idle timeout of `Bun.serve`, so the
+ * client gets 502 and not a dropped connection. An error message names the call and the status only:
  * never the key, and never the wallet address.
  */
 export function createCoinGecko({ apiKey, fetch = globalThis.fetch }: Options) {

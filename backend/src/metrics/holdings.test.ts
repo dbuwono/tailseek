@@ -39,12 +39,14 @@ function setup(reply: () => Response) {
       return reply()
     },
   })
-  const deps = makeDeps({ now: () => 0, coingecko })
+  const state = { clock: 0 }
+  const deps = makeDeps({ now: () => state.clock, coingecko })
   deps.db.run("insert into profiles (id, address, created_at) values ('p1', ?, 'now')", [OWNER])
   const token = createSession(deps.db, 'p1', 0)
+  const app = createApp(deps)
   const get = (auth = true) =>
-    createApp(deps).request('/me/holdings', { headers: auth ? { authorization: `Bearer ${token}` } : {} })
-  return { requests, get }
+    app.request('/me/holdings', { headers: auth ? { authorization: `Bearer ${token}` } : {} })
+  return { state, requests, get }
 }
 
 const balancesReply = () =>
@@ -93,4 +95,26 @@ test('a Coingecko error or an unknown body shape gives 502 upstream_error', asyn
     expect(response.status).toBe(502)
     expect((await response.json()).error).toBe('upstream_error')
   }
+})
+
+test('GET /me/holdings answers from the cache for 15 minutes, with one Coingecko call for requests at once', async () => {
+  const { state, requests, get } = setup(balancesReply)
+  const [first, second] = await Promise.all([get(), get()])
+  expect([first.status, second.status]).toEqual([200, 200])
+  expect(requests).toHaveLength(1)
+  state.clock += 15 * 60_000 - 1
+  expect((await (await get()).json()).holdings).toHaveLength(2)
+  expect(requests).toHaveLength(1)
+  state.clock += 1
+  await get()
+  expect(requests).toHaveLength(2)
+})
+
+test('a failed Coingecko call is not cached', async () => {
+  let fail = true
+  const { requests, get } = setup(() => (fail ? new Response('busy', { status: 429 }) : balancesReply()))
+  expect((await get()).status).toBe(502)
+  fail = false
+  expect((await get()).status).toBe(200)
+  expect(requests).toHaveLength(2)
 })
