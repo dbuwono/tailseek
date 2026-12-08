@@ -283,5 +283,14 @@ test('token prices come from the onchain price endpoint, 100 tokens a call, and 
 
 test('token prices of an unknown body shape are an UpstreamError', async () => {
   const { coingecko } = client(() => ({ data: { attributes: { token_prices: 'none' } } }))
-  expect(coingecko.tokenPrices(['a'])).rejects.toBeInstanceOf(UpstreamError)
+  await expect(coingecko.tokenPrices(['a'])).rejects.toBeInstanceOf(UpstreamError)
+})
+
+test('token prices use the interactive lane, so a full background minute does not hold the pulse', async () => {
+  const { coingecko, sleeps } = client((url) =>
+    url.pathname.includes('/token_price/') ? { data: { attributes: { token_prices: { a: '2' } } } } : GLOBAL,
+  )
+  await Promise.all(Array.from({ length: 350 }, () => coingecko.global()))
+  expect(await coingecko.tokenPrices(['a'])).toEqual(new Map([['a', 2]]))
+  expect(sleeps).toEqual([])
 })
