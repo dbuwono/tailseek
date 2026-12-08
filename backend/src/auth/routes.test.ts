@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import { createApp } from '../app'
 import type { Identity } from '../chain'
 import { openDb } from '../db'
+import { holding } from '../rooms/test-members'
 import { makeDeps } from '../test-deps'
 
 const START = Date.parse('2026-12-08T00:00:00Z')
@@ -59,7 +60,7 @@ function setup() {
     return (await response.json()) as { token: string; profile: Record<string, unknown> }
   }
   const me = (token: string) => send('GET', '/me', undefined, { authorization: `Bearer ${token}` })
-  return { state, db, metrics: deps.metrics, send, nonce, verify, signIn, me }
+  return { state, db, metrics: deps.metrics, live: deps.live, send, nonce, verify, signIn, me }
 }
 
 const errorOf = async (response: Response) => [response.status, (await response.json()).error]
@@ -202,6 +203,33 @@ test('a sign-in that takes the Genesis Token away updates the room of the old ho
   t.state.identities.set(b.address, { sgtMint: SGT_MINT, skrName: null })
   await t.signIn(b)
   expect(await openSeenByA()).not.toHaveProperty('meetPoint')
+})
+
+test('a sign-in gives the room the metrics of the new build', async () => {
+  const t = setup()
+  const host = await makeWallet()
+  const member = await makeWallet()
+  const sessionHost = await t.signIn(host)
+  const sessionMember = await t.signIn(member)
+  const auth = (token: string) => ({ authorization: `Bearer ${token}` })
+  const center = { lat: -6.2, lng: 106.8166 }
+  const room = { name: 'r', ...center, radiusM: 50, isPublic: false }
+  const { roomId } = await (await t.send('POST', '/rooms', room, auth(sessionHost.token))).json()
+  const fix = { ...center, accuracyM: 5, mocked: false, preset: 'social' }
+  await t.send('POST', `/rooms/${roomId}/join`, fix, auth(sessionHost.token))
+  await t.send('POST', `/rooms/${roomId}/join`, fix, auth(sessionMember.token))
+  await Bun.sleep(10)
+  const { id } = t.db.query('select id from profiles where address = ?').get(member.address) as { id: string }
+  t.live.setMetrics(id, { holdings: [holding(TOKEN)], dna: [], valueUsd: 0, unrealizedPnlUsd: 0 })
+  const tokens = async (): Promise<string[]> => {
+    const path = `/rooms/${roomId}/members/${member.address}`
+    const seen = await (await t.send('GET', path, undefined, auth(sessionHost.token))).json()
+    return seen.holdings.map((row: { token: string }) => row.token)
+  }
+  expect(await tokens()).toEqual([TOKEN])
+  await t.signIn(member)
+  for (let i = 0; i < 100 && (await tokens()).length > 0; i++) await Bun.sleep(2)
+  expect(await tokens()).toEqual([])
 })
 
 test('a successful read with no Genesis Token removes the badge', async () => {
