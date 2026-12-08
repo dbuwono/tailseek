@@ -1,10 +1,11 @@
-import type { HoldingsResponse, MeResponse, PrivacyUpdate, Profile } from '@tailseek/sdk'
+import { type HoldingsResponse, type MeResponse, PRESET_TOGGLES, type PrivacyUpdate, type Profile } from '@tailseek/sdk'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { useSession } from '@/features/auth/data-access/session-provider'
+import { rememberPicked, useSession } from '@/features/auth/data-access/session-provider'
+import { ownToggles } from '@/features/auth/util/own-toggles'
 import { pickerHiddenTokens } from '@/features/auth/util/picker-hidden-tokens'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { TaliIcon } from '@/features/pixel/ui/pixel-art'
@@ -64,12 +65,14 @@ export function AuthFeatureTokenPicker() {
     })
 
   const onContinue = () => {
-    const { autoApprove, preset, toggles } = session.profile
+    const { autoApprove, preset } = session.profile
     const off = new Set(list.filter((h) => isOff(h.token)).map((h) => h.token))
+    const hiddenTokens = pickerHiddenTokens(list, off, previous)
     save.mutate(
-      { autoApprove, hiddenTokens: pickerHiddenTokens(list, off, previous), preset, toggles },
+      { autoApprove, hiddenTokens, preset, toggles: ownToggles(session.profile, PRESET_TOGGLES[preset]) },
       {
         onSuccess: ({ profile }) => {
+          rememberPicked(session.address, hiddenTokens)
           if (latest.current) setSession({ ...latest.current, pickerDone: true, profile })
         },
       },
@@ -110,7 +113,7 @@ export function AuthFeatureTokenPicker() {
           {holdings.isSuccess && list.length === 0 ? (
             <View className="items-center gap-3 py-6">
               <TaliIcon size={80} />
-              <PixelText className="text-center">No tokens in this wallet yet. You can pick them later.</PixelText>
+              <PixelText className="text-center">No tokens in this wallet yet. Nothing to hide.</PixelText>
             </View>
           ) : null}
           {list.map((h) => (

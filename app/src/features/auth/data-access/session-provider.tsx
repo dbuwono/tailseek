@@ -15,11 +15,26 @@ export type Session = { address: string; expiresAt: number; pickerDone: boolean;
 
 const storage = createMMKV({ id: APP_STORAGE_ID })
 const sessionCache = createMmkvCache<Session>({ storage, storageKey: 'tailseek:session' })
-const pickedCache = createMmkvCache<string[]>({ storage, storageKey: 'tailseek:picked' })
+const pickedCache = createMmkvCache<Record<string, string[]>>({ storage, storageKey: 'tailseek:picked' })
 
-/** A fresh session after `/auth/verify`. */
+/** The hiddenTokens each wallet saved from the picker. An old stored array (earlier shape) counts as nothing. */
+function picked(): Record<string, string[]> {
+  const stored: unknown = pickedCache.get()
+  return stored && typeof stored === 'object' && !Array.isArray(stored) ? (stored as Record<string, string[]>) : {}
+}
+
+/** Call after the picker's save succeeded. */
+export function rememberPicked(address: string, hiddenTokens: string[]) {
+  pickedCache.set({ ...picked(), [address]: hiddenTokens })
+}
+
+/** A fresh session after `/auth/verify`. The picker is skipped only when the server still holds what this device saved. */
 export function newSession(address: string, token: string, profile: Profile): Session {
-  const pickerDone = pickedCache.get()?.includes(address) ?? false
+  const saved = picked()[address]
+  const pickerDone =
+    saved !== undefined &&
+    saved.length === profile.hiddenTokens.length &&
+    saved.every((token) => profile.hiddenTokens.includes(token))
   return { address, expiresAt: Date.now() + SESSION_TTL_MS, pickerDone, profile, token }
 }
 
@@ -34,10 +49,6 @@ export function SessionProvider({ children }: PropsWithChildren) {
   const setSession = (next: Session | null) => {
     if (next) sessionCache.set(next)
     else sessionCache.clear()
-    if (next?.pickerDone) {
-      const picked = pickedCache.get() ?? []
-      if (!picked.includes(next.address)) pickedCache.set([...picked, next.address])
-    }
     setState(next)
   }
   useEffect(() => {
