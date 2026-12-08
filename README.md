@@ -40,15 +40,27 @@ npm run android    # builds the development client and installs it
 npm run dev        # afterwards: Metro only
 ```
 
+The backend needs [Bun](https://bun.sh) and a Coingecko API key (Analyst plan or above):
+
+```bash
+cp backend/.env.example backend/.env   # then set COINGECKO_API_KEY
+cd backend
+bun run dev        # http://localhost:8787, the emulator reaches it at http://10.0.2.2:8787
+```
+
+To run the backend in Docker: `docker build -f backend/Dockerfile -t tailseek-backend .` from the repository root.
+
 The app depends on native modules, so it runs in a development build and not in Expo Go.
 
 ## Check
 
 ```bash
-npm run ci --workspace @tailseek/sdk   # SDK: typecheck, format, unit tests
-cd app
-npm run ci         # typecheck, lint, format, unit tests, dependency audit, Android bundle
+npm run check      # from the repository root: the checks of every folder
 ```
+
+Each folder also runs its own: `npm run ci` in `app/` (typecheck, lint, format, unit tests, dependency audit,
+Android bundle), `bun run ci` in `backend/` (typecheck, format, tests) and
+`npm run ci --workspace @tailseek/sdk` (typecheck, format, tests).
 
 GitHub Actions runs the same commands on every push to a branch other than `main`.
 

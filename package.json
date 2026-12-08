@@ -3,6 +3,10 @@
   "private": true,
   "workspaces": [
     "app",
+    "backend",
     "packages/*"
-  ]
+  ],
+  "scripts": {
+    "check": "npm run ci --workspaces"
+  }
 }

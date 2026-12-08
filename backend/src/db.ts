@@ -1,0 +1,111 @@
+import { Database } from 'bun:sqlite'
+import { mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
+
+/**
+ * The tables of the spec (v0.2 section 6.3) plus `badges`. Room centers are nullable because the backend deletes them
+ * when a room closes. No table holds a member position, a photo or an exact balance.
+ */
+const SCHEMA = `
+create table if not exists profiles (
+  id text primary key,
+  address text not null unique,
+  sgt_mint text unique,
+  skr_name text,
+  preset text not null default 'ghost',
+  toggles text not null default '{}',
+  auto_approve integer not null default 0,
+  hidden_tokens text not null default '[]',
+  created_at text not null
+);
+create table if not exists sessions (
+  token_hash text primary key,
+  profile_id text not null references profiles (id) on delete cascade,
+  expires_at text not null
+);
+create table if not exists nonces (
+  nonce text primary key,
+  address text not null,
+  payload text not null,
+  expires_at text not null
+);
+create table if not exists rooms (
+  id text primary key,
+  host_profile_id text not null,
+  name text not null,
+  lat real,
+  lng real,
+  radius_m integer not null check (radius_m between 50 and 500),
+  is_public integer not null,
+  created_at text not null,
+  closes_at text not null,
+  closed_at text
+);
+create table if not exists room_snapshots (
+  room_id text primary key references rooms (id),
+  recorded_at text not null,
+  data text not null
+);
+create table if not exists waves (
+  id text primary key,
+  room_id text not null references rooms (id),
+  from_profile_id text not null references profiles (id) on delete cascade,
+  to_profile_id text not null references profiles (id) on delete cascade,
+  status text not null,
+  created_at text not null
+);
+create table if not exists handshakes (
+  id text primary key,
+  wave_id text not null unique,
+  room_id text not null,
+  profile_a text references profiles (id) on delete set null,
+  profile_b text references profiles (id) on delete set null,
+  salt text not null,
+  memo text not null,
+  signature_a text unique,
+  signature_b text unique,
+  status text not null,
+  created_at text not null
+);
+create table if not exists reports (
+  id integer primary key,
+  reporter_profile_id text not null references profiles (id) on delete cascade,
+  target_address text not null,
+  room_id text,
+  reason text not null,
+  created_at text not null
+);
+create table if not exists blocks (
+  blocker_profile_id text not null references profiles (id) on delete cascade,
+  blocked_address text not null,
+  created_at text not null,
+  primary key (blocker_profile_id, blocked_address)
+);
+create table if not exists wallet_metrics_cache (
+  address text primary key,
+  status text not null,
+  data text not null,
+  fetched_at text not null
+);
+create table if not exists token_cache (
+  key text primary key,
+  data text not null,
+  expires_at text not null
+);
+create table if not exists badges (
+  profile_id text not null references profiles (id) on delete cascade,
+  badge_id text not null,
+  earned_at text not null,
+  primary key (profile_id, badge_id)
+);
+`
+
+/** Opens SQLite with WAL and foreign keys, and creates the tables that do not exist yet. */
+export function openDb(path: string): Database {
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
+  const db = new Database(path, { create: true, strict: true })
+  db.run('pragma journal_mode = wal')
+  db.run('pragma foreign_keys = on')
+  db.run(SCHEMA)
+  return db
+}
