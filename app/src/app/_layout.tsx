@@ -19,7 +19,14 @@ export default function Layout() {
   )
 }
 
-const TAB_ICONS = { '(wallet)': 'wallet', me: 'me', settings: 'settings', tools: 'tools' } as const
+// Discover is a pathless group so its index owns "/": the app opens on it. Wallet lives at /wallet.
+const TAB_ICONS = {
+  '(discover)': 'rooms',
+  me: 'me',
+  settings: 'settings',
+  tools: 'tools',
+  wallet: 'wallet',
+} as const
 
 function AppTabs() {
   const { backgroundColor } = useTheme()
@@ -33,28 +40,19 @@ function AppTabs() {
 
   return (
     <Tabs
+      // Android detaches hidden tabs by default, which tears down the map's GL surface and redraws it on return.
+      detachInactiveScreens={false}
       screenOptions={{ headerShown: false, sceneStyle: { backgroundColor }, tabBarHideOnKeyboard: true }}
       tabBar={(props) => <PixelTabBar {...props} icons={TAB_ICONS} />}
     >
+      <Tabs.Screen name="(discover)" options={{ title: 'Discover' }} />
       <Tabs.Screen name="me" options={{ title: 'Me' }} />
-      <Tabs.Screen
-        name="(wallet)"
-        options={{
-          title: 'Wallet',
-        }}
-      />
-      <Tabs.Screen
-        name="tools"
-        options={{
-          title: 'Tools',
-        }}
-      />
-      <Tabs.Screen
-        name="settings"
-        options={{
-          title: 'Settings',
-        }}
-      />
+      {/* Protected keeps these out of the tab bar and unreachable (links included) in a release build. */}
+      <Tabs.Protected guard={__DEV__}>
+        <Tabs.Screen name="wallet" options={{ title: 'Wallet' }} />
+        <Tabs.Screen name="tools" options={{ title: 'Tools' }} />
+        <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
+      </Tabs.Protected>
     </Tabs>
   )
 }

@@ -30,6 +30,12 @@
       ],
       "expo-router",
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Irbis checks that you are inside a room's circle. Your location never leaves the phone except as inside or outside."
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "android": {

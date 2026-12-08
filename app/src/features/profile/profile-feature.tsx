@@ -1,5 +1,6 @@
 import { avatarSvg, type MeResponse, type Profile } from '@tailseek/sdk'
 import { useQuery } from '@tanstack/react-query'
+import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -26,6 +27,7 @@ const PRESET_LINES: Record<Profile['preset'], string> = {
 export function ProfileFeature() {
   const { authFetch, session, setSession, signOut } = useSession()
   const insets = useSafeAreaInsets()
+  const router = useRouter()
   const [signingOut, setSigningOut] = useState(false)
   const me = useQuery({
     enabled: !!session,
@@ -99,6 +101,7 @@ export function ProfileFeature() {
         </PixelPanel>
 
         <View className="gap-2">
+          {__DEV__ ? <PixelButton label="SETTINGS" onPress={() => router.push('/settings')} variant="ghost" /> : null}
           <PixelButton
             disabled={signingOut}
             label="SIGN OUT"
