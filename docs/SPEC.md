@@ -5,7 +5,7 @@
 - Repo: https://github.com/Monk-Factory/tailseek, a monorepo for the app, the backend and this spec. It replaces `Monk-Factory/tailseek-mobile` and keeps its history. It is private now; it must be public before submission.
 - Event: Long Tail hackathon (Coingecko API x Superteam), track "Seeker Mobile Apps with Coingecko Data"
 - Deadline: 2026-12-15 23:59 UTC (2026-12-16 06:59 WIB). Results: 2026-12-22.
-- Team: Dicky owns the Expo app (repo root, `src/`). The other team member owns `backend/`, the data engine, the README and the demo video.
+- Team: Dicky owns `app/`. The other team member owns `backend/`, the data engine, the README and the demo video.
 - Language: this document uses ASD-STE100 Simplified Technical English.
 
 ## 1. Intent
@@ -67,7 +67,7 @@ The track lens is "does it only make sense on a phone". This app needs the phone
 
 ## 3. Constraints
 
-- **Template:** the app is scaffolded at the repo root with `npx solana-mobile@latest create` and the `expo-kit-wallet` template. Commit `f2fe48d` adds the untouched template: it has the same 84 files as `mobile/expo-kit-wallet` in `solana-mobile/templates`, plus `package-lock.json`. All features come after that commit.
+- **Template:** the app is scaffolded at the repo root with `npx solana-mobile@latest create` and the `expo-kit-wallet` template. Commit `f2fe48d` adds the untouched template: it has the same 84 files as `mobile/expo-kit-wallet` in `solana-mobile/templates`, plus `package-lock.json`. All features come after that commit. A later commit moves the app into `app/` (section 6.1).
 - **Public repo:** the repo is private now. Make it public before the submission, and check the full git history for secrets first. On 2026-12-08 a scan of the history found no key.
 - **Submission (from the listing):** one public GitHub repo link; the APK as a GitHub Release, linked from the README; a README with setup steps, an `.env.example` with no real keys, a "How Coingecko API is used" section, a "How Solana Mobile is used" section, and 2 to 4 screenshots or GIFs; a demo video of 3 minutes or less that shows the wallet flow. The listing rejects a template with a new skin and little else, and an integration that the README claims but the code does not have.
 - **Built during the hackathon:** only work from 2026-12-01 counts. The first commit is from 2026-12-07. Connect and sign with Fake Wallet before any feature code.
@@ -100,8 +100,8 @@ Host: a Docker host with HTTPS, for example Dokploy. The host is not decided yet
 ### 5.1 Identity and sign-in
 
 1. The app shows the Seeker Connect button when `walletAvailability()` is not `'none'`. Otherwise it uses MWA. `identity.uri` must be an `https` URL, because the Seeker wallet ends sessions for custom schemes.
-2. The backend issues a SIWS payload with a nonce. The nonce expires after 10 minutes.
-3. The wallet signs the payload. The backend checks it with `verifySignIn`, checks the domain, and burns the nonce.
+2. The backend issues the whole SIWS payload (domain, address, nonce, issued-at time), not only a nonce, and stores it. The nonce is random, made on the server, used once, and expires after 5 minutes. This follows the Solana Mobile Genesis Token guide.
+3. The wallet signs the payload. The backend checks the signature with `verifySignIn` against the stored payload, never against a copy from the request, and takes the public key from the address. Then it deletes the nonce.
 4. The backend returns a bearer session token (24 hours).
 5. The backend reads the Genesis Token with `getSeekerGenesisTokens` on mainnet. If it finds one, the profile gets the **verified** badge. The backend binds the Genesis Token mint to one profile, not to the wallet, because a Genesis Token can move between the user's own Seed Vault accounts.
 6. The backend reads the primary .skr name with `getPrimarySkrDomain`. The app always shows the short address next to the name.
@@ -281,32 +281,35 @@ Dip Buyer is a badge on top of any tier. The app shows the numbers behind every 
 
 ```
 Monk-Factory/tailseek            one GitHub repo, public at submission
-├── src/app/                     Expo Router routes (Dicky)
-├── src/features/<feature>/      data-access/, ui/, util/ (Dicky)
-├── assets/, app.json, package.json, tsconfig.json, ...   Expo app at the root
+├── app/                         Expo app from the expo-kit-wallet template (Dicky)
+│   ├── src/app/                 Expo Router routes
+│   ├── src/features/<feature>/  data-access/, ui/, util/
+│   └── package.json             own lockfile, .gitignore, .prettierignore
 ├── backend/                     Bun + Hono service, Dockerfile, own package.json
 ├── docs/SPEC.md                 this document
+├── scripts/commit-lint.mjs      commit check for the whole repo
+├── .github/workflows/main.yml   job "commits" at the root, job "app" in app/
+├── CONTRIBUTING.md              branch, commit, check and secret rules
 └── README.md                    APK link, setup, "How Coingecko API is used",
                                  "How Solana Mobile is used", 2 to 4 screenshots
 ```
 
-The app stays at the repo root, as the template made it. `backend/` is an independent folder with its own `package.json`, lockfile and `tsconfig.json`. There are no workspaces and no shared package.
+`app/` and `backend/` are independent folders. Each has its own `package.json`, lockfile, `tsconfig.json` and checks. There are no workspaces and no shared package. Thus Metro needs no monorepo config, and the app tooling never reads `backend/`. `.prettierrc` stays at the root, so both folders share one format style.
 
-The app tooling must ignore `backend/`. Without this, the app CI fails:
+This layout follows Solana Mobile practice:
 
-- `tsconfig.json` includes `**/*.ts`. Thus `tsc --noEmit` reads the backend files without the Bun types. Add `"exclude": ["backend"]`.
-- `eslint.config.js` ignores only `dist/*`. Add `backend/*`. The backend has its own lint.
-- `.prettierignore`: add `/backend`. The backend has its own format check.
-- `npm test` reads only `*.test.js` and `src/**/*.test.ts`. It already skips `backend/`.
+- The `seeker-domains` server guide in `solana-mobile/solana-mobile-skills` puts the server in a `backend/` folder.
+- Solana Mobile confirmed in the builders Telegram that one repo with the app and its backend is one project.
+- `npx solana-mobile@latest create` makes a standalone project folder. EAS Build and `gradlew assembleRelease` run from `app/`.
 
-The CI workflow `.github/workflows/main.yml` runs `npm run ci` for the app. Add a second job that runs `bun test` and the type check in `backend/`.
+The CI workflow runs `npm run ci` in `app/`. The first backend pull request adds a `backend` job that runs `bun test` and the type check in `backend/`.
 
 ### 6.2 App
 
 - Template: `expo-kit-wallet` (already has .skr, the Genesis Token badge, SIWS and memo). Copy `components/seeker-wallet-provider.tsx` from `expo-kit-minimal` for Seeker Connect.
 - UI kit: HeroUI Native + Uniwind, as the repo already uses.
-- Code layout: one folder per feature in `src/features/<feature>/` with `data-access/`, `ui/` and `util/`, as the template does. New features follow the same layout: for example `rooms`, `presence`, `wave`, `handshake`, `profile`.
-- Wallet identity: `src/features/core/data-access/app-providers.tsx` sets `uri: 'tailseek://tailseek'`. Seeker Connect needs an `https` URI (section 5.1). Change it to the backend public domain when the domain is known (section 12, question 3).
+- Code layout: one folder per feature in `app/src/features/<feature>/` with `data-access/`, `ui/` and `util/`, as the template does. New features follow the same layout: for example `rooms`, `presence`, `wave`, `handshake`, `profile`.
+- Wallet identity: `app/src/features/core/data-access/app-providers.tsx` sets `uri: 'tailseek://tailseek'`. Seeker Connect needs an `https` URI (section 5.1). Change it to the backend public domain when the domain is known (section 12, question 3).
 - Libraries to add: `expo-location`, `expo-camera` (QR scan), `expo-haptics`, `@solana-program/token` (tip). `react-native-svg` is already in the template.
 - Release: APK, release-signed with a key used only for the dApp Store, published as a GitHub Release.
 
@@ -314,6 +317,7 @@ The CI workflow `.github/workflows/main.yml` runs `npm run ci` for the app. Add 
 
 - Bun + Hono. WebSocket through `Bun.serve`. SQLite through `bun:sqlite` on a mounted volume.
 - In memory only: room members, presence timers, coordinates, the Coingecko WebSocket and the price state.
+- Abuse controls from the Solana Mobile server guide (`seeker-domains/references/server.md`): a rate limit per IP and per session, a body limit on every route, a cache in front of every Coingecko and RPC call, and RPC and Coingecko keys only in server environment variables. `hono/cors` only sets headers and does not reject a request. Thus the rate limit and the session check are the controls that stop abuse, not CORS.
 - SQLite tables: `profiles`, `sessions`, `nonces`, `rooms`, `room_snapshots`, `waves`, `handshakes`, `reports`, `blocks`, `wallet_metrics_cache`, `token_cache`.
 - Environment variables: `COINGECKO_API_KEY`, `SOLANA_MAINNET_RPC_URL`, `SOLANA_DEVNET_RPC_URL`, `PUBLIC_BASE_URL`, `SESSION_SECRET`, `DEVNET_TIP_MINT`. Each one is listed in `backend/.env.example` with no real value.
 
@@ -388,7 +392,7 @@ Token projects and event organizers pay for **sponsored holder rooms**: proof th
 ## 10. Day-1 tasks (the detailed plan comes after approval)
 
 - Dicky: the template scaffold is done (commit `f2fe48d`). Point the local clone to `Monk-Factory/tailseek`, then build a dev APK, connect and sign with Fake Wallet, add the libraries in section 6.2.
-- Backend owner: run the day-1 data gate (section 5.4). Start `backend/` with `/auth/nonce`, `/auth/verify` and `/rooms`, and add the ignore entries and the CI job in section 6.1 in the same pull request.
+- Backend owner: run the day-1 data gate (section 5.4). Start `backend/` with `/auth/nonce`, `/auth/verify` and `/rooms`, and add the `backend` CI job (section 6.1) in the same pull request.
 - Both: freeze section 7. Any later change to section 7 needs both people to agree.
 
 ## 11. Decisions made in design review (for the record)
@@ -408,10 +412,10 @@ Token projects and event organizers pay for **sponsored holder rooms**: proof th
 | 11  | Monorepo                                                                                                                 | confirmed by Solana Mobile in Telegram       |
 | 12  | Monorepo `Monk-Factory/tailseek`, made from the `tailseek-mobile` history; name Tailseek; package `io.monklabs.tailseek` | team                                         |
 | 13  | This spec lives in `docs/SPEC.md`. Every change to it goes through a pull request, not a direct push to `main`           | team                                         |
+| 14  | Monorepo layout: `app/` (Expo app) and `backend/`, independent folders with no workspaces                                | team                                         |
 
 **Calls made by the spec writer (check these):**
 
-- The app stays at the repo root, and `backend/` is a folder next to it. Moving the app into `app/` changes many template paths for no gain.
 - Genesis Token is a badge, not a gate, because judges on emulators have none.
 - Radius 50 to 500 m; rooms close after 12 hours.
 - Coordinates are sent once at join; heartbeats carry no coordinates.
