@@ -40,7 +40,8 @@ function setup() {
       state.chainFails ? FAILED_READ : (state.identities.get(address) ?? NO_IDENTITY),
   }
   const db = openDb(':memory:')
-  const app = createApp(makeDeps({ db, now: () => state.clock, chain }))
+  const deps = makeDeps({ db, now: () => state.clock, chain })
+  const app = createApp(deps)
   const send = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
     app.request(path, {
       method,
@@ -58,7 +59,7 @@ function setup() {
     return (await response.json()) as { token: string; profile: Record<string, unknown> }
   }
   const me = (token: string) => send('GET', '/me', undefined, { authorization: `Bearer ${token}` })
-  return { state, db, send, nonce, verify, signIn, me }
+  return { state, db, metrics: deps.metrics, send, nonce, verify, signIn, me }
 }
 
 const errorOf = async (response: Response) => [response.status, (await response.json()).error]
@@ -83,11 +84,12 @@ test('verify with a valid signature returns a token and the profile', async () =
   const body = await response.json()
   expect(body.token).toMatch(/^[A-Za-z0-9_-]{43}$/)
   expect(body.profile).toMatchObject({ address: wallet.address, verified: true, skrName: 'fox.skr', preset: 'ghost' })
+  await t.metrics.load(wallet.address)
   const me = await t.me(body.token)
   expect(me.status).toBe(200)
   expect(await me.json()).toMatchObject({
     profile: { address: wallet.address, verified: true },
-    metricsStatus: 'pending',
+    metricsStatus: 'partial',
   })
 })
 

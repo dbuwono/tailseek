@@ -8,7 +8,8 @@ import { readSession, sessionToken } from './auth/sessions'
 import type { Chain } from './chain'
 import type { Env } from './env'
 import { fail } from './http'
-import { UpstreamError, type CoinGecko } from './metrics/coingecko'
+import { UpstreamError } from './metrics/coingecko'
+import type { Metrics } from './metrics/engine'
 import type { Live } from './rooms/live'
 import { roomRoutes } from './rooms/routes'
 import type { Hub, SocketData } from './ws/hub'
@@ -18,7 +19,7 @@ export type Deps = {
   db: Database
   now: () => number
   chain: Chain
-  coingecko: CoinGecko
+  metrics: Metrics
   hub: Hub
   live: Live
 }

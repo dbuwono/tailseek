@@ -1,11 +1,11 @@
 import { isAddress } from '@solana/kit'
-import type { HoldingsResponse, MeResponse, SignInOutputBody, VerifyResponse } from '@tailseek/sdk'
+import type { Card, HoldingsResponse, MeResponse, SignInOutputBody, VerifyResponse } from '@tailseek/sdk'
 import { Hono } from 'hono'
 
 import type { Deps } from '../app'
 import { fail, readJson } from '../http'
-import { createHoldingsReader } from '../metrics/holdings'
-import { parsePrivacyUpdate, readMetricsStatus, signInProfile, toProfile, updatePrivacy } from './profiles'
+import { narrativeDna } from '../metrics/metrics'
+import { parsePrivacyUpdate, signInProfile, toProfile, updatePrivacy } from './profiles'
 import { createSession, requireSession, type AuthEnv } from './sessions'
 import { isExpired, issueSignIn, takeSignIn, verifySiws } from './siws'
 
@@ -28,14 +28,13 @@ function parseOutput(value: unknown): SignInOutputBody | null {
 }
 
 /**
- * Sign-in (`/auth/nonce`, `/auth/verify`) and the signed-in profile (`/me`, `/me/privacy`, `/me/holdings`). Verify
- * reads only the nonce from `signInInput`; everything else comes from the stored copy. A privacy change reaches the
- * room the user is in at once.
+ * Sign-in (`/auth/nonce`, `/auth/verify`) and the signed-in profile (`/me`, `/me/privacy`, `/me/holdings`,
+ * `/me/card`). Verify reads only the nonce from `signInInput`; everything else comes from the stored copy. A sign-in
+ * starts the wallet scan, so My card is often ready when the app asks. A privacy change reaches the room at once.
  */
-export function authRoutes({ db, env, now, chain, coingecko, live }: Deps) {
+export function authRoutes({ db, env, now, chain, metrics, live }: Deps) {
   const app = new Hono<AuthEnv>()
   const session = requireSession(db, now)
-  const holdings = createHoldingsReader({ db, coingecko, now })
 
   app.post('/auth/nonce', async (c) => {
     const body = await readJson(c)
@@ -56,13 +55,16 @@ export function authRoutes({ db, env, now, chain, coingecko, live }: Deps) {
     if (!verifySiws(stored, output)) return fail(c, 401, 'bad_signature', 'The signature does not match.')
     const { profile, displaced } = signInProfile(db, stored.address, await chain.readIdentity(stored.address), now())
     for (const id of [profile.id, ...displaced]) live.refresh(id)
+    metrics.start(profile.address)
     return c.json({ token: createSession(db, profile.id, now()), profile: toProfile(profile) } satisfies VerifyResponse)
   })
 
   app.get('/me', session, (c) => {
     const profile = c.var.profile
-    const metricsStatus = readMetricsStatus(db, profile.address)
-    return c.json({ profile: toProfile(profile), metricsStatus } satisfies MeResponse)
+    return c.json({
+      profile: toProfile(profile),
+      metricsStatus: metrics.read(profile.address).status,
+    } satisfies MeResponse)
   })
 
   app.put('/me/privacy', session, async (c) => {
@@ -74,7 +76,19 @@ export function authRoutes({ db, env, now, chain, coingecko, live }: Deps) {
   })
 
   app.get('/me/holdings', session, async (c) => {
-    return c.json({ holdings: await holdings(c.var.profile.address) } satisfies HoldingsResponse)
+    return c.json({ holdings: await metrics.holdings(c.var.profile.address) } satisfies HoldingsResponse)
+  })
+
+  app.get('/me/card', session, (c) => {
+    const address = c.var.profile.address
+    const { status, metrics: card } = metrics.read(address)
+    if (status === 'pending') metrics.start(address)
+    return c.json({
+      holdings: card?.holdings ?? [],
+      narrativeDna: narrativeDna(card?.dna ?? []),
+      badges: [],
+      metricsStatus: status,
+    } satisfies Card)
   })
 
   return app

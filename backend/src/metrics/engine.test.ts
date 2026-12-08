@@ -1,0 +1,227 @@
+import { expect, test } from 'bun:test'
+
+import { createApp } from '../app'
+import { createSession } from '../auth/sessions'
+import { makeDeps } from '../test-deps'
+import { createCoinGecko, WSOL } from './coingecko'
+
+const DAY = 86_400_000
+const START = Date.UTC(2026, 11, 8, 12)
+const OWNER = 'BPFLoaderUpgradeab1e11111111111111111111111'
+const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+const BONK = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'
+const JUP = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN'
+const ago = (days: number) => new Date(START - days * DAY).toISOString()
+
+type Wallet = {
+  balances: { address: string; symbol: string; value_usd: string; price_usd: string }[]
+  pnl: Record<string, unknown>[]
+  trades: { block_timestamp: string; from_token_address: string; to_token_address: string }[]
+}
+
+/** 365 daily closes ending today: `close(daysAgo)` gives each one. */
+const ohlcv = (close: (daysAgo: number) => number) =>
+  Array.from({ length: 365 }, (_, daysAgo) => [
+    Math.floor((START - daysAgo * DAY) / DAY) * 86_400,
+    0,
+    0,
+    0,
+    close(daysAgo),
+    0,
+  ])
+
+const CANDLES: Record<string, ReturnType<typeof ohlcv>> = {
+  [BONK]: ohlcv((daysAgo) => (daysAgo > 150 ? 2 : daysAgo > 90 ? 0.8 : 1.5)),
+  [JUP]: ohlcv((daysAgo) => (daysAgo > 50 ? 1 : 0.7)),
+}
+const CATEGORIES: Record<string, string[]> = { [BONK]: ['Meme'], [WSOL]: ['Layer 1'], [JUP]: ['DeFi'] }
+
+/** BONK: held 200 days through -60%, never sold, one dip buy. JUP: 60% sold a few days after a 30% drop. */
+const FULL: Wallet = {
+  balances: [
+    { address: '11111111111111111111111111111111', symbol: 'SOL', value_usd: '300', price_usd: '150' },
+    { address: BONK, symbol: 'BONK', value_usd: '500', price_usd: '1.5' },
+    { address: JUP, symbol: 'JUP', value_usd: '100', price_usd: '0.7' },
+    { address: USDC, symbol: 'USDC', value_usd: '100', price_usd: '1' },
+  ],
+  pnl: [
+    {
+      address: BONK,
+      total_buy_count: 2,
+      total_sell_count: 0,
+      average_buy_price_usd: '1',
+      total_buy_token_amount: '500',
+      total_sell_token_amount: '0',
+      unrealized_pnl_usd: '200',
+    },
+    {
+      address: JUP,
+      total_buy_count: 1,
+      total_sell_count: 1,
+      average_buy_price_usd: '1',
+      total_buy_token_amount: '100',
+      total_sell_token_amount: '60',
+      unrealized_pnl_usd: '-30',
+    },
+  ],
+  trades: [
+    { block_timestamp: ago(200), from_token_address: WSOL, to_token_address: BONK },
+    { block_timestamp: ago(140), from_token_address: WSOL, to_token_address: BONK },
+    { block_timestamp: ago(300), from_token_address: WSOL, to_token_address: JUP },
+    { block_timestamp: ago(47), from_token_address: JUP, to_token_address: WSOL },
+  ],
+}
+
+/**
+ * An app whose Coingecko answers from `wallet`, by path, and records each path. A trade window waits for `hold` when
+ * the test passes one. `fail` gives the paths that answer 429.
+ */
+function setup(wallet: Wallet, options: { hold?: Promise<void>; fail?: RegExp } = {}) {
+  const paths: string[] = []
+  const state = { clock: START }
+  const coingecko = createCoinGecko({
+    apiKey: 'test-key',
+    now: () => state.clock,
+    fetch: async (input) => {
+      const url = new URL(String(input))
+      const path = url.pathname.replace('/api/v3', '')
+      paths.push(path)
+      if (options.fail?.test(path)) return new Response('slow down', { status: 429 })
+      if (path.endsWith('/balances')) {
+        const total = wallet.balances.reduce((sum, row) => sum + Number(row.value_usd), 0)
+        return Response.json({ data: { attributes: { total_value_usd: String(total), balances: wallet.balances } } })
+      }
+      if (path.endsWith('/pnl')) return Response.json({ data: { attributes: { token_stats: wallet.pnl } } })
+      if (path.endsWith('/trades')) {
+        await options.hold
+        const [from, to] = [Number(url.searchParams.get('from')), Number(url.searchParams.get('to'))]
+        const rows = wallet.trades.filter((row) => {
+          const at = Date.parse(row.block_timestamp) / 1000
+          return at >= from && at <= to
+        })
+        return Response.json({ data: rows.map((attributes) => ({ attributes })), meta: {} })
+      }
+      if (path.endsWith('/transfers')) return Response.json({ data: [], meta: {} })
+      const token = path.split('/')[5]!
+      if (path.includes('/ohlcv/')) return Response.json({ data: { attributes: { ohlcv_list: CANDLES[token] ?? [] } } })
+      return Response.json({ data: { attributes: { categories: CATEGORIES[token] ?? [] } } })
+    },
+  })
+  const deps = makeDeps({ now: () => state.clock, coingecko })
+  deps.db.run("insert into profiles (id, address, created_at) values ('p1', ?, 'now')", [OWNER])
+  const token = createSession(deps.db, 'p1', START)
+  const app = createApp(deps)
+  const get = async (path: string) =>
+    (await app.request(path, { headers: { authorization: `Bearer ${token}` } })).json()
+  const count = (pattern: RegExp) => paths.filter((path) => pattern.test(path)).length
+  return { state, deps, paths, get, count }
+}
+
+test('My card: every metric and tier from one scan; no stablecoin; a second read costs no call', async () => {
+  const t = setup(FULL)
+  expect(await t.get('/me/card')).toEqual({ holdings: [], narrativeDna: [], badges: [], metricsStatus: 'pending' })
+  await t.deps.metrics.load(OWNER)
+  const card = await t.get('/me/card')
+  expect(card.metricsStatus).toBe('ready')
+  expect(card.holdings).toEqual([
+    {
+      token: BONK,
+      symbol: 'BONK',
+      portfolioPct: 50,
+      holdDays: 200,
+      drawdown: 0.6,
+      vsEntry: 1.5,
+      dipBuyer: true,
+      neverSold: true,
+      tier: 'diamond',
+    },
+    {
+      token: WSOL,
+      symbol: 'SOL',
+      portfolioPct: 30,
+      holdDays: 365,
+      drawdown: null,
+      vsEntry: null,
+      dipBuyer: false,
+      neverSold: false,
+      tier: 'rock',
+    },
+    {
+      token: JUP,
+      symbol: 'JUP',
+      portfolioPct: 10,
+      holdDays: 300,
+      drawdown: 0.3,
+      vsEntry: 0.7,
+      dipBuyer: false,
+      neverSold: false,
+      tier: 'paper',
+    },
+  ])
+  expect(card.narrativeDna).toEqual([
+    { category: 'Meme', pct: 56 },
+    { category: 'Layer 1', pct: 33 },
+    { category: 'DeFi', pct: 11 },
+  ])
+  expect(t.count(/\/trades$/)).toBe(12)
+  expect(t.count(/\/transfers$/)).toBe(12)
+  expect(t.count(new RegExp(USDC))).toBe(0)
+  const calls = t.paths.length
+  expect((await t.get('/me')).metricsStatus).toBe('ready')
+  await t.get('/me/card')
+  expect(t.paths).toHaveLength(calls)
+  t.state.clock += 15 * 60_000
+  expect((await t.get('/me/card')).metricsStatus).toBe('pending')
+  await t.deps.metrics.load(OWNER)
+  expect(t.count(/\/balances$/)).toBe(2)
+})
+
+test('GET /me/holdings answers from one balances call while the trade scan still runs', async () => {
+  let release = () => {}
+  const t = setup(FULL, { hold: new Promise<void>((resolve) => (release = resolve)) })
+  const scan = t.deps.metrics.load(OWNER)
+  while (t.count(/\/trades$/) === 0) await Bun.sleep(1)
+  const before = t.count(/\/balances$/)
+  const { holdings } = await t.get('/me/holdings')
+  expect(t.count(/\/balances$/)).toBe(before + 1)
+  expect(holdings.find((row: { token: string }) => row.token === BONK)).toEqual({
+    token: BONK,
+    symbol: 'BONK',
+    holdDays: null,
+    isStable: false,
+  })
+  expect((await t.get('/me')).metricsStatus).toBe('pending')
+  release()
+  await scan
+  const after = await t.get('/me/holdings')
+  expect(after.holdings.find((row: { token: string }) => row.token === BONK).holdDays).toBe(200)
+  expect(t.count(/\/balances$/)).toBe(before + 1)
+})
+
+test('a 429 on the scan gives metricsStatus partial with the reduced tiers, and a retry after 1 minute', async () => {
+  const t = setup(FULL, { fail: /\/trades$/ })
+  await t.deps.metrics.load(OWNER)
+  const card = await t.get('/me/card')
+  expect(card.metricsStatus).toBe('partial')
+  expect(card.holdings.map((row: { holdDays: number | null; tier: string }) => [row.holdDays, row.tier])).toEqual([
+    [null, 'rock'],
+    [null, 'rock'],
+    [null, 'paper'],
+  ])
+  t.state.clock += 60_000
+  expect((await t.get('/me')).metricsStatus).toBe('pending')
+})
+
+test('a wallet with no holdings gives an empty card with metricsStatus ready and no scan', async () => {
+  const t = setup({ balances: [], pnl: [], trades: [] })
+  await t.deps.metrics.load(OWNER)
+  expect(await t.get('/me/card')).toEqual({ holdings: [], narrativeDna: [], badges: [], metricsStatus: 'ready' })
+  expect(t.paths.toSorted()).toEqual([`/onchain/wallets/${OWNER}/balances`, `/onchain/wallets/${OWNER}/pnl`])
+})
+
+test('one build per wallet when many reads come at once', async () => {
+  const t = setup(FULL)
+  await Promise.all([t.deps.metrics.load(OWNER), t.deps.metrics.load(OWNER), t.get('/me/card')])
+  expect(t.count(/\/balances$/)).toBe(1)
+  expect(t.count(/\/info$/)).toBe(3)
+})

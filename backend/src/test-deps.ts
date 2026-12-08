@@ -1,22 +1,24 @@
 import type { Deps } from './app'
 import { openDb } from './db'
 import { loadEnv } from './env'
-import { createCoinGecko } from './metrics/coingecko'
+import { createCoinGecko, type CoinGecko } from './metrics/coingecko'
+import { createMetrics } from './metrics/engine'
 import { createLive } from './rooms/live'
 import { createHub } from './ws/hub'
 
 /**
- * Deps for tests: an in-memory database, the given clock, a chain with no Genesis Token, and a CoinGecko client whose
- * every call fails unless the test passes its own. Only tests import this file.
+ * Deps for tests: an in-memory database, the given clock, a chain with no Genesis Token, and metrics from a CoinGecko
+ * client whose every call fails unless the test passes its own. Only tests import this file.
  */
-export function makeDeps(patch: Partial<Deps> & { now: () => number }): Deps {
+export function makeDeps({ coingecko, ...patch }: Partial<Deps> & { now: () => number; coingecko?: CoinGecko }): Deps {
   const db = patch.db ?? openDb(':memory:')
+  const failing = createCoinGecko({ apiKey: 'test-key', fetch: async () => new Response('{}', { status: 500 }) })
   const hub = patch.hub ?? createHub({ now: patch.now })
   const live = patch.live ?? createLive({ db, hub, now: patch.now })
   return {
     env: loadEnv({ COINGECKO_API_KEY: 'test-key', PUBLIC_BASE_URL: 'https://api.tailseek.test' }),
     chain: { readIdentity: async () => ({ sgtMint: null, skrName: null }) },
-    coingecko: createCoinGecko({ apiKey: 'test-key', fetch: async () => new Response('{}', { status: 500 }) }),
+    metrics: createMetrics({ db, coingecko: coingecko ?? failing, now: patch.now }),
     ...patch,
     db,
     hub,
