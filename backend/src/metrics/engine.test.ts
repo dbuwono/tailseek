@@ -282,17 +282,17 @@ test('a partial build after ready metrics keeps them, and the next build waits 1
   t.state.fail = /\/trades$/
   const kept = await t.deps.metrics.load(OWNER)
   expect(kept.holdings[0]).toMatchObject({ token: BONK, holdDays: 200, tier: 'diamond' })
-  const calls = t.paths.length
+  const builds = t.count(/\/balances$/)
   const card = await t.get('/me/card')
   expect(card.metricsStatus).toBe('pending')
   expect(card.holdings[0].holdDays).toBe(200)
   await t.deps.metrics.load(OWNER)
-  expect(t.paths).toHaveLength(calls)
+  expect(t.count(/\/balances$/)).toBe(builds)
   t.state.fail = undefined
   t.state.clock += 60_000
   await t.deps.metrics.load(OWNER)
   expect((await t.get('/me')).metricsStatus).toBe('ready')
-  expect(t.paths.length).toBeGreaterThan(calls)
+  expect(t.count(/\/balances$/)).toBe(builds + 1)
 })
 
 test('an error that is not from Coingecko stores an empty partial build, logs no address, and waits 1 minute', async () => {

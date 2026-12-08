@@ -4,7 +4,10 @@ import { createCoinGecko, UpstreamError, WSOL } from './coingecko'
 
 const OWNER = 'BPFLoaderUpgradeab1e11111111111111111111111'
 
-/** A client whose fetch answers with `reply(url)` and records every URL; the clock moves only when the client sleeps. */
+/**
+ * A client whose fetch answers with `reply(url)` and records every URL and sleep. The clock moves only when a sleep
+ * ends, as a timer does: sleeps that start together all start at the same time.
+ */
 function client(reply: (url: URL) => unknown) {
   const urls: URL[] = []
   const sleeps: number[] = []
@@ -12,9 +15,10 @@ function client(reply: (url: URL) => unknown) {
   const coingecko = createCoinGecko({
     apiKey: 'test-key',
     now: () => state.clock,
-    sleep: async (ms) => {
+    sleep: (ms) => {
       sleeps.push(ms)
-      state.clock += ms
+      const wake = state.clock + ms
+      return Promise.resolve().then(() => void (state.clock = Math.max(state.clock, wake)))
     },
     fetch: async (input, init) => {
       const url = new URL(String(input))
@@ -36,6 +40,13 @@ test('the client sends x-cg-pro-api-key and a background call waits after 350 ca
   expect(await Promise.all(calls)).toEqual(Array(351).fill({ fearGreed: 12 }))
   expect(urls).toHaveLength(351)
   expect(sleeps).toEqual([60_000])
+})
+
+test('background calls wait in one queue: 1,050 calls sleep only twice', async () => {
+  const { coingecko, urls, sleeps } = client(() => GLOBAL)
+  await Promise.all(Array.from({ length: 1_050 }, () => coingecko.global()))
+  expect(urls).toHaveLength(1_050)
+  expect(sleeps).toEqual([60_000, 60_000])
 })
 
 test('an interactive call uses the last 50 calls of the minute, and fails when the wait is over 1 second', async () => {
