@@ -632,9 +632,9 @@ test('no room message changes both the counts and the holdings numbers, even whe
   expect(rooms.at(-2)).toMatchObject({ memberCount: 4, sharedBag: [{ holders: 3 }] })
 })
 
-test('a join to a room that emptied never shows the numbers of the members who left', async () => {
+test('3 members who join a room that emptied never see the numbers of the members who left', async () => {
   const t = setup(bonkHolders)
-  const users = [t.user(), t.user(), t.user(), t.user()]
+  const users = Array.from({ length: 6 }, () => t.user())
   const roomId = await t.createRoom(users[0]!.token)
   for (const user of users.slice(0, 3)) {
     await t.join(roomId, user.token)
@@ -643,8 +643,10 @@ test('a join to a room that emptied never shows the numbers of the members who l
   t.deps.live.sweep()
   expect(t.deps.live.aggregates(roomId).sharedBag).toHaveLength(1)
   for (const user of users.slice(0, 3)) t.deps.live.leave(roomId, user.id)
-  const joined = await (await t.join(roomId, users[3]!.token)).json()
-  expect(joined.aggregates).toMatchObject({ memberCount: 1, sharedBag: [], roomPnlPct: null })
+  await t.join(roomId, users[3]!.token)
+  await t.join(roomId, users[4]!.token)
+  const joined = await (await t.join(roomId, users[5]!.token)).json()
+  expect(joined.aggregates).toMatchObject({ memberCount: 3, sharedBag: [], roomPnlPct: null })
 })
 
 test('My card after the metrics expire updates the holdings that the room sees', async () => {

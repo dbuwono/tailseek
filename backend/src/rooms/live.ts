@@ -7,7 +7,7 @@ import type { WalletMetrics } from '../metrics/engine'
 import type { Hub } from '../ws/hub'
 import { offsetM } from './join'
 import { createRegistry, type Member, type Removal } from './registry'
-import { computeAggregates, visibleMember } from './view'
+import { computeAggregates, MIN_GROUP, visibleMember } from './view'
 
 export type Live = ReturnType<typeof createLive>
 type Place = { center: LatLng; radiusM: number }
@@ -24,8 +24,9 @@ const PUBLISH_DELAY_MS = 100
  *
  * The member and Ghost counts change at once. The numbers from holdings (`sharedBag`, `roomPnlPct`) and Fear & Greed
  * change only on the 30-second sweep. The tick first sends a waiting update with the old numbers, then the new numbers
- * in a message of their own. Thus no message changes both the counts and the holdings numbers. Limit: when only one
- * member changed between two ticks, the change of the numbers is still that member's.
+ * in a message of their own. Thus no message changes both the counts and the holdings numbers. A room of fewer than 3
+ * members shows no tick numbers, so the members who stay never see the numbers of a group that no longer exists. Limit:
+ * when only one member changed between two ticks, the change of the numbers is still that member's.
  */
 export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () => number }) {
   const registry = createRegistry()
@@ -41,7 +42,7 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
     sharedBag: [],
     roomPnlPct: null,
     fearGreed,
-    ...ticked.get(roomId),
+    ...(members.length >= MIN_GROUP ? ticked.get(roomId) : undefined),
   })
 
   const viewOf = (roomId: string, viewer: Member, members: Member[]) => ({
