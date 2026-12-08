@@ -1,0 +1,81 @@
+import type { TokenMetrics, VisibleMember } from '@tailseek/sdk'
+import { useQuery } from '@tanstack/react-query'
+import { Modal, Pressable, ScrollView, View } from 'react-native'
+
+import { useSession } from '@/features/auth/data-access/session-provider'
+import { ApiError } from '@/features/auth/data-access/api-fetch'
+import { PixelAvatar } from '@/features/discover/ui/pixel-avatar'
+import { CoingeckoAttribution } from '@/features/pixel/ui/coingecko-attribution'
+import { PixelChip } from '@/features/pixel/ui/pixel-chip'
+import { PixelIcon } from '@/features/pixel/ui/pixel-art'
+import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
+import { PixelText } from '@/features/pixel/ui/pixel-text'
+import { PX } from '@/features/pixel/util/pixel-colors'
+import { memberName } from '@/features/rooms/util/member-name'
+import { formatDays } from '@/features/rooms/util/format-stat'
+
+function Holding({ h }: { h: Partial<TokenMetrics> }) {
+  const facts = [
+    h.tier ? h.tier.toUpperCase() : null,
+    h.holdDays != null ? `${formatDays(h.holdDays)}d held` : null,
+    h.portfolioPct != null ? `${h.portfolioPct.toFixed(1)}% of portfolio` : null,
+    h.vsEntry != null ? `${h.vsEntry.toFixed(1)}x vs entry` : h.vsEntry === null ? 'Free (airdrop)' : null,
+    h.dipBuyer ? 'Dip buyer' : null,
+    h.neverSold ? 'Never sold' : null,
+  ].filter((f): f is string => f !== null)
+  return (
+    <View className="gap-1">
+      {h.symbol ? <PixelText>{h.symbol}</PixelText> : null}
+      {facts.length > 0 ? <PixelText variant="small">{facts.join(' · ')}</PixelText> : null}
+    </View>
+  )
+}
+
+type Props = { cached: VisibleMember | undefined; onClose: () => void; roomId: string; address: string }
+
+/** The card of one member: the cached card first, then what the server answers. A WAVE button comes below the holdings. */
+export function MemberCard({ address, cached, onClose, roomId }: Props) {
+  const { authFetch } = useSession()
+  const { data, error } = useQuery<VisibleMember>({
+    placeholderData: cached,
+    queryFn: () => authFetch<VisibleMember>(`/rooms/${roomId}/members/${address}`),
+    queryKey: ['member', roomId, address],
+    retry: false,
+  })
+  const gone = error instanceof ApiError && (error.code === 'not_found' || error.code === 'forbidden')
+  const m = gone ? undefined : data
+  return (
+    <Modal animationType="slide" onRequestClose={onClose} transparent visible>
+      <Pressable accessibilityLabel="Close" onPress={onClose} style={{ backgroundColor: '#0006', flex: 1 }} />
+      <View style={{ maxHeight: '75%' }}>
+        <PixelPanel fill={`${PX.panel}F2`}>
+          <ScrollView contentContainerStyle={{ gap: 12, padding: 16 }}>
+            <View className="flex-row items-center gap-3">
+              {m ? <PixelAvatar seed={m.address} size={48} /> : null}
+              <PixelText className="flex-1" numberOfLines={1} variant="title">
+                {m ? memberName(m) : 'Member'}
+              </PixelText>
+              <Pressable accessibilityLabel="Close" accessibilityRole="button" hitSlop={12} onPress={onClose}>
+                <PixelIcon color={PX.cream} name="close" />
+              </Pressable>
+            </View>
+            {gone ? <PixelText variant="small">This member is not visible anymore.</PixelText> : null}
+            {m ? (
+              <>
+                <View className="flex-row gap-2">
+                  <PixelChip label={m.preset.toUpperCase()} tone="violet" />
+                  {m.verified ? <PixelChip label="VERIFIED" tone="check" /> : null}
+                </View>
+                {m.meetPoint ? <PixelText variant="small">{`Meet point: ${m.meetPoint}`}</PixelText> : null}
+                {m.holdings.map((h, i) => (
+                  <Holding h={h} key={h.token ?? i} />
+                ))}
+                {m.holdings.length > 0 ? <CoingeckoAttribution /> : null}
+              </>
+            ) : null}
+          </ScrollView>
+        </PixelPanel>
+      </View>
+    </Modal>
+  )
+}
