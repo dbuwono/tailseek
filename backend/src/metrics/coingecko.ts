@@ -10,8 +10,11 @@ const NATIVE_SOL = '11111111111111111111111111111111'
 /** The wrapped SOL mint. PnL, trades and transfers name SOL by this mint, so balances use it too. */
 export const WSOL = 'So11111111111111111111111111111111111111112'
 
-/** One wallet balance, without the amount: no caller needs it, so it never leaves this module. */
-export type Balance = { address: string; symbol: string; valueUsd: number; priceUsd: number }
+/**
+ * One wallet balance, without the amount: no caller needs it, so it never leaves this module. `coinId` is set for a
+ * token that Coingecko lists as a coin, such as SOL.
+ */
+export type Balance = { address: string; symbol: string; valueUsd: number; priceUsd: number; coinId: string | null }
 export type Balances = { totalValueUsd: number; balances: Balance[] }
 export type TokenPnl = {
   address: string
@@ -68,7 +71,13 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
     }
   }
 
-  async function get(what: string, path: string, query: Record<string, string> = {}): Promise<unknown> {
+  /** With `optional`, a 404 gives null: the token has no pool or no page, which is data and not a failure. */
+  async function get(
+    what: string,
+    path: string,
+    query: Record<string, string> = {},
+    optional = false,
+  ): Promise<unknown> {
     await slot()
     const url = new URL(BASE_URL + path)
     for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value)
@@ -78,6 +87,7 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
     }).catch((error: unknown) => {
       throw new UpstreamError(`${what}: ${error instanceof Error ? error.name : 'fetch failed'}`)
     })
+    if (optional && response.status === 404) return null
     if (!response.ok) throw new UpstreamError(`${what}: HTTP ${response.status}`)
     return response.json().catch(() => {
       throw new UpstreamError(`${what}: the body is not JSON`)
@@ -114,6 +124,8 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
                 symbol: str(row.symbol),
                 valueUsd: num(row.value_usd),
                 priceUsd: num(row.price_usd),
+                coinId:
+                  typeof row.coingecko_coin_id === 'string' && row.coingecko_coin_id ? row.coingecko_coin_id : null,
               },
             ]
           : [],
@@ -156,20 +168,38 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
       }))
     },
 
-    /** The daily USD close of the last 365 days, oldest first. */
+    /**
+     * The daily USD close of the last 365 days, oldest first, from the most liquid pool. A token without a pool gives
+     * no candles. The pool can be new, so the candles can start late: the caller checks the first day.
+     */
     async tokenOhlcvDay(token: string): Promise<Candle[]> {
       const what = 'token OHLCV'
-      const body = attributes(
-        await get(what, `/onchain/networks/solana/tokens/${token}/ohlcv/day`, { limit: CANDLE_DAYS, currency: 'usd' }),
-      )
+      const query = { limit: CANDLE_DAYS, currency: 'usd' }
+      const found = await get(what, `/onchain/networks/solana/tokens/${token}/ohlcv/day`, query, true)
+      if (found === null) return []
+      const body = attributes(found)
       if (!Array.isArray(body.ohlcv_list)) throw new UpstreamError(`${what}: an unknown body shape`)
       return body.ohlcv_list
         .flatMap((row: unknown) => (Array.isArray(row) ? [{ at: num(row[0]) * 1000, close: num(row[4]) }] : []))
         .sort((a, b) => a.at - b.at)
     },
 
+    /** The daily USD price of a listed coin for the last 365 days, oldest first: all markets, not one pool. */
+    async coinDailyCloses(coinId: string): Promise<Candle[]> {
+      const what = 'coin chart'
+      const query = { vs_currency: 'usd', days: CANDLE_DAYS, interval: 'daily' }
+      const found = await get(what, `/coins/${encodeURIComponent(coinId)}/market_chart`, query, true)
+      if (found === null) return []
+      const prices = (found as { prices?: unknown }).prices
+      if (!Array.isArray(prices)) throw new UpstreamError(`${what}: an unknown body shape`)
+      return prices
+        .flatMap((row: unknown) => (Array.isArray(row) ? [{ at: num(row[0]), close: num(row[1]) }] : []))
+        .sort((a, b) => a.at - b.at)
+    },
+
     async tokenInfo(token: string): Promise<{ categories: string[] }> {
-      const body = attributes(await get('token info', `/onchain/networks/solana/tokens/${token}/info`))
+      const found = await get('token info', `/onchain/networks/solana/tokens/${token}/info`, {}, true)
+      const body = attributes(found)
       const categories = Array.isArray(body.categories)
         ? body.categories.filter((item) => typeof item === 'string')
         : []

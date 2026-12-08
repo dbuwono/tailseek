@@ -48,6 +48,7 @@ test('balances: native SOL becomes the wrapped SOL mint, values are numbers, the
             value_usd: '200.5',
             price_usd: '150',
             balance: '1.33',
+            coingecko_coin_id: 'solana',
           },
           {
             address: 'bonkmint',
@@ -56,6 +57,7 @@ test('balances: native SOL becomes the wrapped SOL mint, values are numbers, the
             value_usd: '100',
             price_usd: '0.00002',
             balance: '5000000',
+            coingecko_coin_id: null,
           },
         ],
       },
@@ -64,8 +66,8 @@ test('balances: native SOL becomes the wrapped SOL mint, values are numbers, the
   expect(await coingecko.walletBalances(OWNER)).toEqual({
     totalValueUsd: 300.5,
     balances: [
-      { address: WSOL, symbol: 'SOL', valueUsd: 200.5, priceUsd: 150 },
-      { address: 'bonkmint', symbol: 'BONK', valueUsd: 100, priceUsd: 0.00002 },
+      { address: WSOL, symbol: 'SOL', valueUsd: 200.5, priceUsd: 150, coinId: 'solana' },
+      { address: 'bonkmint', symbol: 'BONK', valueUsd: 100, priceUsd: 0.00002, coinId: null },
     ],
   })
 })
@@ -177,4 +179,31 @@ test('a 429 or a body of another shape is an UpstreamError that names neither ke
   expect(String(error)).not.toContain('test-key')
   const odd = client(() => ({ data: { attributes: {} } })).coingecko
   expect(odd.walletPnl(OWNER)).rejects.toBeInstanceOf(UpstreamError)
+})
+
+test('a token with no pool or no page gives no candles and no categories; a 500 is still an error', async () => {
+  const missing = client(() => new Response('{}', { status: 404 })).coingecko
+  expect(await missing.tokenOhlcvDay('newmint')).toEqual([])
+  expect(await missing.tokenInfo('newmint')).toEqual({ categories: [] })
+  expect(await missing.coinDailyCloses('gone')).toEqual([])
+  const broken = client(() => new Response('{}', { status: 500 })).coingecko
+  expect(broken.tokenOhlcvDay('newmint')).rejects.toBeInstanceOf(UpstreamError)
+})
+
+test('a listed coin gives daily prices from all markets, oldest first', async () => {
+  const { coingecko, urls } = client(() => ({
+    prices: [
+      [2_000, 5],
+      [1_000, 4],
+    ],
+    market_caps: [],
+    total_volumes: [],
+  }))
+  expect(await coingecko.coinDailyCloses('solana')).toEqual([
+    { at: 1_000, close: 4 },
+    { at: 2_000, close: 5 },
+  ])
+  expect(urls[0]!.pathname).toBe('/api/v3/coins/solana/market_chart')
+  expect(urls[0]!.searchParams.get('days')).toBe('365')
+  expect(urls[0]!.searchParams.get('interval')).toBe('daily')
 })

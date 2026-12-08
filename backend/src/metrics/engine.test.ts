@@ -14,7 +14,7 @@ const JUP = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN'
 const ago = (days: number) => new Date(START - days * DAY).toISOString()
 
 type Wallet = {
-  balances: { address: string; symbol: string; value_usd: string; price_usd: string }[]
+  balances: { address: string; symbol: string; value_usd: string; price_usd: string; coingecko_coin_id?: string }[]
   pnl: Record<string, unknown>[]
   trades: { block_timestamp: string; from_token_address: string; to_token_address: string }[]
 }
@@ -34,15 +34,27 @@ const CANDLES: Record<string, ReturnType<typeof ohlcv>> = {
   [BONK]: ohlcv((daysAgo) => (daysAgo > 150 ? 2 : daysAgo > 90 ? 0.8 : 1.5)),
   [JUP]: ohlcv((daysAgo) => (daysAgo > 50 ? 1 : 0.7)),
 }
+const NEW = 'NewTokenWithNoPoo1111111111111111111111111'
+const SOL_CHART = Array.from({ length: 366 }, (_, i) => [START - (365 - i) * DAY, 365 - i > 100 ? 200 : 80])
 const CATEGORIES: Record<string, string[]> = { [BONK]: ['Meme'], [WSOL]: ['Layer 1'], [JUP]: ['DeFi'] }
 
-/** BONK: held 200 days through -60%, never sold, one dip buy. JUP: 60% sold a few days after a 30% drop. */
+/**
+ * BONK: held 200 days through -60%, never sold, one dip buy. SOL: spent before it came in, so held 365+ days, through
+ * -60% on the chart of all markets. JUP: 60% sold a few days after a 30% drop. NEW: no pool and no evidence.
+ */
 const FULL: Wallet = {
   balances: [
-    { address: '11111111111111111111111111111111', symbol: 'SOL', value_usd: '300', price_usd: '150' },
+    {
+      address: '11111111111111111111111111111111',
+      symbol: 'SOL',
+      value_usd: '300',
+      price_usd: '150',
+      coingecko_coin_id: 'solana',
+    },
     { address: BONK, symbol: 'BONK', value_usd: '500', price_usd: '1.5' },
     { address: JUP, symbol: 'JUP', value_usd: '100', price_usd: '0.7' },
-    { address: USDC, symbol: 'USDC', value_usd: '100', price_usd: '1' },
+    { address: USDC, symbol: 'USDC', value_usd: '50', price_usd: '1' },
+    { address: NEW, symbol: 'NEW', value_usd: '50', price_usd: '2' },
   ],
   pnl: [
     {
@@ -102,8 +114,12 @@ function setup(wallet: Wallet, options: { hold?: Promise<void>; fail?: RegExp } 
         return Response.json({ data: rows.map((attributes) => ({ attributes })), meta: {} })
       }
       if (path.endsWith('/transfers')) return Response.json({ data: [], meta: {} })
+      if (path === '/coins/solana/market_chart') return Response.json({ prices: SOL_CHART })
       const token = path.split('/')[5]!
-      if (path.includes('/ohlcv/')) return Response.json({ data: { attributes: { ohlcv_list: CANDLES[token] ?? [] } } })
+      if (path.includes('/ohlcv/'))
+        return CANDLES[token]
+          ? Response.json({ data: { attributes: { ohlcv_list: CANDLES[token] } } })
+          : Response.json({ status: { error_code: 404 } }, { status: 404 })
       return Response.json({ data: { attributes: { categories: CATEGORIES[token] ?? [] } } })
     },
   })
@@ -140,7 +156,7 @@ test('My card: every metric and tier from one scan; no stablecoin; a second read
       symbol: 'SOL',
       portfolioPct: 30,
       holdDays: 365,
-      drawdown: null,
+      drawdown: 0.6,
       vsEntry: null,
       dipBuyer: false,
       neverSold: false,
@@ -156,6 +172,17 @@ test('My card: every metric and tier from one scan; no stablecoin; a second read
       dipBuyer: false,
       neverSold: false,
       tier: 'paper',
+    },
+    {
+      token: NEW,
+      symbol: 'NEW',
+      portfolioPct: 5,
+      holdDays: null,
+      drawdown: null,
+      vsEntry: null,
+      dipBuyer: false,
+      neverSold: false,
+      tier: 'rock',
     },
   ])
   expect(card.narrativeDna).toEqual([
@@ -207,6 +234,7 @@ test('a 429 on the scan gives metricsStatus partial with the reduced tiers, and 
     [null, 'rock'],
     [null, 'rock'],
     [null, 'paper'],
+    [null, 'rock'],
   ])
   t.state.clock += 60_000
   expect((await t.get('/me')).metricsStatus).toBe('pending')
@@ -224,5 +252,5 @@ test('one build per wallet when many reads come at once', async () => {
   const t = setup(FULL)
   await Promise.all([t.deps.metrics.load(OWNER), t.deps.metrics.load(OWNER), t.get('/me/card')])
   expect(t.count(/\/balances$/)).toBe(1)
-  expect(t.count(/\/info$/)).toBe(3)
+  expect(t.count(/\/info$/)).toBe(4)
 })

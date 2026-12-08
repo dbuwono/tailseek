@@ -3,7 +3,7 @@ import type { MetricsStatus, PickerHolding, TokenMetrics } from '@tailseek/sdk'
 
 import { iso } from '../http'
 import { createCache } from './cache'
-import { UpstreamError, WSOL, type Candle, type CoinGecko, type Trade, type Transfer } from './coingecko'
+import { UpstreamError, type Balance, type Candle, type CoinGecko, type Trade, type Transfer } from './coingecko'
 import { createHoldingsReader, STABLE_MINTS, topBalances } from './holdings'
 import {
   dipBuyer,
@@ -62,6 +62,12 @@ export function createMetrics({ db, coingecko, now }: { db: Database; coingecko:
     }
   }
 
+  /** Daily closes: the coin chart for a listed coin (all markets), else the most liquid pool. Cached 1 hour. */
+  const dailyCloses = ({ address, coinId }: Balance) =>
+    coinId
+      ? cache(`chart:${coinId}`, OHLCV_TTL_MS, () => coingecko.coinDailyCloses(coinId))
+      : cache(`ohlcv:${address}`, OHLCV_TTL_MS, () => coingecko.tokenOhlcvDay(address))
+
   async function scan(address: string): Promise<Scan> {
     const end = Math.floor(now() / 1000)
     const windows = Array.from({ length: WINDOWS }, (_, i) => end - i * WINDOW_S)
@@ -87,20 +93,14 @@ export function createMetrics({ db, coingecko, now }: { db: Database; coingecko:
     const held = topBalances(balances).filter((balance) => !STABLE_MINTS.has(balance.address))
     const found = held.length > 0 ? await soft(scan(address), null) : null
     const tokens = await Promise.all(
-      held.map(async ({ address: token }) => ({
-        categories: (
-          await soft(
-            cache(`info:${token}`, INFO_TTL_MS, () => coingecko.tokenInfo(token)),
-            { categories: [] },
-          )
-        ).categories,
-        candles: found
-          ? await soft(
-              cache(`ohlcv:${token}`, OHLCV_TTL_MS, () => coingecko.tokenOhlcvDay(token)),
-              [] as Candle[],
-            )
-          : [],
-      })),
+      held.map(async (balance) => {
+        const info = cache(`info:${balance.address}`, INFO_TTL_MS, () => coingecko.tokenInfo(balance.address))
+        const [{ categories }, candles] = await Promise.all([
+          soft(info, { categories: [] as string[] }),
+          found ? soft(dailyCloses(balance), [] as Candle[]) : [],
+        ])
+        return { categories, candles }
+      }),
     )
     const pnlByToken = new Map(pnl.map((row) => [row.address, row]))
     const at = now()
@@ -116,10 +116,7 @@ export function createMetrics({ db, coingecko, now }: { db: Database; coingecko:
       const inflows = [...buys, ...moves.filter((move) => move.inbound).map((move) => move.at)]
       const outflows = [...sells, ...moves.filter((move) => !move.inbound).map((move) => move.at)]
       const days = found
-        ? heldDays(
-            { inflows, outflows, pnlBuys: row?.buyCount ?? 0, scanBuys: buys.length, native: token === WSOL },
-            at,
-          )
+        ? heldDays({ inflows, outflows, pnlBuys: row?.buyCount ?? 0, scanBuys: buys.length }, at)
         : null
       const drawdown = days === null ? null : drawdownSurvived(candles, at - days * DAY_MS)
       const kept = neverSold(row)

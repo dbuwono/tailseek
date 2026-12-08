@@ -28,17 +28,14 @@ test('hold_days counts whole days from the earliest acquisition; none gives null
   expect(holdDays([], now)).toBeNull()
 })
 
-test('held days: a buy before the scan or an outflow first gives 365; no evidence gives 365, or null for SOL', () => {
-  const base = { inflows: [daysAgo(40)], outflows: [], pnlBuys: 1, scanBuys: 1, native: false }
+test('held days: evidence of a buy before the scan gives 365; no evidence gives null', () => {
+  const base = { inflows: [daysAgo(40)], outflows: [], pnlBuys: 1, scanBuys: 1 }
   expect(heldDays(base, now)).toBe(40)
   expect(heldDays({ ...base, pnlBuys: 2 }, now)).toBe(365)
   expect(heldDays({ ...base, outflows: [daysAgo(41)] }, now)).toBe(365)
   expect(heldDays({ ...base, outflows: [daysAgo(39)] }, now)).toBe(40)
-  expect(heldDays({ ...base, inflows: [], pnlBuys: 0, scanBuys: 0 }, now)).toBe(365)
-  expect(heldDays({ ...base, inflows: [], pnlBuys: 0, scanBuys: 0, native: true }, now)).toBeNull()
-  expect(heldDays({ ...base, inflows: [], outflows: [daysAgo(5)], pnlBuys: 0, scanBuys: 0, native: true }, now)).toBe(
-    365,
-  )
+  expect(heldDays({ ...base, inflows: [], outflows: [daysAgo(5)], pnlBuys: 0, scanBuys: 0 }, now)).toBe(365)
+  expect(heldDays({ ...base, inflows: [], pnlBuys: 0, scanBuys: 0 }, now)).toBeNull()
 })
 
 test('tiers', () => {
@@ -78,6 +75,8 @@ test('drawdown: the largest peak-to-trough drop of the daily close since the fir
   expect(drawdownSurvived(closes, daysAgo(5))).toBe(0.9)
   expect(drawdownSurvived(closes, daysAgo(2))).toBe(0.8)
   expect(drawdownSurvived([], daysAgo(5))).toBeNull()
+  expect(drawdownSurvived(closes, daysAgo(8))).toBeNull()
+  expect(drawdownSurvived(closes, daysAgo(7))).toBe(0.9)
 })
 
 test('dip buyer: a buy on a day that closed at least 30% under the high of the 30 days before', () => {
