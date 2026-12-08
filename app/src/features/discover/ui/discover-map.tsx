@@ -14,6 +14,7 @@ import { Animated, View } from 'react-native'
 
 import { PixelAvatar } from '@/features/discover/ui/pixel-avatar'
 import { circlePolygon } from '@/features/discover/util/circle-polygon'
+import { toBbox, type Bbox } from '@/features/discover/util/map-bbox'
 import { nightStyle } from '@/features/discover/util/night-style'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { useReduceMotion } from '@/features/pixel/data-access/use-reduce-motion'
@@ -26,6 +27,7 @@ const NEAR_M = 1500
 const FAR_M = 5000
 const M_PER_DEG = 111_320
 const AVATAR = 44
+const BBOX_DEBOUNCE_MS = 300
 
 type Props = {
   /** Where the map's attribution "i" sits, so the overlays never cover it. */
@@ -36,6 +38,9 @@ type Props = {
   insideIds: Set<string>
   /** Bumps each time the user taps recenter. */
   recenter: number
+  /** The visible map area, 300 ms after the view stops moving; the first one comes from the first camera fit. */
+  onBoundsChange: (bbox: Bbox) => void
+  /** The rooms inside the visible area. */
   rooms: PublicRoom[]
   selected: PublicRoom | null
   onFailed: (failed: boolean) => void
@@ -144,6 +149,7 @@ export function DiscoverMap({
   attributionTop,
   fix,
   insideIds,
+  onBoundsChange,
   onClose,
   onFailed,
   onSelect,
@@ -164,6 +170,15 @@ export function DiscoverMap({
     onSelect(id)
   }
   const [loaded, setLoaded] = useState(false)
+  const boundsTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(boundsTimer.current), [])
+  const regionChanged = (bounds: readonly number[]) => {
+    clearTimeout(boundsTimer.current)
+    boundsTimer.current = setTimeout(() => {
+      const bbox = toBbox(bounds)
+      if (bbox) onBoundsChange(bbox)
+    }, BBOX_DEBOUNCE_MS)
+  }
   const ready = !!style.data && !failed
   const offline = style.isError || failed
   useEffect(() => onFailed(offline), [offline, onFailed])
@@ -224,6 +239,7 @@ export function DiscoverMap({
         }}
         onDidFailLoadingMap={() => setFailed(true)}
         onDidFinishLoadingMap={() => setLoaded(true)}
+        onRegionDidChange={(e) => regionChanged(e.nativeEvent.bounds)}
         style={{ flex: 1 }}
         tintColor={PX.cream}
         touchPitch={false}

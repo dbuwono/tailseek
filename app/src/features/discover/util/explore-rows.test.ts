@@ -3,33 +3,34 @@ import { test } from 'node:test'
 
 import { exploreRows } from './explore-rows.ts'
 
-const room = (id: string, lat: number, memberCount: number, radiusM = 100) => ({
-  id,
-  lat,
-  lng: 0,
-  memberCount,
-  name: id,
-  radiusM,
-})
+const room = (id: string, lat: number, radiusM = 100) => ({ id, lat, lng: 0, memberCount: 1, name: id, radiusM })
+const ids = (rows: { room: { id: string } }[]) => rows.map((r) => r.room.id)
 
-test('inside rooms come first, then by distance', () => {
-  const rooms = [room('far', 0.02, 1), room('near', 0.005, 1), room('in', 0.0001, 1, 500)]
-  const rows = exploreRows(rooms, { lat: 0, lng: 0 }, 0)
-  assert.deepEqual(
-    rows.map((r) => r.room.id),
-    ['in', 'near', 'far'],
-  )
+test('the map rooms you are inside go first and leave the paged list', () => {
+  const inside = room('in', 0.0001, 500)
+  const paged = [room('new', 0.02), inside, room('old', 0.005)]
+  const rows = exploreRows(paged, [inside, room('map-far', 0.5)], { lat: 0, lng: 0 }, 0)
+  assert.deepEqual(ids(rows), ['in', 'new', 'old'])
   assert.deepEqual(
     rows.map((r) => r.inside),
     [true, false, false],
   )
 })
 
-test('with no fix the fullest room is first and none are inside', () => {
-  const rows = exploreRows([room('a', 0, 2), room('b', 0, 9)], null, 0)
-  assert.deepEqual(
-    rows.map((r) => r.room.id),
-    ['b', 'a'],
-  )
+test('the paged order is kept and distances are labels only', () => {
+  const rows = exploreRows([room('far', 0.02), room('near', 0.005)], [], { lat: 0, lng: 0 }, 0)
+  assert.deepEqual(ids(rows), ['far', 'near'])
+  assert.ok(rows.every((r) => r.distanceM !== null))
+})
+
+test('a paged room you are inside is marked inside even when the map never saw it', () => {
+  const rows = exploreRows([room('a', 0.02), room('in', 0.0001, 500)], [], { lat: 0, lng: 0 }, 0)
+  assert.deepEqual(ids(rows), ['a', 'in'])
+  assert.equal(rows[1].inside, true)
+})
+
+test('with no fix the order is the paged order and none are inside', () => {
+  const rows = exploreRows([room('a', 0), room('b', 0)], [room('a', 0)], null, 0)
+  assert.deepEqual(ids(rows), ['a', 'b'])
   assert.ok(rows.every((r) => r.distanceM === null && !r.inside))
 })
