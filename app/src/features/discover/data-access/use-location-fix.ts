@@ -1,9 +1,23 @@
 import type { LatLng } from '@tailseek/sdk'
 import * as Location from 'expo-location'
-import { useCallback, useEffect, useState } from 'react'
+import { useIsFocused } from 'expo-router'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState, Linking } from 'react-native'
 
 const FIX_TIMEOUT_MS = 15_000
+/** While Discover is on top, the fix is taken again this often, so "inside" follows you. */
+const RETAKE_MS = 60_000
+
+/** The system prompt when Android still allows it, else the app's settings. Used where no location hook runs. */
+export async function askLocationPermission() {
+  const { canAskAgain, granted } = await Location.getForegroundPermissionsAsync()
+  if (granted) return true
+  if (!canAskAgain) {
+    void Linking.openSettings()
+    return false
+  }
+  return (await Location.requestForegroundPermissionsAsync()).granted
+}
 
 /** `needs`: never asked, or asked and can ask again. `blocked`: the user chose "don't ask again"; only Settings helps. */
 type LocationFix = { accuracyM?: number; fix?: LatLng; status: 'asking' | 'blocked' | 'error' | 'needs' | 'ready' }
@@ -16,7 +30,9 @@ export function useLocationFix() {
   const [state, setState] = useState<LocationFix>({ status: 'asking' })
   const [tick, setTick] = useState(0)
   const [prompt, setPrompt] = useState(false)
+  const quiet = useRef(false)
   const refresh = useCallback(() => {
+    quiet.current = false
     setState({ status: 'asking' })
     setTick((n) => n + 1)
   }, [])
@@ -31,7 +47,7 @@ export function useLocationFix() {
           : await Location.getForegroundPermissionsAsync()
         if (!granted) return set({ status: canAskAgain ? 'needs' : 'blocked' })
         const { coords } = await Promise.race([
-          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
           new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), FIX_TIMEOUT_MS)),
         ])
         set({
@@ -40,13 +56,29 @@ export function useLocationFix() {
           status: 'ready',
         })
       } catch {
-        set({ status: 'error' })
+        // A quiet retake that fails keeps the last fix on screen.
+        if (!quiet.current) set({ status: 'error' })
       }
     })()
     return () => {
       live = false
     }
   }, [tick, prompt])
+
+  // Take the fix again when Discover comes back to the front and once a minute while it is there. The first run is the mount.
+  const focused = useIsFocused()
+  const first = useRef(true)
+  useEffect(() => {
+    if (!focused) return
+    const retake = () => {
+      quiet.current = true
+      setTick((n) => n + 1)
+    }
+    if (first.current) first.current = false
+    else retake()
+    const id = setInterval(retake, RETAKE_MS)
+    return () => clearInterval(id)
+  }, [focused])
 
   /** Shows the system prompt when Android still allows it, else opens the app's settings. */
   const ask = useCallback(() => {

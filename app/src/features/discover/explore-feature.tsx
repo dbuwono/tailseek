@@ -129,6 +129,7 @@ export function ExploreFeature() {
   const shared = useSharedFix()
   const [note, setNote] = useState<string | null>(null)
   const [joining, setJoining] = useState<PublicRoom | null>(null)
+  const [joinBusy, setJoinBusy] = useState(false)
 
   useEffect(() => {
     if (!note) return
@@ -201,10 +202,21 @@ export function ExploreFeature() {
           />
         }
         renderItem={({ item }) => (
-          <RoomRow onPress={() => (item.inside ? setJoining(item.room) : setNote('Watching comes next.'))} row={item} />
+          <RoomRow
+            onPress={() => !joinBusy && (item.inside ? setJoining(item.room) : setNote('Watching comes next.'))}
+            row={item}
+          />
         )}
       />
-      {joining ? <PresetSheet key={joining.id} onClose={() => setJoining(null)} room={joining} /> : null}
+      {joining ? (
+        <PresetSheet
+          key={joining.id}
+          onBusy={setJoinBusy}
+          onClose={() => setJoining(null)}
+          onJoined={() => setJoining(null)}
+          room={joining}
+        />
+      ) : null}
     </NightSky>
   )
 }

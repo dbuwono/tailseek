@@ -3,6 +3,7 @@ import type { LatLng, PublicRoom, PublicRoomsMapResponse, PublicRoomsResponse } 
 import {
   type InfiniteData,
   type Query,
+  type QueryClient,
   keepPreviousData,
   useInfiniteQuery,
   useQuery,
@@ -74,8 +75,13 @@ export function useRefreshExplore(refetch: () => unknown) {
 export function usePublishFix(fix: LatLng | undefined, accuracyM: number | undefined) {
   const client = useQueryClient()
   useEffect(() => {
-    if (fix) client.setQueryData<SharedFix>(FIX_KEY, { accuracyM: accuracyM ?? 0, fix })
+    if (fix) publishFix(client, fix, accuracyM ?? 0)
   }, [client, fix, accuracyM])
+}
+
+/** Puts a fix in the shared in-memory slot, so the map, Explore and the sheets judge "inside" on the same one. */
+export function publishFix(client: QueryClient, fix: LatLng, accuracyM: number) {
+  client.setQueryData<SharedFix>(FIX_KEY, { accuracyM, fix })
 }
 
 export function useSharedFix(): SharedFix | null {

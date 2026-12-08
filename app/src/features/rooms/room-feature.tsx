@@ -2,6 +2,7 @@ import type { JoinResponse } from '@tailseek/sdk'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { Pressable, ScrollView, View } from 'react-native'
+import Svg, { Circle } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useSession } from '@/features/auth/data-access/session-provider'
@@ -32,9 +33,12 @@ export function RoomFeature() {
   const leave = useMutation({
     mutationFn: () => authFetch(`/rooms/${id}/leave`, { method: 'POST' }),
     onSettled: () => {
-      client.removeQueries({ queryKey: ['room', id] })
-      void client.invalidateQueries({ queryKey: ['rooms'] })
       router.back()
+      // After the screen is gone, so it does not flash "You left this room." while it slides away.
+      setTimeout(() => {
+        client.removeQueries({ queryKey: ['room', id] })
+        void client.invalidateQueries({ queryKey: ['rooms'] })
+      }, 600)
     },
   })
 
@@ -51,7 +55,7 @@ export function RoomFeature() {
           <PixelText accessibilityRole="header" variant="title">
             You left this room.
           </PixelText>
-          <PixelButton label="BACK" onPress={() => router.back()} />
+          <PixelButton label="BACK" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         </View>
       </NightSky>
     )
@@ -71,8 +75,8 @@ export function RoomFeature() {
           </PixelText>
         </View>
       </View>
-      <ScrollView contentContainerStyle={{ gap: 12, paddingBottom: 24, paddingHorizontal: 16 }}>
-        <View className="flex-row gap-2">
+      <ScrollView contentContainerStyle={{ gap: 12, paddingBottom: 12, paddingHorizontal: 16 }} style={{ flex: 1 }}>
+        <View className="flex-row gap-2" style={{ paddingTop: 8 }}>
           <PixelChip label={`${aggregates.memberCount} inside`.toUpperCase()} />
           <PixelChip label={`${aggregates.ghostCount} ghosts`.toUpperCase()} tone="violet" />
         </View>
@@ -95,14 +99,24 @@ export function RoomFeature() {
         </PixelPanel>
         {/* ponytail: the radar and live member updates come with the WebSocket (A5). */}
         <PixelPanel>
-          <View className="items-center p-6">
-            <PixelText style={{ color: PX.dim }} variant="label">
-              RADAR · next
+          <View style={{ alignItems: 'center', aspectRatio: 1, justifyContent: 'center' }}>
+            <Svg height="80%" viewBox="0 0 100 100" width="80%">
+              <Circle cx={50} cy={50} fill="none" r={48} stroke={PX.magenta} strokeOpacity={0.3} strokeWidth={1.5} />
+              <Circle cx={50} cy={50} fill={PX.amber} r={3} />
+            </Svg>
+            <PixelText style={{ color: PX.amber, fontSize: 10, position: 'absolute', top: '56%' }} variant="label">
+              YOU
             </PixelText>
           </View>
         </PixelPanel>
-        <PixelButton disabled={leave.isPending} label="LEAVE" onPress={() => leave.mutate()} variant="danger" />
+        <PixelText className="text-center" style={{ color: PX.dim }} variant="label">
+          RADAR · LIVE SOON
+        </PixelText>
       </ScrollView>
+      {/* The tab bar below already keeps clear of the system bar, so only a margin is needed here. */}
+      <View style={{ padding: 12 }}>
+        <PixelButton disabled={leave.isPending} label="LEAVE" onPress={() => leave.mutate()} variant="danger" />
+      </View>
     </NightSky>
   )
 }
