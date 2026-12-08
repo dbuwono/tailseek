@@ -6,7 +6,7 @@ import { computeAggregates, visibleMember } from './view'
 
 const metrics = (tokens: string[], valueUsd = 1000, unrealizedPnlUsd = 100) => ({
   holdings: tokens.map((token) => holding(token)),
-  dna: tokens.map((token) => ({ token, categories: [token === 'wif' ? 'Dog' : 'Meme'], valueUsd: 100 })),
+  dna: tokens.map((token) => ({ token, categories: [token === 'wif' ? 'Dog' : 'Meme'], weight: 25 })),
   valueUsd,
   unrealizedPnlUsd,
 })

@@ -38,6 +38,25 @@ test('held days: evidence of a buy before the scan gives 365; no evidence gives 
   expect(heldDays({ ...base, inflows: [], pnlBuys: 0, scanBuys: 0 }, now)).toBeNull()
 })
 
+test('held days of native SOL start at its earliest row: its transfers in are not listed', () => {
+  const swaps = { inflows: [daysAgo(10)], outflows: [daysAgo(90), daysAgo(30)], pnlBuys: 0, scanBuys: 1 }
+  expect(heldDays({ ...swaps, native: true }, now)).toBe(90)
+  expect(heldDays({ ...swaps, native: true, pnlBuys: 2 }, now)).toBe(365)
+  expect(heldDays({ ...swaps, native: true, inflows: [], outflows: [] }, now)).toBeNull()
+  expect(heldDays(swaps, now)).toBe(365)
+})
+
+test('held days of a truncated scan are unknown, even with evidence of an older buy', () => {
+  const base = { inflows: [daysAgo(40)], outflows: [daysAgo(41)], pnlBuys: 2, scanBuys: 1, truncated: true }
+  expect(heldDays(base, now)).toBeNull()
+  expect(heldDays({ ...base, native: true }, now)).toBeNull()
+})
+
+test('hold days read a scan larger than the argument limit of a call', () => {
+  const inflows = Array.from({ length: 1_000_000 }, (_, i) => daysAgo(i % 50))
+  expect(heldDays({ inflows, outflows: inflows, pnlBuys: 0, scanBuys: 0 }, now)).toBe(49)
+})
+
 test('tiers', () => {
   expect(tier({ holdDays: 180, drawdown: 0.5, neverSold: true, paper: false, buyCount: 1 })).toBe('diamond')
   expect(tier({ holdDays: 179, drawdown: 0.9, neverSold: true, paper: false, buyCount: 1 })).toBe('rock')
@@ -93,13 +112,13 @@ test('panic sell: a sell within 7 days after a close 20% or more under the 30-da
   expect(panicSold([daysAgo(10)], closes)).toBe(false)
 })
 
-test('narrative DNA weights by value, top 3', () => {
+test('narrative DNA weights by the share of the wallet, top 3', () => {
   const sample = [
-    { token: 'a', categories: ['Meme'], valueUsd: 500 },
-    { token: 'b', categories: ['Meme', 'AI'], valueUsd: 240 },
-    { token: 'c', categories: ['AI'], valueUsd: 130 },
-    { token: 'd', categories: ['DePIN'], valueUsd: 130 },
-    { token: 'e', categories: [], valueUsd: 999 },
+    { token: 'a', categories: ['Meme'], weight: 50 },
+    { token: 'b', categories: ['Meme', 'AI'], weight: 24 },
+    { token: 'c', categories: ['AI'], weight: 13 },
+    { token: 'd', categories: ['DePIN'], weight: 13 },
+    { token: 'e', categories: [], weight: 99.9 },
   ]
   expect(narrativeDna(sample)).toEqual([
     { category: 'Meme', pct: 62 },

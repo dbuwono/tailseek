@@ -10,10 +10,11 @@ const PANIC_DAYS = 7
 const DNA_SIZE = 3
 const COVERAGE_SLACK_DAYS = 2
 
-/** The cap of `hold_days`: the trade scan reads 12 months, so an older buy shows as "365+". */
+/** The cap of `hold_days`: the trade scan reads 360 days, so a buy with evidence of an older one shows as "365+". */
 export const MAX_HOLD_DAYS = 365
 
-export type DnaInput = { token: string; categories: string[]; valueUsd: number }
+/** `weight` is the token's `portfolioPct`: the stored metrics keep no USD value per token. */
+export type DnaInput = { token: string; categories: string[]; weight: number }
 export type TierInput = {
   holdDays: number | null
   drawdown: number | null
@@ -25,16 +26,22 @@ export type TierInput = {
 const dayOf = (at: number) => Math.floor(at / DAY_MS)
 const round = (value: number, places: number) => Math.round(value * 10 ** places) / 10 ** places
 
+/** The smallest value, or Infinity for none. A loop, not a spread: a scan can hold more rows than a call takes. */
+const earliest = (values: number[]) => values.reduce((min, value) => (value < min ? value : min), Infinity)
+
 /** Whole days since the earliest acquisition, capped at 365, or null without one. */
 export function holdDays(acquiredAt: number[], now: number): number | null {
   if (acquiredAt.length === 0) return null
-  return Math.min(MAX_HOLD_DAYS, Math.floor((now - Math.min(...acquiredAt)) / DAY_MS))
+  return Math.min(MAX_HOLD_DAYS, Math.floor((now - earliest(acquiredAt)) / DAY_MS))
 }
 
 /**
- * Days held, from the 12-month scan. Evidence of a buy before the scan gives "365+": PnL counts more buys than the
- * scan has, or the token left the wallet before it first came in. With no evidence at all the value is unknown (null):
- * the endpoints do not list native SOL transfers, and some very active wallets show no trades.
+ * Days held, from the scan of 12 windows of 30 days. Evidence of a buy before the scan gives "365+": PnL counts more
+ * buys than the scan has, or the token left the wallet before it first came in. With no evidence at all the value is
+ * unknown (null): some very active wallets show no trades.
+ *
+ * Native SOL comes in by transfers that the endpoints do not list, so an outflow first is no evidence for it: its
+ * days start at the earliest row of any kind. A truncated scan misses its oldest rows, so it gives null.
  */
 export function heldDays(
   {
@@ -42,17 +49,22 @@ export function heldDays(
     outflows,
     pnlBuys,
     scanBuys,
+    native = false,
+    truncated = false,
   }: {
     inflows: number[]
     outflows: number[]
     pnlBuys: number
     scanBuys: number
+    native?: boolean
+    truncated?: boolean
   },
   now: number,
 ): number | null {
-  const firstIn = inflows.length ? Math.min(...inflows) : Infinity
-  const firstOut = outflows.length ? Math.min(...outflows) : Infinity
-  if (pnlBuys > scanBuys || firstOut < firstIn) return MAX_HOLD_DAYS
+  if (truncated) return null
+  if (pnlBuys > scanBuys) return MAX_HOLD_DAYS
+  if (native) return holdDays([...inflows, ...outflows], now)
+  if (earliest(outflows) < earliest(inflows)) return MAX_HOLD_DAYS
   return holdDays(inflows, now)
 }
 
@@ -107,14 +119,14 @@ export function panicSold(sells: number[], candles: Candle[]): boolean {
 }
 
 /**
- * Categories weighted by USD value: a token splits its value evenly over its categories, so a token with three
- * categories counts once. `pct` is the share of the value of the tokens that have a category; the top 3 show.
+ * Categories weighted by the token's share of the wallet: a token splits its weight evenly over its categories, so a
+ * token with three categories counts once. `pct` is the share of the weight of the tokens that have a category; the
+ * top 3 show.
  */
 export function narrativeDna(items: DnaInput[]): NarrativeSlice[] {
   const weights = new Map<string, number>()
-  for (const { categories, valueUsd } of items)
-    for (const category of categories)
-      weights.set(category, (weights.get(category) ?? 0) + valueUsd / categories.length)
+  for (const { categories, weight } of items)
+    for (const category of categories) weights.set(category, (weights.get(category) ?? 0) + weight / categories.length)
   const total = [...weights.values()].reduce((sum, weight) => sum + weight, 0)
   if (total <= 0) return []
   return [...weights]
