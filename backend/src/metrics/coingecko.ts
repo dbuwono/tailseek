@@ -138,31 +138,31 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
   return {
     /**
      * The Solana balances of a wallet, at most 50 rows (data gate), and the USD value of the whole wallet. Native SOL
-     * and wrapped SOL become one row with the sum of both values.
+     * and wrapped SOL become one row, SOL on the `solana` coin, with the sum of both values.
      */
     async walletBalances(owner: string, interactive = false): Promise<Balances> {
       const what = 'wallet balances'
       const query = { networks: 'solana', sort: 'value_usd_desc' }
       const body = attributes(what, await get(what, `/onchain/wallets/${owner}/balances`, { query, interactive }))
-      const rows = list(what, body.balances).flatMap((row): Balance[] =>
-        typeof row.address === 'string'
-          ? [
-              {
-                address: row.address === NATIVE_SOL ? WSOL : row.address,
-                symbol: str(row.symbol),
-                valueUsd: num(row.value_usd),
-                priceUsd: num(row.price_usd),
-                coinId:
-                  typeof row.coingecko_coin_id === 'string' && row.coingecko_coin_id ? row.coingecko_coin_id : null,
-              },
-            ]
-          : [],
-      )
+      const rows = list(what, body.balances).flatMap((row): Balance[] => {
+        if (typeof row.address !== 'string') return []
+        const sol = row.address === NATIVE_SOL || row.address === WSOL
+        const coinId = typeof row.coingecko_coin_id === 'string' && row.coingecko_coin_id ? row.coingecko_coin_id : null
+        return [
+          {
+            address: sol ? WSOL : row.address,
+            symbol: sol ? 'SOL' : str(row.symbol),
+            valueUsd: num(row.value_usd),
+            priceUsd: num(row.price_usd),
+            coinId: sol ? 'solana' : coinId,
+          },
+        ]
+      })
       const balances = new Map<string, Balance>()
       for (const row of rows) {
         const seen = balances.get(row.address)
-        if (!seen) balances.set(row.address, row)
-        else Object.assign(seen, { valueUsd: seen.valueUsd + row.valueUsd, coinId: seen.coinId ?? row.coinId })
+        if (seen) seen.valueUsd += row.valueUsd
+        else balances.set(row.address, row)
       }
       return { totalValueUsd: num(body.total_value_usd), balances: [...balances.values()] }
     },
