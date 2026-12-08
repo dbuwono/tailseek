@@ -149,21 +149,17 @@ function WalletFeatureActivityList({ account }: { account: Account }) {
       </Card>
 
       {activity.isLoading ? (
-        <Text className="text-sm text-neutral-600 dark:text-neutral-300">Loading activity...</Text>
+        <Text className="text-sm text-muted">Loading activity...</Text>
       ) : transactions === undefined ? (
         // Without this branch a failed read falls through to the empty state and claims there is
         // no activity, which is indistinguishable from a genuinely empty history.
-        <Text className="text-sm text-neutral-600 dark:text-neutral-300">Unable to load activity.</Text>
+        <Text className="text-sm text-muted">Unable to load activity.</Text>
       ) : groups.length ? (
         <View className="gap-5">
-          {isStale ? (
-            <Text className="text-sm text-neutral-500 dark:text-neutral-400">Last known activity; refresh failed</Text>
-          ) : null}
+          {isStale ? <Text className="text-sm text-muted">Last known activity; refresh failed</Text> : null}
           {groups.map((group) => (
             <View className="gap-3" key={group.dateKey}>
-              <Text className="text-sm font-semibold uppercase text-neutral-500 dark:text-neutral-400">
-                {group.title}
-              </Text>
+              <Text className="text-sm font-semibold uppercase text-muted">{group.title}</Text>
               <Card className="w-full gap-3 p-4">
                 <Card.Body className="gap-4">
                   {group.transactions.map((transaction) => {
@@ -187,7 +183,7 @@ function WalletFeatureActivityList({ account }: { account: Account }) {
                               accessibilityRole="link"
                               onPress={() => void Linking.openURL(explorerUrl)}
                             >
-                              <Text className="font-mono text-base font-semibold text-blue-600 underline dark:text-blue-400">
+                              <Text className="font-mono text-base font-semibold text-accent underline">
                                 {ellipsify(transaction.signature)}
                               </Text>
                             </Pressable>
@@ -198,12 +194,8 @@ function WalletFeatureActivityList({ account }: { account: Account }) {
                           </Chip>
                         </View>
                         <View className="flex-row items-center justify-between gap-3">
-                          <Text className="flex-1 text-sm text-neutral-600 dark:text-neutral-300">
-                            Slot {transaction.slot.toLocaleString()}
-                          </Text>
-                          <Text className="text-right text-sm text-neutral-600 dark:text-neutral-300">
-                            {formatTime(transaction.blockTime)}
-                          </Text>
+                          <Text className="flex-1 text-sm text-muted">Slot {transaction.slot.toLocaleString()}</Text>
+                          <Text className="text-right text-sm text-muted">{formatTime(transaction.blockTime)}</Text>
                         </View>
                       </View>
                     )
@@ -214,7 +206,7 @@ function WalletFeatureActivityList({ account }: { account: Account }) {
           ))}
         </View>
       ) : (
-        <Text className="text-sm text-neutral-600 dark:text-neutral-300">No recent activity found.</Text>
+        <Text className="text-sm text-muted">No recent activity found.</Text>
       )}
     </View>
   )

@@ -32,3 +32,89 @@
   --font-body-bold: 'PixelifySans-Bold';
   --font-led: 'VT323-Regular';
 }
+
+/* heroui-native tokens mapped to the night palette, for light and dark alike: the app has one theme. Square corners
+   and 2 dp edges keep heroui parts close to the pixel kit. */
+@theme {
+  --radius: 0rem;
+  --field-radius: 0rem;
+  --border-width: 2px;
+  --field-border-width: 2px;
+}
+
+@layer theme {
+  :root {
+    @variant light {
+      --background: #0e0619;
+      --foreground: #fff1dc;
+      --surface: #1b0d33;
+      --surface-foreground: #fff1dc;
+      --surface-secondary: #2a1547;
+      --surface-secondary-foreground: #fff1dc;
+      --surface-tertiary: #3b1d63;
+      --surface-tertiary-foreground: #fff1dc;
+      --overlay: #1b0d33;
+      --overlay-foreground: #fff1dc;
+      --muted: #b9a6d9;
+      --default: #2a1547;
+      --default-foreground: #fff1dc;
+      --accent: #ff7a2f;
+      --accent-foreground: #1b0a2e;
+      --field-background: #140826;
+      --field-foreground: #fff1dc;
+      --field-placeholder: #7e6a9e;
+      --field-border: #3b1d63;
+      --success: #7cff8a;
+      --success-foreground: #0e2a12;
+      --warning: #ffc27a;
+      --warning-foreground: #1b0a2e;
+      --danger: #ff6b7a;
+      --danger-foreground: #2a0a12;
+      --segment: #2a1547;
+      --segment-foreground: #fff1dc;
+      --border: #3b1d63;
+      --separator: #3b1d63;
+      --focus: #ffb25b;
+      --link: #ffc27a;
+      --surface-shadow: 0 0 0 0 transparent inset;
+      --overlay-shadow: 0 0 0 2px #3b1d63 inset;
+      --field-shadow: 0 0 0 0 transparent inset;
+    }
+    @variant dark {
+      --background: #0e0619;
+      --foreground: #fff1dc;
+      --surface: #1b0d33;
+      --surface-foreground: #fff1dc;
+      --surface-secondary: #2a1547;
+      --surface-secondary-foreground: #fff1dc;
+      --surface-tertiary: #3b1d63;
+      --surface-tertiary-foreground: #fff1dc;
+      --overlay: #1b0d33;
+      --overlay-foreground: #fff1dc;
+      --muted: #b9a6d9;
+      --default: #2a1547;
+      --default-foreground: #fff1dc;
+      --accent: #ff7a2f;
+      --accent-foreground: #1b0a2e;
+      --field-background: #140826;
+      --field-foreground: #fff1dc;
+      --field-placeholder: #7e6a9e;
+      --field-border: #3b1d63;
+      --success: #7cff8a;
+      --success-foreground: #0e2a12;
+      --warning: #ffc27a;
+      --warning-foreground: #1b0a2e;
+      --danger: #ff6b7a;
+      --danger-foreground: #2a0a12;
+      --segment: #2a1547;
+      --segment-foreground: #fff1dc;
+      --border: #3b1d63;
+      --separator: #3b1d63;
+      --focus: #ffb25b;
+      --link: #ffc27a;
+      --surface-shadow: 0 0 0 0 transparent inset;
+      --overlay-shadow: 0 0 0 2px #3b1d63 inset;
+      --field-shadow: 0 0 0 0 transparent inset;
+    }
+  }
+}
