@@ -156,24 +156,18 @@ test('PnL rows: counts, amounts and a missing average buy price', async () => {
   ])
 })
 
-test('trades follow the cursor, stop after 10 pages as truncated, and drop a row without a valid time', async () => {
-  const { coingecko, urls } = client(() => ({
-    data: [
-      {
-        attributes: {
-          block_timestamp: '2026-11-01T10:00:00Z',
-          from_token_address: WSOL,
-          to_token_address: 'bonkmint',
-        },
-      },
-      { attributes: { block_timestamp: 'soon', from_token_address: WSOL, to_token_address: 'bonkmint' } },
-    ],
-    meta: { next_cursor: 'more' },
-  }))
+test('trades follow the cursor and stop after 10 pages as truncated; an undated row is dropped as missing', async () => {
+  const dated = { block_timestamp: '2026-11-01T10:00:00Z', from_token_address: WSOL, to_token_address: 'bonkmint' }
+  const parsed = { at: Date.parse('2026-11-01T10:00:00Z'), from: WSOL, to: 'bonkmint' }
+  const undated = client(() => ({
+    data: [{ attributes: dated }, { attributes: { ...dated, block_timestamp: 'soon' } }],
+    meta: {},
+  })).coingecko
+  expect(await undated.walletTrades(OWNER, 100, 200)).toEqual({ rows: [parsed], truncated: true })
+  const { coingecko, urls } = client(() => ({ data: [{ attributes: dated }], meta: { next_cursor: 'more' } }))
   const { rows: trades, truncated } = await coingecko.walletTrades(OWNER, 100, 200)
   expect(truncated).toBe(true)
-  expect(trades).toHaveLength(10)
-  expect(trades[0]).toEqual({ at: Date.parse('2026-11-01T10:00:00Z'), from: WSOL, to: 'bonkmint' })
+  expect(trades).toEqual(Array(10).fill(parsed))
   expect(urls[0]!.searchParams.get('from')).toBe('100')
   expect(urls[0]!.searchParams.get('to')).toBe('200')
   expect(urls[0]!.searchParams.has('cursor')).toBe(false)
@@ -204,6 +198,11 @@ test('transfers, daily candles oldest first, token categories', async () => {
     rows: [{ at: Date.parse('2026-11-02T00:00:00Z'), token: 'bonkmint', inbound: true }],
     truncated: false,
   })
+  const undated = client(() => ({
+    data: [{ attributes: { block_timestamp: null, token_address: 'bonkmint', direction: 'in' } }],
+    meta: {},
+  })).coingecko
+  expect(await undated.walletTransfers(OWNER, 1, 2)).toEqual({ rows: [], truncated: true })
   expect(await coingecko.tokenOhlcvDay('bonkmint')).toEqual([
     { at: 86_400_000, close: 3 },
     { at: 172_800_000, close: 2 },
