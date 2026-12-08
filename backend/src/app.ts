@@ -3,6 +3,7 @@ import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 
 import { authRoutes } from './auth/routes'
+import { bearerToken, readSession } from './auth/sessions'
 import type { Chain } from './chain'
 import type { Env } from './env'
 import { fail } from './http'
@@ -34,13 +35,15 @@ function createRateLimiter(now: () => number) {
 }
 
 /**
- * The rate limit key. A signed-in request counts per session token, because people at one venue share one Wi-Fi
- * address. Other requests count per client address: the last x-forwarded-for hop, which the host's proxy adds, else
- * the socket address.
+ * The rate limit key. A request with a live session counts per profile, because people at one venue share one Wi-Fi
+ * address, and one profile with many sessions still has one limit. Every other request counts per client address: the
+ * last x-forwarded-for hop, which the host's proxy adds, else the socket address. Thus a made-up token header gets no
+ * limit of its own. Ceiling: the x-forwarded-for hop is only true behind a proxy that appends it.
  */
-function clientKey(c: Context<{ Bindings: Server }>): string {
-  const token = c.req.header('authorization')
-  if (token) return `token:${token}`
+function clientKey(c: Context<{ Bindings: Server }>, db: Database, now: number): string {
+  const token = bearerToken(c)
+  const session = token ? readSession(db, token, now) : null
+  if (session && !session.expired) return `profile:${session.profile.id}`
   const forwarded = c.req.header('x-forwarded-for')
   if (forwarded) return `ip:${forwarded.split(',').at(-1)?.trim()}`
   return `ip:${c.env?.requestIP?.(c.req.raw)?.address ?? 'unknown'}`
@@ -57,7 +60,8 @@ export function createApp(deps: Deps) {
     console.log(`${c.req.method} ${c.req.path} ${c.res.status} ${(performance.now() - started).toFixed(0)}ms`)
   })
   app.use(async (c, next) => {
-    if (!allow(clientKey(c))) return fail(c, 429, 'rate_limited', 'Too many requests. Wait one minute.')
+    if (!allow(clientKey(c, deps.db, deps.now())))
+      return fail(c, 429, 'rate_limited', 'Too many requests. Wait one minute.')
     await next()
   })
   app.use(
