@@ -27,7 +27,10 @@ export type TokenPnl = {
   soldAmount: number
   unrealizedPnlUsd: number | null
 }
-/** The rows of one scan window. `truncated` is true when the window had more than 10 pages, so the oldest rows miss. */
+/**
+ * The rows of one scan window. `truncated` is true when rows are missing: the window had more than 10 pages, or a row
+ * had no valid time.
+ */
 export type Window<T> = { rows: T[]; truncated: boolean }
 export type Trade = { at: number; from: string; to: string }
 export type Transfer = { at: number; token: string; inbound: boolean }
@@ -62,8 +65,14 @@ function attributes(what: string, body: unknown): Row {
   return found as Row
 }
 
-/** A row without a valid time is dropped: a NaN time would win every earliest-time check. */
-const timed = <T extends { at: number }>(rows: T[]) => rows.filter((row) => Number.isFinite(row.at))
+/**
+ * Drops a row without a valid time, because a NaN time would win every earliest-time check. The window then counts as
+ * truncated: a dropped row can be the earliest buy.
+ */
+function timed<T extends { at: number }>({ rows, truncated }: Window<T>): Window<T> {
+  const kept = rows.filter((row) => Number.isFinite(row.at))
+  return { rows: kept, truncated: truncated || kept.length < rows.length }
+}
 
 /**
  * The Coingecko Pro client, under the key's limit of 500 calls a minute. Background calls (the wallet scan) stop at 350
@@ -191,7 +200,7 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
         from: str(row.from_token_address),
         to: str(row.to_token_address),
       }))
-      return { rows: timed(trades), truncated }
+      return timed({ rows: trades, truncated })
     },
 
     /** The token transfers of one window of 30 days or less. Native SOL transfers are not in this endpoint. */
@@ -203,7 +212,7 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
         token: str(row.token_address),
         inbound: row.direction === 'in',
       }))
-      return { rows: timed(transfers), truncated }
+      return timed({ rows: transfers, truncated })
     },
 
     /**
