@@ -262,3 +262,26 @@ test('a listed coin gives daily prices from all markets, oldest first', async ()
   expect(urls[0]!.searchParams.get('days')).toBe('365')
   expect(urls[0]!.searchParams.get('interval')).toBe('daily')
 })
+
+test('token prices come from the onchain price endpoint, 100 tokens a call, and skip a token without a price', async () => {
+  const tokens = Array.from({ length: 101 }, (_, i) => `t${i}`)
+  const asked = (url: URL) => url.pathname.split('/').at(-1)!.split(',')
+  const { coingecko, urls } = client((url) => ({
+    data: {
+      attributes: {
+        token_prices: Object.fromEntries(asked(url).map((token) => [token, token === 't0' ? null : '0.5'])),
+      },
+    },
+  }))
+  const prices = await coingecko.tokenPrices(tokens)
+  expect(urls.map((url) => asked(url).length)).toEqual([100, 1])
+  expect(urls[0]!.pathname).toStartWith('/api/v3/onchain/simple/networks/solana/token_price/')
+  expect(prices.get('t1')).toBe(0.5)
+  expect(prices.has('t0')).toBe(false)
+  expect(prices.size).toBe(100)
+})
+
+test('token prices of an unknown body shape are an UpstreamError', async () => {
+  const { coingecko } = client(() => ({ data: { attributes: { token_prices: 'none' } } }))
+  expect(coingecko.tokenPrices(['a'])).rejects.toBeInstanceOf(UpstreamError)
+})

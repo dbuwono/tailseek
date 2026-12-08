@@ -7,6 +7,7 @@ const MINUTE_MS = 60_000
 const MAX_PAGES = 10
 const PAGE_SIZE = '300'
 const CANDLE_DAYS = '365'
+const PRICE_BATCH = 100
 const NATIVE_SOL = '11111111111111111111111111111111'
 
 /** The wrapped SOL mint. PnL, trades and transfers name SOL by this mint, so balances use it too. */
@@ -265,6 +266,29 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
     async global(): Promise<{ fearGreed: number | null }> {
       const body = (await get('global', '/global')) as { data?: { fear_and_greed_index?: { value?: unknown } } }
       return { fearGreed: numOrNull(body?.data?.fear_and_greed_index?.value) }
+    },
+
+    /**
+     * The USD price of each token, from its pools, 100 tokens a call: the limit of the Analyst plan in the Coingecko
+     * docs. A token that Coingecko does not price is not in the map.
+     */
+    async tokenPrices(tokens: string[]): Promise<Map<string, number>> {
+      const what = 'token prices'
+      const prices = new Map<string, number>()
+      for (let i = 0; i < tokens.length; i += PRICE_BATCH) {
+        const batch = tokens
+          .slice(i, i + PRICE_BATCH)
+          .map(encodeURIComponent)
+          .join(',')
+        const found = attributes(what, await get(what, `/onchain/simple/networks/solana/token_price/${batch}`))
+        if (!found.token_prices || typeof found.token_prices !== 'object')
+          throw new UpstreamError(`${what}: an unknown body shape`)
+        for (const [token, value] of Object.entries(found.token_prices)) {
+          const usd = num(value)
+          if (usd > 0 && Number.isFinite(usd)) prices.set(token, usd)
+        }
+      }
+      return prices
     },
   }
 }
