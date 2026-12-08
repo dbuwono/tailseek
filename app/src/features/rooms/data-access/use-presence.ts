@@ -30,7 +30,7 @@ export function usePresence() {
           { accuracy: Location.Accuracy.High, distanceInterval: WATCH_METERS, timeInterval: WATCH_MS },
           ({ coords }) =>
             publishFix(client, {
-              accuracyM: coords.accuracy ?? 0,
+              accuracyM: coords.accuracy ?? 9999,
               at: Date.now(),
               fix: { lat: coords.latitude, lng: coords.longitude },
             }),
