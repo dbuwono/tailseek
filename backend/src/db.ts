@@ -4,7 +4,9 @@ import { dirname } from 'node:path'
 
 /**
  * The tables of the spec (v0.2 section 6.3) plus `badges`. Room centers are nullable because the backend deletes them
- * when a room closes. No table holds a member position, a photo or an exact balance.
+ * when a room closes. No table holds a member position, a photo or an exact balance. `wallet_metrics_cache` holds
+ * per token only shares and metrics; its two USD sums (the value and the unrealized PnL of the tokens with a PnL row)
+ * feed the room PnL. The two cache indexes serve the delete of old rows on each write.
  */
 const SCHEMA = `
 create table if not exists profiles (
@@ -89,11 +91,13 @@ create table if not exists wallet_metrics_cache (
   data text not null,
   fetched_at text not null
 );
+create index if not exists wallet_metrics_cache_fetched_at on wallet_metrics_cache (fetched_at);
 create table if not exists token_cache (
   key text primary key,
   data text not null,
   expires_at text not null
 );
+create index if not exists token_cache_expires_at on token_cache (expires_at);
 create table if not exists badges (
   profile_id text not null references profiles (id) on delete cascade,
   badge_id text not null,
