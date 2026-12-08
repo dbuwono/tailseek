@@ -79,13 +79,15 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
    * The room PnL to show: null below 3 members with a PnL value. Else the new value only when its parts differ in at
    * least 3 members (added, removed or changed) from the parts of every value shown in the room since it opened, and
    * else the value shown last. Thus no two values that a viewer sees differ by the parts of only one or two members,
-   * also when members leave and come back. The list keeps one entry per value shown, until the room closes.
+   * also when members leave and come back. The list keeps one entry per value shown, until the room closes; a check
+   * reads about 3 members of each entry, because `pnlChanges` stops at 3.
    */
   function gatedPnl(roomId: string, members: Member[], value: number | null): number | null {
     if (value === null) return null
     const parts = pnlParts(members)
     const shown = pnlShown.get(roomId) ?? []
-    if (shown.some((before) => pnlChanges(before, parts) < MIN_GROUP)) return ticked.get(roomId)?.roomPnlPct ?? null
+    if (shown.some((before) => pnlChanges(before, parts, MIN_GROUP) < MIN_GROUP))
+      return ticked.get(roomId)?.roomPnlPct ?? null
     pnlShown.set(roomId, [...shown, parts])
     return value
   }

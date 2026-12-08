@@ -86,6 +86,8 @@ test('pnlChanges counts the members added, removed and changed', () => {
       ]),
     ),
   ).toBe(3)
+  expect(pnlChanges(before, new Map(), 2)).toBe(2)
+  expect(pnlChanges(before, new Map([['a', '2:0']]), 1)).toBe(1)
 })
 
 test('visibility: an unverified viewer of an Open member sees Social fields only', () => {
