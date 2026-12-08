@@ -11,7 +11,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const log = execFileSync('git', ['log', `${base}..HEAD`, '--no-merges', '--format=%s'], { encoding: 'utf8' })
   const invalid = invalidSubjects(log.split('\n').filter(Boolean))
   for (const subject of invalid)
-    console.error(`::error::Not a Conventional Commit: "${subject}". Use type(scope): description, see CONTRIBUTING.md`)
+    console.error(
+      `::error::Not a Conventional Commit: "${subject}". Use type(scope): description, see https://www.conventionalcommits.org`,
+    )
   if (invalid.length) process.exit(1)
   console.log('Every commit on this branch is a Conventional Commit.')
 }
