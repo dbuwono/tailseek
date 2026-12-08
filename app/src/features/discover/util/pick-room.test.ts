@@ -28,5 +28,14 @@ test('a fix outside every circle has no inside and the closest room as nearest',
 })
 
 test('an empty list has no nearest', () => {
-  assert.deepEqual(pickRoom([], fix, 5), { inside: [], nearest: null })
+  assert.deepEqual(pickRoom([], fix, 5), { inside: [], nearest: null, ranked: [] })
+})
+
+test('ranked lists every room nearest first with its distance', () => {
+  const { ranked } = pickRoom([room('far', 0.01, 50), room('near', 0.005, 50)], fix, 5)
+  assert.deepEqual(
+    ranked.map((r) => r.room.id),
+    ['near', 'far'],
+  )
+  assert.ok(ranked[0].distanceM > 500 && ranked[0].distanceM < ranked[1].distanceM)
 })

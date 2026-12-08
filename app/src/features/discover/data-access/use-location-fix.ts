@@ -1,6 +1,9 @@
 import type { LatLng } from '@tailseek/sdk'
 import * as Location from 'expo-location'
 import { useCallback, useEffect, useState } from 'react'
+import { AppState } from 'react-native'
+
+const FIX_TIMEOUT_MS = 15_000
 
 type LocationFix = { accuracyM?: number; fix?: LatLng; status: 'asking' | 'denied' | 'error' | 'ready' }
 
@@ -20,7 +23,10 @@ export function useLocationFix() {
       try {
         const { granted } = await Location.requestForegroundPermissionsAsync()
         if (!granted) return set({ status: 'denied' })
-        const { coords } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced })
+        const { coords } = await Promise.race([
+          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+          new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), FIX_TIMEOUT_MS)),
+        ])
         set({
           accuracyM: coords.accuracy ?? undefined,
           fix: { lat: coords.latitude, lng: coords.longitude },
@@ -34,6 +40,14 @@ export function useLocationFix() {
       live = false
     }
   }, [tick])
+
+  // Back from the system settings after granting: look again.
+  const denied = state.status === 'denied'
+  useEffect(() => {
+    if (!denied) return
+    const sub = AppState.addEventListener('change', (next) => next === 'active' && refresh())
+    return () => sub.remove()
+  }, [denied, refresh])
 
   return { ...state, refresh }
 }

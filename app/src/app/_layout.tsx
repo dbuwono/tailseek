@@ -19,12 +19,13 @@ export default function Layout() {
   )
 }
 
+// Discover is a pathless group so its index owns "/": the app opens on it. Wallet lives at /wallet.
 const TAB_ICONS = {
-  '(wallet)': 'wallet',
-  discover: 'rooms',
+  '(discover)': 'rooms',
   me: 'me',
   settings: 'settings',
   tools: 'tools',
+  wallet: 'wallet',
 } as const
 
 function AppTabs() {
@@ -42,11 +43,11 @@ function AppTabs() {
       screenOptions={{ headerShown: false, sceneStyle: { backgroundColor }, tabBarHideOnKeyboard: true }}
       tabBar={(props) => <PixelTabBar {...props} icons={TAB_ICONS} />}
     >
-      <Tabs.Screen name="discover" options={{ title: 'Discover' }} />
+      <Tabs.Screen name="(discover)" options={{ title: 'Discover' }} />
       <Tabs.Screen name="me" options={{ title: 'Me' }} />
       {/* Protected keeps these out of the tab bar and unreachable (links included) in a release build. */}
       <Tabs.Protected guard={__DEV__}>
-        <Tabs.Screen name="(wallet)" options={{ title: 'Wallet' }} />
+        <Tabs.Screen name="wallet" options={{ title: 'Wallet' }} />
         <Tabs.Screen name="tools" options={{ title: 'Tools' }} />
         <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
       </Tabs.Protected>

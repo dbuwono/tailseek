@@ -1,6 +1,6 @@
-import { distanceM, type PublicRoom, type PublicRoomsResponse } from '@tailseek/sdk'
+import type { PublicRoom, PublicRoomsResponse } from '@tailseek/sdk'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Linking, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
@@ -16,6 +16,7 @@ import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PixelToast, TaliSays } from '@/features/pixel/ui/pixel-toast'
 
 const POLL_MS = 30_000
+const NOTE_MS = 3000
 
 /** The Discover tab: live public rooms near you, nearest first. The map slots in above the list later. */
 export function DiscoverFeature() {
@@ -33,8 +34,13 @@ export function DiscoverFeature() {
   const list: PublicRoom[] = rooms.data?.rooms ?? []
   const picked = fix ? pickRoom(list, fix, accuracyM ?? 0) : null
   const insideIds = new Set(picked?.inside.map((r) => r.id))
-  const rows = list.map((room) => ({ distance: fix ? distanceM(fix, room) : null, room }))
-  if (fix) rows.sort((a, b) => (a.distance ?? 0) - (b.distance ?? 0))
+  const rows = picked ? picked.ranked : list.map((room) => ({ distanceM: null, room }))
+
+  useEffect(() => {
+    if (!note) return
+    const id = setTimeout(() => setNote(null), NOTE_MS)
+    return () => clearTimeout(id)
+  }, [note])
 
   // ponytail: toasts until create and join land, in their own tasks.
   const create = () => setNote('Creating rooms comes next.')
@@ -97,7 +103,7 @@ export function DiscoverFeature() {
           <PixelText variant="label">{`You are inside ${insideIds.size} rooms. Pick one.`}</PixelText>
         ) : null}
 
-        {rows.map(({ distance, room }) => {
+        {rows.map(({ distanceM: distance, room }) => {
           const inside = insideIds.has(room.id)
           return (
             <PixelPanel key={room.id}>
@@ -108,7 +114,12 @@ export function DiscoverFeature() {
                   <PixelChip label={`${room.memberCount} IN`} />
                   {inside ? <PixelChip label="INSIDE" tone="green" /> : null}
                 </View>
-                <PixelButton label={inside ? 'JOIN' : 'WATCH'} onPress={join} variant={inside ? 'primary' : 'ghost'} />
+                <PixelButton
+                  accessibilityLabel={`${inside ? 'Join' : 'Watch'} ${room.name}`}
+                  label={inside ? 'JOIN' : 'WATCH'}
+                  onPress={join}
+                  variant={inside ? 'primary' : 'ghost'}
+                />
               </View>
             </PixelPanel>
           )
