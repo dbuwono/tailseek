@@ -4,6 +4,7 @@ import {
   GeoJSONSource,
   Layer,
   Map as MapView,
+  type MapRef,
   Marker,
   type StyleSpecification,
 } from '@maplibre/maplibre-react-native'
@@ -14,6 +15,7 @@ import { Animated, View } from 'react-native'
 
 import { PixelAvatar } from '@/features/discover/ui/pixel-avatar'
 import { circlePolygon } from '@/features/discover/util/circle-polygon'
+import { toBbox, type Bbox } from '@/features/discover/util/map-bbox'
 import { nightStyle } from '@/features/discover/util/night-style'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { useReduceMotion } from '@/features/pixel/data-access/use-reduce-motion'
@@ -26,6 +28,7 @@ const NEAR_M = 1500
 const FAR_M = 5000
 const M_PER_DEG = 111_320
 const AVATAR = 44
+const BBOX_DEBOUNCE_MS = 300
 
 type Props = {
   /** Where the map's attribution "i" sits, so the overlays never cover it. */
@@ -36,6 +39,9 @@ type Props = {
   insideIds: Set<string>
   /** Bumps each time the user taps recenter. */
   recenter: number
+  /** The visible map area, 300 ms after the view stops moving; the first one comes from the first camera fit. */
+  onBoundsChange: (bbox: Bbox) => void
+  /** The rooms inside the visible area. */
   rooms: PublicRoom[]
   selected: PublicRoom | null
   onFailed: (failed: boolean) => void
@@ -144,6 +150,7 @@ export function DiscoverMap({
   attributionTop,
   fix,
   insideIds,
+  onBoundsChange,
   onClose,
   onFailed,
   onSelect,
@@ -158,12 +165,22 @@ export function DiscoverMap({
   const style = useQuery({ queryFn: fetchStyle, queryKey: ['map-style'], retry: false, staleTime: Infinity })
   const [failed, setFailed] = useState(false)
   const camera = useRef<CameraRef>(null)
+  const map = useRef<MapRef>(null)
   const selectedAt = useRef(0)
   const select = (id: string) => {
     selectedAt.current = Date.now()
     onSelect(id)
   }
   const [loaded, setLoaded] = useState(false)
+  const boundsTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(boundsTimer.current), [])
+  const regionChanged = (bounds: readonly number[]) => {
+    clearTimeout(boundsTimer.current)
+    boundsTimer.current = setTimeout(() => {
+      const bbox = toBbox(bounds)
+      if (bbox) onBoundsChange(bbox)
+    }, BBOX_DEBOUNCE_MS)
+  }
   const ready = !!style.data && !failed
   const offline = style.isError || failed
   useEffect(() => onFailed(offline), [offline, onFailed])
@@ -218,12 +235,18 @@ export function DiscoverMap({
         compass={false}
         logo={false}
         mapStyle={style.data}
+        ref={map}
         onPress={() => {
           // ponytail: Android fires the map press right after a marker press; ignore it for a moment
           if (Date.now() - selectedAt.current > 400) onClose()
         }}
         onDidFailLoadingMap={() => setFailed(true)}
-        onDidFinishLoadingMap={() => setLoaded(true)}
+        onDidFinishLoadingMap={() => {
+          setLoaded(true)
+          // The first view, so rooms load even with no fix and no rooms to fit to.
+          void map.current?.getBounds().then(regionChanged)
+        }}
+        onRegionDidChange={(e) => regionChanged(e.nativeEvent.bounds)}
         style={{ flex: 1 }}
         tintColor={PX.cream}
         touchPitch={false}
@@ -258,7 +281,8 @@ export function DiscoverMap({
           </Marker>
         ))}
         {fix ? (
-          <Marker id="me" lngLat={[fix.lng, fix.lat]}>
+          // ponytail: Marker has no zIndex; Android stacks native views by when they were added, so the key re-adds this one after the room badges whenever they change.
+          <Marker id="me" key={`me-${rooms.map((r) => r.id).join()}`} lngLat={[fix.lng, fix.lat]}>
             <MeMarker seed={seed} />
           </Marker>
         ) : null}

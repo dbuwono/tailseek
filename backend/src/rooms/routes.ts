@@ -5,6 +5,8 @@ import {
   type JoinError,
   type JoinResponse,
   type Preset,
+  type PublicRoom,
+  type PublicRoomsMapResponse,
   type PublicRoomsResponse,
   type Room,
   type SpectateResponse,
@@ -26,13 +28,16 @@ type RoomRow = {
   lng: number | null
   radius_m: number
   is_public: number
+  created_at: string
   closes_at: string
   closed_at: string | null
 }
 
 const ROOM_TTL_MS = 12 * 3_600_000
 const MAX_OPEN_ROOMS = 3
-const PUBLIC_LIST_LIMIT = 500
+const MAP_LIMIT = 200
+const FEED_DEFAULT = 20
+const FEED_MAX = 50
 
 const JOIN_MESSAGES: Record<JoinError, string> = {
   room_closed: 'This room is closed.',
@@ -47,6 +52,28 @@ const joinFail = (c: Context, error: JoinError) =>
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 const isLat = (value: unknown): value is number => isNumber(value) && Math.abs(value) <= 90
 const isLng = (value: unknown): value is number => isNumber(value) && Math.abs(value) <= 180
+
+/** `minLng,minLat,maxLng,maxLat`, or null when it is not 4 finite numbers in range with min < max. */
+function parseBbox(raw: string): [number, number, number, number] | null {
+  const parts = raw.split(',')
+  if (parts.length !== 4 || parts.some((part) => part.trim() === '')) return null
+  const [minLng, minLat, maxLng, maxLat] = parts.map(Number)
+  // ponytail: a box across the antimeridian (minLng > maxLng) is rejected; split it into two queries to support it.
+  if (!isLng(minLng) || !isLng(maxLng) || !isLat(minLat) || !isLat(maxLat)) return null
+  if (minLng >= maxLng || minLat >= maxLat) return null
+  return [minLng, minLat, maxLng, maxLat]
+}
+
+const encodeCursor = (row: { created_at: string; id: string }) =>
+  Buffer.from(`${row.created_at}|${row.id}`).toString('base64url')
+
+/** The keyset position inside a cursor, or null when the cursor is not one this server made. */
+function decodeCursor(raw: string): { createdAt: string; id: string } | null {
+  const [createdAt, id, ...rest] = Buffer.from(raw, 'base64url').toString().split('|')
+  if (rest.length > 0 || !id || !/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(createdAt)) return null
+  if (encodeCursor({ created_at: createdAt, id }) !== raw) return null
+  return { createdAt, id }
+}
 
 /** Checks a create body at the trust boundary. A bad radius has its own error code, so the app can say why. */
 function parseCreate(body: Record<string, unknown> | null): CreateRoomRequest | 'bad_radius' | null {
@@ -129,28 +156,60 @@ export function roomRoutes({ db, env, now, live, metrics }: Deps) {
     return c.json({ roomId: id, url } satisfies CreateRoomResponse)
   })
 
+  const toPublic = (row: RoomRow): PublicRoom[] => {
+    const room = toRoom(row)
+    return room
+      ? [
+          {
+            id: room.id,
+            name: room.name,
+            lat: room.lat,
+            lng: room.lng,
+            radiusM: room.radiusM,
+            memberCount: live.count(room.id),
+          },
+        ]
+      : []
+  }
+
+  /**
+   * Two modes, both unauthenticated. `?bbox=` is the map: the listed rooms whose center is in the box (the viewport the
+   * user panned to, never the user's position). Otherwise it is the feed: `?limit=&cursor=`, newest first, keyset.
+   */
   app.get('/rooms/public', (c) => {
+    const open = `${listed} and r.closed_at is null and r.closes_at > ?`
+    const bbox = c.req.query('bbox')
+    if (bbox !== undefined) {
+      const box = parseBbox(bbox)
+      if (!box)
+        return fail(c, 400, 'bad_request', 'bbox is minLng,minLat,maxLng,maxLat: numbers in range with min below max.')
+      const [minLng, minLat, maxLng, maxLat] = box
+      const rows = db
+        .query(
+          `select r.* from rooms r where ${open} and r.lng between ? and ? and r.lat between ? and ? order by r.created_at desc, r.id desc limit ?`,
+        )
+        .all(iso(now()), minLng, maxLng, minLat, maxLat, MAP_LIMIT + 1) as RoomRow[]
+      return c.json({
+        rooms: rows.slice(0, MAP_LIMIT).flatMap(toPublic),
+        truncated: rows.length > MAP_LIMIT,
+      } satisfies PublicRoomsMapResponse)
+    }
+    const rawLimit = c.req.query('limit')
+    const asked = Math.trunc(Number(rawLimit || FEED_DEFAULT))
+    const limit = Math.min(FEED_MAX, Math.max(1, Number.isNaN(asked) ? FEED_DEFAULT : asked))
+    const rawCursor = c.req.query('cursor')
+    const cursor = rawCursor === undefined ? null : decodeCursor(rawCursor)
+    if (rawCursor !== undefined && !cursor) return fail(c, 400, 'bad_request', 'cursor is not valid.')
+    const after = cursor ? 'and r.created_at <= ? and (r.created_at < ? or (r.created_at = ? and r.id < ?))' : ''
+    const args = cursor ? [cursor.createdAt, cursor.createdAt, cursor.createdAt, cursor.id] : []
     const rows = db
-      .query(
-        `select r.* from rooms r where ${listed} and r.closed_at is null and r.closes_at > ? order by r.created_at desc limit ?`,
-      )
-      .all(iso(now()), PUBLIC_LIST_LIMIT) as RoomRow[]
-    const rooms = rows.flatMap((row) => {
-      const room = toRoom(row)
-      return room
-        ? [
-            {
-              id: room.id,
-              name: room.name,
-              lat: room.lat,
-              lng: room.lng,
-              radiusM: room.radiusM,
-              memberCount: live.count(room.id),
-            },
-          ]
-        : []
-    })
-    return c.json({ rooms } satisfies PublicRoomsResponse)
+      .query(`select r.* from rooms r where ${open} ${after} order by r.created_at desc, r.id desc limit ?`)
+      .all(iso(now()), ...args, limit + 1) as RoomRow[]
+    const page = rows.slice(0, limit)
+    return c.json({
+      rooms: page.flatMap(toPublic),
+      nextCursor: rows.length > limit ? encodeCursor(page[page.length - 1]) : null,
+    } satisfies PublicRoomsResponse)
   })
 
   app.get('/rooms/:id/public', (c) => {

@@ -5,9 +5,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { useLocationFix } from '@/features/discover/data-access/use-location-fix'
-import { usePublicRooms, usePublishFix } from '@/features/discover/data-access/use-public-rooms'
+import { useMapRooms, usePublishFix } from '@/features/discover/data-access/use-public-rooms'
 import { DiscoverMap } from '@/features/discover/ui/discover-map'
 import { RoomSheet, SHEET_HEIGHT } from '@/features/discover/ui/room-sheet'
+import type { Bbox } from '@/features/discover/util/map-bbox'
 import { pickRoom } from '@/features/discover/util/pick-room'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelLogo } from '@/features/pixel/ui/pixel-art'
@@ -18,7 +19,6 @@ import { PixelToast } from '@/features/pixel/ui/pixel-toast'
 import { PX } from '@/features/pixel/util/pixel-colors'
 
 const NOTE_MS = 3000
-const NEARBY_M = 5000
 /** The tab bar is a sibling below the screen (not an overlay), so overlays only need a small margin from the bottom. */
 const EDGE = 12
 const TOP_BAR = 44
@@ -38,7 +38,8 @@ export function DiscoverFeature() {
   const router = useRouter()
   const { session } = useSession()
   const loc = useLocationFix()
-  const rooms = usePublicRooms()
+  const [bbox, setBbox] = useState<Bbox | null>(null)
+  const rooms = useMapRooms(bbox)
   const [note, setNote] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const [recenter, setRecenter] = useState(0)
@@ -55,7 +56,7 @@ export function DiscoverFeature() {
   const insideRooms = picked?.ranked.filter((r) => insideIds.has(r.room.id)).map((r) => r.room) ?? []
   const insideLabel =
     insideRooms.length === 1 ? `You're inside ${insideRooms[0].name}` : `You're inside ${insideRooms.length} rooms`
-  const nearby = picked ? picked.ranked.filter((r) => r.distanceM <= NEARBY_M).length : list.length
+  const truncated = rooms.data?.truncated === true
 
   useEffect(() => {
     if (!note) return
@@ -77,6 +78,7 @@ export function DiscoverFeature() {
           attributionTop={insets.top + ATTRIBUTION_GAP}
           fix={fix ?? null}
           insideIds={insideIds}
+          onBoundsChange={setBbox}
           onFailed={setMapOffline}
           onClose={() => setOpenId(null)}
           onSelect={setOpenId}
@@ -102,11 +104,20 @@ export function DiscoverFeature() {
               style={{ height: TOP_BAR - 6 }}
             >
               <View style={{ backgroundColor: PX.magenta, height: 8, width: 8 }} />
-              <PixelText variant="label">{fix ? `${nearby} LIVE NEARBY` : `${nearby} LIVE`}</PixelText>
+              <PixelText variant="label">{`${list.length} LIVE HERE`}</PixelText>
             </View>
           </Glass>
           <PixelButton accessibilityLabel="Create a room" icon="plus" onPress={create} variant="secondary" />
         </View>
+        {truncated ? (
+          <View style={{ alignSelf: 'center' }}>
+            <Glass>
+              <PixelText className="px-3 py-2" variant="small">
+                Zoom in to see every room
+              </PixelText>
+            </Glass>
+          </View>
+        ) : null}
         {note ? <PixelToast text={note} title="SOON" /> : null}
       </View>
 

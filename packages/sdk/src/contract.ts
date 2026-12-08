@@ -166,8 +166,10 @@ export type PrivacyUpdate = { preset: Preset; toggles: Partial<Toggles>; autoApp
 export type CreateRoomResponse = { roomId: string; url: string }
 /** `members` holds the other members as this caller sees them; Ghost members are only in `aggregates`. */
 export type JoinResponse = { room: Room; aggregates: Aggregates; members: VisibleMember[] }
-/** Every open public room. The app computes the distance on the phone, so no user position goes to the server. */
-export type PublicRoomsResponse = { rooms: PublicRoom[] }
+/** `GET /rooms/public?limit=&cursor=`: a newest-first page of open public rooms; `nextCursor` is null on the last page. No user position goes to the server. */
+export type PublicRoomsResponse = { rooms: PublicRoom[]; nextCursor: string | null }
+/** `GET /rooms/public?bbox=minLng,minLat,maxLng,maxLat`: the open public rooms in the map view (at most 200); `truncated` means more matched. */
+export type PublicRoomsMapResponse = { rooms: PublicRoom[]; truncated: boolean }
 /** `GET /rooms/:id/public`: spectate a public room without signing in. */
 export type SpectateResponse = { room: Room; aggregates: Aggregates }
 

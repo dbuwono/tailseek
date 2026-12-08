@@ -3,7 +3,12 @@ import { useEffect, useState } from 'react'
 import { Animated, FlatList, Pressable, RefreshControl, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { usePublicRooms, useSharedFix } from '@/features/discover/data-access/use-public-rooms'
+import {
+  useCachedMapRooms,
+  useExploreRooms,
+  useRefreshExplore,
+  useSharedFix,
+} from '@/features/discover/data-access/use-public-rooms'
 import { RoomAvatars } from '@/features/discover/ui/room-avatars'
 import { exploreRows, type ExploreRow } from '@/features/discover/util/explore-rows'
 import { formatDistance } from '@/features/discover/util/format-distance'
@@ -112,11 +117,13 @@ function Scanning() {
   )
 }
 
-/** Every live public room as a compact feed: rooms you are inside first, then the nearest. */
+/** The live public rooms as a compact feed, newest first and 20 at a time; rooms you are inside are pinned on top. */
 export function ExploreFeature() {
   const insets = useSafeAreaInsets()
   const router = useRouter()
-  const rooms = usePublicRooms()
+  const rooms = useExploreRooms()
+  const mapRooms = useCachedMapRooms()
+  const refresh = useRefreshExplore(rooms.refetch)
   const shared = useSharedFix()
   const [note, setNote] = useState<string | null>(null)
 
@@ -126,7 +133,8 @@ export function ExploreFeature() {
     return () => clearTimeout(id)
   }, [note])
 
-  const rows = exploreRows(rooms.data?.rooms ?? [], shared?.fix ?? null, shared?.accuracyM ?? 0)
+  const paged = rooms.data?.pages.flatMap((page) => page.rooms) ?? []
+  const rows = exploreRows(paged, mapRooms, shared?.fix ?? null, shared?.accuracyM ?? 0)
   // ponytail: toasts until create and join land, in their own tasks.
   const create = () => setNote('Creating rooms comes next.')
   const join = () => setNote('Joining comes next.')
@@ -141,7 +149,10 @@ export function ExploreFeature() {
           EXPLORE
         </PixelText>
         {rooms.isSuccess ? (
-          <PixelText style={{ color: PX.dim }} variant="label">{`${rows.length} live`}</PixelText>
+          <PixelText
+            style={{ color: PX.dim }}
+            variant="label"
+          >{`${rows.length}${rooms.hasNextPage ? '+' : ''} live`}</PixelText>
         ) : null}
       </View>
       {note ? (
@@ -149,7 +160,7 @@ export function ExploreFeature() {
           <PixelToast text={note} title="SOON" />
         </View>
       ) : null}
-      {rooms.isRefetching ? <Scanning /> : null}
+      {rooms.isRefetching && !rooms.isFetchingNextPage ? <Scanning /> : null}
       <FlatList
         ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
         ListEmptyComponent={
@@ -165,14 +176,25 @@ export function ExploreFeature() {
           )
         }
         contentContainerStyle={{ paddingBottom: 24, paddingHorizontal: 16 }}
+        ListFooterComponent={
+          rooms.isFetchingNextPage ? (
+            <PixelText className="py-3 text-center" style={{ color: PX.dim }} variant="small">
+              Loading more…
+            </PixelText>
+          ) : undefined
+        }
         data={rows}
         keyExtractor={(row) => row.room.id}
+        onEndReached={() => {
+          if (rooms.hasNextPage && !rooms.isFetching) void rooms.fetchNextPage()
+        }}
+        onEndReachedThreshold={0.5}
         refreshControl={
           <RefreshControl
             colors={[PX.amber, PX.magenta]}
-            onRefresh={() => void rooms.refetch()}
+            onRefresh={refresh}
             progressBackgroundColor={PX.panel}
-            refreshing={rooms.isRefetching}
+            refreshing={rooms.isRefetching && !rooms.isFetchingNextPage}
             tintColor={PX.amber}
           />
         }
