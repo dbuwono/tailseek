@@ -2,6 +2,16 @@
 
 Rules for anyone, human or agent, who changes this repo.
 
+## Layout
+
+This is a monorepo with independent folders. Each folder has its own `package.json`, lockfile and checks. There are no
+workspaces and no shared package.
+
+- `app/`: the Expo app, scaffolded from the Solana Mobile `expo-kit-wallet` template.
+- `backend/`: the Bun + Hono service. It holds the Coingecko key.
+- `docs/SPEC.md`: the design.
+- `scripts/commit-lint.mjs`: the commit check for the whole repo.
+
 ## Branches
 
 - Never push to `main`. Make a branch, push it, and merge it through a pull request.
@@ -11,13 +21,14 @@ Rules for anyone, human or agent, who changes this repo.
 
 - Use Conventional Commits: `type(scope): description`. Types: `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`,
   `refactor`, `revert`, `style`, `test`. The scope is lowercase. Example: `feat(rooms): add the join check`.
-- `npm run commits` checks every commit of the branch against `origin/main`. CI runs it on every push.
+- `node scripts/commit-lint.mjs`, run from the repo root, checks every commit of the branch against `origin/main`. CI
+  runs it on every push.
 - Do not add `Co-Authored-By` trailers or AI attribution lines to commits or pull requests.
 
 ## Checks
 
-- Run `npm run ci` before you open a pull request. CI runs the same command on every push to a branch other than
-  `main`.
+- Run the checks of each folder you changed before you open a pull request: `npm run ci` in `app/`. CI runs the same
+  command on every push to a branch other than `main`.
 
 ## Secrets
 
