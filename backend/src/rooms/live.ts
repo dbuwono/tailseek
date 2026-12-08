@@ -185,11 +185,14 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
       })
       publish(roomId)
     },
-    /** Puts the wallet metrics on the member, in whatever room it is now. The room numbers follow at the next tick. */
+    /**
+     * Puts the wallet metrics on the member, in whatever room it is now. The room numbers follow at the next tick. The
+     * same metrics again send nothing, so a poll that gives the stored metrics does not update the room.
+     */
     setMetrics(profileId: string, metrics: WalletMetrics) {
       const roomId = registry.roomOf(profileId)
       const member = roomId === undefined ? undefined : registry.member(roomId, profileId)
-      if (!roomId || !member) return
+      if (!roomId || !member || JSON.stringify(member.metrics) === JSON.stringify(metrics)) return
       member.metrics = metrics
       publish(roomId)
     },
