@@ -5,6 +5,7 @@ import { Linking, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { apiFetch, type ApiError } from '@/features/auth/data-access/api-fetch'
+import { DiscoverMap } from '@/features/discover/ui/discover-map'
 import { useLocationFix } from '@/features/discover/data-access/use-location-fix'
 import { formatDistance } from '@/features/discover/util/format-distance'
 import { pickRoom } from '@/features/discover/util/pick-room'
@@ -14,15 +15,17 @@ import { PixelChip } from '@/features/pixel/ui/pixel-chip'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PixelToast, TaliSays } from '@/features/pixel/ui/pixel-toast'
+import { PX } from '@/features/pixel/util/pixel-colors'
 
 const POLL_MS = 30_000
 const NOTE_MS = 3000
 
-/** The Discover tab: live public rooms near you, nearest first. The map slots in above the list later. */
+/** The Discover tab: live public rooms near you, nearest first. */
 export function DiscoverFeature() {
   const insets = useSafeAreaInsets()
   const loc = useLocationFix()
   const [note, setNote] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const rooms = useQuery({
     queryFn: () => apiFetch<PublicRoomsResponse>('/rooms/public'),
     queryKey: ['rooms', 'public'],
@@ -62,12 +65,13 @@ export function DiscoverFeature() {
 
         {note ? <PixelToast text={note} title="SOON" /> : null}
 
-        {/* ponytail: the map (react-native-maps, Google provider) lands here once the Maps key and native rebuild are in. */}
-        <PixelPanel>
-          <View className="items-center justify-center p-3" style={{ height: 220 }}>
-            <TaliSays text="The map lands here." />
-          </View>
-        </PixelPanel>
+        <DiscoverMap
+          fix={fix ?? null}
+          insideIds={insideIds}
+          nearest={picked?.nearest ?? null}
+          onSelect={setSelectedId}
+          rooms={list}
+        />
 
         {loc.status === 'asking' ? <PixelText variant="small">Finding you…</PixelText> : null}
         {loc.status === 'denied' ? (
@@ -106,7 +110,7 @@ export function DiscoverFeature() {
         {rows.map(({ distanceM: distance, room }) => {
           const inside = insideIds.has(room.id)
           return (
-            <PixelPanel key={room.id}>
+            <PixelPanel edge={room.id === selectedId ? PX.amber : undefined} key={room.id}>
               <View className="gap-2 p-3">
                 <PixelText variant="title">{room.name}</PixelText>
                 {distance !== null ? <PixelText variant="small">{formatDistance(distance)}</PixelText> : null}
