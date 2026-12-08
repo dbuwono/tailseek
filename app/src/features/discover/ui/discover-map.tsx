@@ -4,6 +4,7 @@ import {
   GeoJSONSource,
   Layer,
   Map as MapView,
+  type MapRef,
   Marker,
   type StyleSpecification,
 } from '@maplibre/maplibre-react-native'
@@ -164,6 +165,7 @@ export function DiscoverMap({
   const style = useQuery({ queryFn: fetchStyle, queryKey: ['map-style'], retry: false, staleTime: Infinity })
   const [failed, setFailed] = useState(false)
   const camera = useRef<CameraRef>(null)
+  const map = useRef<MapRef>(null)
   const selectedAt = useRef(0)
   const select = (id: string) => {
     selectedAt.current = Date.now()
@@ -233,12 +235,17 @@ export function DiscoverMap({
         compass={false}
         logo={false}
         mapStyle={style.data}
+        ref={map}
         onPress={() => {
           // ponytail: Android fires the map press right after a marker press; ignore it for a moment
           if (Date.now() - selectedAt.current > 400) onClose()
         }}
         onDidFailLoadingMap={() => setFailed(true)}
-        onDidFinishLoadingMap={() => setLoaded(true)}
+        onDidFinishLoadingMap={() => {
+          setLoaded(true)
+          // The first view, so rooms load even with no fix and no rooms to fit to.
+          void map.current?.getBounds().then(regionChanged)
+        }}
         onRegionDidChange={(e) => regionChanged(e.nativeEvent.bounds)}
         style={{ flex: 1 }}
         tintColor={PX.cream}
@@ -274,7 +281,8 @@ export function DiscoverMap({
           </Marker>
         ))}
         {fix ? (
-          <Marker id="me" lngLat={[fix.lng, fix.lat]}>
+          // ponytail: Marker has no zIndex; Android stacks native views by when they were added, so the key re-adds this one after the room badges whenever they change.
+          <Marker id="me" key={`me-${rooms.map((r) => r.id).join()}`} lngLat={[fix.lng, fix.lat]}>
             <MeMarker seed={seed} />
           </Marker>
         ) : null}

@@ -3,7 +3,12 @@ import { useEffect, useState } from 'react'
 import { Animated, FlatList, Pressable, RefreshControl, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { useCachedMapRooms, useExploreRooms, useSharedFix } from '@/features/discover/data-access/use-public-rooms'
+import {
+  useCachedMapRooms,
+  useExploreRooms,
+  useRefreshExplore,
+  useSharedFix,
+} from '@/features/discover/data-access/use-public-rooms'
 import { RoomAvatars } from '@/features/discover/ui/room-avatars'
 import { exploreRows, type ExploreRow } from '@/features/discover/util/explore-rows'
 import { formatDistance } from '@/features/discover/util/format-distance'
@@ -118,6 +123,7 @@ export function ExploreFeature() {
   const router = useRouter()
   const rooms = useExploreRooms()
   const mapRooms = useCachedMapRooms()
+  const refresh = useRefreshExplore(rooms.refetch)
   const shared = useSharedFix()
   const [note, setNote] = useState<string | null>(null)
 
@@ -180,13 +186,13 @@ export function ExploreFeature() {
         data={rows}
         keyExtractor={(row) => row.room.id}
         onEndReached={() => {
-          if (rooms.hasNextPage && !rooms.isFetchingNextPage) void rooms.fetchNextPage()
+          if (rooms.hasNextPage && !rooms.isFetching) void rooms.fetchNextPage()
         }}
         onEndReachedThreshold={0.5}
         refreshControl={
           <RefreshControl
             colors={[PX.amber, PX.magenta]}
-            onRefresh={() => void rooms.refetch()}
+            onRefresh={refresh}
             progressBackgroundColor={PX.panel}
             refreshing={rooms.isRefetching && !rooms.isFetchingNextPage}
             tintColor={PX.amber}

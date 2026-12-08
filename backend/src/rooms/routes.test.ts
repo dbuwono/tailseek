@@ -777,9 +777,13 @@ test('the feed limit defaults to 20 and is clamped to 1..50, and a bad cursor ge
   const t = setup()
   seedRooms(t, t.user(true).id, 55)
   const count = async (query: string) => (await (await t.send('GET', `/rooms/public${query}`)).json()).rooms.length
-  expect([await count(''), await count('?limit=0'), await count('?limit=999'), await count('?limit=abc')]).toEqual([
-    20, 1, 50, 20,
-  ])
+  expect([
+    await count(''),
+    await count('?limit=0'),
+    await count('?limit=999'),
+    await count('?limit=abc'),
+    await count('?limit='),
+  ]).toEqual([20, 1, 50, 20, 20])
   const good = Buffer.from('2026-12-09T10:00:00.000Z|room-0001').toString('base64url')
   expect((await t.send('GET', `/rooms/public?cursor=${good}`)).status).toBe(200)
   for (const cursor of [
@@ -790,4 +794,23 @@ test('the feed limit defaults to 20 and is clamped to 1..50, and a bad cursor ge
     Buffer.from('2026-12-09T10:00:00.000Z').toString('base64url'),
   ])
     expect(await errorOf(await t.send('GET', `/rooms/public?cursor=${cursor}`))).toEqual([400, 'bad_request'])
+})
+
+test('a room whose host has no Genesis Token is in neither the map nor the feed', async () => {
+  const t = setup()
+  const plain = t.user()
+  seedRooms(t, plain.id, 2)
+  const listed = await t.createRoom(t.user(true).token, { isPublic: true })
+  expect(idsOf(await (await t.send('GET', '/rooms/public')).json())).toEqual([listed])
+  expect(idsOf(await (await t.send('GET', '/rooms/public?bbox=106,-7,107,-6')).json())).toEqual([listed])
+})
+
+test('a cursor from a room that has since closed still pages correctly', async () => {
+  const t = setup()
+  const ids = seedRooms(t, t.user(true).id, 4)
+  const first = await (await t.send('GET', '/rooms/public?limit=2')).json()
+  t.deps.db.run('update rooms set closed_at = ?, lat = null, lng = null where id = ?', ['now', ids[2]])
+  const second = await (await t.send('GET', `/rooms/public?limit=2&cursor=${first.nextCursor}`)).json()
+  expect(idsOf(second)).toEqual([ids[1], ids[0]])
+  expect(second.nextCursor).toBeNull()
 })

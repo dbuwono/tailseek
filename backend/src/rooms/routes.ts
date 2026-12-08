@@ -195,13 +195,13 @@ export function roomRoutes({ db, env, now, live, metrics }: Deps) {
       } satisfies PublicRoomsMapResponse)
     }
     const rawLimit = c.req.query('limit')
-    const asked = Math.trunc(Number(rawLimit ?? FEED_DEFAULT))
+    const asked = Math.trunc(Number(rawLimit || FEED_DEFAULT))
     const limit = Math.min(FEED_MAX, Math.max(1, Number.isNaN(asked) ? FEED_DEFAULT : asked))
     const rawCursor = c.req.query('cursor')
     const cursor = rawCursor === undefined ? null : decodeCursor(rawCursor)
     if (rawCursor !== undefined && !cursor) return fail(c, 400, 'bad_request', 'cursor is not valid.')
-    const after = cursor ? 'and (r.created_at < ? or (r.created_at = ? and r.id < ?))' : ''
-    const args = cursor ? [cursor.createdAt, cursor.createdAt, cursor.id] : []
+    const after = cursor ? 'and r.created_at <= ? and (r.created_at < ? or (r.created_at = ? and r.id < ?))' : ''
+    const args = cursor ? [cursor.createdAt, cursor.createdAt, cursor.createdAt, cursor.id] : []
     const rows = db
       .query(`select r.* from rooms r where ${open} ${after} order by r.created_at desc, r.id desc limit ?`)
       .all(iso(now()), ...args, limit + 1) as RoomRow[]

@@ -3,8 +3,16 @@ import { test } from 'node:test'
 
 import { toBbox } from './map-bbox.ts'
 
-test('rounds to 3 decimals', () => {
-  assert.deepEqual(toBbox([106.70041, -6.30049, 106.9, -6.1]), [106.7, -6.3, 106.9, -6.1])
+test('snaps outward to the 0.05 degree grid', () => {
+  assert.deepEqual(toBbox([106.7992 - 0.001, -6.2256 - 0.001, 106.7992, -6.2256]), [106.75, -6.25, 106.8, -6.2])
+})
+
+test('a pan inside one cell gives the same box', () => {
+  assert.deepEqual(toBbox([106.76, -6.24, 106.79, -6.21]), toBbox([106.77, -6.23, 106.78, -6.22]))
+})
+
+test('a box already on the grid stays put', () => {
+  assert.deepEqual(toBbox([106.75, -6.25, 106.8, -6.2]), [106.75, -6.25, 106.8, -6.2])
 })
 
 test('clamps a zoomed-out view to the world', () => {

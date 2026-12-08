@@ -1,13 +1,21 @@
 import { useIsFocused } from 'expo-router'
 import type { LatLng, PublicRoom, PublicRoomsMapResponse, PublicRoomsResponse } from '@tailseek/sdk'
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import {
+  type InfiniteData,
+  type Query,
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
+import { useEffect, useReducer } from 'react'
 
 import { apiFetch } from '@/features/auth/data-access/api-fetch'
 import type { Bbox } from '@/features/discover/util/map-bbox'
 
 const POLL_MS = 30_000
 const PAGE_SIZE = 20
+export const EXPLORE_KEY = ['rooms', 'explore']
 const FIX_KEY = ['location-fix']
 
 export type SharedFix = { accuracyM: number; fix: LatLng }
@@ -33,18 +41,33 @@ export function useExploreRooms() {
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
       apiFetch<PublicRoomsResponse>(`/rooms/public?limit=${PAGE_SIZE}${pageParam ? `&cursor=${pageParam}` : ''}`),
-    queryKey: ['rooms', 'explore'],
+    queryKey: EXPLORE_KEY,
     retry: false,
   })
 }
 
-/** The rooms the map has loaded so far (any view still cached), so Explore can pin the ones you are inside. */
+/** The rooms of the map view loaded last, so Explore can pin the ones you are inside. It follows the cache: a poll or a refresh updates it. */
 export function useCachedMapRooms(): PublicRoom[] {
+  const cache = useQueryClient().getQueryCache()
+  const [, bump] = useReducer((n: number) => n + 1, 0)
+  useEffect(() => cache.subscribe((event) => event.query.queryKey[1] === 'map' && bump()), [cache])
+  const latest = cache
+    .findAll({ queryKey: ['rooms', 'map'] })
+    .reduce<Query | null>((best, q) => (q.state.dataUpdatedAt > (best?.state.dataUpdatedAt ?? 0) ? q : best), null)
+  return (latest?.state.data as PublicRoomsMapResponse | undefined)?.rooms ?? []
+}
+
+/** Pull-to-refresh on Explore: back to page one, and the pinned map rooms are read again too. */
+export function useRefreshExplore(refetch: () => unknown) {
   const client = useQueryClient()
-  const seen = new Map<string, PublicRoom>()
-  for (const [, data] of client.getQueriesData<PublicRoomsMapResponse>({ queryKey: ['rooms', 'map'] }))
-    for (const room of data?.rooms ?? []) seen.set(room.id, room)
-  return [...seen.values()]
+  return () => {
+    client.setQueryData<InfiniteData<PublicRoomsResponse, string | null>>(
+      EXPLORE_KEY,
+      (data) => data && { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) },
+    )
+    void client.invalidateQueries({ queryKey: ['rooms', 'map'] })
+    void refetch()
+  }
 }
 
 /** Discover owns the one location fix; it hands it to Explore through the query cache, in memory only. */
