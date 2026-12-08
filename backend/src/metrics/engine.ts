@@ -83,6 +83,7 @@ export function createMetrics({ db, coingecko, now }: { db: Database; coingecko:
     const soft = <T>(promise: Promise<T>, fallback: T): Promise<T> =>
       promise.catch((error: unknown) => {
         if (!(error instanceof UpstreamError)) throw error
+        console.warn(`metrics partial: ${error.message}`)
         partial = true
         return fallback
       })
