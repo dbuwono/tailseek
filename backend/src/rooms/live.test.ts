@@ -82,7 +82,7 @@ test('the same metrics again send no room update', async () => {
   expect(t.updates('p2')).toHaveLength(before)
 })
 
-test('the room PnL takes a new value only when at least 3 members changed their part since the last value shown', () => {
+test('the room PnL takes a new value only when at least 3 members changed their part', () => {
   const t = setup()
   const pnl = () => t.live.aggregates('r').roomPnlPct
   for (const id of ['p1', 'p2', 'p3']) {
@@ -139,6 +139,19 @@ test('members who leave and come back with the same parts do not open the room P
   expect(pnl()).toBe(100)
   fill(t, [1, 2, 3])
   expect(pnl()).toBe(100)
+})
+
+test('a recount passes the room PnL gate too', async () => {
+  const t = setup()
+  const pnl = () => t.live.aggregates('r').roomPnlPct
+  fill(t, [1, 2, 3, 4, 5, 6])
+  expect(pnl()).toBe(53.8)
+  t.live.leave('r', 'p6')
+  await Bun.sleep(FLUSHED_MS)
+  expect(pnl()).toBe(53.8)
+  for (const id of ['p5', 'p4']) t.live.leave('r', id)
+  await Bun.sleep(FLUSHED_MS)
+  expect(pnl()).toBe(25)
 })
 
 test('a privacy change recounts the Shared Bag at the next update, and a joiner never sees a card that is gone', async () => {
