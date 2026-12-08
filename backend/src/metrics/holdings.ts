@@ -8,7 +8,7 @@ const PICKER_SIZE = 10
 const CACHE_TTL_MS = 15 * 60_000
 
 /** USDC, USDT and PYUSD on Solana. The picker shows them off and locked (spec C1). */
-const STABLE_MINTS = new Set([
+export const STABLE_MINTS = new Set([
   'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
   'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB',
   '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo',

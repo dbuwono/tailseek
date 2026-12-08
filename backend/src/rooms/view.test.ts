@@ -99,3 +99,10 @@ test('visibility: a blocked pair sees nothing of each other, in both directions,
   expect(visibleMember(b, a)).toBeNull()
   expect(visibleMember(a, a)).toBeNull()
 })
+
+test('a stablecoin is never shown, even when hiddenTokens is empty', () => {
+  const usdc = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+  const target = member('t', { hiddenTokens: [], metrics: metrics([usdc, 'bonk']) })
+  const shown = visibleMember(member('v'), target)
+  expect(shown?.holdings.map((h) => h.token)).toEqual(['bonk'])
+})
