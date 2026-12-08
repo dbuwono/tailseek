@@ -148,7 +148,7 @@ export function RoomFeature() {
           waves={waves}
         />
       ) : null}
-      {waves.meeting ? <MeetingModal contact={waves.meeting} onClose={waves.dismissMeeting} /> : null}
+      {waves.meeting ? <MeetingModal meeting={waves.meeting} onClose={waves.dismissMeeting} /> : null}
       {/* The tab bar below already keeps clear of the system bar, so only a margin is needed here. */}
       <View style={{ gap: 8, padding: 12 }}>
         <IncomingWave

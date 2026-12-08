@@ -51,7 +51,7 @@ test('member state: none, waiting, incoming, accepted', () => {
   assert.deepEqual(memberWaveState([pending('w', 'A', 'B')], 'A', 'B', NONE, 0), { kind: 'waiting' })
   assert.deepEqual(memberWaveState([pending('w', 'B', 'A')], 'A', 'B', NONE, 0), { kind: 'incoming' })
   const accepted: RoomWave = { ...pending('w', 'B', 'A'), contact, status: 'accepted' }
-  assert.deepEqual(memberWaveState([accepted], 'A', 'B', NONE, 0), { contact, kind: 'accepted' })
+  assert.deepEqual(memberWaveState([accepted], 'A', 'B', NONE, 0), { contact, kind: 'accepted', waveId: 'w' })
   assert.deepEqual(memberWaveState([pending('w', 'C', 'A')], 'A', 'B', NONE, 0), { kind: 'none' })
 })
 

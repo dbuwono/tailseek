@@ -12,6 +12,7 @@ import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
 import type { RoomWaves } from '@/features/rooms/data-access/use-room-waves'
+import { HandshakeAction } from '@/features/rooms/ui/handshake-action'
 import { MeetingDetails } from '@/features/rooms/ui/meeting-details'
 import { waveErrorMessage } from '@/features/rooms/util/waves'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
@@ -53,7 +54,11 @@ function WaveSection({ address, waves }: { address: string; waves: RoomWaves }) 
   const code = wave.error instanceof ApiError ? wave.error.code : undefined
   return (
     <View className="gap-2">
-      {state.kind === 'accepted' ? <MeetingDetails contact={state.contact} /> : null}
+      {state.kind === 'accepted' ? (
+        <MeetingDetails contact={state.contact}>
+          <HandshakeAction name={memberName(state.contact)} waveId={state.waveId} />
+        </MeetingDetails>
+      ) : null}
       {state.kind === 'waiting' ? <PixelButton disabled label="WAVED · WAITING" variant="secondary" /> : null}
       {state.kind === 'none' || state.kind === 'incoming' ? (
         <PixelButton

@@ -18,12 +18,15 @@ import {
 
 const TICK_MS = 30_000
 
+/** The wave that was just accepted and who it is with. */
+export type Meeting = { contact: Contact; waveId: string }
+
 export type RoomWaves = {
   accept: UseMutationResult<void, Error, string>
   decline: UseMutationResult<void, Error, string>
   dismissMeeting: () => void
   incoming: RoomWave[]
-  meeting: Contact | null
+  meeting: Meeting | null
   me: string
   stateOf: (address: string) => MemberWaveState
   wave: UseMutationResult<WaveResponse, Error, string>
@@ -53,7 +56,7 @@ export function useRoomWaves(roomId: string, status: SocketStatus): RoomWaves {
     if (status === 'open') void refetch()
   }, [status, refetch])
 
-  const [meeting, setMeeting] = useState<Contact | null>(null)
+  const [meeting, setMeeting] = useState<Meeting | null>(null)
   const seenAccepted = useRef<Set<string> | null>(null)
   useEffect(() => {
     if (!data) return
@@ -66,7 +69,7 @@ export function useRoomWaves(roomId: string, status: SocketStatus): RoomWaves {
     const latest = fresh.find((w) => w.contact)
     if (!latest?.contact) return
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-    setMeeting(latest.contact)
+    setMeeting({ contact: latest.contact, waveId: latest.waveId })
   }, [data])
 
   const [firstSeen, setFirstSeen] = useState<Map<string, number>>(() => new Map())
