@@ -123,6 +123,7 @@ export function DiscoverMap({
   const style = useQuery({ queryFn: fetchStyle, queryKey: ['map-style'], retry: false, staleTime: Infinity })
   const [failed, setFailed] = useState(false)
   const camera = useRef<CameraRef>(null)
+  const [loaded, setLoaded] = useState(false)
   const ready = !!style.data && !failed
   const offline = style.isError || failed
   useEffect(() => onFailed(offline), [offline, onFailed])
@@ -147,12 +148,12 @@ export function DiscoverMap({
   })
   const fitKey = fix ? `${fix.lat},${fix.lng}` : rooms.length > 0 ? 'rooms' : ''
   useEffect(() => {
-    if (!ready || !latest.current) return
+    if (!ready || !loaded || !latest.current) return
     camera.current?.fitBounds(latest.current, {
       duration: 600,
       padding: { bottom: padding.bottom, left: 32, right: 32, top: padding.top },
     })
-  }, [ready, fitKey, recenter, padding.bottom, padding.top])
+  }, [ready, loaded, fitKey, recenter, padding.bottom, padding.top])
 
   if (!ready) return <View style={{ backgroundColor: PX.night, flex: 1 }} />
 
@@ -167,6 +168,7 @@ export function DiscoverMap({
         logo={false}
         mapStyle={style.data}
         onDidFailLoadingMap={() => setFailed(true)}
+        onDidFinishLoadingMap={() => setLoaded(true)}
         style={{ flex: 1 }}
         tintColor={PX.cream}
         touchPitch={false}

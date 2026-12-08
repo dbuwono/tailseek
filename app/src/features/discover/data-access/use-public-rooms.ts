@@ -28,5 +28,12 @@ export function usePublishFix(fix: LatLng | undefined, accuracyM: number | undef
 }
 
 export function useSharedFix(): SharedFix | null {
-  return useQuery<SharedFix | null>({ enabled: false, initialData: null, queryKey: FIX_KEY, queryFn: () => null }).data
+  return useQuery<SharedFix | null>({
+    enabled: false,
+    gcTime: Infinity, // nothing observes it while Explore is closed; it must outlive the 5 minute default
+    initialData: null,
+    queryFn: () => null,
+    queryKey: FIX_KEY,
+    staleTime: Infinity,
+  }).data
 }
