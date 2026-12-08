@@ -9,6 +9,7 @@ export function PixelAvatar({ seed, size }: { seed: string; size: number }) {
   return (
     <View
       style={{
+        backgroundColor: PX.raised,
         borderColor: PX.ink,
         borderWidth: 2,
         height: size,

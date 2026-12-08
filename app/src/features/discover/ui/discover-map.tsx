@@ -15,6 +15,7 @@ import { Animated, View } from 'react-native'
 import { PixelAvatar } from '@/features/discover/ui/pixel-avatar'
 import { circlePolygon } from '@/features/discover/util/circle-polygon'
 import { nightStyle } from '@/features/discover/util/night-style'
+import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { useReduceMotion } from '@/features/pixel/data-access/use-reduce-motion'
 import { PX } from '@/features/pixel/util/pixel-colors'
 
@@ -38,7 +39,11 @@ type Props = {
   rooms: PublicRoom[]
   selected: PublicRoom | null
   onFailed: (failed: boolean) => void
+  onClose: () => void
   onSelect: (roomId: string) => void
+  /** The room whose popup is open; the camera eases to it, above the sheet. */
+  openId: string | null
+  sheetHeight: number
   seed: string
 }
 
@@ -46,15 +51,6 @@ async function fetchStyle(): Promise<StyleSpecification> {
   const res = await fetch(STYLE_URL)
   if (!res.ok) throw new Error(`style ${res.status}`)
   return nightStyle((await res.json()) as StyleSpecification)
-}
-
-/** The text font stack the style itself uses, so the head counts need no glyph server of ours. */
-function styleFont(style: StyleSpecification): string[] {
-  for (const layer of style.layers) {
-    const font = (layer.layout as Record<string, unknown> | undefined)?.['text-font']
-    if (Array.isArray(font) && typeof font[0] === 'string') return font as string[]
-  }
-  return ['Noto Sans Regular']
 }
 
 /** [west, south, east, north]: 1.5 km around the fix, widened to the selected room when it is within 5 km; with no fix, around all rooms. */
@@ -104,6 +100,32 @@ function MeMarker({ seed }: { seed: string }) {
   )
 }
 
+/** A dark-glass square with the head count, amber-edged (magenta when you are inside). The 44 dp box is the hit area. */
+function RoomBadge({ count, inside }: { count: number; inside: boolean }) {
+  const edge = inside ? PX.magenta : PX.amber
+  return (
+    <View style={{ alignItems: 'center', height: 44, justifyContent: 'center', width: 44 }}>
+      <View
+        style={{
+          alignItems: 'center',
+          backgroundColor: `${PX.panel}F2`,
+          borderColor: edge,
+          borderWidth: 3,
+          boxShadow: `0 0 10px ${edge}99`,
+          height: 32,
+          justifyContent: 'center',
+          minWidth: 32,
+          paddingHorizontal: 4,
+        }}
+      >
+        <PixelText style={{ color: PX.cream, fontSize: 12 }} variant="button">
+          {count}
+        </PixelText>
+      </View>
+    </View>
+  )
+}
+
 /**
  * The whole Discover screen's map: live public rooms as their real circles on a night map. With no style it is just the
  * night background, so the overlays on top still work. The camera fits once per fix (and on recenter), never on a poll.
@@ -112,13 +134,16 @@ export function DiscoverMap({
   attributionTop,
   fix,
   insideIds,
+  onClose,
   onFailed,
   onSelect,
+  openId,
   padding,
   recenter,
   rooms,
   seed,
   selected,
+  sheetHeight,
 }: Props) {
   const style = useQuery({ queryFn: fetchStyle, queryKey: ['map-style'], retry: false, staleTime: Infinity })
   const [failed, setFailed] = useState(false)
@@ -132,7 +157,7 @@ export function DiscoverMap({
     () => ({
       features: rooms.map((room) => ({
         geometry: circlePolygon(room, room.radiusM),
-        properties: { id: room.id, inside: insideIds.has(room.id), label: `${room.memberCount} IN` },
+        properties: { id: room.id, inside: insideIds.has(room.id) },
         type: 'Feature',
       })),
       type: 'FeatureCollection',
@@ -155,11 +180,22 @@ export function DiscoverMap({
     })
   }, [ready, loaded, fitKey, recenter, padding.bottom, padding.top])
 
+  // A popup opened: centre its room in the clear space above the sheet. Closing does not move the camera.
+  useEffect(() => {
+    const room = rooms.find((r) => r.id === openId)
+    if (!room || !loaded) return
+    camera.current?.easeTo({
+      center: [room.lng, room.lat],
+      duration: 400,
+      padding: { bottom: sheetHeight, left: 32, right: 32, top: padding.top },
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new open (or loading) moves the camera, not a poll
+  }, [openId, loaded])
+
   if (!ready) return <View style={{ backgroundColor: PX.night, flex: 1 }} />
 
-  const font = styleFont(style.data!)
   return (
-    // ponytail: hidden from TalkBack on purpose; the room card and the Explore page carry the same data.
+    // ponytail: hidden from TalkBack on purpose; the room popup and the Explore page carry the same data.
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flex: 1 }}>
       <MapView
         attribution
@@ -167,6 +203,7 @@ export function DiscoverMap({
         compass={false}
         logo={false}
         mapStyle={style.data}
+        onPress={onClose}
         onDidFailLoadingMap={() => setFailed(true)}
         onDidFinishLoadingMap={() => setLoaded(true)}
         style={{ flex: 1 }}
@@ -178,6 +215,7 @@ export function DiscoverMap({
         <GeoJSONSource
           data={data}
           onPress={(e) => {
+            e.stopPropagation()
             const id = e.nativeEvent.features[0]?.properties?.id
             if (typeof id === 'string') onSelect(id)
           }}
@@ -195,18 +233,12 @@ export function DiscoverMap({
             paint={{ 'line-color': ['case', ['get', 'inside'], PX.magenta, PX.amber], 'line-width': 2 }}
             type="line"
           />
-          <Layer
-            id="room-count"
-            layout={{
-              'text-allow-overlap': true,
-              'text-field': ['get', 'label'],
-              'text-font': font,
-              'text-size': 13,
-            }}
-            paint={{ 'text-color': PX.cream, 'text-halo-color': PX.ink, 'text-halo-width': 2 }}
-            type="symbol"
-          />
         </GeoJSONSource>
+        {rooms.map((room) => (
+          <Marker id={`room-${room.id}`} key={room.id} lngLat={[room.lng, room.lat]} onPress={() => onSelect(room.id)}>
+            <RoomBadge count={room.memberCount} inside={insideIds.has(room.id)} />
+          </Marker>
+        ))}
         {fix ? (
           <Marker id="me" lngLat={[fix.lng, fix.lat]}>
             <MeMarker seed={seed} />

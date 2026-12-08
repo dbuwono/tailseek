@@ -1,64 +1,118 @@
 import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { FlatList, Pressable, View } from 'react-native'
+import { Animated, FlatList, Pressable, RefreshControl, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { usePublicRooms, useSharedFix } from '@/features/discover/data-access/use-public-rooms'
-import { PixelAvatar } from '@/features/discover/ui/pixel-avatar'
+import { RoomAvatars } from '@/features/discover/ui/room-avatars'
 import { exploreRows, type ExploreRow } from '@/features/discover/util/explore-rows'
 import { formatDistance } from '@/features/discover/util/format-distance'
+import { useReduceMotion } from '@/features/pixel/data-access/use-reduce-motion'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelIcon } from '@/features/pixel/ui/pixel-art'
-import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
+import { PixelIcon, PixelLogo } from '@/features/pixel/ui/pixel-art'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PixelToast, TaliSays } from '@/features/pixel/ui/pixel-toast'
 import { PX } from '@/features/pixel/util/pixel-colors'
 
 const NOTE_MS = 3000
-const MAX_AVATARS = 5
-const AVATAR = 36
+const ORB = 40
 
-function RoomCard({ onPress, row }: { onPress: () => void; row: ExploreRow }) {
+function RoomRow({ onPress, row }: { onPress: () => void; row: ExploreRow }) {
   const { distanceM, inside, room } = row
-  const shown = Math.min(room.memberCount, MAX_AVATARS)
-  const more = room.memberCount - shown
   return (
-    <PixelPanel edge={inside ? PX.magenta : undefined}>
-      <View className="gap-3 p-4">
+    <View
+      style={{
+        alignItems: 'center',
+        backgroundColor: PX.panel,
+        borderColor: PX.edge,
+        borderWidth: 2,
+        flexDirection: 'row',
+        gap: 12,
+        minHeight: 88,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+      }}
+    >
+      {inside ? (
+        <View style={{ backgroundColor: PX.magenta, bottom: 0, left: 0, position: 'absolute', top: 0, width: 3 }} />
+      ) : null}
+      <View className="flex-1 gap-1.5">
         <View className="flex-row items-center gap-2">
-          <View style={{ backgroundColor: PX.magenta, height: 8, width: 8 }} />
-          <PixelText variant="label">
-            {`LIVE · ${inside ? 'INSIDE' : distanceM !== null ? formatDistance(distanceM).toUpperCase() : 'WATCH FROM HERE'}`}
+          <View style={{ backgroundColor: PX.magenta, height: 6, width: 6 }} />
+          <PixelText style={{ color: PX.magenta, fontSize: 10 }} variant="button">
+            LIVE
           </PixelText>
+          {inside || distanceM !== null ? (
+            <PixelText style={{ color: PX.dim }} variant="small">
+              {inside ? 'INSIDE' : formatDistance(distanceM!).replace(' away', '')}
+            </PixelText>
+          ) : null}
         </View>
-        <PixelText style={{ fontSize: 24, lineHeight: 30 }} variant="title">
+        <PixelText numberOfLines={1} style={{ fontSize: 15 }} variant="title">
           {room.name}
         </PixelText>
-        {shown > 0 ? (
-          <View className="flex-row items-center">
-            {Array.from({ length: shown }, (_, i) => (
-              <View key={i} style={{ marginLeft: i === 0 ? 0 : -10 }}>
-                {/* ponytail: decorative. The public endpoint returns no member addresses, so these seeds are made up. Use real member avatars once it does. */}
-                <PixelAvatar seed={`${room.id}:${i}`} size={AVATAR} />
-              </View>
-            ))}
-            {more > 0 ? <PixelText className="ml-2" variant="label">{`+${more}`}</PixelText> : null}
-          </View>
-        ) : null}
-        <PixelText variant="small">{room.memberCount > 0 ? `${room.memberCount} here` : 'Be the first here'}</PixelText>
-        <PixelButton
-          accessibilityLabel={`${inside ? 'Join' : 'Watch'} ${room.name}`}
-          label={inside ? 'JOIN' : 'WATCH'}
-          onPress={onPress}
-          variant={inside ? 'primary' : 'secondary'}
-        />
+        {room.memberCount > 0 ? (
+          <RoomAvatars count={room.memberCount} roomId={room.id} />
+        ) : (
+          <PixelText style={{ color: PX.dim }} variant="small">
+            Be the first here
+          </PixelText>
+        )}
       </View>
-    </PixelPanel>
+      <PixelButton
+        accessibilityLabel={`${inside ? 'Join' : 'Watch'} ${room.name}`}
+        label={inside ? 'JOIN' : 'WATCH'}
+        onPress={onPress}
+        size="sm"
+        variant={inside ? 'primary' : 'secondary'}
+      />
+    </View>
   )
 }
 
-/** Every live public room as a hallway feed: rooms you are inside first, then the nearest. */
+/** The radar orb with a slow sweep line while the list refetches. The sweep stands still with Reduce Motion. */
+function Scanning() {
+  const reduce = useReduceMotion()
+  const [t] = useState(() => new Animated.Value(0))
+  useEffect(() => {
+    if (reduce) return
+    const loop = Animated.loop(Animated.timing(t, { duration: 1800, toValue: 1, useNativeDriver: true }))
+    loop.start()
+    return () => loop.stop()
+  }, [reduce, t])
+  return (
+    <View accessibilityLiveRegion="polite" className="flex-row items-center justify-center gap-3 pb-3">
+      <View style={{ height: ORB, width: ORB }}>
+        <PixelLogo size={ORB} />
+        <Animated.View
+          style={{
+            height: ORB,
+            position: 'absolute',
+            transform: [{ rotate: t.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }],
+            width: ORB,
+          }}
+        >
+          <View
+            style={{
+              backgroundColor: PX.amber,
+              height: ORB / 2,
+              left: ORB / 2 - 1,
+              position: 'absolute',
+              top: 0,
+              width: 2,
+            }}
+          />
+        </Animated.View>
+      </View>
+      <PixelText style={{ color: PX.amber, fontSize: 11 }} variant="button">
+        SCANNING…
+      </PixelText>
+    </View>
+  )
+}
+
+/** Every live public room as a compact feed: rooms you are inside first, then the nearest. */
 export function ExploreFeature() {
   const insets = useSafeAreaInsets()
   const router = useRouter()
@@ -79,21 +133,25 @@ export function ExploreFeature() {
 
   return (
     <NightSky>
-      <View className="flex-row items-center gap-3 px-4 pb-3" style={{ paddingTop: insets.top + 12 }}>
+      <View className="flex-row items-center gap-3 px-4 pb-4" style={{ paddingTop: insets.top + 16 }}>
         <Pressable accessibilityLabel="Back" accessibilityRole="button" hitSlop={12} onPress={() => router.back()}>
           <PixelIcon color={PX.cream} name="back" />
         </Pressable>
-        <PixelText accessibilityRole="header" variant="title">
+        <PixelText accessibilityRole="header" className="flex-1" variant="title">
           EXPLORE
         </PixelText>
+        {rooms.isSuccess ? (
+          <PixelText style={{ color: PX.dim }} variant="label">{`${rows.length} live`}</PixelText>
+        ) : null}
       </View>
       {note ? (
         <View className="px-4 pb-3">
           <PixelToast text={note} title="SOON" />
         </View>
       ) : null}
+      {rooms.isRefetching ? <Scanning /> : null}
       <FlatList
-        ItemSeparatorComponent={() => <View style={{ height: 16 }} />}
+        ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
         ListEmptyComponent={
           rooms.isError ? (
             <PixelToast text="Pull down to try again." title="CAN'T LOAD ROOMS" tone="danger" />
@@ -109,9 +167,16 @@ export function ExploreFeature() {
         contentContainerStyle={{ paddingBottom: 24, paddingHorizontal: 16 }}
         data={rows}
         keyExtractor={(row) => row.room.id}
-        onRefresh={() => void rooms.refetch()}
-        refreshing={rooms.isRefetching}
-        renderItem={({ item }) => <RoomCard onPress={join} row={item} />}
+        refreshControl={
+          <RefreshControl
+            colors={[PX.amber, PX.magenta]}
+            onRefresh={() => void rooms.refetch()}
+            progressBackgroundColor={PX.panel}
+            refreshing={rooms.isRefetching}
+            tintColor={PX.amber}
+          />
+        }
+        renderItem={({ item }) => <RoomRow onPress={join} row={item} />}
       />
     </NightSky>
   )
