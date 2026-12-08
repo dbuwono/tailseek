@@ -12,6 +12,7 @@ import { PixelChip } from '@/features/pixel/ui/pixel-chip'
 import { PixelIcon } from '@/features/pixel/ui/pixel-art'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
+import { usePresence } from '@/features/rooms/data-access/use-presence'
 import { useRoomSocket } from '@/features/rooms/data-access/use-room-socket'
 import { MemberCard } from '@/features/rooms/ui/member-card'
 import { RoomRadar } from '@/features/rooms/ui/room-radar'
@@ -49,6 +50,7 @@ export function RoomFeature() {
     },
   })
 
+  usePresence()
   const { room: state } = useRoomSocket(id)
   const [tab, setTab] = useState<'radar' | 'stats'>('radar')
   const [selected, setSelected] = useState<string | null>(null)

@@ -8,12 +8,14 @@ import {
 } from '@tailseek/sdk'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { AppState } from 'react-native'
 
 import { API_URL, ApiError } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { joinWithFix } from '@/features/discover/data-access/join-with-fix'
 import { FixUnavailableError } from '@/features/discover/util/join-failure-message'
 import { type SharedFix, useSharedFix } from '@/features/discover/data-access/use-public-rooms'
+import { walkedOut } from '@/features/rooms/util/presence'
 import { backoffMs } from '@/features/rooms/util/radar'
 
 const HEARTBEAT_MS = 30_000
@@ -92,6 +94,15 @@ export function useRoomSocket(roomId: string): { room: RoomState; send: (msg: Ws
     latest.current = { authFetch, fix: sharedFix, session, setSession }
   })
   const present = data !== undefined
+  const beatNow = useRef<() => void>(() => {})
+  const wasInside = useRef(true)
+  useEffect(() => {
+    const room = data?.room
+    if (!room) return
+    const inside = insideNow(sharedFix, room)
+    if (walkedOut(wasInside.current, inside)) beatNow.current()
+    wasInside.current = inside
+  }, [data?.room, sharedFix])
 
   const send = useCallback((msg: WsClientMessage) => {
     if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(msg))
@@ -105,12 +116,14 @@ export function useRoomSocket(roomId: string): { room: RoomState; send: (msg: Ws
     let stable: ReturnType<typeof setTimeout> | undefined
     let beat: ReturnType<typeof setInterval> | undefined
     let rejoining = false
+    let paused = false
 
     const cached = () => client.getQueryData<JoinResponse>(['room', roomId])
     const heartbeat = () => {
       const room = cached()?.room
       if (room) send({ inside: insideNow(latest.current.fix, room), roomId, t: 'hb' })
     }
+    beatNow.current = heartbeat
     const end = (reason: 'outside' | 'closed') => {
       stopped = true
       client.removeQueries({ queryKey: ['room', roomId] })
@@ -190,7 +203,7 @@ export function useRoomSocket(roomId: string): { room: RoomState; send: (msg: Ws
         clearInterval(beat)
         clearTimeout(stable)
         if (socket.current === ws) setStatus('closed')
-        if (stopped || socket.current !== ws) return
+        if (stopped || paused || socket.current !== ws) return
         if (event.code === SESSION_EXPIRED) {
           latest.current.setSession(null)
           return
@@ -199,9 +212,29 @@ export function useRoomSocket(roomId: string): { room: RoomState; send: (msg: Ws
         retry = setTimeout(connect, backoffMs(attempt++))
       }
     }
-    connect()
+    const pause = () => {
+      paused = true
+      clearTimeout(retry)
+      clearInterval(beat)
+      clearTimeout(stable)
+      const ws = socket.current
+      socket.current = null
+      setStatus('closed')
+      ws?.close()
+    }
+    const appState = AppState.addEventListener('change', (next) => {
+      if (stopped) return
+      if (next === 'active' && paused) {
+        paused = false
+        attempt = 0
+        connect()
+      } else if (next !== 'active' && !paused) pause()
+    })
+    if (AppState.currentState === 'active') connect()
+    else pause()
     return () => {
       stopped = true
+      appState.remove()
       clearTimeout(retry)
       clearInterval(beat)
       clearTimeout(stable)
