@@ -175,6 +175,7 @@ export type ApiErrorCode =
   | 'nonce_expired'
   | 'bad_signature'
   | 'forbidden'
+  | 'not_verified'
   | 'not_found'
   | 'payload_too_large'
   | 'rate_limited'

@@ -89,7 +89,8 @@ function toRoom(row: RoomRow): Room | null {
 
 /**
  * Room routes (spec sections 5.2, 5.6, C9). The public list and spectate need no session; a private room ID is never
- * listed, so its QR is the only way in.
+ * listed, so its QR is the only way in. Only a host with a Genesis Token creates a public room, so throwaway wallets
+ * cannot flood the map.
  */
 export function roomRoutes({ db, env, now, live }: Deps) {
   const app = new Hono<AuthEnv>()
@@ -100,6 +101,8 @@ export function roomRoutes({ db, env, now, live }: Deps) {
     const room = parseCreate(await readJson(c))
     if (room === 'bad_radius') return fail(c, 400, 'bad_radius', 'radiusM must be a whole number from 50 to 500.')
     if (!room) return fail(c, 400, 'bad_request', 'Send name (1 to 60 characters), lat, lng, radiusM and isPublic.')
+    if (room.isPublic && c.var.profile.sgt_mint === null)
+      return fail(c, 403, 'not_verified', 'A public room needs a Seeker Genesis Token. Create a private room.')
     const hostId = c.var.profile.id
     const { open } = db
       .query('select count(*) as open from rooms where host_profile_id = ? and closed_at is null and closes_at > ?')

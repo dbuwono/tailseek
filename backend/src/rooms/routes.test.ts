@@ -42,7 +42,7 @@ function setup() {
     return { id, address, token: createSession(deps.db, id, state.clock) }
   }
   const createRoom = async (token: string, patch: Record<string, unknown> = {}) => {
-    const body = { name: 'Solana meetup', ...CENTER, radiusM: 50, isPublic: true, ...patch }
+    const body = { name: 'Solana meetup', ...CENTER, radiusM: 50, isPublic: false, ...patch }
     return (await (await send('POST', '/rooms', body, token)).json()).roomId as string
   }
   const join = (roomId: string, token: string, patch: Record<string, unknown> = {}) =>
@@ -83,7 +83,7 @@ async function connect(host: string, token: string) {
 
 test('a room gets a 128-bit ID and a URL, and a public room appears on the map list', async () => {
   const t = setup()
-  const host = t.user()
+  const host = t.user(true)
   const response = await t.send(
     'POST',
     '/rooms',
@@ -96,6 +96,19 @@ test('a room gets a 128-bit ID and a URL, and a public room appears on the map l
   expect(url).toBe(`https://api.tailseek.test/r/${roomId}`)
   const list = await (await t.send('GET', '/rooms/public')).json()
   expect(list.rooms).toEqual([{ id: roomId, name: 'Solana meetup', ...CENTER, radiusM: 50, memberCount: 0 }])
+})
+
+test('a public room needs a Genesis Token; a private room does not', async () => {
+  const t = setup()
+  const { token } = t.user()
+  const room = { name: 'x', ...CENTER, radiusM: 50 }
+  expect(await errorOf(await t.send('POST', '/rooms', { ...room, isPublic: true }, token))).toEqual([
+    403,
+    'not_verified',
+  ])
+  expect((await t.send('POST', '/rooms', { ...room, isPublic: false }, token)).status).toBe(200)
+  expect((await t.send('POST', '/rooms', { ...room, isPublic: true }, t.user(true).token)).status).toBe(200)
+  expect((await (await t.send('GET', '/rooms/public')).json()).rooms).toHaveLength(1)
 })
 
 test('a radius of 49 or 501 gets 400 bad_radius; a bad name or center gets 400 bad_request', async () => {
@@ -114,7 +127,7 @@ test('a host with 3 open rooms gets 403 forbidden on the fourth', async () => {
   const { token } = t.user()
   for (let i = 0; i < 3; i++) await t.createRoom(token)
   expect(
-    await errorOf(await t.send('POST', '/rooms', { name: 'x', ...CENTER, radiusM: 50, isPublic: true }, token)),
+    await errorOf(await t.send('POST', '/rooms', { name: 'x', ...CENTER, radiusM: 50, isPublic: false }, token)),
   ).toEqual([403, 'forbidden'])
 })
 
@@ -127,7 +140,7 @@ test('a join returns the room, the aggregates and the visible members, and saves
   const response = await t.join(roomId, guest.token, { preset: 'open', meetPoint: '  near the stage  ' })
   expect(response.status).toBe(200)
   const body = await response.json()
-  expect(body.room).toMatchObject({ id: roomId, ...CENTER, radiusM: 50, isPublic: true })
+  expect(body.room).toMatchObject({ id: roomId, ...CENTER, radiusM: 50, isPublic: false })
   expect(body.aggregates).toMatchObject({ memberCount: 2, ghostCount: 0 })
   expect(body.members.map((m: { address: string }) => m.address)).toEqual([host.address])
   expect((await (await t.send('GET', '/me', undefined, guest.token)).json()).profile.preset).toBe('open')
@@ -147,10 +160,10 @@ test('the join errors name the failed check', async () => {
 
 test('GET /rooms/public lists open public rooms with memberCount and never a private or closed room', async () => {
   const t = setup()
-  const host = t.user()
-  const open = await t.createRoom(host.token)
-  await t.createRoom(host.token, { isPublic: false })
-  const closed = await t.createRoom(host.token)
+  const host = t.user(true)
+  const open = await t.createRoom(host.token, { isPublic: true })
+  await t.createRoom(host.token)
+  const closed = await t.createRoom(host.token, { isPublic: true })
   await t.join(open, t.user().token)
   expect((await t.send('POST', `/rooms/${closed}/close`, undefined, host.token)).status).toBe(204)
   const { rooms } = await (await t.send('GET', '/rooms/public')).json()
@@ -159,9 +172,9 @@ test('GET /rooms/public lists open public rooms with memberCount and never a pri
 
 test('a spectator sees the aggregates of a public room and nothing of a private one', async () => {
   const t = setup()
-  const { token } = t.user()
-  const open = await t.createRoom(token)
-  const hidden = await t.createRoom(token, { isPublic: false })
+  const { token } = t.user(true)
+  const open = await t.createRoom(token, { isPublic: true })
+  const hidden = await t.createRoom(token)
   const response = await t.send('GET', `/rooms/${open}/public`)
   expect(response.status).toBe(200)
   expect(await response.json()).toMatchObject({ room: { id: open }, aggregates: { memberCount: 0 } })
