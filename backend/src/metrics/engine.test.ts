@@ -306,7 +306,7 @@ test('an error that is not from Coingecko stores an empty partial build, logs no
   const t = setup(FULL, {
     patch: {
       walletPnl: async () => {
-        throw new TypeError(`no PnL for ${OWNER}`)
+        throw new TypeError(`no PnL\nfor ${OWNER}`)
       },
     },
   })

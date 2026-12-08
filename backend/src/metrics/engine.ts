@@ -41,11 +41,14 @@ type Row = { status: 'ready' | 'partial'; data: string; fetched_at: string }
 
 const EMPTY: WalletMetrics = { holdings: [], dna: [], valueUsd: 0, unrealizedPnlUsd: 0 }
 
-/** Logs a failure by its kind and place only: a message can hold the wallet address, for example in a URL. */
-const logFailure = (error: unknown) =>
-  console.error(
-    `metrics failed: ${error instanceof Error ? `${error.name} ${error.stack?.split('\n')[1]?.trim()}` : 'unknown'}`,
-  )
+/**
+ * Logs a failure by its kind and its first stack frame only: a message can hold the wallet address, for example in a
+ * URL, and a message of several lines fills the first lines of the stack.
+ */
+function logFailure(error: unknown) {
+  const frame = error instanceof Error ? error.stack?.split('\n').find((line) => /^\s+at /.test(line)) : undefined
+  console.error(`metrics failed: ${error instanceof Error ? error.name : 'unknown'}${frame ? ` ${frame.trim()}` : ''}`)
+}
 
 /**
  * The metrics engine (spec section 5.4). A wallet is read once per 15 minutes, with one build in flight per wallet. A
