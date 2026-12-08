@@ -19,7 +19,7 @@ export default function Layout() {
   )
 }
 
-const TAB_ICONS = { '(wallet)': 'wallet', settings: 'settings', tools: 'tools' } as const
+const TAB_ICONS = { '(wallet)': 'wallet', me: 'me', settings: 'settings', tools: 'tools' } as const
 
 function AppTabs() {
   const { backgroundColor } = useTheme()
@@ -36,6 +36,7 @@ function AppTabs() {
       screenOptions={{ headerShown: false, sceneStyle: { backgroundColor }, tabBarHideOnKeyboard: true }}
       tabBar={(props) => <PixelTabBar {...props} icons={TAB_ICONS} />}
     >
+      <Tabs.Screen name="me" options={{ title: 'Me' }} />
       <Tabs.Screen
         name="(wallet)"
         options={{
