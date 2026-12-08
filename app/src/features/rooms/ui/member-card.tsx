@@ -12,14 +12,14 @@ import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
 import { memberName } from '@/features/rooms/util/member-name'
-import { formatDays, formatSignedPct } from '@/features/rooms/util/format-stat'
+import { formatDays } from '@/features/rooms/util/format-stat'
 
 function Holding({ h }: { h: Partial<TokenMetrics> }) {
   const facts = [
     h.tier ? h.tier.toUpperCase() : null,
     h.holdDays != null ? `${formatDays(h.holdDays)}d held` : null,
     h.portfolioPct != null ? `${h.portfolioPct.toFixed(1)}% of portfolio` : null,
-    h.vsEntry != null ? `${formatSignedPct(h.vsEntry, 1)} vs entry` : null,
+    h.vsEntry != null ? `${h.vsEntry.toFixed(1)}x vs entry` : h.vsEntry === null ? 'Free (airdrop)' : null,
     h.dipBuyer ? 'Dip buyer' : null,
     h.neverSold ? 'Never sold' : null,
   ].filter((f): f is string => f !== null)

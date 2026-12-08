@@ -101,7 +101,7 @@ export function RoomFeature() {
             onPress={() => setTab(t)}
             style={{ minHeight: 44, justifyContent: 'center' }}
           >
-            <PixelChip label={t.toUpperCase()} tone={tab === t ? 'gold' : 'plain'} />
+            <PixelChip label={t.toUpperCase()} tone={tab === t ? 'coral' : 'violet'} />
           </Pressable>
         ))}
       </View>
