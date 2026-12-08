@@ -1,5 +1,6 @@
 import {
   isInside,
+  type RoomWave,
   type Aggregates,
   type JoinResponse,
   type VisibleMember,
@@ -17,6 +18,7 @@ import { FixUnavailableError } from '@/features/discover/util/join-failure-messa
 import { type SharedFix, useSharedFix } from '@/features/discover/data-access/use-public-rooms'
 import { walkedOut } from '@/features/rooms/util/presence'
 import { backoffMs } from '@/features/rooms/util/radar'
+import { applyAccepted, applyWave } from '@/features/rooms/util/waves'
 
 const HEARTBEAT_MS = 30_000
 const SESSION_EXPIRED = 4001
@@ -72,7 +74,7 @@ function insideNow(fix: SharedFix | null, room: JoinResponse['room']): boolean {
 
 /**
  * The live room over the WebSocket: replaces aggregates and members from `room` messages (also written to
- * `['room', id]`), keeps pins and the Room Pulse, sends the heartbeat, reconnects with backoff, and rejoins once when
+ * `['room', id]`), writes `wave` and `wave_accepted` into `['waves', id]`, keeps pins and the Room Pulse, sends the heartbeat, reconnects with backoff, and rejoins once when
  * the server timed this member out while it is still inside.
  */
 export function useRoomSocket(roomId: string): { room: RoomState; send: (msg: WsClientMessage) => void } {
@@ -168,6 +170,16 @@ export function useRoomSocket(roomId: string): { room: RoomState; send: (msg: Ws
         case 'pin':
           setPins((prev) => ({ ...prev, [msg.address]: { dxM: msg.dxM, dyM: msg.dyM } }))
           break
+        case 'wave': {
+          const me = latest.current.session?.address
+          if (me) client.setQueryData<RoomWave[]>(['waves', roomId], (prev) => prev && applyWave(prev, msg, me))
+          break
+        }
+        case 'wave_accepted': {
+          const me = latest.current.session?.address
+          if (me) client.setQueryData<RoomWave[]>(['waves', roomId], (prev) => prev && applyAccepted(prev, msg, me))
+          break
+        }
         case 'removed': {
           if (msg.roomId !== roomId) break
           const room = cached()?.room

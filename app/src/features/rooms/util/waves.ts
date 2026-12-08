@@ -1,0 +1,71 @@
+import type { Contact, RoomWave } from '@tailseek/sdk'
+
+/** A pending wave to you stops being offered this long after the app first saw it; the server expires it then. */
+export const WAVE_TTL_MS = 10 * 60 * 1000
+
+export type MemberWaveState =
+  { kind: 'none' } | { kind: 'waiting' } | { kind: 'incoming' } | { kind: 'accepted'; contact: Contact }
+
+/** Adds a wave that arrived by `wave` message: pending, to you. A wave already known stays as it is. */
+export function applyWave(waves: RoomWave[], msg: { waveId: string; from: string }, me: string): RoomWave[] {
+  if (waves.some((w) => w.waveId === msg.waveId)) return waves
+  return [{ contact: null, from: msg.from, status: 'pending', to: me, waveId: msg.waveId }, ...waves]
+}
+
+/** Marks a wave accepted with the other person's contact; adds it, from that person to you, when it is not known. */
+export function applyAccepted(waves: RoomWave[], msg: { waveId: string; contact: Contact }, me: string): RoomWave[] {
+  if (!waves.some((w) => w.waveId === msg.waveId)) {
+    return [
+      { contact: msg.contact, from: msg.contact.address, status: 'accepted', to: me, waveId: msg.waveId },
+      ...waves,
+    ]
+  }
+  return waves.map((w) => (w.waveId === msg.waveId ? { ...w, contact: msg.contact, status: 'accepted' } : w))
+}
+
+/** Puts the answer of a wave request into the list: a known wave takes the new status and contact, else it is added. */
+export function upsertWave(waves: RoomWave[], wave: RoomWave): RoomWave[] {
+  if (!waves.some((w) => w.waveId === wave.waveId)) return [wave, ...waves]
+  return waves.map((w) => (w.waveId === wave.waveId ? { ...w, contact: wave.contact, status: wave.status } : w))
+}
+
+export function removeWave(waves: RoomWave[], waveId: string): RoomWave[] {
+  return waves.filter((w) => w.waveId !== waveId)
+}
+
+/** Where one member stands with you: an accepted wave first, then a pending one in either direction. */
+export function memberWaveState(waves: RoomWave[], me: string, address: string): MemberWaveState {
+  const pair = waves.filter((w) => (w.from === me && w.to === address) || (w.from === address && w.to === me))
+  const accepted = pair.find((w) => w.status === 'accepted')
+  if (accepted) return { contact: accepted.contact ?? { address, meetPoint: null, skrName: null }, kind: 'accepted' }
+  const pending = pair.find((w) => w.status === 'pending')
+  if (!pending) return { kind: 'none' }
+  return { kind: pending.to === me ? 'incoming' : 'waiting' }
+}
+
+/** Pending waves to you that were first seen less than 10 minutes ago, in list order (newest first). */
+export function incomingWaves(waves: RoomWave[], me: string, firstSeen: Map<string, number>, now: number): RoomWave[] {
+  return waves.filter(
+    (w) => w.status === 'pending' && w.to === me && now - (firstSeen.get(w.waveId) ?? now) < WAVE_TTL_MS,
+  )
+}
+
+/** Records the accepted waves in `seen` and returns the ones that were not there before. */
+export function takeNewlyAccepted(waves: RoomWave[], seen: Set<string>): RoomWave[] {
+  const fresh = waves.filter((w) => w.status === 'accepted' && !seen.has(w.waveId))
+  fresh.forEach((w) => seen.add(w.waveId))
+  return fresh
+}
+
+/** The accepted waves of the room that have a contact, for the MET list. */
+export function metContacts(waves: RoomWave[]): Contact[] {
+  return waves.flatMap((w) => (w.status === 'accepted' && w.contact ? [w.contact] : []))
+}
+
+/** What to tell the user when a wave request fails. */
+export function waveErrorMessage(code: string | undefined): string {
+  if (code === 'too_many_waves') return 'You have 5 open waves. Wait for an answer.'
+  if (code === 'forbidden') return 'Switch to Social to wave.'
+  if (code === 'not_found') return 'This member is not visible anymore.'
+  return 'Could not wave. Try again.'
+}

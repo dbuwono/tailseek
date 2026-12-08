@@ -13,6 +13,12 @@ import { PixelIcon } from '@/features/pixel/ui/pixel-art'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
 import { usePresence } from '@/features/rooms/data-access/use-presence'
+import { useRoomWaves } from '@/features/rooms/data-access/use-room-waves'
+import { IncomingWave } from '@/features/rooms/ui/incoming-wave'
+import { MeetingModal } from '@/features/rooms/ui/meeting-details'
+import { RoomMet } from '@/features/rooms/ui/room-met'
+import { metContacts } from '@/features/rooms/util/waves'
+import { ApiError } from '@/features/auth/data-access/api-fetch'
 import { useRoomSocket } from '@/features/rooms/data-access/use-room-socket'
 import { MemberCard } from '@/features/rooms/ui/member-card'
 import { RoomRadar } from '@/features/rooms/ui/room-radar'
@@ -52,8 +58,13 @@ export function RoomFeature() {
 
   usePresence()
   const { room: state } = useRoomSocket(id)
+  const waves = useRoomWaves(id, state.status)
   const [tab, setTab] = useState<'radar' | 'stats'>('radar')
   const [selected, setSelected] = useState<string | null>(null)
+
+  const acceptCode = waves.accept.error instanceof ApiError ? waves.accept.error.code : undefined
+  const incomingError =
+    acceptCode === 'wave_expired' ? 'This wave expired.' : waves.accept.isError ? 'Could not approve. Try again.' : null
 
   const back = (
     <Pressable accessibilityLabel="Back" accessibilityRole="button" hitSlop={12} onPress={() => router.back()}>
@@ -109,13 +120,16 @@ export function RoomFeature() {
       </View>
       <ScrollView contentContainerStyle={{ gap: 12, paddingBottom: 12, paddingHorizontal: 16 }} style={{ flex: 1 }}>
         {tab === 'radar' ? (
-          <RoomRadar
-            ghostCount={state.aggregates.ghostCount}
-            members={state.members}
-            onSelect={setSelected}
-            pins={state.pins}
-            room={room}
-          />
+          <>
+            <RoomRadar
+              ghostCount={state.aggregates.ghostCount}
+              members={state.members}
+              onSelect={setSelected}
+              pins={state.pins}
+              room={room}
+            />
+            <RoomMet contacts={metContacts(waves.waves)} />
+          </>
         ) : (
           <RoomStats aggregates={state.aggregates} status={state.status} />
         )}
@@ -126,10 +140,20 @@ export function RoomFeature() {
           cached={state.members.find((m) => m.address === selected)}
           onClose={() => setSelected(null)}
           roomId={id}
+          waves={waves}
         />
       ) : null}
+      {waves.meeting ? <MeetingModal contact={waves.meeting} onClose={waves.dismissMeeting} /> : null}
       {/* The tab bar below already keeps clear of the system bar, so only a margin is needed here. */}
       <View style={{ gap: 8, padding: 12 }}>
+        <IncomingWave
+          busy={waves.accept.isPending || waves.decline.isPending}
+          error={incomingError}
+          members={state.members}
+          onAccept={(waveId) => waves.accept.mutate(waveId)}
+          onDecline={(waveId) => waves.decline.mutate(waveId)}
+          waves={waves.incoming}
+        />
         {hosted ? (
           <PixelButton
             label="SHOW QR"

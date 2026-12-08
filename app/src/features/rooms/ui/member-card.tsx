@@ -11,6 +11,10 @@ import { PixelIcon } from '@/features/pixel/ui/pixel-art'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
+import type { RoomWaves } from '@/features/rooms/data-access/use-room-waves'
+import { MeetingDetails } from '@/features/rooms/ui/meeting-details'
+import { memberWaveState, waveErrorMessage } from '@/features/rooms/util/waves'
+import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { memberName } from '@/features/rooms/util/member-name'
 import { formatDays } from '@/features/rooms/util/format-stat'
 
@@ -31,10 +35,42 @@ function Holding({ h }: { h: Partial<TokenMetrics> }) {
   )
 }
 
-type Props = { cached: VisibleMember | undefined; onClose: () => void; roomId: string; address: string }
+type Props = {
+  cached: VisibleMember | undefined
+  onClose: () => void
+  roomId: string
+  address: string
+  waves: RoomWaves
+}
 
-/** The card of one member: the cached card first, then what the server answers. A WAVE button comes below the holdings. */
-export function MemberCard({ address, cached, onClose, roomId }: Props) {
+/** The wave controls of one member: WAVE, waiting, WAVE BACK, or the meeting details once accepted. */
+function WaveSection({ address, waves }: { address: string; waves: RoomWaves }) {
+  const { preset } = useSession().session?.profile ?? {}
+  const { wave } = waves
+  const state = memberWaveState(waves.waves, waves.me, address)
+  if (preset === 'ghost') return <PixelText variant="small">Switch to Social to wave.</PixelText>
+  const failed = wave.isError && wave.variables === address
+  const code = wave.error instanceof ApiError ? wave.error.code : undefined
+  return (
+    <View className="gap-2">
+      {state.kind === 'accepted' ? <MeetingDetails contact={state.contact} /> : null}
+      {state.kind === 'waiting' ? <PixelButton disabled label="WAVED · WAITING" variant="secondary" /> : null}
+      {state.kind === 'none' || state.kind === 'incoming' ? (
+        <PixelButton
+          label={state.kind === 'incoming' ? 'WAVE BACK' : 'WAVE'}
+          loading={wave.isPending}
+          onPress={() => wave.mutate(address)}
+        />
+      ) : null}
+      <View accessibilityLiveRegion="polite">
+        {failed ? <PixelText variant="small">{waveErrorMessage(code)}</PixelText> : null}
+      </View>
+    </View>
+  )
+}
+
+/** The card of one member: the cached card first, then what the server answers. WAVE comes below the holdings. */
+export function MemberCard({ address, cached, onClose, roomId, waves }: Props) {
   const { authFetch } = useSession()
   const { data, error } = useQuery<VisibleMember>({
     placeholderData: cached,
@@ -71,6 +107,7 @@ export function MemberCard({ address, cached, onClose, roomId }: Props) {
                   <Holding h={h} key={h.token ?? i} />
                 ))}
                 {m.holdings.length > 0 ? <CoingeckoAttribution /> : null}
+                <WaveSection address={address} waves={waves} />
               </>
             ) : null}
           </ScrollView>
