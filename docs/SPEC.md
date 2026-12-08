@@ -379,7 +379,7 @@ The backend sends pins as offsets from the room center, not as latitude and long
 6. Privacy presets, and "every number is onchain + Coingecko".
 7. Close with the business line (section 9).
 
-**Recording:** at a real meetup before 2026-12-15, with attendees who agree to it and use their own wallets. Their feedback goes in the README ("Early user feedback is a plus").
+**Recording:** at a real meetup on 2026-12-13 or 2026-12-14, with team members and friends: 5 to 10 people with Android phones and their own mainnet wallets, who agree to the recording. The aggregates need at least 3 members (section 5.3). The one Seeker with a Genesis Token is the verified person in the wave and pin scenes. Their feedback goes in the README ("Early user feedback is a plus").
 
 **For judges:** one public past room from that meetup stays available through the judging period (section 5.6).
 
@@ -435,9 +435,11 @@ Token projects and event organizers pay for **sponsored holder rooms**: proof th
 
 ## 12. Open questions for the team
 
-1. **Meetup:** the date, how many attendees with Android phones and with Seekers, and whether a group of team and friends is acceptable if no public meetup is possible.
-2. **Devices:** how many Seekers with a Genesis Token the team can use during the build week.
-3. **Host and domain:** the domain and who pays. Fix it before the first release APK and before the QR codes.
-4. **Coingecko key:** do we already have the Analyst key from the access form?
+1. **Host and domain:** the domain, the Docker host and who pays. Until then, `PUBLIC_BASE_URL` is a placeholder. This blocks three items: Seeker Connect on the Seeker, because `identity.uri` must be `https` (section 5.1); the SIWS domain; and the room QR URLs. Fix it before Seeker Connect work starts, and before the first release APK.
 
-Answered: product name and Android package name (decision 12). The dApp Store does not allow a package name change later, so `io.monklabs.tailseek` is final.
+Answered on 2026-12-08:
+
+- **Product name and Android package name** (decision 12). The dApp Store does not allow a package name change later, so `io.monklabs.tailseek` is final.
+- **Meetup:** team and friends, 5 to 10 people, on 2026-12-13 or 2026-12-14 (section 8).
+- **Devices:** the team has 1 Seeker with a Genesis Token. No flow needs two verified people: the viewer of a pin or a meet point, and the requester of an auto-approved wave, are the verified side. Thus the Seeker plays that side in every test and in the demo, and any other wallet plays the other side.
+- **Coingecko key:** the team has the Analyst key. It goes only in `backend/.env`, which git ignores. The day-1 data gate (section 5.4) can run now.
