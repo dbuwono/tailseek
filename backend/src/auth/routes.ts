@@ -55,7 +55,7 @@ export function authRoutes({ db, env, now, chain, metrics, live }: Deps) {
     if (!verifySiws(stored, output)) return fail(c, 401, 'bad_signature', 'The signature does not match.')
     const { profile, displaced } = signInProfile(db, stored.address, await chain.readIdentity(stored.address), now())
     for (const id of [profile.id, ...displaced]) live.refresh(id)
-    metrics.start(profile.address)
+    metrics.start(profile.address, (wallet) => live.setMetrics(profile.id, wallet))
     return c.json({ token: createSession(db, profile.id, now()), profile: toProfile(profile) } satisfies VerifyResponse)
   })
 
@@ -82,7 +82,7 @@ export function authRoutes({ db, env, now, chain, metrics, live }: Deps) {
   app.get('/me/card', session, (c) => {
     const address = c.var.profile.address
     const { status, metrics: card } = metrics.read(address)
-    if (status === 'pending') metrics.start(address)
+    if (status === 'pending') metrics.start(address, (wallet) => live.setMetrics(c.var.profile.id, wallet))
     return c.json({
       holdings: card?.holdings ?? [],
       narrativeDna: narrativeDna(card?.dna ?? []),
