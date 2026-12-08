@@ -77,6 +77,27 @@ function earliest(rows: Json[]): string {
   return times[0]?.slice(0, 10) ?? 'none'
 }
 
+/**
+ * Recomputes the average buy price of one token from the scanned trade rows, as a cross-check of the PnL endpoint.
+ * It compares only when the scan found every buy that PnL counts, because PnL covers all time and the scan 12 months.
+ */
+function crossCheck(token: Json, trades: Json[]) {
+  const buys = trades.filter((row) => row.attributes?.to_token_address === token.address)
+  const amount = buys.reduce((sum, row) => sum + Number(row.attributes.to_token_amount), 0)
+  const usd = buys.reduce(
+    (sum, row) => sum + Number(row.attributes.to_token_amount) * Number(row.attributes.price_to_in_usd),
+    0,
+  )
+  const scanAvg = amount > 0 ? usd / amount : null
+  const pnlAvg = Number(token.average_buy_price_usd)
+  const comparable = scanAvg !== null && buys.length === token.total_buy_count
+  return {
+    buysInScan: buys.length,
+    scanAvg: scanAvg === null ? 'none' : scanAvg.toPrecision(6),
+    diffPct: comparable ? (((scanAvg - pnlAvg) / pnlAvg) * 100).toFixed(2) : 'n/a',
+  }
+}
+
 async function measure(label: string, address: string, nowSeconds: number) {
   calls = 0
   const started = performance.now()
@@ -84,10 +105,10 @@ async function measure(label: string, address: string, nowSeconds: number) {
   const pnl = await get(`/onchain/wallets/${address}/pnl`, { networks: 'solana' })
   const trades = await scan('trades', address, nowSeconds)
   const transfers = await scan('transfers', address, nowSeconds)
-  const holdings: Json[] = balances.data?.attributes?.holdings ?? []
-  const tokens: Json[] = pnl.data?.attributes?.tokens ?? []
-  if (!balances.data?.attributes?.holdings) console.error(`${label}: unexpected balances shape`, Object.keys(balances))
-  if (!pnl.data?.attributes?.tokens) console.error(`${label}: unexpected PnL shape`, Object.keys(pnl))
+  const holdings: Json[] = balances.data?.attributes?.balances ?? []
+  const tokens: Json[] = pnl.data?.attributes?.token_stats ?? []
+  if (!balances.data?.attributes?.balances) console.error(`${label}: unexpected balances shape`, Object.keys(balances))
+  if (!pnl.data?.attributes?.token_stats) console.error(`${label}: unexpected PnL shape`, Object.keys(pnl))
   return {
     row: [
       label,
@@ -103,13 +124,19 @@ async function measure(label: string, address: string, nowSeconds: number) {
       ((performance.now() - started) / 1000).toFixed(1),
     ],
     pnlSample: tokens
+      .filter((token) => token.total_buy_count > 0)
+      .map((token) => ({ token, check: crossCheck(token, trades.rows) }))
+      .sort((a, b) => b.check.buysInScan - a.check.buysInScan)
       .slice(0, 3)
-      .map((token) => [
+      .map(({ token, check }) => [
         label,
         token.symbol,
-        token.average_buy_price_usd ?? 'null',
+        Number(token.average_buy_price_usd).toPrecision(6),
         token.total_buy_count,
         token.total_sell_count,
+        check.buysInScan,
+        check.scanAvg,
+        check.diffPct,
       ]),
   }
 }
@@ -174,10 +201,12 @@ console.log(
     results.map((result) => result.row),
   ),
 )
-console.log('\nPnL sample for the manual check (compare with an explorer or the owner’s own record):\n')
+console.log(
+  '\nPnL cross-check: average buy price from PnL against the same value recomputed from the scanned trades:\n',
+)
 console.log(
   table(
-    ['Wallet', 'Token', 'Avg buy USD', 'Buys', 'Sells'],
+    ['Wallet', 'Token', 'PnL avg buy USD', 'PnL buys', 'PnL sells', 'Buys in scan', 'Scan avg buy USD', 'Diff %'],
     results.flatMap((result) => result.pnlSample),
   ),
 )
