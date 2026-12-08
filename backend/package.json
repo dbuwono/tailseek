@@ -1,0 +1,22 @@
+{
+  "name": "tailseek-backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch src/index.ts",
+    "start": "bun src/index.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "format:check": "prettier --check .",
+    "ci": "tsc --noEmit && prettier --check . && bun test"
+  },
+  "dependencies": {
+    "@tailseek/sdk": "*",
+    "hono": "^4.13.24"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.3",
+    "prettier": "^3.9.6",
+    "typescript": "~6.0.3"
+  }
+}

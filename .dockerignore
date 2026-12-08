@@ -1,0 +1,7 @@
+**/node_modules
+**/.env
+**/.env*.local
+.git
+app/*
+!app/package.json
+backend/data
