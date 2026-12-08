@@ -1,9 +1,10 @@
 import { isAddress } from '@solana/kit'
-import type { MeResponse, SignInOutputBody, VerifyResponse } from '@tailseek/sdk'
+import type { HoldingsResponse, MeResponse, SignInOutputBody, VerifyResponse } from '@tailseek/sdk'
 import { Hono } from 'hono'
 
 import type { Deps } from '../app'
 import { fail, readJson } from '../http'
+import { pickerHoldings } from '../metrics/holdings'
 import { parsePrivacyUpdate, readMetricsStatus, signInProfile, toProfile, updatePrivacy } from './profiles'
 import { createSession, requireSession, type AuthEnv } from './sessions'
 import { isExpired, issueSignIn, takeSignIn, verifySiws } from './siws'
@@ -27,11 +28,11 @@ function parseOutput(value: unknown): SignInOutputBody | null {
 }
 
 /**
- * Sign-in (`/auth/nonce`, `/auth/verify`) and the signed-in profile (`/me`, `/me/privacy`). Verify
+ * Sign-in (`/auth/nonce`, `/auth/verify`) and the signed-in profile (`/me`, `/me/privacy`, `/me/holdings`). Verify
  * reads only the nonce from `signInInput`; everything else comes from the stored copy. A privacy change reaches the
  * room the user is in at once.
  */
-export function authRoutes({ db, env, now, chain, live }: Deps) {
+export function authRoutes({ db, env, now, chain, coingecko, live }: Deps) {
   const app = new Hono<AuthEnv>()
   const session = requireSession(db, now)
 
@@ -68,6 +69,11 @@ export function authRoutes({ db, env, now, chain, live }: Deps) {
     const row = updatePrivacy(db, c.var.profile.id, update)
     live.updateProfile(row)
     return c.json({ profile: toProfile(row) })
+  })
+
+  app.get('/me/holdings', session, async (c) => {
+    const balances = await coingecko.walletBalances(c.var.profile.address)
+    return c.json({ holdings: pickerHoldings(balances) } satisfies HoldingsResponse)
   })
 
   return app
