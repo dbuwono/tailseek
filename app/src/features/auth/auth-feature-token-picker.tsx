@@ -1,10 +1,9 @@
 import type { HoldingsResponse, MeResponse, PrivacyUpdate, Profile } from '@tailseek/sdk'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { ApiError, apiFetch } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { pickerHiddenTokens } from '@/features/auth/util/picker-hidden-tokens'
 import { NightSky } from '@/features/pixel/ui/night-sky'
@@ -18,42 +17,39 @@ import { PixelToast } from '@/features/pixel/ui/pixel-toast'
 
 const POLL_MS = 10_000
 
-const isAuthError = (e: unknown) => e instanceof ApiError && (e.code === 'unauthorized' || e.code === 'session_expired')
-
 /**
  * After sign-in: one switch per token of the wallet. Switched-off tokens, and every stablecoin, go into `hiddenTokens`.
  * The trade scan fills the hold days in the background, so both reads repeat while `metricsStatus` is pending.
  */
 export function AuthFeatureTokenPicker() {
-  const { session, setSession } = useSession()
+  const { authFetch, session, setSession } = useSession()
+  // the session at the time the save returns, not the one of the render that pressed Continue
+  const latest = useRef(session)
+  useEffect(() => {
+    latest.current = session
+  }, [session])
   const insets = useSafeAreaInsets()
   // true = the user flipped it, so the switch shows the opposite of what the profile says
   const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set())
 
-  const token = session?.token
   const address = session?.address
   const me = useQuery({
-    queryFn: () => apiFetch<MeResponse>('/me', { token }),
+    queryFn: () => authFetch<MeResponse>('/me'),
     queryKey: ['me', address],
     refetchInterval: (q) => (q.state.data?.metricsStatus === 'pending' ? POLL_MS : false),
     retry: false,
   })
   const pending = me.data?.metricsStatus === 'pending'
   const holdings = useQuery({
-    queryFn: () => apiFetch<HoldingsResponse>('/me/holdings', { token }),
+    queryFn: () => authFetch<HoldingsResponse>('/me/holdings'),
     queryKey: ['holdings', address],
     refetchInterval: pending ? POLL_MS : false,
     retry: false,
   })
   const save = useMutation({
     mutationFn: (update: PrivacyUpdate) =>
-      apiFetch<{ profile: Profile }>('/me/privacy', { body: update, method: 'PUT', token }),
+      authFetch<{ profile: Profile }>('/me/privacy', { body: update, method: 'PUT' }),
   })
-
-  const signedOut = [me.error, holdings.error, save.error].some(isAuthError)
-  useEffect(() => {
-    if (signedOut) setSession(null)
-  }, [signedOut, setSession])
 
   if (!session) return null
 
@@ -72,13 +68,17 @@ export function AuthFeatureTokenPicker() {
     const off = new Set(list.filter((h) => isOff(h.token)).map((h) => h.token))
     save.mutate(
       { autoApprove, hiddenTokens: pickerHiddenTokens(list, off, previous), preset, toggles },
-      { onSuccess: ({ profile }) => setSession({ ...session, pickerDone: true, profile }) },
+      {
+        onSuccess: ({ profile }) => {
+          if (latest.current) setSession({ ...latest.current, pickerDone: true, profile })
+        },
+      },
     )
   }
   const skip = () => setSession({ ...session, pickerDone: true })
 
-  const failed = holdings.isError && !isAuthError(holdings.error)
-  const saveFailed = save.isError && !isAuthError(save.error)
+  // a failed background poll keeps the list and the picks on screen
+  const failed = holdings.isError && !holdings.data
 
   return (
     <NightSky>
@@ -115,24 +115,25 @@ export function AuthFeatureTokenPicker() {
           ) : null}
           {list.map((h) => (
             <PixelPanel key={h.token}>
-              <View className="gap-1 px-3 py-2">
+              <View
+                accessibilityLabel={h.isStable ? `${h.symbol}, always hidden` : undefined}
+                accessible={h.isStable}
+                className="gap-1 px-3 py-2"
+              >
                 <PixelText variant="title">{h.symbol}</PixelText>
                 {h.holdDays !== null ? <PixelText variant="small">{`held ${h.holdDays} days`}</PixelText> : null}
-                {h.isStable ? <PixelChip label="STABLE · ALWAYS HIDDEN" /> : null}
-                <PixelToggle
-                  label={h.symbol}
-                  onChange={() => {
-                    if (!h.isStable) flip(h.token)
-                  }}
-                  value={!h.isStable && !isOff(h.token)}
-                />
+                {h.isStable ? (
+                  <PixelChip label="STABLE · ALWAYS HIDDEN" />
+                ) : (
+                  <PixelToggle label={h.symbol} onChange={() => flip(h.token)} value={!isOff(h.token)} />
+                )}
               </View>
             </PixelPanel>
           ))}
         </ScrollView>
 
         <View className="gap-3">
-          {saveFailed ? (
+          {save.isError ? (
             <PixelToast
               text={save.error instanceof Error ? save.error.message : 'Something went wrong.'}
               title="CAN'T SAVE"

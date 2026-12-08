@@ -1,5 +1,6 @@
 import type { Aggregates, SharedToken, TokenMetrics, VisibleMember } from '@tailseek/sdk'
 
+import { STABLE_MINTS } from '../metrics/holdings'
 import type { Member } from './registry'
 
 const MIN_GROUP = 3
@@ -67,7 +68,7 @@ export function visibleMember(viewer: Member, target: Member): VisibleMember | n
     verified: target.verified,
     holdings: toggles.token
       ? (metrics?.holdings ?? [])
-          .filter((holding) => !hidden.has(holding.token))
+          .filter((holding) => !hidden.has(holding.token) && !STABLE_MINTS.has(holding.token))
           .map((holding) => visibleHolding(holding, toggles))
       : [],
   }
