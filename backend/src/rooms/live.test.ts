@@ -5,6 +5,7 @@ import type { ProfileRow } from '../auth/profiles'
 import { openDb } from '../db'
 import type { WalletMetrics } from '../metrics/engine'
 import type { Hub } from '../ws/hub'
+import { createPulse, type StreamEvents } from '../pulse/pulse'
 import { createLive } from './live'
 import { holding } from './test-members'
 
@@ -24,7 +25,8 @@ type Handlers = Parameters<Hub['listen']>[0]
 
 /**
  * Live rooms on a hub that only records what it sends, with helpers that join a Social profile to a room (`r` by
- * default), store the Ghost preset for a profile, and send a heartbeat for room `r`.
+ * default), store the Ghost preset for a profile, and send a heartbeat for room `r`. The pulse runs on a fake price
+ * stream: `price` gives it one price, `carried` is the last token list it gave the stream.
  */
 function setup() {
   const db = openDb(':memory:')
@@ -32,7 +34,20 @@ function setup() {
   const send = (profileId: string, message: WsServerMessage) => void sent.push({ profileId, message })
   let handlers: Handlers | undefined
   const listen = (next: Handlers) => void (handlers = next)
-  const live = createLive({ db, hub: { websocket: {}, listen, send } as unknown as Hub, now: () => 0 })
+  const clock = { now: 0 }
+  let events: StreamEvents | undefined
+  let carried: string[] = []
+  const pulse = createPulse({
+    openStream: (next) => {
+      events = next
+      return { carry: (tokens) => void (carried = tokens) }
+    },
+    poll: async () => new Map(),
+    now: () => clock.now,
+    every: () => {},
+  })
+  const hub = { websocket: {}, listen, send } as unknown as Hub
+  const live = createLive({ db, hub, now: () => clock.now, pulse })
   const join = (id: string, roomId = 'r') => {
     db.run("insert or ignore into profiles (id, address, preset, created_at) values (?, ?, 'social', 'now')", [
       id,
@@ -44,7 +59,10 @@ function setup() {
   const heartbeat = (id: string, inside: boolean) => handlers?.message(id, { t: 'hb', roomId: 'r', inside })
   const updates = (profileId: string): Aggregates[] =>
     sent.flatMap(({ profileId: to, message }) => (to === profileId && message.t === 'room' ? [message.aggregates] : []))
-  return { live, join, ghost, heartbeat, updates }
+  const pulses = (profileId: string) =>
+    sent.flatMap(({ profileId: to, message }) => (to === profileId && message.t === 'pulse' ? [message.pct] : []))
+  const price = (token: string, usd: number) => events!.price(token, usd)
+  return { live, join, ghost, heartbeat, updates, clock, pulses, price, carried: () => carried }
 }
 
 test('the tick sends the waiting update with the old numbers first, then the new numbers alone', async () => {
@@ -236,4 +254,38 @@ test('the room PnL is null at once below 3 members with a PnL value, and stays n
   for (const id of ['p1', 'p2']) t.live.setMetrics(id, priced(1000, 200))
   t.live.sweep()
   expect(pnl()).toBe(30.4)
+})
+
+test('the members of a room get the pulse of its Shared Bag, and no one else does', () => {
+  const t = setup()
+  for (const id of ['p1', 'p2', 'p3']) t.join(id)
+  t.join('p4', 'other')
+  for (const id of ['p1', 'p2', 'p3']) t.live.setMetrics(id, BONK)
+  t.live.sweep()
+  expect(t.carried()).toEqual(['bonk'])
+  t.price('bonk', 1)
+  t.clock.now = 5_000
+  t.price('bonk', 1.2)
+  expect(t.pulses('p1')).toEqual([0, 20])
+  expect(t.pulses('p4')).toEqual([])
+  expect(t.live.aggregates('r').pulsePct).toBe(20)
+})
+
+test('a room that drops below 3 members or closes stops its pulse and frees its tokens', async () => {
+  const t = setup()
+  const fillBonk = () => {
+    for (const id of ['p1', 'p2', 'p3']) t.join(id)
+    for (const id of ['p1', 'p2', 'p3']) t.live.setMetrics(id, BONK)
+    t.live.sweep()
+  }
+  fillBonk()
+  t.price('bonk', 1)
+  t.live.leave('r', 'p3')
+  await Bun.sleep(FLUSHED_MS)
+  expect(t.carried()).toEqual([])
+  expect(t.live.aggregates('r').pulsePct).toBe(null)
+  fillBonk()
+  expect(t.carried()).toEqual(['bonk'])
+  t.live.close('r')
+  expect(t.carried()).toEqual([])
 })
