@@ -1,6 +1,9 @@
 import '../global.css'
 
+import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { Tabs } from 'expo-router/js-tabs'
+
+import { ConnectFeature } from '@/features/connect/connect-feature'
 import { AppProviders } from '@/features/core/data-access/app-providers'
 import { PixelTabBar } from '@/features/pixel/ui/pixel-tab-bar'
 import { useTheme } from '@/features/shell/data-access/use-theme'
@@ -17,6 +20,10 @@ const TAB_ICONS = { '(wallet)': 'wallet', settings: 'settings', tools: 'tools' }
 
 function AppTabs() {
   const { backgroundColor } = useTheme()
+  const { account } = useMobileWallet()
+
+  // ponytail: no wallet, no tabs. Move to Tabs.Protected if deep links into tabs must survive a signed-out start.
+  if (!account) return <ConnectFeature />
 
   return (
     <Tabs
