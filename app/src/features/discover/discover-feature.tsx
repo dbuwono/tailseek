@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Linking, Pressable, StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useSession } from '@/features/auth/data-access/session-provider'
@@ -10,6 +10,7 @@ import { DiscoverMap } from '@/features/discover/ui/discover-map'
 import { RoomSheet, SHEET_HEIGHT } from '@/features/discover/ui/room-sheet'
 import { pickRoom } from '@/features/discover/util/pick-room'
 import { NightSky } from '@/features/pixel/ui/night-sky'
+import { PixelLogo } from '@/features/pixel/ui/pixel-art'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
@@ -66,7 +67,8 @@ export function DiscoverFeature() {
   const create = () => setNote('Creating rooms comes next.')
   const join = () => setNote('Joining comes next.')
   const watch = () => setNote('Watching comes next.')
-  const allow = () => void Linking.openSettings()
+  const allow = loc.ask
+  const noPermission = loc.status === 'needs' || loc.status === 'blocked'
 
   return (
     <NightSky>
@@ -119,16 +121,6 @@ export function DiscoverFeature() {
             </PixelText>
           </Glass>
         ) : null}
-        {loc.status === 'denied' ? (
-          <Glass>
-            <View className="gap-2 p-3">
-              <PixelText variant="small">
-                Allow location to see which rooms you are inside and how far they are.
-              </PixelText>
-              <PixelButton label="ALLOW LOCATION" onPress={() => void Linking.openSettings()} variant="secondary" />
-            </View>
-          </Glass>
-        ) : null}
         {loc.status === 'error' ? (
           <Glass>
             <View className="gap-2 p-3">
@@ -145,6 +137,46 @@ export function DiscoverFeature() {
           </Glass>
         ) : null}
       </View>
+
+      {noPermission && !open ? (
+        <View
+          pointerEvents="box-none"
+          style={{
+            alignItems: 'center',
+            justifyContent: 'center',
+            left: EDGE,
+            position: 'absolute',
+            right: EDGE,
+            bottom: 0,
+            top: 0,
+          }}
+        >
+          <PixelPanel>
+            <View className="items-center gap-3 p-5">
+              <View style={{ filter: `drop-shadow(0 0 12px ${PX.magenta}99)` }}>
+                <PixelLogo size={64} />
+              </View>
+              <PixelText accessibilityRole="header" className="text-center" variant="title">
+                SEE ROOMS AROUND YOU
+              </PixelText>
+              <PixelText className="text-center" variant="small">
+                Irbis uses your location to show how far each room is and to check that you are inside one when you
+                join. It never leaves your phone.
+              </PixelText>
+              <PixelButton
+                label={loc.status === 'blocked' ? 'OPEN SETTINGS' : 'ALLOW LOCATION'}
+                onPress={allow}
+                variant="primary"
+              />
+              {loc.status === 'blocked' ? (
+                <PixelText className="text-center" variant="small">
+                  Location is off for Irbis. Turn it on in Settings, then come back.
+                </PixelText>
+              ) : null}
+            </View>
+          </PixelPanel>
+        </View>
+      ) : null}
 
       {open ? (
         <RoomSheet
