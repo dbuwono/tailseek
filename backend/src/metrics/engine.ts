@@ -3,7 +3,7 @@ import type { MetricsStatus, PickerHolding, TokenMetrics } from '@tailseek/sdk'
 
 import { iso } from '../http'
 import { createCache } from './cache'
-import { UpstreamError, type Balance, type Candle, type CoinGecko, type Trade, type Transfer } from './coingecko'
+import { UpstreamError, WSOL, type Balance, type Candle, type CoinGecko, type Trade, type Transfer } from './coingecko'
 import { createHoldingsReader, STABLE_MINTS, topBalances } from './holdings'
 import {
   dipBuyer,
@@ -120,9 +120,15 @@ export function createMetrics({ db, coingecko, now }: { db: Database; coingecko:
       const moves = found?.transfers.filter((move) => move.token === token) ?? []
       const inflows = [...buys, ...moves.filter((move) => move.inbound).map((move) => move.at)]
       const outflows = [...sells, ...moves.filter((move) => !move.inbound).map((move) => move.at)]
-      const days = found
-        ? heldDays({ inflows, outflows, pnlBuys: row?.buyCount ?? 0, scanBuys: buys.length }, at)
-        : null
+      const evidence = {
+        inflows,
+        outflows,
+        pnlBuys: row?.buyCount ?? 0,
+        scanBuys: buys.length,
+        native: token === WSOL,
+        truncated: found?.truncated ?? false,
+      }
+      const days = found ? heldDays(evidence, at) : null
       const drawdown = days === null ? null : drawdownSurvived(candles, at - days * DAY_MS)
       const kept = neverSold(row)
       const soldHalf = !!row && row.boughtAmount > 0 && row.soldAmount / row.boughtAmount >= SOLD_HALF
@@ -143,10 +149,10 @@ export function createMetrics({ db, coingecko, now }: { db: Database; coingecko:
         tier: tier({ holdDays: days, drawdown, neverSold: kept, paper, buyCount: row?.buyCount ?? 0 }),
       }
     })
-    const dna = held.map((balance, i) => ({
-      token: balance.address,
+    const dna = holdings.map(({ token, portfolioPct }, i) => ({
+      token,
       categories: tokens[i]!.categories,
-      valueUsd: balance.valueUsd,
+      weight: portfolioPct,
     }))
     return { status: partial ? 'partial' : 'ready', metrics: { holdings, dna, valueUsd, unrealizedPnlUsd } }
   }
