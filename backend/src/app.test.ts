@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { createApp } from './app'
+import { createSession } from './auth/sessions'
 import { openDb } from './db'
 import { loadEnv } from './env'
 
@@ -8,6 +9,16 @@ const minute = 60_000
 const NO_CHAIN = { readIdentity: async () => ({ sgtMint: null, skrName: null }) }
 const makeApp = (now: () => number = () => 0, db = openDb(':memory:')) =>
   createApp({ env: loadEnv({ COINGECKO_API_KEY: 'test-key' }), db, now, chain: NO_CHAIN })
+
+/** Two live sessions for one profile, and one for a second profile, made straight in the database. */
+function withSessions() {
+  const db = openDb(':memory:')
+  for (const id of ['p1', 'p2']) db.run("insert into profiles (id, address, created_at) values (?, ?, 'now')", [id, id])
+  const tokens = [createSession(db, 'p1', 0), createSession(db, 'p1', 0), createSession(db, 'p2', 0)]
+  return { app: makeApp(() => 0, db), tokens }
+}
+
+const venue = (token: string) => ({ headers: { 'x-forwarded-for': '9.9.9.9', authorization: `Bearer ${token}` } })
 
 const fromIp = (ip: string) => ({ headers: { 'x-forwarded-for': ip } })
 
@@ -34,12 +45,19 @@ test('the limit resets after one minute', async () => {
   expect((await app.request('/health', fromIp('1.2.3.4'))).status).toBe(200)
 })
 
-test('requests with a session token count per token, not per shared venue IP', async () => {
+test('requests with a live session count per profile, not per shared venue IP', async () => {
+  const { app, tokens } = withSessions()
+  for (let i = 0; i < 120; i++) await app.request('/health', venue(tokens[0]!))
+  expect((await app.request('/health', venue(tokens[1]!))).status).toBe(429)
+  expect((await app.request('/health', venue(tokens[2]!))).status).toBe(200)
+  expect((await app.request('/health', fromIp('9.9.9.9'))).status).toBe(200)
+})
+
+test('a made-up bearer token counts per address, so it opens no limit of its own', async () => {
   const app = makeApp()
-  for (let i = 0; i < 120; i++)
-    await app.request('/health', { headers: { 'x-forwarded-for': '9.9.9.9', authorization: 'Bearer a' } })
-  const other = await app.request('/health', { headers: { 'x-forwarded-for': '9.9.9.9', authorization: 'Bearer b' } })
-  expect(other.status).toBe(200)
+  for (let i = 0; i < 120; i++) await app.request('/health', venue(`fake-${i}`))
+  expect((await app.request('/health', venue('fake-x'))).status).toBe(429)
+  expect((await app.request('/auth/nonce', { method: 'POST', ...venue('fake-y') })).status).toBe(429)
 })
 
 test('a body over 16 KB gets 413', async () => {
