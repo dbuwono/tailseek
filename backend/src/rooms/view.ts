@@ -52,7 +52,8 @@ export function computeAggregates(members: Member[]): Aggregates {
     for (const holding of shownHoldings(member)) {
       const entry = holders.get(holding.token) ?? { symbol: holding.symbol, count: 0, holdDays: [] }
       entry.count++
-      if (member.toggles.holdDays && holding.holdDays !== null) entry.holdDays.push(holding.holdDays)
+      const { holdDays } = visibleHolding(holding, member.toggles)
+      if (typeof holdDays === 'number') entry.holdDays.push(holdDays)
       holders.set(holding.token, entry)
     }
   const sharedBag: SharedToken[] = [...holders]
