@@ -1,5 +1,6 @@
 import type { Contact } from '@tailseek/sdk'
 import type { ReactNode } from 'react'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Modal, Pressable, View } from 'react-native'
 
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
@@ -26,11 +27,17 @@ export function MeetingDetails({ children, contact }: DetailsProps) {
 
 /** The sheet that opens when a wave is accepted. */
 export function MeetingModal({ contact, onClose }: { contact: Contact; onClose: () => void }) {
+  const insets = useSafeAreaInsets()
   return (
     <Modal animationType="slide" onRequestClose={onClose} transparent visible>
-      <Pressable accessibilityLabel="Close" onPress={onClose} style={{ backgroundColor: '#0006', flex: 1 }} />
+      <Pressable
+        accessibilityLabel="Close"
+        accessibilityRole="button"
+        onPress={onClose}
+        style={{ backgroundColor: '#0006', flex: 1 }}
+      />
       <PixelPanel accent={PX.green} fill={`${PX.panel}F2`}>
-        <View className="gap-3 p-4">
+        <View className="gap-3 p-4" style={{ paddingBottom: 16 + insets.bottom }}>
           <PixelText accessibilityRole="header" variant="title">{`You and ${memberName(contact)} can meet`}</PixelText>
           <MeetingDetails contact={contact} />
           <PixelButton label="OK" onPress={onClose} />

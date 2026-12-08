@@ -15,6 +15,7 @@ import {
 } from './waves.ts'
 
 const contact = { address: 'B', meetPoint: 'Gate 3', skrName: 'bob.skr' }
+const NONE = new Map<string, number>()
 const pending = (waveId: string, from: string, to: string): RoomWave => ({
   contact: null,
   from,
@@ -46,12 +47,19 @@ test('upsert keeps the direction of a known wave and removeWave drops it', () =>
 })
 
 test('member state: none, waiting, incoming, accepted', () => {
-  assert.deepEqual(memberWaveState([], 'A', 'B'), { kind: 'none' })
-  assert.deepEqual(memberWaveState([pending('w', 'A', 'B')], 'A', 'B'), { kind: 'waiting' })
-  assert.deepEqual(memberWaveState([pending('w', 'B', 'A')], 'A', 'B'), { kind: 'incoming' })
+  assert.deepEqual(memberWaveState([], 'A', 'B', NONE, 0), { kind: 'none' })
+  assert.deepEqual(memberWaveState([pending('w', 'A', 'B')], 'A', 'B', NONE, 0), { kind: 'waiting' })
+  assert.deepEqual(memberWaveState([pending('w', 'B', 'A')], 'A', 'B', NONE, 0), { kind: 'incoming' })
   const accepted: RoomWave = { ...pending('w', 'B', 'A'), contact, status: 'accepted' }
-  assert.deepEqual(memberWaveState([accepted], 'A', 'B'), { contact, kind: 'accepted' })
-  assert.deepEqual(memberWaveState([pending('w', 'C', 'A')], 'A', 'B'), { kind: 'none' })
+  assert.deepEqual(memberWaveState([accepted], 'A', 'B', NONE, 0), { contact, kind: 'accepted' })
+  assert.deepEqual(memberWaveState([pending('w', 'C', 'A')], 'A', 'B', NONE, 0), { kind: 'none' })
+})
+
+test('a pending wave in either direction stops counting after ten minutes', () => {
+  const seen = new Map([['w', 0]])
+  assert.deepEqual(memberWaveState([pending('w', 'A', 'B')], 'A', 'B', seen, 9 * 60_000), { kind: 'waiting' })
+  assert.deepEqual(memberWaveState([pending('w', 'A', 'B')], 'A', 'B', seen, 11 * 60_000), { kind: 'none' })
+  assert.deepEqual(memberWaveState([pending('w', 'B', 'A')], 'A', 'B', seen, 11 * 60_000), { kind: 'none' })
 })
 
 test('incoming waves hide after ten minutes from first sight', () => {

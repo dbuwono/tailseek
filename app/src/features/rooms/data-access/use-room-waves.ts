@@ -6,7 +6,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
 import type { SocketStatus } from '@/features/rooms/data-access/use-room-socket'
-import { applyAccepted, incomingWaves, removeWave, takeNewlyAccepted, upsertWave } from '@/features/rooms/util/waves'
+import {
+  applyAccepted,
+  incomingWaves,
+  memberWaveState,
+  type MemberWaveState,
+  removeWave,
+  takeNewlyAccepted,
+  upsertWave,
+} from '@/features/rooms/util/waves'
 
 const TICK_MS = 30_000
 
@@ -17,6 +25,7 @@ export type RoomWaves = {
   incoming: RoomWave[]
   meeting: Contact | null
   me: string
+  stateOf: (address: string) => MemberWaveState
   wave: UseMutationResult<WaveResponse, Error, string>
   waves: RoomWave[]
 }
@@ -24,7 +33,8 @@ export type RoomWaves = {
 /**
  * The waves of one room: `['waves', roomId]` is the source of truth, refetched whenever the socket opens, and the
  * socket writes `wave` and `wave_accepted` into it. A wave that turns accepted, by whatever path, buzzes once and
- * sets `meeting`; the waves already accepted when the list first loads do not.
+ * sets `meeting`; the waves already accepted when the list first loads do not. The cache is only edited once it holds the server's
+ * list, so that first load is always the baseline.
  */
 export function useRoomWaves(roomId: string, status: SocketStatus): RoomWaves {
   const client = useQueryClient()
@@ -72,8 +82,17 @@ export function useRoomWaves(roomId: string, status: SocketStatus): RoomWaves {
   }, [])
   const incoming = useMemo(() => incomingWaves(waves, me, firstSeen, now), [waves, me, firstSeen, now])
 
+  const stateOf = useCallback(
+    (address: string) => memberWaveState(waves, me, address, firstSeen, now),
+    [waves, me, firstSeen, now],
+  )
+
   const edit = useCallback(
-    (change: (prev: RoomWave[]) => RoomWave[]) => client.setQueryData<RoomWave[]>(key, (prev) => change(prev ?? [])),
+    (change: (prev: RoomWave[]) => RoomWave[]) => {
+      const prev = client.getQueryData<RoomWave[]>(key)
+      if (prev) client.setQueryData<RoomWave[]>(key, change(prev))
+      else void client.invalidateQueries({ queryKey: key })
+    },
     [client, key],
   )
   const wave = useMutation<WaveResponse, Error, string>({
@@ -99,5 +118,5 @@ export function useRoomWaves(roomId: string, status: SocketStatus): RoomWaves {
     },
   })
 
-  return { accept, decline, dismissMeeting: () => setMeeting(null), incoming, me, meeting, wave, waves }
+  return { accept, decline, dismissMeeting: () => setMeeting(null), incoming, me, meeting, stateOf, wave, waves }
 }

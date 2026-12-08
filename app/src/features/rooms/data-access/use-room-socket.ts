@@ -150,6 +150,12 @@ export function useRoomSocket(roomId: string): { room: RoomState; send: (msg: Ws
         rejoining = false
       }
     }
+    const applyToWaves = (change: (prev: RoomWave[]) => RoomWave[]) => {
+      const prev = client.getQueryData<RoomWave[]>(['waves', roomId])
+      if (prev && client.isFetching({ queryKey: ['waves', roomId] }) === 0) {
+        client.setQueryData<RoomWave[]>(['waves', roomId], change(prev))
+      } else void client.invalidateQueries({ queryKey: ['waves', roomId] })
+    }
     const handle = (msg: WsServerMessage) => {
       switch (msg.t) {
         case 'room':
@@ -172,12 +178,12 @@ export function useRoomSocket(roomId: string): { room: RoomState; send: (msg: Ws
           break
         case 'wave': {
           const me = latest.current.session?.address
-          if (me) client.setQueryData<RoomWave[]>(['waves', roomId], (prev) => prev && applyWave(prev, msg, me))
+          applyToWaves((prev) => applyWave(prev, msg, me))
           break
         }
         case 'wave_accepted': {
           const me = latest.current.session?.address
-          if (me) client.setQueryData<RoomWave[]>(['waves', roomId], (prev) => prev && applyAccepted(prev, msg, me))
+          applyToWaves((prev) => applyAccepted(prev, msg, me))
           break
         }
         case 'removed': {

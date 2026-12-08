@@ -33,12 +33,18 @@ export function removeWave(waves: RoomWave[], waveId: string): RoomWave[] {
   return waves.filter((w) => w.waveId !== waveId)
 }
 
-/** Where one member stands with you: an accepted wave first, then a pending one in either direction. */
-export function memberWaveState(waves: RoomWave[], me: string, address: string): MemberWaveState {
+/** Where one member stands with you: an accepted wave first, then a pending one in either direction that is under 10 minutes old. */
+export function memberWaveState(
+  waves: RoomWave[],
+  me: string,
+  address: string,
+  firstSeen: Map<string, number>,
+  now: number,
+): MemberWaveState {
   const pair = waves.filter((w) => (w.from === me && w.to === address) || (w.from === address && w.to === me))
   const accepted = pair.find((w) => w.status === 'accepted')
   if (accepted) return { contact: accepted.contact ?? { address, meetPoint: null, skrName: null }, kind: 'accepted' }
-  const pending = pair.find((w) => w.status === 'pending')
+  const pending = pair.find((w) => w.status === 'pending' && now - (firstSeen.get(w.waveId) ?? now) < WAVE_TTL_MS)
   if (!pending) return { kind: 'none' }
   return { kind: pending.to === me ? 'incoming' : 'waiting' }
 }

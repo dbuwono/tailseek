@@ -62,9 +62,14 @@ export function RoomFeature() {
   const [tab, setTab] = useState<'radar' | 'stats'>('radar')
   const [selected, setSelected] = useState<string | null>(null)
 
+  const top = waves.incoming[0]?.waveId
   const acceptCode = waves.accept.error instanceof ApiError ? waves.accept.error.code : undefined
-  const incomingError =
-    acceptCode === 'wave_expired' ? 'This wave expired.' : waves.accept.isError ? 'Could not approve. Try again.' : null
+  let incomingError: string | null = null
+  if (waves.accept.isError && waves.accept.variables === top) {
+    incomingError = acceptCode === 'wave_expired' ? 'This wave expired.' : 'Could not approve. Try again.'
+  } else if (waves.decline.isError && waves.decline.variables === top) {
+    incomingError = 'Could not decline. Try again.'
+  }
 
   const back = (
     <Pressable accessibilityLabel="Back" accessibilityRole="button" hitSlop={12} onPress={() => router.back()}>

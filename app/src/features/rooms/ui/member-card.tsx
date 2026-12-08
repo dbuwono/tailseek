@@ -13,7 +13,7 @@ import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
 import type { RoomWaves } from '@/features/rooms/data-access/use-room-waves'
 import { MeetingDetails } from '@/features/rooms/ui/meeting-details'
-import { memberWaveState, waveErrorMessage } from '@/features/rooms/util/waves'
+import { waveErrorMessage } from '@/features/rooms/util/waves'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { memberName } from '@/features/rooms/util/member-name'
 import { formatDays } from '@/features/rooms/util/format-stat'
@@ -47,7 +47,7 @@ type Props = {
 function WaveSection({ address, waves }: { address: string; waves: RoomWaves }) {
   const { preset } = useSession().session?.profile ?? {}
   const { wave } = waves
-  const state = memberWaveState(waves.waves, waves.me, address)
+  const state = waves.stateOf(address)
   if (preset === 'ghost') return <PixelText variant="small">Switch to Social to wave.</PixelText>
   const failed = wave.isError && wave.variables === address
   const code = wave.error instanceof ApiError ? wave.error.code : undefined
