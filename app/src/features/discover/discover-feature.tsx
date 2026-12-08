@@ -71,7 +71,7 @@ export function DiscoverFeature() {
     return () => clearTimeout(id)
   }, [note])
 
-  // ponytail: toasts until create and watch land, in their own tasks.
+  // ponytail: a toast until watch lands, in its own task.
   // A tap that would close or switch the sheet is ignored while a join runs; a new room opens on its room sheet.
   const select = (id: string) => {
     if (joinBusy) return
@@ -83,7 +83,6 @@ export function DiscoverFeature() {
     setOpenId(null)
     setJoining(false)
   }
-  const create = () => setNote('Creating rooms comes next.')
   const watch = () => setNote('Watching comes next.')
   const allow = loc.ask
   const noPermission = loc.status === 'needs' || loc.status === 'blocked'
@@ -124,7 +123,21 @@ export function DiscoverFeature() {
               <PixelText variant="label">{`${list.length} LIVE HERE`}</PixelText>
             </View>
           </Glass>
-          <PixelButton accessibilityLabel="Create a room" icon="plus" onPress={create} variant="secondary" />
+          {/* The dev-client's floating button sits at the top right of debug builds; keep the buttons clear of it. */}
+          <View className="flex-row gap-2" style={{ marginRight: __DEV__ ? 56 : 0 }}>
+            <PixelButton
+              accessibilityLabel="Create a room"
+              icon="plus"
+              onPress={() => router.push('/create')}
+              variant="secondary"
+            />
+            <PixelButton
+              accessibilityLabel="Scan a room QR"
+              icon="qr"
+              onPress={() => router.push('/scan')}
+              variant="secondary"
+            />
+          </View>
         </View>
         {truncated ? (
           <View style={{ alignSelf: 'center' }}>

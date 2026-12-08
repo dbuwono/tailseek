@@ -1,6 +1,7 @@
 import type { JoinResponse } from '@tailseek/sdk'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { useCallback, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import Svg, { Circle } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -13,6 +14,7 @@ import { PixelIcon } from '@/features/pixel/ui/pixel-art'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
+import { readHosted } from '@/features/rooms/data-access/hosted-store'
 import { formatClosesIn } from '@/features/rooms/format-closes-in'
 
 const short = (address: string) => (address.length > 8 ? `${address.slice(0, 4)}…${address.slice(-4)}` : address)
@@ -24,6 +26,9 @@ export function RoomFeature() {
   const router = useRouter()
   const client = useQueryClient()
   const { authFetch } = useSession()
+  // Read again each time this screen comes back, so a room closed from the QR screen loses its SHOW QR.
+  const [hosted, setHosted] = useState(false)
+  useFocusEffect(useCallback(() => setHosted(readHosted().some((r) => r.roomId === id)), [id]))
   const { data } = useQuery<JoinResponse>({
     enabled: false,
     queryFn: () => Promise.reject(new Error('The room is filled by joining.')),
@@ -116,7 +121,14 @@ export function RoomFeature() {
         </PixelText>
       </ScrollView>
       {/* The tab bar below already keeps clear of the system bar, so only a margin is needed here. */}
-      <View style={{ padding: 12 }}>
+      <View style={{ gap: 8, padding: 12 }}>
+        {hosted ? (
+          <PixelButton
+            label="SHOW QR"
+            onPress={() => router.push({ params: { id }, pathname: '/room-qr/[id]' })}
+            variant="secondary"
+          />
+        ) : null}
         <PixelButton disabled={leave.isPending} label="LEAVE" onPress={() => leave.mutate()} variant="danger" />
       </View>
     </NightSky>

@@ -1,4 +1,4 @@
-import type { PublicRoom, Preset } from '@tailseek/sdk'
+import type { Preset } from '@tailseek/sdk'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, PanResponder, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
 
@@ -32,7 +32,7 @@ type Props = {
   onClose: () => void
   /** The join worked; runs before the room screen opens. */
   onJoined: () => void
-  room: PublicRoom
+  room: { id: string; name: string }
 }
 
 export function PresetSheet({ onBusy, onClose, onJoined, room }: Props) {
