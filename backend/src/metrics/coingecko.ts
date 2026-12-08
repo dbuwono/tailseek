@@ -67,24 +67,31 @@ const timed = <T extends { at: number }>(rows: T[]) => rows.filter((row) => Numb
 
 /**
  * The Coingecko Pro client, under the key's limit of 500 calls a minute. Background calls (the wallet scan) stop at 350
- * in any 60 seconds and wait. An interactive call (the picker) can use the last 50, and waits at most 1 second, else it
- * fails with UpstreamError: thus a scan never holds a screen for a minute. Each call stops after 8 seconds, before the 10-second idle timeout of `Bun.serve`, so the client gets
- * 502 and not a dropped connection. An error message names the call and the status only: never the key, and never
- * the wallet address.
+ * in any 60 seconds and wait in one queue, so only the first of them sleeps. An interactive call (the picker) can use
+ * the last 50, and waits at most 1 second, else it fails with UpstreamError: thus a scan never holds a screen for a
+ * minute. Each call stops after 8 seconds, before the 10-second idle timeout of `Bun.serve`, so the client gets 502
+ * and not a dropped connection. An error message names the call and the status only: never the key, and never the
+ * wallet address.
  */
 export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.now, sleep = Bun.sleep }: Options) {
   const sent: number[] = []
+  let queue: Promise<void> = Promise.resolve()
 
-  async function slot(what: string, interactive: boolean) {
-    const limit = interactive ? CALLS_PER_MINUTE : BACKGROUND_PER_MINUTE
-    const giveUp = now() + INTERACTIVE_WAIT_MS
+  async function take(what: string, limit: number, giveUp: number | null) {
     for (;;) {
       while (sent.length > 0 && sent[0]! <= now() - MINUTE_MS) sent.shift()
       if (sent.length < limit) return void sent.push(now())
       const free = sent[sent.length - limit]! + MINUTE_MS
-      if (interactive && free > giveUp) throw new UpstreamError(`${what}: rate limit`)
+      if (giveUp !== null && free > giveUp) throw new UpstreamError(`${what}: rate limit`)
       await sleep(free - now())
     }
+  }
+
+  function slot(what: string, interactive: boolean) {
+    if (interactive) return take(what, CALLS_PER_MINUTE, now() + INTERACTIVE_WAIT_MS)
+    const turn = queue.then(() => take(what, BACKGROUND_PER_MINUTE, null))
+    queue = turn.catch(() => {})
+    return turn
   }
 
   /** With `optional`, a 404 gives null: the token has no pool or no page, which is data and not a failure. */
