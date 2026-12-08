@@ -10,8 +10,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  code-checking:
-    name: Code Compliance Check
+  commits:
+    name: Conventional Commits
     runs-on: ubuntu-latest
 
     steps:
@@ -22,7 +22,26 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.x'
+
+      - run: node --test commit-lint.test.js
+
+      - run: node scripts/commit-lint.mjs
+
+  app:
+    name: App Compliance Check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
           cache: 'npm'
+          cache-dependency-path: app/package-lock.json
 
       - run: npm ci
 
