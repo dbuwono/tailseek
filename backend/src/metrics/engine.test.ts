@@ -214,7 +214,8 @@ test('a 429 on the scan gives metricsStatus partial with the reduced tiers, and 
 
 test('a wallet with no holdings gives an empty card with metricsStatus ready and no scan', async () => {
   const t = setup({ balances: [], pnl: [], trades: [] })
-  await t.deps.metrics.load(OWNER)
+  expect((await t.get('/me/card')).metricsStatus).toBe('pending')
+  for (let i = 0; i < 100 && t.deps.metrics.read(OWNER).status === 'pending'; i++) await Bun.sleep(2)
   expect(await t.get('/me/card')).toEqual({ holdings: [], narrativeDna: [], badges: [], metricsStatus: 'ready' })
   expect(t.paths.toSorted()).toEqual([`/onchain/wallets/${OWNER}/balances`, `/onchain/wallets/${OWNER}/pnl`])
 })
