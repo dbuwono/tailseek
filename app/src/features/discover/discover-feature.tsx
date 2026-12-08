@@ -5,8 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { useLocationFix } from '@/features/discover/data-access/use-location-fix'
-import { useMapRooms, usePublishFix } from '@/features/discover/data-access/use-public-rooms'
+import { useMapRooms, usePublishFix, useSharedFix } from '@/features/discover/data-access/use-public-rooms'
 import { DiscoverMap } from '@/features/discover/ui/discover-map'
+import { PRESET_SHEET_HEIGHT, PresetSheet } from '@/features/discover/ui/preset-sheet'
 import { RoomSheet, SHEET_HEIGHT } from '@/features/discover/ui/room-sheet'
 import type { Bbox } from '@/features/discover/util/map-bbox'
 import { pickRoom } from '@/features/discover/util/pick-room'
@@ -42,11 +43,17 @@ export function DiscoverFeature() {
   const rooms = useMapRooms(bbox)
   const [note, setNote] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
+  const [joining, setJoining] = useState(false)
+  const [joinBusy, setJoinBusy] = useState(false)
   const [recenter, setRecenter] = useState(0)
   const [mapOffline, setMapOffline] = useState(false)
 
-  const { fix, accuracyM } = loc
-  usePublishFix(fix, accuracyM)
+  usePublishFix(loc.fix, loc.accuracyM, loc.at)
+  // The join takes a more precise fix and shares it; the map judges "inside" on whichever is newest, as the server did.
+  const shared = useSharedFix()
+  const live = loc.status === 'ready' ? shared : null
+  const fix = live?.fix ?? loc.fix
+  const accuracyM = live?.accuracyM ?? loc.accuracyM
   const list = rooms.data?.rooms ?? []
   const picked = fix ? pickRoom(list, fix, accuracyM ?? 0) : null
   const insideIds = new Set(picked?.inside.map((r) => r.id))
@@ -64,9 +71,19 @@ export function DiscoverFeature() {
     return () => clearTimeout(id)
   }, [note])
 
-  // ponytail: toasts until create and join land, in their own tasks.
+  // ponytail: toasts until create and watch land, in their own tasks.
+  // A tap that would close or switch the sheet is ignored while a join runs; a new room opens on its room sheet.
+  const select = (id: string) => {
+    if (joinBusy) return
+    setJoining(false)
+    setOpenId(id)
+  }
+  const close = () => {
+    if (joinBusy) return
+    setOpenId(null)
+    setJoining(false)
+  }
   const create = () => setNote('Creating rooms comes next.')
-  const join = () => setNote('Joining comes next.')
   const watch = () => setNote('Watching comes next.')
   const allow = loc.ask
   const noPermission = loc.status === 'needs' || loc.status === 'blocked'
@@ -80,15 +97,15 @@ export function DiscoverFeature() {
           insideIds={insideIds}
           onBoundsChange={setBbox}
           onFailed={setMapOffline}
-          onClose={() => setOpenId(null)}
-          onSelect={setOpenId}
+          onClose={close}
+          onSelect={select}
           openId={openId}
           padding={{ bottom: BOTTOM_STACK, top: insets.top + STATE_GAP }}
           recenter={recenter}
           rooms={list}
           seed={session?.address ?? 'me'}
           selected={picked?.nearest ?? null}
-          sheetHeight={SHEET_HEIGHT}
+          sheetHeight={joining ? PRESET_SHEET_HEIGHT : SHEET_HEIGHT}
         />
       </View>
 
@@ -189,14 +206,25 @@ export function DiscoverFeature() {
         </View>
       ) : null}
 
-      {open ? (
+      {open && joining ? (
+        <PresetSheet
+          key={open.id}
+          onBusy={setJoinBusy}
+          onClose={() => setJoining(false)}
+          onJoined={() => {
+            setJoining(false)
+            setOpenId(null)
+          }}
+          room={open}
+        />
+      ) : open ? (
         <RoomSheet
           distanceM={distances.get(open.id) ?? null}
           inside={insideIds.has(open.id)}
           key={open.id}
           onAllowLocation={allow}
           onClose={() => setOpenId(null)}
-          onJoin={join}
+          onJoin={() => setJoining(true)}
           onWatch={watch}
           room={open}
         />
