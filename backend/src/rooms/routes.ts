@@ -90,12 +90,14 @@ function toRoom(row: RoomRow): Room | null {
 /**
  * Room routes (spec sections 5.2, 5.6, C9). The public list and spectate need no session; a private room ID is never
  * listed, so its QR is the only way in. Only a host with a Genesis Token creates a public room, so throwaway wallets
- * cannot flood the map.
+ * cannot flood the map. The list and spectate check the token again when they read, so a host who loses it drops off.
  */
 export function roomRoutes({ db, env, now, live }: Deps) {
   const app = new Hono<AuthEnv>()
   const session = requireSession(db, now)
   const readRoom = (id: string) => db.query('select * from rooms where id = ?').get(id) as RoomRow | null
+  const listed =
+    'r.is_public = 1 and exists (select 1 from profiles p where p.id = r.host_profile_id and p.sgt_mint is not null)'
 
   app.post('/rooms', session, async (c) => {
     const room = parseCreate(await readJson(c))
@@ -130,7 +132,7 @@ export function roomRoutes({ db, env, now, live }: Deps) {
   app.get('/rooms/public', (c) => {
     const rows = db
       .query(
-        'select * from rooms where is_public = 1 and closed_at is null and closes_at > ? order by created_at desc limit ?',
+        `select r.* from rooms r where ${listed} and r.closed_at is null and r.closes_at > ? order by r.created_at desc limit ?`,
       )
       .all(iso(now()), PUBLIC_LIST_LIMIT) as RoomRow[]
     const rooms = rows.flatMap((row) => {
@@ -152,8 +154,10 @@ export function roomRoutes({ db, env, now, live }: Deps) {
   })
 
   app.get('/rooms/:id/public', (c) => {
-    const row = readRoom(c.req.param('id'))
-    const room = row?.is_public === 1 && row.closes_at > iso(now()) ? toRoom(row) : null
+    const row = db
+      .query(`select r.* from rooms r where r.id = ? and ${listed}`)
+      .get(c.req.param('id')) as RoomRow | null
+    const room = row && row.closes_at > iso(now()) ? toRoom(row) : null
     if (!room) return fail(c, 404, 'not_found', 'No open public room with this ID.')
     return c.json({ room, aggregates: live.aggregates(room.id) } satisfies SpectateResponse)
   })
