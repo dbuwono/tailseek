@@ -291,7 +291,7 @@ test('a partial build after ready metrics keeps them, and the next build waits 1
   expect(kept.holdings[0]).toMatchObject({ token: BONK, holdDays: 200, tier: 'diamond' })
   const builds = t.count(/\/balances$/)
   const card = await t.get('/me/card')
-  expect(card.metricsStatus).toBe('pending')
+  expect(card.metricsStatus).toBe('partial')
   expect(card.holdings[0].holdDays).toBe(200)
   await t.deps.metrics.load(OWNER)
   expect(t.count(/\/balances$/)).toBe(builds)
@@ -323,19 +323,27 @@ test('an error that is not from Coingecko stores an empty partial build, logs no
   expect(t.paths).toHaveLength(calls)
 })
 
-test('start tries a partial build once more after 1 minute, and only once', async () => {
+test('start tries a partial build once more after 1 minute, once per wallet however often it starts', async () => {
   const t = setup(FULL, { fail: /\/trades$/ })
   const seen: (number | null)[] = []
   const onMetrics = (metrics: WalletMetrics) => void seen.push(metrics.holdings[0]?.holdDays ?? null)
   t.deps.metrics.start(OWNER, onMetrics)
   await until(() => t.timers.length > 0)
-  expect(seen).toEqual([null])
-  t.state.clock += 60_000
-  t.timers[0]!()
+  t.deps.metrics.start(OWNER, onMetrics)
   await until(() => seen.length > 1)
   expect(seen).toEqual([null, null])
   expect(t.timers).toHaveLength(1)
+  t.state.clock += 60_000
+  t.timers[0]!()
+  await until(() => seen.length > 2)
+  expect(seen).toEqual([null, null, null])
+  expect(t.timers).toHaveLength(1)
   expect(t.count(/\/balances$/)).toBe(2)
+  t.state.clock += 60_000
+  t.deps.metrics.start(OWNER, onMetrics)
+  await until(() => t.timers.length > 1)
+  expect(t.timers).toHaveLength(2)
+  expect(t.count(/\/balances$/)).toBe(3)
 })
 
 test('the scan ends by the Coingecko clock: a host 90 seconds ahead gets every window and a buy of 10 seconds ago', async () => {
