@@ -20,24 +20,34 @@ const priced = (valueUsd: number, unrealizedPnlUsd: number): WalletMetrics => ({
   unrealizedPnlUsd,
 })
 
+type Handlers = Parameters<Hub['listen']>[0]
+
 /**
- * Live rooms on a hub that only records what it sends, and one helper that joins a new Social profile to room `r`.
+ * Live rooms on a hub that only records what it sends, with helpers that join a Social profile to a room (`r` by
+ * default), make a member a Ghost, and send a heartbeat for room `r`.
  */
 function setup() {
   const db = openDb(':memory:')
   const sent: { profileId: string; message: WsServerMessage }[] = []
   const send = (profileId: string, message: WsServerMessage) => void sent.push({ profileId, message })
-  const live = createLive({ db, hub: { websocket: {}, listen: () => {}, send } as unknown as Hub, now: () => 0 })
-  const join = (id: string) => {
+  let handlers: Handlers | undefined
+  const listen = (next: Handlers) => void (handlers = next)
+  const live = createLive({ db, hub: { websocket: {}, listen, send } as unknown as Hub, now: () => 0 })
+  const join = (id: string, roomId = 'r') => {
     db.run("insert or ignore into profiles (id, address, preset, created_at) values (?, ?, 'social', 'now')", [
       id,
       `addr-${id}`,
     ])
-    live.join('r', PLACE, db.query('select * from profiles where id = ?').get(id) as ProfileRow, null)
+    return live.join(roomId, PLACE, db.query('select * from profiles where id = ?').get(id) as ProfileRow, null)
   }
+  const ghost = (id: string) => {
+    db.run("update profiles set preset = 'ghost' where id = ?", [id])
+    live.refresh(id)
+  }
+  const heartbeat = (id: string, inside: boolean) => handlers?.message(id, { t: 'hb', roomId: 'r', inside })
   const updates = (profileId: string): Aggregates[] =>
     sent.flatMap(({ profileId: to, message }) => (to === profileId && message.t === 'room' ? [message.aggregates] : []))
-  return { live, join, updates }
+  return { live, join, ghost, heartbeat, updates }
 }
 
 test('the tick sends the waiting update with the old numbers first, then the new numbers alone', async () => {
@@ -132,6 +142,54 @@ test('members who leave and come back with the same parts do not open the room P
   expect(pnl()).toBe(100)
   fill(t, [1, 2, 3])
   expect(pnl()).toBe(100)
+})
+
+test('a privacy change recounts the Shared Bag at the next update, and a joiner never sees a card that is gone', async () => {
+  const t = setup()
+  for (const id of ['p1', 'p2', 'p3', 'p4']) {
+    t.join(id)
+    t.live.setMetrics(id, BONK)
+  }
+  t.live.sweep()
+  expect(t.live.aggregates('r').sharedBag[0]?.holders).toBe(4)
+  t.ghost('p4')
+  expect(t.join('p5').aggregates.sharedBag).toEqual([])
+  await Bun.sleep(FLUSHED_MS)
+  expect(t.updates('p1').at(-1)).toMatchObject({ ghostCount: 1, sharedBag: [{ token: 'bonk', holders: 3 }] })
+})
+
+test('a sweep right after a privacy change sends a joiner only the new numbers', async () => {
+  const t = setup()
+  for (const id of ['p1', 'p2', 'p3', 'p4']) {
+    t.join(id)
+    t.live.setMetrics(id, BONK)
+  }
+  t.live.sweep()
+  t.ghost('p4')
+  t.join('p5')
+  t.live.sweep()
+  await Bun.sleep(FLUSHED_MS)
+  expect(t.updates('p5').map(({ sharedBag }) => sharedBag[0]?.holders)).toEqual([3])
+})
+
+test('a member who leaves, walks out or moves to another room no longer counts in the Shared Bag', async () => {
+  const t = setup()
+  for (const id of ['p1', 'p2', 'p3', 'p4', 'p5', 'p6']) {
+    t.join(id)
+    t.live.setMetrics(id, BONK)
+  }
+  t.live.sweep()
+  const holders = async () => {
+    await Bun.sleep(FLUSHED_MS)
+    return t.live.aggregates('r').sharedBag[0]?.holders
+  }
+  expect(await holders()).toBe(6)
+  t.live.leave('r', 'p6')
+  expect(await holders()).toBe(5)
+  t.heartbeat('p5', false)
+  expect(await holders()).toBe(4)
+  t.join('p4', 'r2')
+  expect(await holders()).toBe(3)
 })
 
 test('the room PnL is null at once below 3 members with a PnL value, and stays null until 3 changed', () => {
