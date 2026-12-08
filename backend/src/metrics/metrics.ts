@@ -8,6 +8,7 @@ const DIP_DROP = 0.3
 const PANIC_DROP = 0.2
 const PANIC_DAYS = 7
 const DNA_SIZE = 3
+const COVERAGE_SLACK_DAYS = 2
 
 /** The cap of `hold_days`: the trade scan reads 12 months, so an older buy shows as "365+". */
 export const MAX_HOLD_DAYS = 365
@@ -31,9 +32,9 @@ export function holdDays(acquiredAt: number[], now: number): number | null {
 }
 
 /**
- * Days held, from the 12-month scan. A buy before the scan gives "365+": PnL counts more buys than the scan has, or
- * the token left the wallet before it first came in. With no evidence at all, a token was held before the scan,
- * except native SOL, whose transfers the endpoint does not list: that stays unknown (null).
+ * Days held, from the 12-month scan. Evidence of a buy before the scan gives "365+": PnL counts more buys than the
+ * scan has, or the token left the wallet before it first came in. With no evidence at all the value is unknown (null):
+ * the endpoints do not list native SOL transfers, and some very active wallets show no trades.
  */
 export function heldDays(
   {
@@ -41,26 +42,27 @@ export function heldDays(
     outflows,
     pnlBuys,
     scanBuys,
-    native,
   }: {
     inflows: number[]
     outflows: number[]
     pnlBuys: number
     scanBuys: number
-    native: boolean
   },
   now: number,
 ): number | null {
   const firstIn = inflows.length ? Math.min(...inflows) : Infinity
   const firstOut = outflows.length ? Math.min(...outflows) : Infinity
   if (pnlBuys > scanBuys || firstOut < firstIn) return MAX_HOLD_DAYS
-  return holdDays(inflows, now) ?? (native ? null : MAX_HOLD_DAYS)
+  return holdDays(inflows, now)
 }
 
-/** The largest peak-to-trough drop of the daily close from the day of `since` to now, as a fraction, or null. */
+/**
+ * The largest peak-to-trough drop of the daily close from the day of `since` to now, as a fraction. Null when the
+ * candles start more than 2 days after `since`: a short history would show a drop smaller than the real one.
+ */
 export function drawdownSurvived(candles: Candle[], since: number): number | null {
   const closes = candles.filter((candle) => dayOf(candle.at) >= dayOf(since) && candle.close > 0)
-  if (closes.length === 0) return null
+  if (closes.length === 0 || dayOf(closes[0]!.at) > dayOf(since) + COVERAGE_SLACK_DAYS) return null
   let peak = 0
   let worst = 0
   for (const { close } of closes) {
