@@ -92,7 +92,7 @@ function toRoom(row: RoomRow): Room | null {
  * listed, so its QR is the only way in. Only a host with a Genesis Token creates a public room, so throwaway wallets
  * cannot flood the map. The list and spectate check the token again when they read, so a host who loses it drops off.
  */
-export function roomRoutes({ db, env, now, live }: Deps) {
+export function roomRoutes({ db, env, now, live, metrics }: Deps) {
   const app = new Hono<AuthEnv>()
   const session = requireSession(db, now)
   const readRoom = (id: string) => db.query('select * from rooms where id = ?').get(id) as RoomRow | null
@@ -176,6 +176,7 @@ export function roomRoutes({ db, env, now, live }: Deps) {
       .query('update profiles set preset = ? where id = ? returning *')
       .get(body.preset, c.var.profile.id) as ProfileRow
     const view = live.join(room.id, { center, radiusM: room.radiusM }, profile, body.meetPoint)
+    metrics.start(profile.address, (wallet) => live.setMetrics(profile.id, wallet))
     return c.json({ room, ...view } satisfies JoinResponse)
   })
 
