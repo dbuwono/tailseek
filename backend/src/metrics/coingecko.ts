@@ -3,6 +3,7 @@ const TIMEOUT_MS = 8_000
 
 /** One wallet balance, without the amount: no caller needs it, so it never leaves this module. */
 export type Balance = { address: string; symbol: string; valueUsd: number }
+export type Candle = { at: number; close: number }
 export type CoinGecko = ReturnType<typeof createCoinGecko>
 
 /** Coingecko failed, timed out or sent a body of an unknown shape. Routes answer 502 `upstream_error`. */
