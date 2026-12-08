@@ -33,10 +33,15 @@ export const pnlParts = (members: Member[]) =>
     priced(members).map(({ profileId, metrics }) => [profileId, `${metrics.valueUsd}:${metrics.unrealizedPnlUsd}`]),
   )
 
-/** How many members have another part in the room PnL than before: added, removed or changed. */
-export function pnlChanges(before: Map<string, string>, after: Map<string, string>): number {
-  const removed = [...before.keys()].filter((profileId) => !after.has(profileId)).length
-  return removed + [...after].filter(([profileId, part]) => before.get(profileId) !== part).length
+/**
+ * How many members have another part in the room PnL than before: added, removed or changed. It stops counting at
+ * `enough`, so a caller that asks only "at least n?" reads a few members of each list.
+ */
+export function pnlChanges(before: Map<string, string>, after: Map<string, string>, enough = Infinity): number {
+  let changes = 0
+  for (const [profileId, part] of after) if (before.get(profileId) !== part && ++changes >= enough) return changes
+  for (const profileId of before.keys()) if (!after.has(profileId) && ++changes >= enough) return changes
+  return changes
 }
 
 /**
