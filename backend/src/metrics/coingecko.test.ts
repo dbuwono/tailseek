@@ -24,15 +24,32 @@ function client(reply: (url: URL) => unknown) {
       return body instanceof Response ? body : Response.json(body)
     },
   })
-  return { coingecko, urls, sleeps }
+  return { coingecko, urls, sleeps, state }
 }
 
-test('the client sends x-cg-pro-api-key and waits after 400 calls in one minute', async () => {
-  const { coingecko, urls, sleeps } = client(() => ({ data: { fear_and_greed_index: { value: 12 } } }))
-  const calls = Array.from({ length: 401 }, () => coingecko.global())
-  expect(await Promise.all(calls)).toEqual(Array(401).fill({ fearGreed: 12 }))
-  expect(urls).toHaveLength(401)
+const GLOBAL = { data: { fear_and_greed_index: { value: 12 } } }
+const NO_BALANCES = { data: { attributes: { total_value_usd: '0', balances: [] } } }
+
+test('the client sends x-cg-pro-api-key and a background call waits after 350 calls in one minute', async () => {
+  const { coingecko, urls, sleeps } = client(() => GLOBAL)
+  const calls = Array.from({ length: 351 }, () => coingecko.global())
+  expect(await Promise.all(calls)).toEqual(Array(351).fill({ fearGreed: 12 }))
+  expect(urls).toHaveLength(351)
   expect(sleeps).toEqual([60_000])
+})
+
+test('an interactive call uses the last 50 calls of the minute, and fails when the wait is over 1 second', async () => {
+  const { coingecko, sleeps, state } = client((url) => (url.pathname.endsWith('/balances') ? NO_BALANCES : GLOBAL))
+  await Promise.all(Array.from({ length: 350 }, () => coingecko.global()))
+  await Promise.all(Array.from({ length: 50 }, () => coingecko.walletBalances(OWNER, true)))
+  expect(sleeps).toEqual([])
+  const error = await coingecko.walletBalances(OWNER, true).catch((caught: unknown) => caught)
+  expect(error).toBeInstanceOf(UpstreamError)
+  expect(String(error)).toContain('wallet balances: rate limit')
+  expect(sleeps).toEqual([])
+  state.clock = 59_500
+  expect(await coingecko.walletBalances(OWNER, true)).toEqual({ totalValueUsd: 0, balances: [] })
+  expect(sleeps).toEqual([500])
 })
 
 test('balances: native SOL becomes the wrapped SOL mint, values are numbers, the amount is dropped', async () => {
@@ -59,6 +76,15 @@ test('balances: native SOL becomes the wrapped SOL mint, values are numbers, the
             balance: '5000000',
             coingecko_coin_id: null,
           },
+          {
+            address: WSOL,
+            token_type: 'spl',
+            symbol: 'WSOL',
+            value_usd: '15',
+            price_usd: '150',
+            balance: '0.1',
+            coingecko_coin_id: 'wrapped-solana',
+          },
         ],
       },
     },
@@ -66,7 +92,7 @@ test('balances: native SOL becomes the wrapped SOL mint, values are numbers, the
   expect(await coingecko.walletBalances(OWNER)).toEqual({
     totalValueUsd: 300.5,
     balances: [
-      { address: WSOL, symbol: 'SOL', valueUsd: 200.5, priceUsd: 150, coinId: 'solana' },
+      { address: WSOL, symbol: 'SOL', valueUsd: 215.5, priceUsd: 150, coinId: 'solana' },
       { address: 'bonkmint', symbol: 'BONK', valueUsd: 100, priceUsd: 0.00002, coinId: null },
     ],
   })
@@ -119,7 +145,7 @@ test('PnL rows: counts, amounts and a missing average buy price', async () => {
   ])
 })
 
-test('trades follow the cursor and stop after 10 pages', async () => {
+test('trades follow the cursor, stop after 10 pages as truncated, and drop a row without a valid time', async () => {
   const { coingecko, urls } = client(() => ({
     data: [
       {
@@ -129,10 +155,12 @@ test('trades follow the cursor and stop after 10 pages', async () => {
           to_token_address: 'bonkmint',
         },
       },
+      { attributes: { block_timestamp: 'soon', from_token_address: WSOL, to_token_address: 'bonkmint' } },
     ],
     meta: { next_cursor: 'more' },
   }))
-  const trades = await coingecko.walletTrades(OWNER, 100, 200)
+  const { rows: trades, truncated } = await coingecko.walletTrades(OWNER, 100, 200)
+  expect(truncated).toBe(true)
   expect(trades).toHaveLength(10)
   expect(trades[0]).toEqual({ at: Date.parse('2026-11-01T10:00:00Z'), from: WSOL, to: 'bonkmint' })
   expect(urls[0]!.searchParams.get('from')).toBe('100')
@@ -161,9 +189,10 @@ test('transfers, daily candles oldest first, token categories', async () => {
       }
     return { data: { attributes: { categories: ['Meme', 'Dog'] } } }
   })
-  expect(await coingecko.walletTransfers(OWNER, 1, 2)).toEqual([
-    { at: Date.parse('2026-11-02T00:00:00Z'), token: 'bonkmint', inbound: true },
-  ])
+  expect(await coingecko.walletTransfers(OWNER, 1, 2)).toEqual({
+    rows: [{ at: Date.parse('2026-11-02T00:00:00Z'), token: 'bonkmint', inbound: true }],
+    truncated: false,
+  })
   expect(await coingecko.tokenOhlcvDay('bonkmint')).toEqual([
     { at: 86_400_000, close: 3 },
     { at: 172_800_000, close: 2 },
@@ -178,7 +207,9 @@ test('a 429 or a body of another shape is an UpstreamError that names neither ke
   expect(String(error)).not.toContain(OWNER)
   expect(String(error)).not.toContain('test-key')
   const odd = client(() => ({ data: { attributes: {} } })).coingecko
-  expect(odd.walletPnl(OWNER)).rejects.toBeInstanceOf(UpstreamError)
+  await expect(odd.walletPnl(OWNER)).rejects.toBeInstanceOf(UpstreamError)
+  const noAttributes = client(() => ({ data: {} })).coingecko
+  await expect(noAttributes.tokenInfo('bonkmint')).rejects.toBeInstanceOf(UpstreamError)
 })
 
 test('a token with no pool or no page gives no candles and no categories; a 500 is still an error', async () => {
@@ -187,7 +218,7 @@ test('a token with no pool or no page gives no candles and no categories; a 500 
   expect(await missing.tokenInfo('newmint')).toEqual({ categories: [] })
   expect(await missing.coinDailyCloses('gone')).toEqual([])
   const broken = client(() => new Response('{}', { status: 500 })).coingecko
-  expect(broken.tokenOhlcvDay('newmint')).rejects.toBeInstanceOf(UpstreamError)
+  await expect(broken.tokenOhlcvDay('newmint')).rejects.toBeInstanceOf(UpstreamError)
 })
 
 test('a listed coin gives daily prices from all markets, oldest first', async () => {

@@ -34,6 +34,6 @@ export function pickerHoldings(balances: Pick<Balance, 'address' | 'symbol' | 'v
 export function createHoldingsReader({ cache, coingecko }: { cache: Cached; coingecko: CoinGecko }) {
   return (owner: string, holdDays?: ReadonlyMap<string, number | null>): Promise<PickerHolding[]> =>
     cache(`holdings:${owner}`, CACHE_TTL_MS, async () =>
-      pickerHoldings((await coingecko.walletBalances(owner)).balances),
+      pickerHoldings((await coingecko.walletBalances(owner, true)).balances),
     ).then((rows) => rows.map((row) => ({ ...row, holdDays: holdDays?.get(row.token) ?? null })))
 }
