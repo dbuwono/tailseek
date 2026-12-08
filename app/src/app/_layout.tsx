@@ -40,6 +40,8 @@ function AppTabs() {
 
   return (
     <Tabs
+      // Android detaches hidden tabs by default, which tears down the map's GL surface and redraws it on return.
+      detachInactiveScreens={false}
       screenOptions={{ headerShown: false, sceneStyle: { backgroundColor }, tabBarHideOnKeyboard: true }}
       tabBar={(props) => <PixelTabBar {...props} icons={TAB_ICONS} />}
     >

@@ -1,3 +1,4 @@
+import { useIsFocused } from 'expo-router'
 import type { LatLng, PublicRoomsResponse } from '@tailseek/sdk'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
@@ -11,10 +12,12 @@ export type SharedFix = { accuracyM: number; fix: LatLng }
 
 /** The live public rooms; Discover and Explore share this key, so there is one fetch. */
 export function usePublicRooms() {
+  const focused = useIsFocused()
   return useQuery({
     queryFn: () => apiFetch<PublicRoomsResponse>('/rooms/public'),
     queryKey: ['rooms', 'public'],
-    refetchInterval: POLL_MS,
+    // Poll only while the screen that reads it is on top: tab screens stay attached in the background.
+    refetchInterval: focused ? POLL_MS : false,
     retry: false,
   })
 }
