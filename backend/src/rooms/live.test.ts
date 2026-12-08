@@ -50,3 +50,14 @@ test('a room of fewer than 3 members shows no tick numbers, to members and to sp
   expect(t.updates('p1').at(-1)).toMatchObject({ memberCount: 2, sharedBag: [] })
   expect(t.live.aggregates('r').sharedBag).toEqual([])
 })
+
+test('the same metrics again send no room update', async () => {
+  const t = setup()
+  for (const id of ['p1', 'p2']) t.join(id)
+  t.live.setMetrics('p1', BONK)
+  await Bun.sleep(FLUSHED_MS)
+  const before = t.updates('p2').length
+  t.live.setMetrics('p1', structuredClone(BONK))
+  await Bun.sleep(FLUSHED_MS)
+  expect(t.updates('p2')).toHaveLength(before)
+})
