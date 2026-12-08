@@ -12,14 +12,16 @@ const PLACE = { center: { lat: -6.2, lng: 106.8166 }, radiusM: 50 }
 const BONK: WalletMetrics = { holdings: [holding('bonk')], dna: [], valueUsd: 0, unrealizedPnlUsd: 0 }
 const FLUSHED_MS = 150
 
-/** Live rooms on a hub that only records what it sends, and one helper that joins a new profile to room `r`. */
+/**
+ * Live rooms on a hub that only records what it sends, and one helper that joins a new Social profile to room `r`.
+ */
 function setup() {
   const db = openDb(':memory:')
   const sent: { profileId: string; message: WsServerMessage }[] = []
   const send = (profileId: string, message: WsServerMessage) => void sent.push({ profileId, message })
   const live = createLive({ db, hub: { websocket: {}, listen: () => {}, send } as unknown as Hub, now: () => 0 })
   const join = (id: string) => {
-    db.run("insert into profiles (id, address, created_at) values (?, ?, 'now')", [id, `addr-${id}`])
+    db.run("insert into profiles (id, address, preset, created_at) values (?, ?, 'social', 'now')", [id, `addr-${id}`])
     live.join('r', PLACE, db.query('select * from profiles where id = ?').get(id) as ProfileRow, null)
   }
   const updates = (profileId: string): Aggregates[] =>
