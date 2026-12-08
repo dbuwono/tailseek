@@ -12,6 +12,7 @@ import { UpstreamError } from './metrics/coingecko'
 import type { Metrics } from './metrics/engine'
 import type { Live } from './rooms/live'
 import { roomRoutes } from './rooms/routes'
+import { socialRoutes } from './social/routes'
 import type { Hub, SocketData } from './ws/hub'
 
 export type Deps = {
@@ -94,6 +95,7 @@ export function createApp(deps: Deps) {
   app.get('/health', (c) => c.json({ ok: true }))
   app.route('/', authRoutes(deps))
   app.route('/', roomRoutes(deps))
+  app.route('/', socialRoutes(deps))
 
   app.get('/ws', (c) => {
     const token = sessionToken(c)

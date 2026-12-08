@@ -270,11 +270,23 @@ export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; no
     },
     aggregates: (roomId: string): Aggregates => aggregatesOf(roomId, registry.members(roomId)),
     count: registry.count,
-    /** `inRoom` is false when the viewer is not a member; `member` is null when the viewer may not see the target. */
+    /**
+     * `inRoom` is false when the viewer is not a member, `ghost` true when the viewer is a Ghost in the room; `member`
+     * is null when the viewer may not see the target.
+     */
     view(roomId: string, viewerId: string, address: string) {
       const viewer = registry.member(roomId, viewerId)
       const target = registry.members(roomId).find((member) => member.address === address)
-      return { inRoom: viewer !== undefined, member: viewer && target ? visibleMember(viewer, target) : null }
+      return {
+        inRoom: viewer !== undefined,
+        ghost: viewer?.preset === 'ghost',
+        member: viewer && target ? visibleMember(viewer, target) : null,
+      }
+    },
+    /** The meet point of a member of the room, or null when the member set none, is a Ghost or is not in the room. */
+    meetPoint(roomId: string, profileId: string): string | null {
+      const member = registry.member(roomId, profileId)
+      return member && member.preset !== 'ghost' ? member.meetPoint : null
     },
     /** Closes one room: the center is deleted and every member gets `removed` with reason `closed`. Idempotent. */
     close(roomId: string) {

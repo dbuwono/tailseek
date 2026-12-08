@@ -202,6 +202,34 @@ export type ApiErrorCode =
 /** The body of every error response. */
 export type ApiError = { error: ApiErrorCode; message: string }
 
+/** A wave as the caller sees it. A declined wave stays `pending` to its sender until it expires. */
+export type WaveStatus = 'pending' | 'accepted'
+/**
+ * `POST /rooms/:id/waves { to }`, `to` the address of a member that the caller sees in the room. One pair has one
+ * open wave per room: a second wave, either way, gives the open wave again, and a wave back to a person whose wave is
+ * pending accepts it. `accepted` at once also when the target turned auto-approve on and the caller is verified.
+ * `contact` is the target's contact when `accepted`, else null. Errors: 400 `bad_request` (no `to`), 403 `forbidden`
+ * (caller not in the room, or a Ghost in it), 404 `not_found` (no such visible member: a Ghost, a blocked member or
+ * the caller), 429 `too_many_waves` (5 pending waves in the last 10 minutes).
+ */
+export type WaveResponse = { waveId: string; status: WaveStatus; contact: Contact | null }
+/**
+ * `POST /waves/:id/accept`, by the target only, while it sees the sender's card in the room: the contact of the
+ * sender; the sender gets `wave_accepted` with the contact of the target. A second accept gives the same contact.
+ * Errors: 404 `not_found` (no wave to the caller, declined, a block between the two, or the sender is now a Ghost or
+ * out of the room), 410 `wave_expired` (pending for 10 minutes).
+ * `POST /waves/:id/decline`, by the target only, answers 204 and tells the sender nothing; a decline of an accepted
+ * wave changes nothing. Error: 404 `not_found` (no wave to the caller).
+ */
+export type AcceptWaveResponse = { contact: Contact }
+/** One wave of the caller in a room. `from` and `to` are addresses; `contact` is the other person's, once accepted. */
+export type RoomWave = { waveId: string; from: string; to: string; status: WaveStatus; contact: Contact | null }
+/**
+ * `GET /rooms/:id/waves`: the caller's waves in the room, newest first: the accepted ones and the ones from the last
+ * 10 minutes, at most 200. It gives again what a lost `wave` or `wave_accepted` message held; call it after the
+ * socket opens again. A wave that the caller declined is not in it.
+ */
+export type RoomWavesResponse = { waves: RoomWave[] }
 export type HandshakeStatus = 'waiting' | 'complete'
 export type RemovedReason = 'outside' | 'timeout' | 'closed'
 
