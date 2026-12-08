@@ -41,6 +41,8 @@ create table if not exists rooms (
   closes_at text not null,
   closed_at text
 );
+create index if not exists rooms_by_host on rooms (host_profile_id, closed_at);
+create index if not exists rooms_open on rooms (closed_at, is_public, created_at);
 create table if not exists room_snapshots (
   room_id text primary key references rooms (id),
   recorded_at text not null,
@@ -100,12 +102,17 @@ create table if not exists badges (
 );
 `
 
-/** Opens SQLite with WAL and foreign keys, and creates the tables that do not exist yet. */
+/**
+ * Opens SQLite with WAL and foreign keys, and creates the tables that do not exist yet. `secure_delete` zeroes the old
+ * bytes of a deleted value, such as a room center, in the database file. Ceiling: an old copy can stay in the WAL file
+ * until a checkpoint writes over it.
+ */
 export function openDb(path: string): Database {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
   const db = new Database(path, { create: true, strict: true })
   db.run('pragma journal_mode = wal')
   db.run('pragma foreign_keys = on')
+  db.run('pragma secure_delete = on')
   db.run(SCHEMA)
   return db
 }
