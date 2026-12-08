@@ -109,6 +109,26 @@ test('a public room needs a Genesis Token; a private room does not', async () =>
   expect((await t.send('POST', '/rooms', { ...room, isPublic: false }, token)).status).toBe(200)
   expect((await t.send('POST', '/rooms', { ...room, isPublic: true }, t.user(true).token)).status).toBe(200)
   expect((await (await t.send('GET', '/rooms/public')).json()).rooms).toHaveLength(1)
+  expect(await errorOf(await t.send('POST', '/rooms', { ...room, radiusM: 10, isPublic: true }, token))).toEqual([
+    400,
+    'bad_radius',
+  ])
+  await t.createRoom(token)
+  await t.createRoom(token)
+  expect(await errorOf(await t.send('POST', '/rooms', { ...room, isPublic: true }, token))).toEqual([
+    403,
+    'not_verified',
+  ])
+})
+
+test('a host who loses the Genesis Token drops off the public list and spectate', async () => {
+  const t = setup()
+  const host = t.user(true)
+  const roomId = await t.createRoom(host.token, { isPublic: true })
+  expect((await t.send('GET', `/rooms/${roomId}/public`)).status).toBe(200)
+  t.deps.db.run('update profiles set sgt_mint = null where id = ?', [host.id])
+  expect((await (await t.send('GET', '/rooms/public')).json()).rooms).toEqual([])
+  expect(await errorOf(await t.send('GET', `/rooms/${roomId}/public`))).toEqual([404, 'not_found'])
 })
 
 test('a radius of 49 or 501 gets 400 bad_radius; a bad name or center gets 400 bad_request', async () => {
