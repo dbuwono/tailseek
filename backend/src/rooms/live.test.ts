@@ -92,26 +92,46 @@ test('the room PnL takes a new value only when at least 3 members changed their 
   t.live.setMetrics('p5', priced(1000, 100))
   t.live.sweep()
   expect(pnl()).toBe(11.1)
-  t.live.setMetrics('p1', priced(1000, 200))
+  t.live.setMetrics('p1', priced(2000, 100))
   t.live.sweep()
-  expect(pnl()).toBe(25)
+  expect(pnl()).toBe(17)
+  t.live.setMetrics('p2', priced(1000, 200))
+  t.live.sweep()
+  expect(pnl()).toBe(17)
 })
 
-test('a room that emptied starts the room PnL gate again', () => {
-  const t = setup()
-  const fill = () => {
-    for (const id of ['p1', 'p2', 'p3']) {
-      t.join(id)
-      t.live.setMetrics(id, priced(1000, 100))
-    }
-    t.live.sweep()
+/** Joins each profile with metrics of `valueUsd` 1000 and an unrealized PnL of 100 times its number, then ticks. */
+function fill(t: ReturnType<typeof setup>, numbers: number[]) {
+  for (const n of numbers) {
+    t.join(`p${n}`)
+    t.live.setMetrics(`p${n}`, priced(1000, 100 * n))
   }
-  fill()
-  expect(t.live.aggregates('r').roomPnlPct).toBe(11.1)
-  for (const id of ['p1', 'p2', 'p3']) t.live.leave('r', id)
   t.live.sweep()
-  fill()
-  expect(t.live.aggregates('r').roomPnlPct).toBe(11.1)
+}
+
+test('the room PnL gate remembers the values shown after the room emptied', () => {
+  const t = setup()
+  fill(t, [1, 2, 3, 4])
+  expect(t.live.aggregates('r').roomPnlPct).toBe(33.3)
+  for (const n of [1, 2, 3, 4]) t.live.leave('r', `p${n}`)
+  t.live.sweep()
+  fill(t, [1, 2, 3])
+  expect(t.live.aggregates('r').roomPnlPct).toBeNull()
+})
+
+test('members who leave and come back with the same parts do not open the room PnL gate', () => {
+  const t = setup()
+  const pnl = () => t.live.aggregates('r').roomPnlPct
+  fill(t, [1, 2, 3, 4, 5, 6])
+  expect(pnl()).toBe(53.8)
+  for (const n of [1, 2, 3]) t.live.leave('r', `p${n}`)
+  t.live.sweep()
+  expect(pnl()).toBe(100)
+  t.live.setMetrics('p6', priced(1000, 50))
+  t.live.sweep()
+  expect(pnl()).toBe(100)
+  fill(t, [1, 2, 3])
+  expect(pnl()).toBe(100)
 })
 
 test('the room PnL is null at once below 3 members with a PnL value, and stays null until 3 changed', () => {
@@ -129,4 +149,7 @@ test('the room PnL is null at once below 3 members with a PnL value, and stays n
   t.live.setMetrics('p3', priced(1000, 300))
   t.live.sweep()
   expect(pnl()).toBeNull()
+  for (const id of ['p1', 'p2']) t.live.setMetrics(id, priced(1000, 200))
+  t.live.sweep()
+  expect(pnl()).toBe(30.4)
 })

@@ -26,14 +26,13 @@ const PUBLISH_DELAY_MS = 100
  * change only on the 30-second sweep. The tick first sends a waiting update with the old numbers, then the new numbers
  * in a message of their own. Thus no message changes both the counts and the holdings numbers. A room of fewer than 3
  * members shows no tick numbers, so the members who stay never see the numbers of a group that no longer exists. The
- * Shared Bag counts only what the member cards show. The room PnL takes a new value only when at least 3 members
- * changed their part since the last value shown, so a change of it never belongs to one or two members.
+ * Shared Bag counts only what the member cards show, and the room PnL passes the gate of `gatedPnl`.
  */
 export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () => number }) {
   const registry = createRegistry()
   const dirty = new Set<string>()
   const ticked = new Map<string, { sharedBag: SharedToken[]; roomPnlPct: number | null; fearGreed: number | null }>()
-  const pnlShown = new Map<string, Map<string, string>>()
+  const pnlShown = new Map<string, Map<string, string>[]>()
   let fearGreed: number | null = null
 
   const visibleTo = (viewer: Member, members: Member[]): VisibleMember[] =>
@@ -70,21 +69,18 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
     dirty.add(roomId)
   }
 
-  function forget(roomId: string) {
-    ticked.delete(roomId)
-    pnlShown.delete(roomId)
-  }
-
   /**
-   * The room PnL to show at a tick: null below 3 members with a PnL value; else the new value only when at least 3 of
-   * them changed their part since the last value shown, and that last value when fewer did.
+   * The room PnL to show: null below 3 members with a PnL value. Else the new value only when its parts differ in at
+   * least 3 members (added, removed or changed) from the parts of every value shown in the room since it opened, and
+   * else the value shown last. Thus no two values that a viewer sees differ by the parts of only one or two members,
+   * also when members leave and come back. The list keeps one entry per value shown, until the room closes.
    */
   function gatedPnl(roomId: string, members: Member[], value: number | null): number | null {
     if (value === null) return null
     const parts = pnlParts(members)
-    const shown = pnlShown.get(roomId)
-    if (shown && pnlChanges(shown, parts) < MIN_GROUP) return ticked.get(roomId)?.roomPnlPct ?? null
-    pnlShown.set(roomId, parts)
+    const shown = pnlShown.get(roomId) ?? []
+    if (shown.some((before) => pnlChanges(before, parts) < MIN_GROUP)) return ticked.get(roomId)?.roomPnlPct ?? null
+    pnlShown.set(roomId, [...shown, parts])
     return value
   }
 
@@ -93,7 +89,7 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
    * with the old numbers, then the new numbers at once.
    */
   function tick() {
-    for (const roomId of ticked.keys()) if (registry.count(roomId) === 0) forget(roomId)
+    for (const roomId of ticked.keys()) if (registry.count(roomId) === 0) ticked.delete(roomId)
     for (const roomId of registry.rooms()) {
       const members = registry.members(roomId)
       const { sharedBag, roomPnlPct } = computeAggregates(members)
@@ -151,6 +147,7 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
   }
 
   function closeMembers(roomId: string) {
+    pnlShown.delete(roomId)
     for (const member of registry.close(roomId)) notify({ roomId, profileId: member.profileId, reason: 'closed' })
   }
 
@@ -173,10 +170,11 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
     /**
      * Adds the member and sends the update to the room, and to the room it left. A second join of the same room keeps
      * the pin time, so a re-join does not reset the pin limit. A join to an empty room drops the old holdings numbers,
-     * so the joiner never sees the numbers of the members who left. Returns what the joiner sees.
+     * so the joiner never sees the numbers of the members who left; the room PnL gate keeps its list. Returns what the
+     * joiner sees.
      */
     join(roomId: string, place: Place, row: ProfileRow, meetPoint: string | null) {
-      if (registry.count(roomId) === 0) forget(roomId)
+      if (registry.count(roomId) === 0) ticked.delete(roomId)
       const member = toMember(row, meetPoint)
       member.pinAt = registry.member(roomId, row.id)?.pinAt ?? null
       const left = registry.join(roomId, place.center, place.radiusM, member)
