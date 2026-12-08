@@ -8,6 +8,14 @@ export type Env = {
   port: number
 }
 
+/** The SIWS domain and URI come from this URL, so a value without http or https stops the server at startup. */
+function baseUrl(value: string): string {
+  const url = URL.parse(value)
+  if (!url || !['http:', 'https:'].includes(url.protocol))
+    throw new Error(`PUBLIC_BASE_URL must be an http or https URL.`)
+  return value
+}
+
 /**
  * Reads the environment once at startup. An empty value counts as unset. Only the Coingecko key has no default, because no metric works without it.
  * The RPC defaults are the public Solana endpoints; the host sets better ones.
@@ -18,7 +26,7 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
   const port = Number(source.PORT || 8787)
   return {
     coingeckoApiKey,
-    publicBaseUrl: source.PUBLIC_BASE_URL || `http://localhost:${port}`,
+    publicBaseUrl: baseUrl(source.PUBLIC_BASE_URL || `http://localhost:${port}`),
     mainnetRpcUrl: source.SOLANA_MAINNET_RPC_URL || 'https://api.mainnet-beta.solana.com',
     devnetRpcUrl: source.SOLANA_DEVNET_RPC_URL || 'https://api.devnet.solana.com',
     devnetTipMint: source.DEVNET_TIP_MINT || null,
