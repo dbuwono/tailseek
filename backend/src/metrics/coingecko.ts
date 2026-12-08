@@ -80,11 +80,12 @@ function timed<T extends { at: number }>({ rows, truncated }: Window<T>): Window
  * the last 50, and waits at most 1 second, else it fails with UpstreamError: thus a scan never holds a screen for a
  * minute. Each call stops after 8 seconds, before the 10-second idle timeout of `Bun.serve`, so the client gets 502
  * and not a dropped connection. An error message names the call and the status only: never the key, and never the
- * wallet address.
+ * wallet address. `serverNow` is the Coingecko clock, from the `Date` header of the last answer.
  */
 export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.now, sleep = Bun.sleep }: Options) {
   const sent: number[] = []
   let queue: Promise<void> = Promise.resolve()
+  let offset = 0
 
   async function take(what: string, limit: number, giveUp: number | null) {
     for (;;) {
@@ -122,6 +123,8 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
     }).catch((error: unknown) => {
       throw new UpstreamError(`${what}: ${error instanceof Error ? error.name : 'fetch failed'}`)
     })
+    const date = Date.parse(response.headers.get('date') ?? '')
+    if (Number.isFinite(date)) offset = date - now()
     if (optional && response.status === 404) return null
     if (!response.ok) throw new UpstreamError(`${what}: HTTP ${response.status}`)
     return response.json().catch(() => {
@@ -145,6 +148,9 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
   }
 
   return {
+    /** The time on the Coingecko clock: never ahead of it, because the `Date` header has whole seconds. */
+    serverNow: () => now() + offset,
+
     /**
      * The Solana balances of a wallet, at most 50 rows (data gate), and the USD value of the whole wallet. Native SOL
      * and wrapped SOL become one row, SOL on the `solana` coin, with the sum of both values.

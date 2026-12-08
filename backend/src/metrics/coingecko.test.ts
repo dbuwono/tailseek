@@ -49,6 +49,20 @@ test('background calls wait in one queue: 1,050 calls sleep only twice', async (
   expect(sleeps).toEqual([60_000, 60_000])
 })
 
+test('serverNow follows the Date header of the last answer, and an answer without one keeps it', async () => {
+  const date = 'Tue, 08 Dec 2026 13:59:15 GMT'
+  const { coingecko, state } = client((url) =>
+    url.pathname.endsWith('/global') ? new Response(JSON.stringify(GLOBAL), { headers: { date } }) : NO_BALANCES,
+  )
+  state.clock = Date.parse(date) + 1_051
+  expect(coingecko.serverNow()).toBe(state.clock)
+  await coingecko.global()
+  expect(coingecko.serverNow()).toBe(Date.parse(date))
+  await coingecko.walletBalances(OWNER)
+  state.clock += 5_000
+  expect(coingecko.serverNow()).toBe(Date.parse(date) + 5_000)
+})
+
 test('an interactive call uses the last 50 calls of the minute, and fails when the wait is over 1 second', async () => {
   const { coingecko, sleeps, state } = client((url) => (url.pathname.endsWith('/balances') ? NO_BALANCES : GLOBAL))
   await Promise.all(Array.from({ length: 350 }, () => coingecko.global()))
