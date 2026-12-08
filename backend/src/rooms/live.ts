@@ -1,8 +1,9 @@
 import type { Database } from 'bun:sqlite'
-import { isInside, type Aggregates, type LatLng, type VisibleMember } from '@tailseek/sdk'
+import { isInside, type Aggregates, type LatLng, type SharedToken, type VisibleMember } from '@tailseek/sdk'
 
 import { toProfile, type ProfileRow } from '../auth/profiles'
 import { iso } from '../http'
+import type { WalletMetrics } from '../metrics/engine'
 import type { Hub } from '../ws/hub'
 import { offsetM } from './join'
 import { createRegistry, type Member, type Removal } from './registry'
@@ -20,16 +21,30 @@ const PUBLISH_DELAY_MS = 100
  * update per room, so a burst of joins costs a few sends, not one per join. Ceiling: each update sends every viewer
  * the full list, n² member views per update: about 10,000 for a room of 100. With B4 holdings a member view is about
  * 2 KB, so one update is about 20 MB of JSON; send diffs if a load test with holdings is too slow.
+ *
+ * The member and Ghost counts change at once. The numbers from holdings (`sharedBag`, `roomPnlPct`) and Fear & Greed
+ * change only on the 30-second sweep. Thus a join and a holdings change do not come in the same message, and a
+ * member cannot read what the one new person holds from the difference of two messages.
  */
 export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () => number }) {
   const registry = createRegistry()
   const dirty = new Set<string>()
+  const ticked = new Map<string, { sharedBag: SharedToken[]; roomPnlPct: number | null; fearGreed: number | null }>()
+  let fearGreed: number | null = null
 
   const visibleTo = (viewer: Member, members: Member[]): VisibleMember[] =>
     members.flatMap((target) => visibleMember(viewer, target) ?? [])
 
-  const viewOf = (viewer: Member, members: Member[]) => ({
-    aggregates: computeAggregates(members),
+  const aggregatesOf = (roomId: string, members: Member[]): Aggregates => ({
+    ...computeAggregates(members),
+    sharedBag: [],
+    roomPnlPct: null,
+    fearGreed,
+    ...ticked.get(roomId),
+  })
+
+  const viewOf = (roomId: string, viewer: Member, members: Member[]) => ({
+    aggregates: aggregatesOf(roomId, members),
     members: visibleTo(viewer, members),
   })
 
@@ -38,7 +53,7 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
     dirty.clear()
     for (const roomId of rooms) {
       const members = registry.members(roomId)
-      const aggregates = computeAggregates(members)
+      const aggregates = aggregatesOf(roomId, members)
       for (const viewer of members)
         hub.send(viewer.profileId, { t: 'room', aggregates, members: visibleTo(viewer, members) })
     }
@@ -47,6 +62,18 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
   function publish(roomId: string) {
     if (dirty.size === 0) setTimeout(flush, PUBLISH_DELAY_MS)
     dirty.add(roomId)
+  }
+
+  /** Recomputes the numbers from holdings for every room, and sends the rooms whose numbers changed. */
+  function tick() {
+    for (const roomId of ticked.keys()) if (registry.count(roomId) === 0) ticked.delete(roomId)
+    for (const roomId of registry.rooms()) {
+      const { sharedBag, roomPnlPct } = computeAggregates(registry.members(roomId))
+      const next = { sharedBag, roomPnlPct, fearGreed }
+      if (JSON.stringify(next) === JSON.stringify(ticked.get(roomId))) continue
+      ticked.set(roomId, next)
+      publish(roomId)
+    }
   }
 
   const notify = ({ roomId, profileId, reason }: Removal) => hub.send(profileId, { t: 'removed', roomId, reason })
@@ -109,22 +136,26 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
     open(profileId) {
       const roomId = registry.roomOf(profileId)
       const viewer = roomId === undefined ? undefined : registry.member(roomId, profileId)
-      if (roomId && viewer) hub.send(profileId, { t: 'room', ...viewOf(viewer, registry.members(roomId)) })
+      if (roomId && viewer) hub.send(profileId, { t: 'room', ...viewOf(roomId, viewer, registry.members(roomId)) })
     },
   })
 
   return {
     /**
      * Adds the member and sends the update to the room, and to the room it left. A second join of the same room keeps
-     * the pin time, so a re-join does not reset the pin limit. Returns what the joiner sees.
+     * the pin time, so a re-join does not reset the pin limit. A member keeps its metrics when it moves. Returns what
+     * the joiner sees.
      */
     join(roomId: string, place: Place, row: ProfileRow, meetPoint: string | null) {
       const member = toMember(row, meetPoint)
-      member.pinAt = registry.member(roomId, row.id)?.pinAt ?? null
+      const previous = registry.roomOf(row.id)
+      const before = previous === undefined ? undefined : registry.member(previous, row.id)
+      member.pinAt = previous === roomId ? (before?.pinAt ?? null) : null
+      member.metrics = before?.metrics ?? null
       const left = registry.join(roomId, place.center, place.radiusM, member)
       if (left !== undefined) publish(left)
       publish(roomId)
-      return viewOf(member, registry.members(roomId))
+      return viewOf(roomId, member, registry.members(roomId))
     },
     leave(roomId: string, profileId: string) {
       if (registry.leave(roomId, profileId)) publish(roomId)
@@ -140,10 +171,27 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
       const row = db.query('select * from profiles where id = ?').get(profileId) as ProfileRow | null
       if (!roomId || !member || !row) return
       const fresh = toMember(row, member.meetPoint)
-      Object.assign(member, { ...fresh, lastSeen: member.lastSeen, pinAt: canPin(fresh) ? member.pinAt : null })
+      Object.assign(member, {
+        ...fresh,
+        metrics: member.metrics,
+        lastSeen: member.lastSeen,
+        pinAt: canPin(fresh) ? member.pinAt : null,
+      })
       publish(roomId)
     },
-    aggregates: (roomId: string): Aggregates => computeAggregates(registry.members(roomId)),
+    /** Puts the wallet metrics on the member, in whatever room it is now. The room numbers follow at the next tick. */
+    setMetrics(profileId: string, metrics: WalletMetrics) {
+      const roomId = registry.roomOf(profileId)
+      const member = roomId === undefined ? undefined : registry.member(roomId, profileId)
+      if (!roomId || !member) return
+      member.metrics = metrics
+      publish(roomId)
+    },
+    /** The Fear & Greed value for every room, sent at the next tick. */
+    setFearGreed(value: number | null) {
+      fearGreed = value
+    },
+    aggregates: (roomId: string): Aggregates => aggregatesOf(roomId, registry.members(roomId)),
     count: registry.count,
     /** `inRoom` is false when the viewer is not a member; `member` is null when the viewer may not see the target. */
     view(roomId: string, viewerId: string, address: string) {
@@ -159,7 +207,10 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
       ])
       closeMembers(roomId)
     },
-    /** Runs every 30 s: closes the rooms past `closesAt`, then removes the members silent for 5 minutes. */
+    /**
+     * Runs every 30 s: closes the rooms past `closesAt`, removes the members silent for 5 minutes, then updates the
+     * room numbers from holdings.
+     */
     sweep() {
       const at = iso(now())
       const due = db
@@ -171,6 +222,7 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
       const removals = registry.sweep(now())
       for (const removal of removals) notify(removal)
       for (const roomId of new Set(removals.map((removal) => removal.roomId))) publish(roomId)
+      tick()
     },
   }
 }

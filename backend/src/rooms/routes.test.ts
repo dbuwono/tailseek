@@ -4,6 +4,7 @@ import { afterEach, expect, spyOn, test } from 'bun:test'
 
 import { createApp } from '../app'
 import { createSession } from '../auth/sessions'
+import { createCoinGecko, type CoinGecko } from '../metrics/coingecko'
 import { makeDeps } from '../test-deps'
 
 const START = Date.parse('2026-12-09T10:00:00Z')
@@ -16,9 +17,9 @@ const servers: { stop(force?: boolean): void }[] = []
 afterEach(() => servers.splice(0).forEach((server) => server.stop(true)))
 
 /** A fresh app with a clock the test moves, and helpers that act as signed-in users. */
-function setup() {
+function setup(coingecko?: CoinGecko) {
   const state = { clock: START }
-  const deps = makeDeps({ now: () => state.clock })
+  const deps = makeDeps({ now: () => state.clock, coingecko })
   const app = createApp(deps)
   const send = (method: string, path: string, body?: unknown, token?: string) =>
     app.request(path, {
@@ -529,4 +530,81 @@ test('a socket closes with code sessionExpired on its first message after the se
   t.state.clock += 24 * 3_600_000
   socket.say({ t: 'hb', roomId: 'r', inside: true })
   expect(await socket.closed).toBe(WS_CLOSE.sessionExpired)
+})
+
+/** Every wallet holds 100 USD of BONK with 10 USD unrealized PnL; the trade scan gets 429. */
+const bonkHolders = createCoinGecko({
+  apiKey: 'test-key',
+  fetch: async (input) => {
+    const path = new URL(String(input)).pathname
+    if (path.endsWith('/balances'))
+      return Response.json({
+        data: {
+          attributes: {
+            total_value_usd: '100',
+            balances: [{ address: 'bonkmint', symbol: 'BONK', value_usd: '100', price_usd: '1' }],
+          },
+        },
+      })
+    if (path.endsWith('/pnl'))
+      return Response.json({
+        data: {
+          attributes: {
+            token_stats: [{ address: 'bonkmint', total_buy_count: 1, total_sell_count: 0, unrealized_pnl_usd: '10' }],
+          },
+        },
+      })
+    if (path.endsWith('/info')) return Response.json({ data: { attributes: { categories: ['Meme'] } } })
+    return new Response('slow down', { status: 429 })
+  },
+})
+
+test('a join starts the wallet scan; a 429 gives partial metrics and the join still returns 200', async () => {
+  const t = setup(bonkHolders)
+  const host = t.user()
+  const roomId = await t.createRoom(host.token)
+  expect((await t.join(roomId, host.token)).status).toBe(200)
+  await t.deps.metrics.load(host.address)
+  const me = await (await t.send('GET', '/me', undefined, host.token)).json()
+  expect(me.metricsStatus).toBe('partial')
+  const guest = t.user()
+  await t.join(roomId, guest.token)
+  await t.deps.metrics.load(guest.address)
+  expect(t.deps.live.view(roomId, guest.id, host.address).member?.holdings).toEqual([
+    {
+      token: 'bonkmint',
+      symbol: 'BONK',
+      portfolioPct: 100,
+      holdDays: null,
+      tier: 'rock',
+      drawdown: null,
+      vsEntry: null,
+      dipBuyer: false,
+      neverSold: true,
+    },
+  ])
+})
+
+test('holdings numbers change only on the sweep tick; the counts change at once; a privacy change keeps the metrics', async () => {
+  const t = setup(bonkHolders)
+  const users = [t.user(), t.user(), t.user(), t.user()]
+  const roomId = await t.createRoom(users[0]!.token)
+  for (const user of users.slice(0, 3)) {
+    await t.join(roomId, user.token)
+    await t.deps.metrics.load(user.address)
+  }
+  expect(t.deps.live.aggregates(roomId)).toMatchObject({ memberCount: 3, sharedBag: [], roomPnlPct: null })
+  t.deps.live.setFearGreed(12)
+  t.deps.live.sweep()
+  const ticked = t.deps.live.aggregates(roomId)
+  expect(ticked.sharedBag).toEqual([{ token: 'bonkmint', symbol: 'BONK', holders: 3, avgHoldDays: null }])
+  expect(ticked.roomPnlPct).toBeCloseTo((30 / 270) * 100, 6)
+  expect(ticked.fearGreed).toBe(12)
+  await t.join(roomId, users[3]!.token)
+  await t.deps.metrics.load(users[3]!.address)
+  expect(t.deps.live.aggregates(roomId)).toMatchObject({ memberCount: 4, sharedBag: [{ holders: 3 }] })
+  const privacy = { preset: 'social', toggles: {}, autoApprove: false, hiddenTokens: [] }
+  expect((await t.send('PUT', '/me/privacy', privacy, users[3]!.token)).status).toBe(200)
+  t.deps.live.sweep()
+  expect(t.deps.live.aggregates(roomId).sharedBag).toMatchObject([{ holders: 4 }])
 })

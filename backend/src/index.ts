@@ -21,6 +21,7 @@ const app = createApp({ env, db, now: Date.now, chain, metrics, hub, live })
 const server = Bun.serve({ port: env.port, fetch: app.fetch, websocket: hub.websocket })
 
 setInterval(() => {
+  metrics.fearGreed().then(live.setFearGreed, () => {})
   try {
     live.sweep()
   } catch (error) {
