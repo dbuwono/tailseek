@@ -23,11 +23,28 @@ function shownHoldings(member: Member): TokenMetrics[] {
   )
 }
 
+/** The members with a PnL value. Only they count in the room PnL. */
+const priced = (members: Member[]) =>
+  members.flatMap(({ profileId, metrics }) => (metrics && metrics.valueUsd > 0 ? [{ profileId, metrics }] : []))
+
+/** The part of each member in the room PnL, by profile. Two equal maps give the same room PnL. */
+export const pnlParts = (members: Member[]) =>
+  new Map(
+    priced(members).map(({ profileId, metrics }) => [profileId, `${metrics.valueUsd}:${metrics.unrealizedPnlUsd}`]),
+  )
+
+/** How many members have another part in the room PnL than before: added, removed or changed. */
+export function pnlChanges(before: Map<string, string>, after: Map<string, string>): number {
+  const removed = [...before.keys()].filter((profileId) => !after.has(profileId)).length
+  return removed + [...after].filter(([profileId, part]) => before.get(profileId) !== part).length
+}
+
 /**
  * The room numbers. The Shared Bag counts only what the members show in their cards, and averages hold days only of
  * the members who show them: thus it never tells a viewer more than the cards do, not even across two ticks. A token
  * needs 3 such holders. The room PnL counts every member with a PnL value, Ghosts included, because no card shows a
- * PnL in USD; it needs 3 of them and has one decimal. The caller sets Fear & Greed; Pulse comes with B5.
+ * PnL in USD; it needs 3 of them and has one decimal. The caller gates its changes and sets Fear & Greed; Pulse comes
+ * with B5.
  */
 export function computeAggregates(members: Member[]): Aggregates {
   const holders = new Map<string, { symbol: string; count: number; holdDays: number[] }>()
@@ -49,7 +66,7 @@ export function computeAggregates(members: Member[]): Aggregates {
       avgHoldDays: average(entry.holdDays),
     }))
 
-  const measured = members.flatMap(({ metrics }) => (metrics && metrics.valueUsd > 0 ? [metrics] : []))
+  const measured = priced(members).map(({ metrics }) => metrics)
   const pnl = measured.reduce((sum, metrics) => sum + metrics.unrealizedPnlUsd, 0)
   const cost = measured.reduce((sum, metrics) => sum + metrics.valueUsd - metrics.unrealizedPnlUsd, 0)
   return {

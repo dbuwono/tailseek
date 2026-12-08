@@ -2,7 +2,7 @@ import { PRESET_TOGGLES } from '@tailseek/sdk'
 import { expect, test } from 'bun:test'
 
 import { holding, member } from './test-members'
-import { computeAggregates, visibleMember } from './view'
+import { computeAggregates, pnlChanges, visibleMember } from './view'
 
 const metrics = (tokens: string[], valueUsd = 1000, unrealizedPnlUsd = 100) => ({
   holdings: tokens.map((token) => holding(token)),
@@ -67,6 +67,25 @@ test('the Shared Bag averages hold days only of the members who show them', () =
   expect(computeAggregates([holder('a', 10), holder('b', 20), quiet]).sharedBag).toEqual([
     { token: 'bonk', symbol: 'BONK', holders: 3, avgHoldDays: 15 },
   ])
+})
+
+test('pnlChanges counts the members added, removed and changed', () => {
+  const before = new Map([
+    ['a', '1:0'],
+    ['b', '1:0'],
+    ['c', '1:0'],
+  ])
+  expect(pnlChanges(before, new Map(before))).toBe(0)
+  expect(
+    pnlChanges(
+      before,
+      new Map([
+        ['b', '1:0'],
+        ['c', '2:0'],
+        ['d', '1:0'],
+      ]),
+    ),
+  ).toBe(3)
 })
 
 test('visibility: an unverified viewer of an Open member sees Social fields only', () => {

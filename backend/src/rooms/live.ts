@@ -7,7 +7,7 @@ import type { WalletMetrics } from '../metrics/engine'
 import type { Hub } from '../ws/hub'
 import { offsetM } from './join'
 import { createRegistry, type Member, type Removal } from './registry'
-import { computeAggregates, MIN_GROUP, visibleMember } from './view'
+import { computeAggregates, MIN_GROUP, pnlChanges, pnlParts, visibleMember } from './view'
 
 export type Live = ReturnType<typeof createLive>
 type Place = { center: LatLng; radiusM: number }
@@ -25,13 +25,15 @@ const PUBLISH_DELAY_MS = 100
  * The member and Ghost counts change at once. The numbers from holdings (`sharedBag`, `roomPnlPct`) and Fear & Greed
  * change only on the 30-second sweep. The tick first sends a waiting update with the old numbers, then the new numbers
  * in a message of their own. Thus no message changes both the counts and the holdings numbers. A room of fewer than 3
- * members shows no tick numbers, so the members who stay never see the numbers of a group that no longer exists. Limit:
- * when only one member changed between two ticks, the change of the numbers is still that member's.
+ * members shows no tick numbers, so the members who stay never see the numbers of a group that no longer exists. The
+ * Shared Bag counts only what the member cards show. The room PnL takes a new value only when at least 3 members
+ * changed their part since the last value shown, so a change of it never belongs to one or two members.
  */
 export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () => number }) {
   const registry = createRegistry()
   const dirty = new Set<string>()
   const ticked = new Map<string, { sharedBag: SharedToken[]; roomPnlPct: number | null; fearGreed: number | null }>()
+  const pnlShown = new Map<string, Map<string, string>>()
   let fearGreed: number | null = null
 
   const visibleTo = (viewer: Member, members: Member[]): VisibleMember[] =>
@@ -68,15 +70,34 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
     dirty.add(roomId)
   }
 
+  function forget(roomId: string) {
+    ticked.delete(roomId)
+    pnlShown.delete(roomId)
+  }
+
+  /**
+   * The room PnL to show at a tick: null below 3 members with a PnL value; else the new value only when at least 3 of
+   * them changed their part since the last value shown, and that last value when fewer did.
+   */
+  function gatedPnl(roomId: string, members: Member[], value: number | null): number | null {
+    if (value === null) return null
+    const parts = pnlParts(members)
+    const shown = pnlShown.get(roomId)
+    if (shown && pnlChanges(shown, parts) < MIN_GROUP) return ticked.get(roomId)?.roomPnlPct ?? null
+    pnlShown.set(roomId, parts)
+    return value
+  }
+
   /**
    * Recomputes the numbers from holdings for every room. A room whose numbers changed gets its waiting update first,
    * with the old numbers, then the new numbers at once.
    */
   function tick() {
-    for (const roomId of ticked.keys()) if (registry.count(roomId) === 0) ticked.delete(roomId)
+    for (const roomId of ticked.keys()) if (registry.count(roomId) === 0) forget(roomId)
     for (const roomId of registry.rooms()) {
-      const { sharedBag, roomPnlPct } = computeAggregates(registry.members(roomId))
-      const next = { sharedBag, roomPnlPct, fearGreed }
+      const members = registry.members(roomId)
+      const { sharedBag, roomPnlPct } = computeAggregates(members)
+      const next = { sharedBag, roomPnlPct: gatedPnl(roomId, members, roomPnlPct), fearGreed }
       if (JSON.stringify(next) === JSON.stringify(ticked.get(roomId))) continue
       if (dirty.delete(roomId)) send(roomId)
       ticked.set(roomId, next)
@@ -155,7 +176,7 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
      * so the joiner never sees the numbers of the members who left. Returns what the joiner sees.
      */
     join(roomId: string, place: Place, row: ProfileRow, meetPoint: string | null) {
-      if (registry.count(roomId) === 0) ticked.delete(roomId)
+      if (registry.count(roomId) === 0) forget(roomId)
       const member = toMember(row, meetPoint)
       member.pinAt = registry.member(roomId, row.id)?.pinAt ?? null
       const left = registry.join(roomId, place.center, place.radiusM, member)
