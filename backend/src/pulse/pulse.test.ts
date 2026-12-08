@@ -103,28 +103,92 @@ test('the stream carries at most 100 tokens, and the REST poll prices the others
   const t = setup()
   for (let room = 0; room < 21; room++)
     t.pulse.track(`r${room}`, new Map(tokens.slice(room * 5, room * 5 + 5).map((token) => [token, 3])))
-  t.stream().state(true)
   expect(t.carried()).toEqual(tokens.slice(0, 100))
+  for (const token of tokens.slice(0, 100)) t.price(token, 1, 0)
   await t.runPoll()
   expect(t.polls).toEqual([tokens.slice(100)])
 })
 
-test('a closed stream starts the REST poll, and a reopened stream stops it', async () => {
-  const polled = { bonk: 2 }
+test('the poll prices each token with no price in the last 25 s, so a quiet, refused or cut-off token still counts', async () => {
+  const polled = { busy: 1, quiet: 1 }
   const t = setup(polled)
-  t.pulse.track('r', new Map([['bonk', 3]]))
-  t.stream().state(true)
+  t.pulse.track(
+    'r',
+    new Map([
+      ['busy', 3],
+      ['quiet', 3],
+    ]),
+  )
+  t.price('busy', 1, 0)
   await t.runPoll()
-  expect(t.polls).toEqual([])
-  t.stream().state(false)
+  t.price('busy', 1, 29_000)
+  polled.quiet = 1.2
+  t.clock.now = 30_000
   await t.runPoll()
-  polled.bonk = 3
-  t.clock.now = 5_000
+  Object.assign(polled, { busy: 1.2 })
+  t.clock.now = 60_000
   await t.runPoll()
-  t.stream().state(true)
+  expect(t.polls).toEqual([['quiet'], ['quiet'], ['busy', 'quiet']])
+  expect(t.pcts()).toEqual([0, 10, 20])
+})
+
+test('a poll that still runs is not started a second time', async () => {
+  let answer: (prices: Map<string, number>) => void = () => {}
+  let polls = 0
+  let runPoll: () => Promise<void> = async () => {}
+  const pulse = createPulse({
+    openStream: () => ({ carry: () => {} }),
+    poll: () => {
+      polls++
+      return new Promise((resolve) => (answer = resolve))
+    },
+    now: () => 0,
+    every: (run) => void (runPoll = run),
+  })
+  pulse.track('r', new Map([['a', 3]]))
+  const first = runPoll()
+  await runPoll()
+  expect(polls).toBe(1)
+  answer(new Map([['a', 1]]))
+  await first
+  expect(pulse.pct('r')).toBe(0)
+})
+
+test('the same Shared Bag again does not move the pulse', () => {
+  const t = setup()
+  const bag = () =>
+    new Map([
+      ['a', 1],
+      ['b', 1],
+    ])
+  t.pulse.track('r', bag())
+  t.price('a', 1, 0)
+  t.price('b', 1, 0)
+  t.price('a', 2, 5_000)
+  t.pulse.track('r', bag())
+  t.price('a', 1, 10_000)
+  expect(t.pcts()).toEqual([0, 50, 0])
+})
+
+test('a room whose Shared Bag emptied starts again at 0 when a bag comes back', () => {
+  const t = setup()
+  t.pulse.track('r', new Map([['a', 3]]))
+  t.price('a', 1, 0)
+  t.price('a', 1.2, 5_000)
+  t.pulse.track('r', new Map())
+  t.pulse.track('r', new Map([['a', 3]]))
+  expect(t.pulse.pct('r')).toBe(null)
+  t.price('a', 1.32, 10_000)
+  expect(t.pcts()).toEqual([0, 20, 0])
+})
+
+test('a listener that throws during a poll is logged, and the poll does not throw', async () => {
+  const t = setup({ a: 1 })
+  t.pulse.listen(() => {
+    throw new Error('send failed')
+  })
+  t.pulse.track('r', new Map([['a', 3]]))
   await t.runPoll()
-  expect(t.polls).toEqual([['bonk'], ['bonk']])
-  expect(t.pcts()).toEqual([0, 50])
 })
 
 test('a poll that moves two tokens sends one pulse that counts both', async () => {
@@ -139,7 +203,7 @@ test('a poll that moves two tokens sends one pulse that counts both', async () =
   )
   await t.runPoll()
   Object.assign(polled, { a: 1.1, b: 1.3 })
-  t.clock.now = 5_000
+  t.clock.now = 30_000
   await t.runPoll()
   expect(t.pcts()).toEqual([0, 20])
 })
