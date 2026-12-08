@@ -42,6 +42,9 @@ export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; no
   const recounts = new Set<string>()
   let fearGreed: number | null = null
 
+  /** A room shows its holdings numbers and its pulse only with at least 3 members and no recount waiting. */
+  const showsNumbers = (roomId: string, count: number) => count >= MIN_GROUP && !recounts.has(roomId)
+
   const visibleTo = (viewer: Member, members: Member[]): VisibleMember[] =>
     members.flatMap((target) => visibleMember(viewer, target) ?? [])
 
@@ -50,9 +53,7 @@ export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; no
     sharedBag: [],
     roomPnlPct: null,
     fearGreed,
-    ...(members.length >= MIN_GROUP && !recounts.has(roomId)
-      ? { ...ticked.get(roomId), pulsePct: pulse.pct(roomId) }
-      : undefined),
+    ...(showsNumbers(roomId, members.length) ? { ...ticked.get(roomId), pulsePct: pulse.pct(roomId) } : undefined),
   })
 
   const viewOf = (roomId: string, viewer: Member, members: Member[]) => ({
@@ -193,6 +194,7 @@ export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; no
   }
 
   pulse.listen((message) => {
+    if (!showsNumbers(message.roomId, registry.count(message.roomId))) return
     for (const member of registry.members(message.roomId)) hub.send(member.profileId, message)
   })
 
