@@ -15,6 +15,11 @@ test('loadEnv fills the defaults for local development', () => {
   expect(env.dbPath).toBe('./data/tailseek.db')
 })
 
+test('a PUBLIC_BASE_URL without http or https stops the server at startup', () => {
+  for (const value of ['api.tailseek.xyz', 'ftp://api.tailseek.xyz'])
+    expect(() => loadEnv({ COINGECKO_API_KEY: 'test-key', PUBLIC_BASE_URL: value })).toThrow('PUBLIC_BASE_URL')
+})
+
 test('an empty value counts as unset, so a copied .env.example keeps the defaults', () => {
   const env = loadEnv({ COINGECKO_API_KEY: 'test-key', PORT: '', PUBLIC_BASE_URL: '', DEVNET_TIP_MINT: '' })
   expect(env.port).toBe(8787)
