@@ -177,12 +177,12 @@ export function useRoomSocket(roomId: string): { room: RoomState; send: (msg: Ws
           setPins((prev) => ({ ...prev, [msg.address]: { dxM: msg.dxM, dyM: msg.dyM } }))
           break
         case 'wave': {
-          const me = latest.current.session?.address
+          const me = latest.current.session?.address ?? ''
           applyToWaves((prev) => applyWave(prev, msg, me))
           break
         }
         case 'wave_accepted': {
-          const me = latest.current.session?.address
+          const me = latest.current.session?.address ?? ''
           applyToWaves((prev) => applyAccepted(prev, msg, me))
           break
         }
