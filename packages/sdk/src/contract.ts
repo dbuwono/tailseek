@@ -107,6 +107,10 @@ export type PublicRoom = { id: string; name: string; lat: number; lng: number; r
 
 export type SharedToken = { token: string; symbol: string; holders: number; avgHoldDays: number | null }
 
+/**
+ * The room numbers. `sharedBag` counts only what the member cards show. `roomPnlPct` is null below 3 members with a
+ * PnL value, and it takes a new value only when at least 3 of them changed, so it can be an older value.
+ */
 export type Aggregates = {
   memberCount: number
   ghostCount: number
