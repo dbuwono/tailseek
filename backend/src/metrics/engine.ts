@@ -69,6 +69,8 @@ export function createMetrics({
   const picker = createHoldingsReader({ cache, coingecko })
   const inflight = new Map<string, Promise<WalletMetrics>>()
   const retryAt = new Map<string, number>()
+  const retrying = new Set<string>()
+  const waiting = (address: string) => (retryAt.get(address) ?? 0) > now()
 
   function stored(address: string) {
     const row = db
@@ -203,7 +205,7 @@ export function createMetrics({
   function load(address: string): Promise<WalletMetrics> {
     const row = stored(address)
     if (row?.fresh) return Promise.resolve(row.metrics)
-    if (row && (retryAt.get(address) ?? 0) > now()) return Promise.resolve(row.metrics)
+    if (row && waiting(address)) return Promise.resolve(row.metrics)
     const running =
       inflight.get(address) ??
       build(address)
@@ -217,10 +219,14 @@ export function createMetrics({
     return running
   }
 
-  /** The last stored metrics. The status is `pending` when there are none, or when they are too old. */
+  /**
+   * The last stored metrics. The status is `pending` when there are none, or when they are too old; `partial` while a
+   * retry wait is on, so a poll of My card does not start a build that the wait stops.
+   */
   function read(address: string): { status: MetricsStatus; metrics: WalletMetrics | null } {
     const row = stored(address)
-    return { status: row?.fresh ? row.status : 'pending', metrics: row?.metrics ?? null }
+    const status = row?.fresh ? row.status : row && waiting(address) ? 'partial' : 'pending'
+    return { status, metrics: row?.metrics ?? null }
   }
 
   return {
@@ -228,7 +234,8 @@ export function createMetrics({
     read,
     /**
      * Gives `onMetrics` the stored metrics at once when they are old, then loads in the background and gives it the
-     * result. After a partial build it loads once more 1 minute later. A failure is logged without the wallet address.
+     * result. After a partial build it loads once more 1 minute later, with one such retry per wallet at a time. A
+     * failure is logged without the wallet address.
      */
     start(address: string, onMetrics: (metrics: WalletMetrics) => void = () => {}) {
       const { status, metrics } = read(address)
@@ -237,7 +244,12 @@ export function createMetrics({
         load(address)
           .then((result) => {
             onMetrics(result)
-            if (retry && retryAt.has(address)) later(() => run(false), PARTIAL_TTL_MS)
+            if (!retry || !retryAt.has(address) || retrying.has(address)) return
+            retrying.add(address)
+            later(() => {
+              retrying.delete(address)
+              run(false)
+            }, PARTIAL_TTL_MS)
           })
           .catch(logFailure)
       run(true)
