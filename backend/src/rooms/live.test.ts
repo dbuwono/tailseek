@@ -24,7 +24,7 @@ type Handlers = Parameters<Hub['listen']>[0]
 
 /**
  * Live rooms on a hub that only records what it sends, with helpers that join a Social profile to a room (`r` by
- * default), make a member a Ghost, and send a heartbeat for room `r`.
+ * default), store the Ghost preset for a profile, and send a heartbeat for room `r`.
  */
 function setup() {
   const db = openDb(':memory:')
@@ -40,10 +40,7 @@ function setup() {
     ])
     return live.join(roomId, PLACE, db.query('select * from profiles where id = ?').get(id) as ProfileRow, null)
   }
-  const ghost = (id: string) => {
-    db.run("update profiles set preset = 'ghost' where id = ?", [id])
-    live.refresh(id)
-  }
+  const ghost = (id: string) => void db.run("update profiles set preset = 'ghost' where id = ?", [id])
   const heartbeat = (id: string, inside: boolean) => handlers?.message(id, { t: 'hb', roomId: 'r', inside })
   const updates = (profileId: string): Aggregates[] =>
     sent.flatMap(({ profileId: to, message }) => (to === profileId && message.t === 'room' ? [message.aggregates] : []))
@@ -153,6 +150,7 @@ test('a privacy change recounts the Shared Bag at the next update, and a joiner 
   t.live.sweep()
   expect(t.live.aggregates('r').sharedBag[0]?.holders).toBe(4)
   t.ghost('p4')
+  t.live.refresh('p4')
   expect(t.join('p5').aggregates.sharedBag).toEqual([])
   await Bun.sleep(FLUSHED_MS)
   expect(t.updates('p1').at(-1)).toMatchObject({ ghostCount: 1, sharedBag: [{ token: 'bonk', holders: 3 }] })
@@ -166,10 +164,25 @@ test('a sweep right after a privacy change sends a joiner only the new numbers',
   }
   t.live.sweep()
   t.ghost('p4')
+  t.live.refresh('p4')
   t.join('p5')
   t.live.sweep()
   await Bun.sleep(FLUSHED_MS)
   expect(t.updates('p5').map(({ sharedBag }) => sharedBag[0]?.holders)).toEqual([3])
+})
+
+test('a re-join of the same room as a Ghost recounts the Shared Bag', async () => {
+  const t = setup()
+  for (const id of ['p1', 'p2', 'p3', 'p4']) {
+    t.join(id)
+    t.live.setMetrics(id, BONK)
+  }
+  t.live.sweep()
+  t.ghost('p4')
+  t.join('p4')
+  expect(t.join('p5').aggregates.sharedBag).toEqual([])
+  await Bun.sleep(FLUSHED_MS)
+  expect(t.updates('p1').at(-1)).toMatchObject({ ghostCount: 1, sharedBag: [{ token: 'bonk', holders: 3 }] })
 })
 
 test('a member who leaves, walks out or moves to another room no longer counts in the Shared Bag', async () => {
