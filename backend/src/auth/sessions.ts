@@ -31,18 +31,27 @@ export function createSession(db: Database, profileId: string, now: number): str
   return token
 }
 
-/** The profile of a session token, `expired` when the 24 hours are over, or null when the token is unknown. */
+/**
+ * The session token of a request: the bearer header, else the `token` query value. Only the WebSocket upgrade and
+ * the rate limit key read the query value, because a browser WebSocket cannot set a header.
+ */
+export const sessionToken = (c: Context) => bearerToken(c) ?? c.req.query('token') ?? null
+
+/**
+ * The profile of a session token, `expired` when the 24 hours are over, or null when the token is unknown.
+ * `expiresAt` is in epoch milliseconds.
+ */
 export function readSession(
   db: Database,
   token: string,
   now: number,
-): { profile: ProfileRow; expired: boolean } | null {
+): { profile: ProfileRow; expired: boolean; expiresAt: number } | null {
   const row = db
     .query('select p.*, s.expires_at from sessions s join profiles p on p.id = s.profile_id where s.token_hash = ?')
     .get(hash(token)) as (ProfileRow & { expires_at: string }) | null
   if (!row) return null
   const { expires_at, ...profile } = row
-  return { profile, expired: iso(now) > expires_at }
+  return { profile, expired: iso(now) > expires_at, expiresAt: Date.parse(expires_at) }
 }
 
 /** Lets a request through only with a live bearer token, and puts the profile in `c.var.profile`. */

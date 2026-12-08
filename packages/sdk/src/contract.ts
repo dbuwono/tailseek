@@ -134,6 +134,15 @@ export type VisibleMember = {
 export type Contact = { address: string; skrName: string | null; meetPoint: string | null }
 export type Quest = { id: string; title: string; progress: number; target: number; badge: string }
 
+/** The input limits the backend checks. The app checks the same values before it sends. */
+export const ROOM_LIMITS = { minRadiusM: 50, maxRadiusM: 500, maxNameLength: 60, maxMeetPointLength: 80 } as const
+
+/**
+ * The close codes of the `/ws` socket. `replaced`: the profile opened a fourth socket, so the oldest closed.
+ * `rateLimited`: more than 20 messages in one second. On `sessionExpired`, sign in again.
+ */
+export const WS_CLOSE = { sessionExpired: 4001, replaced: 4002, rateLimited: 4008 } as const
+
 export type CreateRoomRequest = { name: string; lat: number; lng: number; radiusM: number; isPublic: boolean }
 export type JoinRequest = {
   lat: number

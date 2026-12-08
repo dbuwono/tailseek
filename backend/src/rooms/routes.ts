@@ -1,13 +1,14 @@
-import type {
-  CreateRoomRequest,
-  CreateRoomResponse,
-  JoinError,
-  JoinResponse,
-  Preset,
-  PublicRoomsResponse,
-  Room,
-  SpectateResponse,
-  VisibleMember,
+import {
+  ROOM_LIMITS,
+  type CreateRoomRequest,
+  type CreateRoomResponse,
+  type JoinError,
+  type JoinResponse,
+  type Preset,
+  type PublicRoomsResponse,
+  type Room,
+  type SpectateResponse,
+  type VisibleMember,
 } from '@tailseek/sdk'
 import { Hono, type Context } from 'hono'
 
@@ -31,8 +32,6 @@ type RoomRow = {
 
 const ROOM_TTL_MS = 12 * 3_600_000
 const MAX_OPEN_ROOMS = 3
-const MAX_NAME_LENGTH = 60
-const MAX_MEET_POINT_LENGTH = 80
 const PUBLIC_LIST_LIMIT = 500
 
 const JOIN_MESSAGES: Record<JoinError, string> = {
@@ -52,11 +51,12 @@ const isLng = (value: unknown): value is number => isNumber(value) && Math.abs(v
 /** Checks a create body at the trust boundary. A bad radius has its own error code, so the app can say why. */
 function parseCreate(body: Record<string, unknown> | null): CreateRoomRequest | 'bad_radius' | null {
   const name = typeof body?.name === 'string' ? body.name.trim() : ''
-  if (!body || name.length === 0 || name.length > MAX_NAME_LENGTH) return null
+  if (!body || name.length === 0 || name.length > ROOM_LIMITS.maxNameLength) return null
   const { lat, lng, radiusM, isPublic } = body
   if (!isLat(lat) || !isLng(lng) || typeof isPublic !== 'boolean') return null
-  if (!Number.isInteger(radiusM) || (radiusM as number) < 50 || (radiusM as number) > 500) return 'bad_radius'
-  return { name, lat, lng, radiusM: radiusM as number, isPublic }
+  if (typeof radiusM !== 'number' || !Number.isInteger(radiusM)) return 'bad_radius'
+  if (radiusM < ROOM_LIMITS.minRadiusM || radiusM > ROOM_LIMITS.maxRadiusM) return 'bad_radius'
+  return { name, lat, lng, radiusM, isPublic }
 }
 
 /** Checks a join body. The fix lives only in the request handler: it is never logged, stored or sent on. */
@@ -67,9 +67,10 @@ function parseJoin(
   const { lat, lng, accuracyM, mocked, preset, meetPoint } = body
   if (!isLat(lat) || !isLng(lng) || !isNumber(accuracyM) || accuracyM < 0 || typeof mocked !== 'boolean') return null
   if (!isPreset(preset)) return null
-  if (meetPoint !== undefined && (typeof meetPoint !== 'string' || meetPoint.length > MAX_MEET_POINT_LENGTH))
-    return null
-  return { fix: { lat, lng, accuracyM, mocked }, preset, meetPoint: meetPoint?.trim() || null }
+  if (meetPoint !== undefined && typeof meetPoint !== 'string') return null
+  const meet = meetPoint?.trim() ?? ''
+  if (meet.length > ROOM_LIMITS.maxMeetPointLength) return null
+  return { fix: { lat, lng, accuracyM, mocked }, preset, meetPoint: meet || null }
 }
 
 /** The contract view of an open room, or null when the room is closed and its center is gone. */
@@ -161,16 +162,13 @@ export function roomRoutes({ db, env, now, live }: Deps) {
     if (!row) return fail(c, 404, 'not_found', 'No room with this ID.')
     const room = toRoom(row)
     if (!room) return joinFail(c, 'room_closed')
-    const error = checkJoin(
-      body.fix,
-      { center: room, radiusM: room.radiusM, closesAt: room.closesAt, closedAt: null },
-      now(),
-    )
+    const center = { lat: room.lat, lng: room.lng }
+    const error = checkJoin(body.fix, { center, radiusM: room.radiusM, closesAt: room.closesAt }, now())
     if (error) return joinFail(c, error)
     const profile = db
       .query('update profiles set preset = ? where id = ? returning *')
       .get(body.preset, c.var.profile.id) as ProfileRow
-    const view = live.join(room.id, { center: room, radiusM: room.radiusM }, profile, body.meetPoint)
+    const view = live.join(room.id, { center, radiusM: room.radiusM }, profile, body.meetPoint)
     return c.json({ room, ...view } satisfies JoinResponse)
   })
 
