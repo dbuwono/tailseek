@@ -4,7 +4,7 @@ import { STABLE_MINTS } from '../metrics/holdings'
 import { narrativeDna } from '../metrics/metrics'
 import type { Member } from './registry'
 
-const MIN_GROUP = 3
+export const MIN_GROUP = 3
 const SHARED_BAG_SIZE = 5
 const METRIC_FIELDS = ['portfolioPct', 'holdDays', 'tier', 'drawdown', 'vsEntry', 'dipBuyer', 'neverSold'] as const
 

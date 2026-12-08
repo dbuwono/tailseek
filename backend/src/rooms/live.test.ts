@@ -38,3 +38,15 @@ test('the tick sends the waiting update with the old numbers first, then the new
     [3, 1],
   ])
 })
+
+test('a room of fewer than 3 members shows no tick numbers, to members and to spectators', async () => {
+  const t = setup()
+  for (const id of ['p1', 'p2', 'p3']) t.join(id)
+  for (const id of ['p1', 'p2', 'p3']) t.live.setMetrics(id, BONK)
+  t.live.sweep()
+  expect(t.live.aggregates('r').sharedBag).toHaveLength(1)
+  t.live.leave('r', 'p3')
+  await Bun.sleep(FLUSHED_MS)
+  expect(t.updates('p1').at(-1)).toMatchObject({ memberCount: 2, sharedBag: [] })
+  expect(t.live.aggregates('r').sharedBag).toEqual([])
+})
