@@ -1,9 +1,20 @@
-import type { AcceptWaveResponse, Contact, RoomWave, RoomWavesResponse, WaveResponse, WaveStatus } from '@tailseek/sdk'
+import { isSignature } from '@solana/kit'
+import type {
+  AcceptWaveResponse,
+  ConfirmHandshakeResponse,
+  Contact,
+  HandshakeResponse,
+  RoomWave,
+  RoomWavesResponse,
+  WaveResponse,
+  WaveStatus,
+} from '@tailseek/sdk'
 import { Hono, type Context } from 'hono'
 
 import type { Deps } from '../app'
 import { requireSession, type AuthEnv } from '../auth/sessions'
 import { fail, iso, readJson } from '../http'
+import { handshakeMemo, type MemoResult } from './memo'
 
 /** A wave as stored. `declined` stays in the database only: its sender sees it as `pending` until it expires. */
 type WaveRow = {
@@ -14,15 +25,37 @@ type WaveRow = {
   status: WaveStatus | 'declined'
   created_at: string
 }
+type HandshakeRow = {
+  id: string
+  room_id: string
+  profile_a: string | null
+  profile_b: string | null
+  memo: string
+  signature_a: string | null
+  signature_b: string | null
+  status: 'waiting' | 'complete'
+}
+
 const WAVE_TTL_MS = 10 * 60_000
 const MAX_PENDING = 5
 const MAX_LISTED = 200
 
 const randomHex = (bytes: number) => Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString('hex')
 
+const MEMO_FAILURES: Record<
+  Exclude<MemoResult, 'ok'>,
+  [400 | 404 | 502, 'bad_request' | 'tx_not_found' | 'wrong_signer' | 'upstream_error', string]
+> = {
+  not_found: [404, 'tx_not_found', 'The transaction is not on devnet yet. Try again in a few seconds.'],
+  failed: [400, 'bad_request', 'The transaction failed on devnet.'],
+  wrong_memo: [400, 'bad_request', 'The transaction does not hold the memo of this handshake.'],
+  wrong_signer: [400, 'wrong_signer', 'You did not sign this transaction.'],
+  rpc_error: [502, 'upstream_error', 'The devnet RPC did not answer. Try again.'],
+}
+
 /**
- * Waves (spec 5.8). A wave goes to a member of the same room whom the sender sees on the room card list: never a
- * Ghost, a blocked member or the sender. A Ghost sends no wave, because the wave shows the address
+ * Waves and handshakes (spec 5.8 and 5.10). A wave goes to a member of the same room whom the sender sees on the room
+ * card list: never a Ghost, a blocked member or the sender. A Ghost sends no wave, because the wave shows the address
  * of its sender. One pair has one open wave per room, in either direction: a wave back to a person whose wave waits
  * accepts that wave. A sender has at most 5 pending waves, and a wave expires 10 minutes after it was sent. A wave is
  * accepted at once when the target turned auto-approve on and the sender is verified. The target accepts only while
@@ -30,8 +63,14 @@ const randomHex = (bytes: number) => Buffer.from(crypto.getRandomValues(new Uint
  * the contact of the other (address, .skr name, meet point). A decline tells the sender nothing: the wave stays
  * `pending` to the sender until it expires, and a new wave to the same person gives the same wave. A socket message
  * can be lost, so `GET /rooms/:id/waves` gives each member its open waves again.
+ *
+ * A handshake needs an accepted wave of the caller and no block between the two; its memo hides the salt, which stays
+ * in `handshakes`. A confirm checks the devnet transaction; a signature counts once, for its signer only. Every check
+ * and write after the devnet read runs with no await between them, so two confirms cannot both pass the `tx_used`
+ * check, and a block made during the read still stops the confirm. Ceiling: each confirm makes one devnet RPC call,
+ * under the rate limit of 120 requests a minute per profile only.
  */
-export function socialRoutes({ db, now, live, hub }: Deps) {
+export function socialRoutes({ db, now, live, hub, memos }: Deps) {
   const app = new Hono<AuthEnv>()
   const session = requireSession(db, now)
   const since = () => iso(now() - WAVE_TTL_MS)
@@ -170,6 +209,73 @@ export function socialRoutes({ db, now, live, hub }: Deps) {
     if (!wave) return fail(c, 404, 'not_found', 'No wave with this ID.')
     db.run("update waves set status = 'declined' where id = ? and status = 'pending'", [wave.id])
     return c.body(null, 204)
+  })
+
+  app.post('/handshakes', session, async (c) => {
+    const body = await readJson(c)
+    const waveId = typeof body?.waveId === 'string' ? body.waveId : ''
+    const me = c.var.profile.id
+    const wave = db
+      .query("select * from waves where id = ? and status = 'accepted' and (from_profile_id = ? or to_profile_id = ?)")
+      .get(waveId, me, me) as WaveRow | null
+    if (!wave || blocked(wave.from_profile_id, wave.to_profile_id))
+      return fail(c, 404, 'not_found', 'No accepted wave of yours with this ID.')
+    const found = db.query('select * from handshakes where wave_id = ?').get(wave.id) as HandshakeRow | null
+    if (found) return c.json({ handshakeId: found.id, memo: found.memo } satisfies HandshakeResponse)
+    const salt = randomHex(16)
+    const memo = handshakeMemo(wave.room_id, addressOf(wave.from_profile_id), addressOf(wave.to_profile_id), salt)
+    const row = db
+      .query(
+        `insert into handshakes (id, wave_id, room_id, profile_a, profile_b, salt, memo, status, created_at)
+         values (?, ?, ?, ?, ?, ?, ?, 'waiting', ?) returning *`,
+      )
+      .get(
+        randomHex(16),
+        wave.id,
+        wave.room_id,
+        wave.from_profile_id,
+        wave.to_profile_id,
+        salt,
+        memo,
+        iso(now()),
+      ) as HandshakeRow
+    return c.json({ handshakeId: row.id, memo: row.memo } satisfies HandshakeResponse)
+  })
+
+  app.post('/handshakes/:id/confirm', session, async (c) => {
+    const body = await readJson(c)
+    const signature = body?.txSignature
+    if (typeof signature !== 'string' || !isSignature(signature))
+      return fail(c, 400, 'bad_request', 'Send txSignature: the base58 signature of your memo transaction.')
+    const me = c.var.profile
+    const read = () => {
+      const row = db
+        .query('select * from handshakes where id = ? and (profile_a = ? or profile_b = ?)')
+        .get(c.req.param('id'), me.id, me.id) as HandshakeRow | null
+      return row && !blocked(row.profile_a, row.profile_b) ? row : null
+    }
+    const used = () =>
+      db.query('select 1 from handshakes where signature_a = ? or signature_b = ?').get(signature, signature) !== null
+    const before = read()
+    if (!before) return fail(c, 404, 'not_found', 'No handshake of yours with this ID.')
+    const column = before.profile_a === me.id ? 'signature_a' : 'signature_b'
+    if (before[column] !== null) return c.json({ status: before.status } satisfies ConfirmHandshakeResponse)
+    if (used()) return fail(c, 409, 'tx_used', 'This transaction already counted for a handshake.')
+    const result = await memos(signature, before.memo, me.address)
+    if (result !== 'ok') {
+      const [status, error, message] = MEMO_FAILURES[result]
+      return fail(c, status, error, message)
+    }
+    const row = read()
+    if (!row) return fail(c, 404, 'not_found', 'No handshake of yours with this ID.')
+    if (row[column] !== null) return c.json({ status: row.status } satisfies ConfirmHandshakeResponse)
+    if (used()) return fail(c, 409, 'tx_used', 'This transaction already counted for a handshake.')
+    const other = column === 'signature_a' ? row.signature_b : row.signature_a
+    const status = other !== null ? 'complete' : 'waiting'
+    db.run(`update handshakes set ${column} = ?, status = ? where id = ?`, [signature, status, row.id])
+    for (const profileId of [row.profile_a, row.profile_b])
+      if (profileId) hub.send(profileId, { t: 'handshake', handshakeId: row.id, status })
+    return c.json({ status } satisfies ConfirmHandshakeResponse)
   })
 
   return app

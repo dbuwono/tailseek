@@ -12,6 +12,7 @@ import { UpstreamError } from './metrics/coingecko'
 import type { Metrics } from './metrics/engine'
 import type { Live } from './rooms/live'
 import { roomRoutes } from './rooms/routes'
+import type { MemoCheck } from './social/memo'
 import { socialRoutes } from './social/routes'
 import type { Hub, SocketData } from './ws/hub'
 
@@ -23,6 +24,7 @@ export type Deps = {
   metrics: Metrics
   hub: Hub
   live: Live
+  memos: MemoCheck
 }
 
 type Server = {
