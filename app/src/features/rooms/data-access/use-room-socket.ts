@@ -13,6 +13,7 @@ import { AppState } from 'react-native'
 
 import { API_URL, ApiError } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
+import { type HandshakeData, keepComplete } from '@/features/rooms/data-access/use-handshake'
 import { joinWithFix } from '@/features/discover/data-access/join-with-fix'
 import { FixUnavailableError } from '@/features/discover/util/join-failure-message'
 import { type SharedFix, useSharedFix } from '@/features/discover/data-access/use-public-rooms'
@@ -74,7 +75,7 @@ function insideNow(fix: SharedFix | null, room: JoinResponse['room']): boolean {
 
 /**
  * The live room over the WebSocket: replaces aggregates and members from `room` messages (also written to
- * `['room', id]`), writes `wave` and `wave_accepted` into `['waves', id]`, keeps pins and the Room Pulse, sends the heartbeat, reconnects with backoff, and rejoins once when
+ * `['room', id]`), writes `wave` and `wave_accepted` into `['waves', id]` and `handshake` into `['handshake', waveId]`, keeps pins and the Room Pulse, sends the heartbeat, reconnects with backoff, and rejoins once when
  * the server timed this member out while it is still inside.
  */
 export function useRoomSocket(roomId: string): { room: RoomState; send: (msg: WsClientMessage) => void } {
@@ -186,6 +187,11 @@ export function useRoomSocket(roomId: string): { room: RoomState; send: (msg: Ws
           applyToWaves((prev) => applyAccepted(prev, msg, me))
           break
         }
+        case 'handshake':
+          client.setQueriesData<HandshakeData | null>({ queryKey: ['handshake'] }, (prev) =>
+            prev?.handshakeId === msg.handshakeId ? keepComplete(prev, { ...prev, status: msg.status }) : prev,
+          )
+          break
         case 'removed': {
           if (msg.roomId !== roomId) break
           const room = cached()?.room

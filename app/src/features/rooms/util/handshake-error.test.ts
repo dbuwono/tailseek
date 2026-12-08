@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import { CONFIRM_RETRY_MS, handshakeErrorMessage, isSessionClosed, NOT_ON_DEVNET } from './handshake-error.ts'
+
+const err = (message: string, code?: unknown) => Object.assign(new Error(message), { code })
+
+test('each failure has its own line', () => {
+  assert.equal(
+    handshakeErrorMessage(err('Not enough SOL to pay transaction fees on this cluster.')),
+    'Your wallet needs a little devnet SOL for the fee.',
+  )
+  assert.equal(handshakeErrorMessage(err('declined', -3)), 'Signing cancelled.')
+  assert.equal(handshakeErrorMessage(err('declined', -1)), 'Signing cancelled.')
+  assert.equal(handshakeErrorMessage(err('x', 'wrong_signer')), 'Sign with the wallet you signed in with.')
+  assert.equal(handshakeErrorMessage(err('x', 'tx_used')), 'That transaction was already used.')
+  assert.equal(handshakeErrorMessage(err('x', 'upstream_error')), 'Devnet did not answer. Try again.')
+  assert.equal(handshakeErrorMessage(err(NOT_ON_DEVNET, 'tx_not_found')), NOT_ON_DEVNET)
+})
+
+test('anything else gets the generic line', () => {
+  assert.equal(handshakeErrorMessage(err('boom')), 'Handshake failed. Try again.')
+  assert.equal(handshakeErrorMessage(undefined), 'Handshake failed. Try again.')
+})
+
+test('the confirm retries wait 2, 4 and 8 seconds', () => {
+  assert.deepEqual(CONFIRM_RETRY_MS, [2000, 4000, 8000])
+})
+
+test('a closed wallet session is told by name and code', () => {
+  const closed = Object.assign(new Error('closed'), {
+    code: 'ERROR_SESSION_CLOSED',
+    name: 'SolanaMobileWalletAdapterError',
+  })
+  assert.equal(isSessionClosed(closed), true)
+  assert.equal(isSessionClosed(err('x', 'ERROR_SESSION_CLOSED')), false)
+  assert.equal(isSessionClosed(null), false)
+})

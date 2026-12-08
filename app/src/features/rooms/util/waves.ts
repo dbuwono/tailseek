@@ -4,7 +4,7 @@ import type { Contact, RoomWave } from '@tailseek/sdk'
 export const WAVE_TTL_MS = 10 * 60 * 1000
 
 export type MemberWaveState =
-  { kind: 'none' } | { kind: 'waiting' } | { kind: 'incoming' } | { kind: 'accepted'; contact: Contact }
+  { kind: 'none' } | { kind: 'waiting' } | { kind: 'incoming' } | { kind: 'accepted'; contact: Contact; waveId: string }
 
 /** Adds a wave that arrived by `wave` message: pending, to you. A wave already known stays as it is. */
 export function applyWave(waves: RoomWave[], msg: { waveId: string; from: string }, me: string): RoomWave[] {
@@ -43,7 +43,12 @@ export function memberWaveState(
 ): MemberWaveState {
   const pair = waves.filter((w) => (w.from === me && w.to === address) || (w.from === address && w.to === me))
   const accepted = pair.find((w) => w.status === 'accepted')
-  if (accepted) return { contact: accepted.contact ?? { address, meetPoint: null, skrName: null }, kind: 'accepted' }
+  if (accepted)
+    return {
+      contact: accepted.contact ?? { address, meetPoint: null, skrName: null },
+      kind: 'accepted',
+      waveId: accepted.waveId,
+    }
   const pending = pair.find((w) => w.status === 'pending' && now - (firstSeen.get(w.waveId) ?? now) < WAVE_TTL_MS)
   if (!pending) return { kind: 'none' }
   return { kind: pending.to === me ? 'incoming' : 'waiting' }
