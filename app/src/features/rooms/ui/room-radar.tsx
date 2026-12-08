@@ -7,13 +7,11 @@ import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
 import type { Pins } from '@/features/rooms/data-access/use-room-socket'
+import { memberName } from '@/features/rooms/util/member-name'
 import { radarPlaces } from '@/features/rooms/util/radar'
 
 const HIT = 44
 const AVATAR = 28
-
-export const memberName = (m: VisibleMember) =>
-  m.skrName ?? (m.address.length > 8 ? `${m.address.slice(0, 4)}…${m.address.slice(-4)}` : m.address)
 
 type Props = {
   ghostCount: number

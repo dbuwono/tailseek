@@ -9,14 +9,38 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { API_URL } from '@/features/auth/data-access/api-fetch'
+import { API_URL, ApiError } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { joinWithFix } from '@/features/discover/data-access/join-with-fix'
+import { FixUnavailableError } from '@/features/discover/util/join-failure-message'
 import { type SharedFix, useSharedFix } from '@/features/discover/data-access/use-public-rooms'
 import { backoffMs } from '@/features/rooms/util/radar'
 
 const HEARTBEAT_MS = 30_000
 const SESSION_EXPIRED = 4001
+const REPLACED = 4002
+const STABLE_MS = 5000
+const FINAL_JOIN_ERRORS = [
+  'outside_radius',
+  'room_closed',
+  'mocked_location',
+  'coarse_location',
+  'not_found',
+  'forbidden',
+]
+
+/** A rejoin failure that retrying cannot fix; network, 5xx and a fix timeout are not. */
+function isFinalJoinError(error: unknown): boolean {
+  return error instanceof FixUnavailableError || (error instanceof ApiError && FINAL_JOIN_ERRORS.includes(error.code))
+}
+
+/** Keeps only the pins of members that are still visible with the pin on. */
+function prunePins(pins: Pins, members: VisibleMember[]): Pins {
+  const kept = Object.entries(pins).filter(([address]) =>
+    members.some((m) => m.address === address && m.pinOn === true),
+  )
+  return Object.fromEntries(kept)
+}
 
 export type SocketStatus = 'connecting' | 'open' | 'closed'
 export type Pins = Record<string, { dxM: number; dyM: number }>
@@ -78,6 +102,7 @@ export function useRoomSocket(roomId: string): { room: RoomState; send: (msg: Ws
     let stopped = false
     let attempt = 0
     let retry: ReturnType<typeof setTimeout> | undefined
+    let stable: ReturnType<typeof setTimeout> | undefined
     let beat: ReturnType<typeof setInterval> | undefined
     let rejoining = false
 
@@ -100,9 +125,12 @@ export function useRoomSocket(roomId: string): { room: RoomState; send: (msg: Ws
       rejoining = true
       try {
         const response = await joinWithFix(client, latest.current.authFetch, roomId, preset)
-        if (!stopped) client.setQueryData(['room', roomId], response)
-      } catch {
-        if (!stopped) end('outside')
+        if (!stopped) {
+          client.setQueryData(['room', roomId], response)
+          setPins({})
+        }
+      } catch (error) {
+        if (!stopped && isFinalJoinError(error)) end('outside')
       } finally {
         rejoining = false
       }
@@ -110,6 +138,7 @@ export function useRoomSocket(roomId: string): { room: RoomState; send: (msg: Ws
     const handle = (msg: WsServerMessage) => {
       switch (msg.t) {
         case 'room':
+          setPins((prev) => prunePins(prev, msg.members))
           client.setQueryData<JoinResponse>(
             ['room', roomId],
             (prev) => prev && { ...prev, aggregates: msg.aggregates, members: msg.members },
@@ -143,26 +172,30 @@ export function useRoomSocket(roomId: string): { room: RoomState; send: (msg: Ws
       const ws = new WebSocket(`${API_URL.replace(/^http/, 'ws')}/ws?token=${encodeURIComponent(token)}`)
       socket.current = ws
       ws.onopen = () => {
-        attempt = 0
+        stable = setTimeout(() => (attempt = 0), STABLE_MS)
         setStatus('open')
         heartbeat()
         beat = setInterval(heartbeat, HEARTBEAT_MS)
       }
       ws.onmessage = (event) => {
+        let msg: WsServerMessage
         try {
-          handle(JSON.parse(String(event.data)) as WsServerMessage)
+          msg = JSON.parse(String(event.data)) as WsServerMessage
         } catch {
           return
         }
+        handle(msg)
       }
       ws.onclose = (event) => {
         clearInterval(beat)
+        clearTimeout(stable)
         if (socket.current === ws) setStatus('closed')
         if (stopped || socket.current !== ws) return
         if (event.code === SESSION_EXPIRED) {
           latest.current.setSession(null)
           return
         }
+        if (event.code === REPLACED) return
         retry = setTimeout(connect, backoffMs(attempt++))
       }
     }
@@ -171,6 +204,7 @@ export function useRoomSocket(roomId: string): { room: RoomState; send: (msg: Ws
       stopped = true
       clearTimeout(retry)
       clearInterval(beat)
+      clearTimeout(stable)
       const ws = socket.current
       socket.current = null
       ws?.close()
@@ -182,7 +216,7 @@ export function useRoomSocket(roomId: string): { room: RoomState; send: (msg: Ws
     ended,
     members: data?.members ?? [],
     pins,
-    status,
+    status: token ? status : 'closed',
   }
   return { room, send }
 }

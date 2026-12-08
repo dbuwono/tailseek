@@ -5,8 +5,9 @@ import type { VisibleMember } from '@tailseek/sdk'
 
 import { backoffMs, pinPlace, radarPlaces, ringPlaces } from './radar.ts'
 
-const member = (address: string, preset: 'open' | 'social'): VisibleMember => ({
+const member = (address: string, preset: 'open' | 'social', pinOn = true): VisibleMember => ({
   address,
+  pinOn,
   holdings: [],
   preset,
   verified: false,
@@ -42,4 +43,12 @@ test('places: pinned Open members use the pin, others the ring', () => {
   assert.deepEqual(places.get('a'), { x: 0.1, y: 0 })
   assert.deepEqual(places.get('b'), ringPlaces(['b', 'c']).get('b'))
   assert.deepEqual(places.get('c'), ringPlaces(['b', 'c']).get('c'))
+})
+
+test('places: an Open member whose pin is off or absent goes to the ring, even with an old pin', () => {
+  const off = member('a', 'open', false)
+  const absent: VisibleMember = { address: 'b', holdings: [], preset: 'open', verified: false }
+  const places = radarPlaces([off, absent], { a: { dxM: 10, dyM: 0 }, b: { dxM: 10, dyM: 0 } }, 100)
+  assert.deepEqual(places.get('a'), ringPlaces(['a', 'b']).get('a'))
+  assert.deepEqual(places.get('b'), ringPlaces(['a', 'b']).get('b'))
 })

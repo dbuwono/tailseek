@@ -11,7 +11,7 @@ import { PixelIcon } from '@/features/pixel/ui/pixel-art'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
-import { memberName } from '@/features/rooms/ui/room-radar'
+import { memberName } from '@/features/rooms/util/member-name'
 import { formatDays, formatSignedPct } from '@/features/rooms/util/format-stat'
 
 function Holding({ h }: { h: Partial<TokenMetrics> }) {
@@ -42,7 +42,7 @@ export function MemberCard({ address, cached, onClose, roomId }: Props) {
     queryKey: ['member', roomId, address],
     retry: false,
   })
-  const gone = error instanceof ApiError && error.code === 'not_found'
+  const gone = error instanceof ApiError && (error.code === 'not_found' || error.code === 'forbidden')
   const m = gone ? undefined : data
   return (
     <Modal animationType="slide" onRequestClose={onClose} transparent visible>

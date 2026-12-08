@@ -36,7 +36,7 @@ export function radarPlaces(
   pins: Record<string, { dxM: number; dyM: number }>,
   radiusM: number,
 ): Map<string, Place> {
-  const pinned = (m: VisibleMember) => m.preset === 'open' && pins[m.address] !== undefined
+  const pinned = (m: VisibleMember) => m.preset === 'open' && m.pinOn === true && pins[m.address] !== undefined
   const ring = ringPlaces(members.filter((m) => !pinned(m)).map((m) => m.address))
   for (const m of members)
     if (pinned(m)) ring.set(m.address, pinPlace(pins[m.address].dxM, pins[m.address].dyM, radiusM))
