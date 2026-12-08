@@ -26,6 +26,14 @@ const toolItems = [
     summary: 'Wallet examples for signing in, signing messages, and sending transactions.',
     title: 'Wallet actions',
   },
+  {
+    description: 'Every night-theme component on one screen: buttons, fields, controls, chips, toasts, icons.',
+    href: '/tools/ui-kit',
+    icon: 'color-palette-outline',
+    id: 'ui-kit',
+    summary: 'The pixel HUD theme.',
+    title: 'Pixel UI kit',
+  },
 ] as const satisfies readonly ToolItem[]
 
 export function ToolsFeatureEntry() {

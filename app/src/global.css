@@ -3,3 +3,32 @@
 
 @import 'heroui-native/styles';
 @source '../node_modules/heroui-native/lib';
+
+/* Night theme (spec C13): dark sky, glow, pixel edges. Fonts are embedded by the expo-font plugin in app.json. */
+@theme {
+  --color-px-night: #0e0619;
+  --color-px-dusk: #2a0f4a;
+  --color-px-plum: #5b1a5e;
+  --color-px-panel: #1b0d33;
+  --color-px-sunk: #140826;
+  --color-px-edge: #3b1d63;
+  --color-px-raised: #2a1547;
+  --color-px-violet: #8a2be2;
+  --color-px-magenta: #ff4f8b;
+  --color-px-orange: #ff7a2f;
+  --color-px-amber: #ffb25b;
+  --color-px-gold: #ffc27a;
+  --color-px-cream: #fff1dc;
+  --color-px-lavender: #b9a6d9;
+  --color-px-dim: #7e6a9e;
+  --color-px-mint: #9fffe0;
+  --color-px-green: #7cff8a;
+  --color-px-coral: #ff6b7a;
+  --color-px-ink: #1b0a2e;
+
+  --font-pixel: 'Silkscreen-Regular';
+  --font-pixel-bold: 'Silkscreen-Bold';
+  --font-body: 'PixelifySans-Regular';
+  --font-body-bold: 'PixelifySans-Bold';
+  --font-led: 'VT323-Regular';
+}

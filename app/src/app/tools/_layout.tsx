@@ -27,6 +27,15 @@ export default function ToolsLayout() {
           title: 'Tools',
         }}
       />
+      <Stack.Screen
+        name="ui-kit"
+        options={{
+          headerStyle: { backgroundColor: '#0E0619' },
+          headerTintColor: '#FFF1DC',
+          headerTitleStyle: { fontFamily: 'Silkscreen-Regular' },
+          title: 'UI KIT',
+        }}
+      />
       <Stack.Screen name="network" options={{ title: 'Network tools' }} />
       <Stack.Screen name="transaction" options={{ title: 'Transaction tools' }} />
       <Stack.Screen
