@@ -97,6 +97,7 @@ test('a room gets a 128-bit ID and a URL, and a public room appears on the map l
   expect(url).toBe(`https://api.tailseek.test/r/${roomId}`)
   const list = await (await t.send('GET', '/rooms/public')).json()
   expect(list.rooms).toEqual([{ id: roomId, name: 'Solana meetup', ...CENTER, radiusM: 50, memberCount: 0 }])
+  expect(list.nextCursor).toBeNull()
 })
 
 test('a public room needs a Genesis Token; a private room does not', async () => {
@@ -664,4 +665,129 @@ test('My card after the metrics expire updates the holdings that the room sees',
   expect((await (await t.send('GET', '/me/card', undefined, host.token)).json()).metricsStatus).toBe('pending')
   await t.deps.metrics.load(host.address)
   expect(seen()).toEqual(['wifmint'])
+})
+
+/** Inserts open public rooms for a host, `step` ms apart, at `lng`; returns their IDs oldest first. */
+function seedRooms(t: ReturnType<typeof setup>, hostId: string, count: number, lng = CENTER.lng, step = 1000) {
+  return Array.from({ length: count }, (_, i) => {
+    const id = `room-${String(i).padStart(4, '0')}`
+    t.deps.db.run(
+      'insert into rooms (id, host_profile_id, name, lat, lng, radius_m, is_public, created_at, closes_at) values (?, ?, ?, ?, ?, ?, 1, ?, ?)',
+      [
+        id,
+        hostId,
+        id,
+        CENTER.lat,
+        lng,
+        50,
+        new Date(START + i * step).toISOString(),
+        new Date(START + 3_600_000).toISOString(),
+      ],
+    )
+    return id
+  })
+}
+
+const idsOf = (body: { rooms: { id: string }[] }) => body.rooms.map((room) => room.id)
+
+test('GET /rooms/public?bbox returns only the rooms whose center is inside the box, newest first', async () => {
+  const t = setup()
+  const host = t.user(true)
+  const near = await t.createRoom(host.token, { isPublic: true })
+  t.state.clock += 1000
+  const far = await t.createRoom(host.token, { isPublic: true, lng: 107.5 })
+  t.state.clock += 1000
+  const near2 = await t.createRoom(host.token, { isPublic: true, lat: -6.19 })
+  const body = await (await t.send('GET', '/rooms/public?bbox=106.7,-6.3,106.9,-6.1')).json()
+  expect(idsOf(body)).toEqual([near2, near])
+  expect(body.truncated).toBe(false)
+  expect(idsOf(await (await t.send('GET', '/rooms/public?bbox=107.4,-6.3,107.6,-6.1')).json())).toEqual([far])
+})
+
+test('a bad bbox gets 400 bad_request', async () => {
+  const t = setup()
+  for (const bbox of [
+    '',
+    '1,2,3',
+    '1,2,3,4,5',
+    'a,b,c,d',
+    '1,2,3,',
+    '0,0,Infinity,5',
+    '0,-91,1,0',
+    '0,0,1,91',
+    '-181,0,1,1',
+    '0,0,181,1',
+    '5,0,1,1',
+    '0,5,1,1',
+    '1,1,1,2',
+    '170,0,-170,1',
+  ])
+    expect(await errorOf(await t.send('GET', `/rooms/public?bbox=${bbox}`))).toEqual([400, 'bad_request'])
+})
+
+test('a bbox with more than 200 rooms returns 200 and truncated', async () => {
+  const t = setup()
+  seedRooms(t, t.user(true).id, 201)
+  const full = await (await t.send('GET', '/rooms/public?bbox=106,-7,107,-6')).json()
+  expect(full.rooms).toHaveLength(200)
+  expect(full.truncated).toBe(true)
+  expect(full.rooms[0].id).toBe('room-0200')
+})
+
+test('the feed pages newest first with a keyset cursor: no duplicates, nextCursor null at the end', async () => {
+  const t = setup()
+  const ids = seedRooms(t, t.user(true).id, 5)
+  const seen: string[] = []
+  let cursor: string | null = null
+  const sizes: number[] = []
+  do {
+    const body: { rooms: { id: string }[]; nextCursor: string | null } = await (
+      await t.send('GET', `/rooms/public?limit=2${cursor ? `&cursor=${cursor}` : ''}`)
+    ).json()
+    sizes.push(body.rooms.length)
+    seen.push(...idsOf(body))
+    cursor = body.nextCursor
+  } while (cursor)
+  expect(sizes).toEqual([2, 2, 1])
+  expect(seen).toEqual([...ids].reverse())
+})
+
+test('the feed breaks a created_at tie by id', async () => {
+  const t = setup()
+  const ids = seedRooms(t, t.user(true).id, 4, CENTER.lng, 0)
+  const first = await (await t.send('GET', '/rooms/public?limit=2')).json()
+  const second = await (await t.send('GET', `/rooms/public?limit=2&cursor=${first.nextCursor}`)).json()
+  expect([...idsOf(first), ...idsOf(second)]).toEqual([...ids].reverse())
+  expect(second.nextCursor).toBeNull()
+})
+
+test('a room created after page 1 does not shift page 2', async () => {
+  const t = setup()
+  const ids = seedRooms(t, t.user(true).id, 5)
+  const first = await (await t.send('GET', '/rooms/public?limit=2')).json()
+  t.state.clock = START + 10_000
+  const fresh = await t.createRoom(t.user(true).token, { isPublic: true })
+  const second = await (await t.send('GET', `/rooms/public?limit=2&cursor=${first.nextCursor}`)).json()
+  expect(idsOf(second)).toEqual([ids[2], ids[1]])
+  expect(idsOf(second)).not.toContain(fresh)
+  expect(idsOf(await (await t.send('GET', '/rooms/public?limit=1')).json())).toEqual([fresh])
+})
+
+test('the feed limit defaults to 20 and is clamped to 1..50, and a bad cursor gets 400', async () => {
+  const t = setup()
+  seedRooms(t, t.user(true).id, 55)
+  const count = async (query: string) => (await (await t.send('GET', `/rooms/public${query}`)).json()).rooms.length
+  expect([await count(''), await count('?limit=0'), await count('?limit=999'), await count('?limit=abc')]).toEqual([
+    20, 1, 50, 20,
+  ])
+  const good = Buffer.from('2026-12-09T10:00:00.000Z|room-0001').toString('base64url')
+  expect((await t.send('GET', `/rooms/public?cursor=${good}`)).status).toBe(200)
+  for (const cursor of [
+    '',
+    '!!!',
+    'bm9waXBl',
+    Buffer.from('x|y').toString('base64url'),
+    Buffer.from('2026-12-09T10:00:00.000Z').toString('base64url'),
+  ])
+    expect(await errorOf(await t.send('GET', `/rooms/public?cursor=${cursor}`))).toEqual([400, 'bad_request'])
 })
