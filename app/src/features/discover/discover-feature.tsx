@@ -7,6 +7,7 @@ import { useSession } from '@/features/auth/data-access/session-provider'
 import { useLocationFix } from '@/features/discover/data-access/use-location-fix'
 import { useMapRooms, usePublishFix } from '@/features/discover/data-access/use-public-rooms'
 import { DiscoverMap } from '@/features/discover/ui/discover-map'
+import { PresetSheet } from '@/features/discover/ui/preset-sheet'
 import { RoomSheet, SHEET_HEIGHT } from '@/features/discover/ui/room-sheet'
 import type { Bbox } from '@/features/discover/util/map-bbox'
 import { pickRoom } from '@/features/discover/util/pick-room'
@@ -42,6 +43,7 @@ export function DiscoverFeature() {
   const rooms = useMapRooms(bbox)
   const [note, setNote] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
+  const [joining, setJoining] = useState(false)
   const [recenter, setRecenter] = useState(0)
   const [mapOffline, setMapOffline] = useState(false)
 
@@ -64,9 +66,8 @@ export function DiscoverFeature() {
     return () => clearTimeout(id)
   }, [note])
 
-  // ponytail: toasts until create and join land, in their own tasks.
+  // ponytail: toasts until create and watch land, in their own tasks.
   const create = () => setNote('Creating rooms comes next.')
-  const join = () => setNote('Joining comes next.')
   const watch = () => setNote('Watching comes next.')
   const allow = loc.ask
   const noPermission = loc.status === 'needs' || loc.status === 'blocked'
@@ -80,7 +81,10 @@ export function DiscoverFeature() {
           insideIds={insideIds}
           onBoundsChange={setBbox}
           onFailed={setMapOffline}
-          onClose={() => setOpenId(null)}
+          onClose={() => {
+            setOpenId(null)
+            setJoining(false)
+          }}
           onSelect={setOpenId}
           openId={openId}
           padding={{ bottom: BOTTOM_STACK, top: insets.top + STATE_GAP }}
@@ -189,14 +193,16 @@ export function DiscoverFeature() {
         </View>
       ) : null}
 
-      {open ? (
+      {open && joining ? (
+        <PresetSheet key={open.id} onClose={() => setJoining(false)} room={open} />
+      ) : open ? (
         <RoomSheet
           distanceM={distances.get(open.id) ?? null}
           inside={insideIds.has(open.id)}
           key={open.id}
           onAllowLocation={allow}
           onClose={() => setOpenId(null)}
-          onJoin={join}
+          onJoin={() => setJoining(true)}
           onWatch={watch}
           room={open}
         />

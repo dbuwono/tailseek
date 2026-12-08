@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router'
+import type { PublicRoom } from '@tailseek/sdk'
 import { useEffect, useState } from 'react'
 import { Animated, FlatList, Pressable, RefreshControl, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -9,6 +10,7 @@ import {
   useRefreshExplore,
   useSharedFix,
 } from '@/features/discover/data-access/use-public-rooms'
+import { PresetSheet } from '@/features/discover/ui/preset-sheet'
 import { RoomAvatars } from '@/features/discover/ui/room-avatars'
 import { exploreRows, type ExploreRow } from '@/features/discover/util/explore-rows'
 import { formatDistance } from '@/features/discover/util/format-distance'
@@ -126,6 +128,7 @@ export function ExploreFeature() {
   const refresh = useRefreshExplore(rooms.refetch)
   const shared = useSharedFix()
   const [note, setNote] = useState<string | null>(null)
+  const [joining, setJoining] = useState<PublicRoom | null>(null)
 
   useEffect(() => {
     if (!note) return
@@ -135,9 +138,8 @@ export function ExploreFeature() {
 
   const paged = rooms.data?.pages.flatMap((page) => page.rooms) ?? []
   const rows = exploreRows(paged, mapRooms, shared?.fix ?? null, shared?.accuracyM ?? 0)
-  // ponytail: toasts until create and join land, in their own tasks.
+  // ponytail: toasts until create and watch land, in their own tasks.
   const create = () => setNote('Creating rooms comes next.')
-  const join = () => setNote('Joining comes next.')
 
   return (
     <NightSky>
@@ -198,8 +200,11 @@ export function ExploreFeature() {
             tintColor={PX.amber}
           />
         }
-        renderItem={({ item }) => <RoomRow onPress={join} row={item} />}
+        renderItem={({ item }) => (
+          <RoomRow onPress={() => (item.inside ? setJoining(item.room) : setNote('Watching comes next.'))} row={item} />
+        )}
       />
+      {joining ? <PresetSheet key={joining.id} onClose={() => setJoining(null)} room={joining} /> : null}
     </NightSky>
   )
 }
