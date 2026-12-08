@@ -114,9 +114,9 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
   }
 
   /**
-   * After a member left or changed its privacy: the next update of the room carries new numbers. Until it goes out, a
-   * viewer gets no holdings numbers, so a joiner never sees a number that counts a card that is gone. A burst of
-   * changes within 100 ms makes one recount, not one per change.
+   * After a member left, joined the same room again or changed its privacy: the next update of the room carries new
+   * numbers. Until it goes out, a viewer gets no holdings numbers, so a joiner never sees a number that counts a card
+   * that is gone. A burst of changes within 100 ms makes one recount, not one per change.
    */
   function recount(roomId: string) {
     recounts.add(roomId)
@@ -191,17 +191,19 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
   return {
     /**
      * Adds the member and sends the update to the room, and to the room it left. A second join of the same room keeps
-     * the pin time, so a re-join does not reset the pin limit. A join to an empty room drops the old holdings numbers,
-     * so the joiner never sees the numbers of the members who left; the room PnL gate keeps its list. Returns what the
-     * joiner sees.
+     * the pin time, so a re-join does not reset the pin limit, and recounts the numbers, because the new preset can
+     * show less. A join to an empty room drops the old holdings numbers, so the joiner never sees the numbers of the
+     * members who left; the room PnL gate keeps its list. Returns what the joiner sees.
      */
     join(roomId: string, place: Place, row: ProfileRow, meetPoint: string | null) {
       if (registry.count(roomId) === 0) ticked.delete(roomId)
       const member = toMember(row, meetPoint)
-      member.pinAt = registry.member(roomId, row.id)?.pinAt ?? null
+      const before = registry.member(roomId, row.id)
+      member.pinAt = before?.pinAt ?? null
       const left = registry.join(roomId, place.center, place.radiusM, member)
       if (left !== undefined) recount(left)
-      publish(roomId)
+      if (before) recount(roomId)
+      else publish(roomId)
       return viewOf(roomId, member, registry.members(roomId))
     },
     leave(roomId: string, profileId: string) {
