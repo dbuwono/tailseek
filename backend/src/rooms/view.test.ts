@@ -1,8 +1,11 @@
 import { PRESET_TOGGLES } from '@tailseek/sdk'
 import { expect, test } from 'bun:test'
 
+import type { Member } from './registry'
 import { holding, member } from './test-members'
 import { computeAggregates, pnlChanges, visibleMember } from './view'
+
+const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
 
 const metrics = (tokens: string[], valueUsd = 1000, unrealizedPnlUsd = 100) => ({
   holdings: tokens.map((token) => holding(token)),
@@ -45,19 +48,16 @@ test('room PnL needs 3 members with a PnL row, not only 3 members', () => {
 })
 
 test('the Shared Bag counts only what cards show; the room PnL still counts a Ghost', () => {
-  const shown = ['a', 'b', 'c'].map((id) => member(id, { metrics: metrics(['bonk']) }))
-  const ghost = member('g', {
-    preset: 'ghost',
-    toggles: PRESET_TOGGLES.open,
-    metrics: metrics(['bonk', 'wif'], 400, -100),
-  })
-  const hider = member('h', { hiddenTokens: ['wif'], metrics: metrics(['wif']) })
-  const quiet = member('q', { toggles: { ...PRESET_TOGGLES.social, token: false }, metrics: metrics(['wif']) })
-  const aggregates = computeAggregates([...shown, ghost, hider, quiet])
-  expect(aggregates).toMatchObject({ memberCount: 6, ghostCount: 1, roomPnlPct: 8 })
+  const trio = (prefix: string, patch: Partial<Member>) => ['1', '2', '3'].map((n) => member(prefix + n, patch))
+  const shown = trio('s', { metrics: metrics(['bonk', USDC]) })
+  const ghosts = trio('g', { preset: 'ghost', toggles: PRESET_TOGGLES.open, metrics: metrics(['ghost'], 400, -100) })
+  const hiders = trio('h', { hiddenTokens: ['hidden'], metrics: metrics(['hidden']) })
+  const quiet = trio('q', { toggles: { ...PRESET_TOGGLES.social, token: false }, metrics: metrics(['quiet']) })
+  const aggregates = computeAggregates([...shown, ...ghosts, ...hiders, ...quiet])
+  expect(aggregates).toMatchObject({ memberCount: 12, ghostCount: 3, roomPnlPct: 6.3 })
   expect(aggregates.sharedBag.map((token) => [token.token, token.holders])).toEqual([['bonk', 3]])
-  expect(visibleMember(shown[0]!, ghost)).toBeNull()
-  expect(visibleMember(shown[0]!, hider)?.holdings).toEqual([])
+  expect(visibleMember(shown[0]!, ghosts[0]!)).toBeNull()
+  expect(visibleMember(shown[0]!, hiders[0]!)?.holdings).toEqual([])
 })
 
 test('the Shared Bag averages hold days only of the members who show them', () => {
@@ -148,8 +148,7 @@ test('visibility: a blocked pair sees nothing of each other, in both directions,
 })
 
 test('a stablecoin is never shown, even when hiddenTokens is empty', () => {
-  const usdc = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
-  const target = member('t', { hiddenTokens: [], metrics: metrics([usdc, 'bonk']) })
+  const target = member('t', { hiddenTokens: [], metrics: metrics([USDC, 'bonk']) })
   const shown = visibleMember(member('v'), target)
   expect(shown?.holdings.map((h) => h.token)).toEqual(['bonk'])
 })
