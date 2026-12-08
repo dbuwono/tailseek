@@ -5,8 +5,9 @@ import { openDb } from './db'
 import { loadEnv } from './env'
 
 const minute = 60_000
-const makeApp = (now: () => number = () => 0) =>
-  createApp({ env: loadEnv({ COINGECKO_API_KEY: 'test-key' }), db: openDb(':memory:'), now })
+const NO_CHAIN = { readIdentity: async () => ({ sgtMint: null, skrName: null }) }
+const makeApp = (now: () => number = () => 0, db = openDb(':memory:')) =>
+  createApp({ env: loadEnv({ COINGECKO_API_KEY: 'test-key' }), db, now, chain: NO_CHAIN })
 
 const fromIp = (ip: string) => ({ headers: { 'x-forwarded-for': ip } })
 

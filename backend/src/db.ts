@@ -12,7 +12,7 @@ create table if not exists profiles (
   address text not null unique,
   sgt_mint text unique,
   skr_name text,
-  preset text not null default 'ghost',
+  preset text not null default 'ghost' check (preset in ('ghost', 'social', 'open')),
   toggles text not null default '{}',
   auto_approve integer not null default 0,
   hidden_tokens text not null default '[]',
