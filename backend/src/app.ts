@@ -7,6 +7,7 @@ import { bearerToken, readSession } from './auth/sessions'
 import type { Chain } from './chain'
 import type { Env } from './env'
 import { fail } from './http'
+import { UpstreamError, type CoinGecko } from './metrics/coingecko'
 import type { Live } from './rooms/live'
 import { roomRoutes } from './rooms/routes'
 import type { Hub, SocketData } from './ws/hub'
@@ -16,6 +17,7 @@ export type Deps = {
   db: Database
   now: () => number
   chain: Chain
+  coingecko: CoinGecko
   hub: Hub
   live: Live
 }
@@ -99,7 +101,8 @@ export function createApp(deps: Deps) {
 
   app.notFound((c) => fail(c, 404, 'not_found', `No route for ${c.req.method} ${c.req.path}`))
   app.onError((error, c) => {
-    console.error(error)
+    console.error(error instanceof UpstreamError ? `${error.name}: ${error.message}` : error)
+    if (error instanceof UpstreamError) return fail(c, 502, 'upstream_error', 'Coingecko did not answer. Try again.')
     return fail(c, 500, 'internal', 'Internal error.')
   })
   return app
