@@ -1,0 +1,17 @@
+{
+  "name": "@tailseek/sdk",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "ci": "tsc --noEmit && prettier --check . && node --test \"src/**/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "prettier": "^3.9.6",
+    "typescript": "~6.0.3"
+  }
+}

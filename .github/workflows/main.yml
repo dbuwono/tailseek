@@ -30,9 +30,6 @@ jobs:
   app:
     name: App Compliance Check
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: app
 
     steps:
       - uses: actions/checkout@v4
@@ -41,8 +38,10 @@ jobs:
         with:
           node-version: '22.x'
           cache: 'npm'
-          cache-dependency-path: app/package-lock.json
 
       - run: npm ci
 
+      - run: npm run ci --workspace @tailseek/sdk
+
       - run: npm run ci
+        working-directory: app

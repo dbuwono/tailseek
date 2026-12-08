@@ -2,10 +2,13 @@
 
 A React Native (Expo) app for the Solana Mobile Seeker, with its backend. Android only.
 
-| Folder     | What it holds                                                                   |
-| ---------- | ------------------------------------------------------------------------------- |
-| `app/`     | The Expo app                                                                    |
-| `backend/` | The Bun + Hono service that calls the Coingecko API, so no key ships in the APK |
+| Folder         | What it holds                                                                       |
+| -------------- | ----------------------------------------------------------------------------------- |
+| `app/`         | The Expo app                                                                        |
+| `backend/`     | The Bun + Hono service that calls the Coingecko API, so no key ships in the APK     |
+| `packages/sdk` | `@tailseek/sdk`: code that the app and the backend share, such as the room geo rule |
+
+The folders are npm workspaces: install once from the repository root.
 
 Started from the official Solana Mobile [`expo-kit-wallet`](https://templates.solanamobile.com) template
 (`npx solana-mobile@latest create`). It uses [@solana/kit](https://www.solanakit.com/) and
@@ -31,8 +34,8 @@ Check the Android setup with `npx -y solana-mobile@latest doctor`.
 ## Run
 
 ```bash
+npm install        # from the repository root, for every folder
 cd app
-npm install
 npm run android    # builds the development client and installs it
 npm run dev        # afterwards: Metro only
 ```
@@ -42,11 +45,12 @@ The app depends on native modules, so it runs in a development build and not in 
 ## Check
 
 ```bash
+npm run ci --workspace @tailseek/sdk   # SDK: typecheck, format, unit tests
 cd app
 npm run ci         # typecheck, lint, format, unit tests, dependency audit, Android bundle
 ```
 
-GitHub Actions runs the same command on every push to a branch other than `main`.
+GitHub Actions runs the same commands on every push to a branch other than `main`.
 
 ## Layout
 
