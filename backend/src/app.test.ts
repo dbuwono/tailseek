@@ -58,6 +58,16 @@ test('a made-up bearer token counts per address, so it opens no limit of its own
   expect((await app.request('/auth/nonce', { method: 'POST', ...venue('fake-y') })).status).toBe(429)
 })
 
+test('WebSocket upgrades with a token in the query count per profile, not per venue IP', async () => {
+  const { app, tokens } = withSessions()
+  const upgrade = (token?: string) =>
+    app.request(token ? `/ws?token=${token}` : '/ws', { headers: { 'x-forwarded-for': '9.9.9.9' } })
+  for (let i = 0; i < 120; i++) await upgrade(tokens[0])
+  expect((await upgrade(tokens[1])).status).toBe(429)
+  expect((await upgrade(tokens[2])).status).toBe(400)
+  expect((await upgrade()).status).toBe(401)
+})
+
 test('a body over 16 KB gets 413', async () => {
   const response = await makeApp().request('/health', {
     method: 'POST',

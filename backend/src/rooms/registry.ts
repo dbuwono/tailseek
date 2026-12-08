@@ -90,7 +90,10 @@ export function createRegistry() {
     },
     members: (roomId: string): Member[] => [...(rooms.get(roomId)?.members.values() ?? [])],
     member: (roomId: string, profileId: string) => rooms.get(roomId)?.members.get(profileId),
-    place: (roomId: string) => rooms.get(roomId),
+    place(roomId: string): { center: LatLng; radiusM: number } | undefined {
+      const room = rooms.get(roomId)
+      return room && { center: room.center, radiusM: room.radiusM }
+    },
     roomOf: (profileId: string) => roomOf.get(profileId),
     count: (roomId: string) => rooms.get(roomId)?.members.size ?? 0,
   }

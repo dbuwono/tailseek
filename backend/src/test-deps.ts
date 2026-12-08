@@ -11,7 +11,7 @@ import { createHub } from './ws/hub'
  */
 export function makeDeps(patch: Partial<Deps> & { now: () => number }): Deps {
   const db = patch.db ?? openDb(':memory:')
-  const hub = patch.hub ?? createHub()
+  const hub = patch.hub ?? createHub({ now: patch.now })
   const live = patch.live ?? createLive({ db, hub, now: patch.now })
   return {
     env: loadEnv({ COINGECKO_API_KEY: 'test-key', PUBLIC_BASE_URL: 'https://api.tailseek.test' }),

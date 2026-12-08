@@ -12,23 +12,41 @@ export type Live = ReturnType<typeof createLive>
 type Place = { center: LatLng; radiusM: number }
 
 const PIN_INTERVAL_MS = 5_000
+const PUBLISH_DELAY_MS = 100
 
 /**
- * The live side of rooms: the registry, the room updates over the hub, the pin relay and the room close. Every
- * change sends each member its own `room` message, because what a member sees depends on the viewer. Ceiling: that is
- * n² visibility checks per change, about 10,000 for a room of 100; send diffs when rooms grow past that.
+ * The live side of rooms: the registry, the room updates over the hub, the pin relay and the room close. Each member
+ * gets its own `room` message, because what a member sees depends on the viewer. Changes within 100 ms go out as one
+ * update per room, so a burst of joins costs a few sends, not one per join. Ceiling: each update sends every viewer
+ * the full list, n² member views per update: about 10,000 for a room of 100. With B4 holdings a member view is about
+ * 2 KB, so one update is about 20 MB of JSON; send diffs if a load test with holdings is too slow.
  */
 export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () => number }) {
   const registry = createRegistry()
+  const dirty = new Set<string>()
 
   const visibleTo = (viewer: Member, members: Member[]): VisibleMember[] =>
     members.flatMap((target) => visibleMember(viewer, target) ?? [])
 
+  const viewOf = (viewer: Member, members: Member[]) => ({
+    aggregates: computeAggregates(members),
+    members: visibleTo(viewer, members),
+  })
+
+  function flush() {
+    const rooms = [...dirty]
+    dirty.clear()
+    for (const roomId of rooms) {
+      const members = registry.members(roomId)
+      const aggregates = computeAggregates(members)
+      for (const viewer of members)
+        hub.send(viewer.profileId, { t: 'room', aggregates, members: visibleTo(viewer, members) })
+    }
+  }
+
   function publish(roomId: string) {
-    const members = registry.members(roomId)
-    const aggregates = computeAggregates(members)
-    for (const viewer of members)
-      hub.send(viewer.profileId, { t: 'room', aggregates, members: visibleTo(viewer, members) })
+    if (dirty.size === 0) setTimeout(flush, PUBLISH_DELAY_MS)
+    dirty.add(roomId)
   }
 
   const notify = ({ roomId, profileId, reason }: Removal) => hub.send(profileId, { t: 'removed', roomId, reason })
@@ -54,6 +72,8 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
     }
   }
 
+  const canPin = (member: Member) => member.preset === 'open' && member.toggles.pin
+
   /**
    * Relays a pin only from an Open member with the pin switch on, from inside the radius, at most every 5 seconds, and
    * only to the members whose view of the sender has `pinOn`. The position is never stored: only the offset leaves.
@@ -61,7 +81,7 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
   function relayPin(profileId: string, roomId: string, position: LatLng) {
     const sender = registry.member(roomId, profileId)
     const place = registry.place(roomId)
-    if (!sender || !place || sender.preset !== 'open' || !sender.toggles.pin) return
+    if (!sender || !place || !canPin(sender)) return
     const at = now()
     if (sender.pinAt !== null && at - sender.pinAt < PIN_INTERVAL_MS) return
     if (!isInside(position, place.center, place.radiusM, 0)) return
@@ -78,34 +98,49 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
     for (const member of registry.close(roomId)) notify({ roomId, profileId: member.profileId, reason: 'closed' })
   }
 
-  hub.listen((profileId, message) => {
-    if (message.t === 'pos') return relayPin(profileId, message.roomId, message)
-    const removal = registry.heartbeat(message.roomId, profileId, message.inside, now())
-    if (!removal) return
-    notify(removal)
-    if (removal.reason === 'outside') publish(removal.roomId)
+  hub.listen({
+    message(profileId, message) {
+      if (message.t === 'pos') return relayPin(profileId, message.roomId, message)
+      const removal = registry.heartbeat(message.roomId, profileId, message.inside, now())
+      if (!removal) return
+      notify(removal)
+      if (removal.reason === 'outside') publish(removal.roomId)
+    },
+    open(profileId) {
+      const roomId = registry.roomOf(profileId)
+      const viewer = roomId === undefined ? undefined : registry.member(roomId, profileId)
+      if (roomId && viewer) hub.send(profileId, { t: 'room', ...viewOf(viewer, registry.members(roomId)) })
+    },
   })
 
   return {
-    /** Adds the member and sends the update to the room, and to the room it left. Returns what the joiner sees. */
+    /**
+     * Adds the member and sends the update to the room, and to the room it left. A second join of the same room keeps
+     * the pin time, so a re-join does not reset the pin limit. Returns what the joiner sees.
+     */
     join(roomId: string, place: Place, row: ProfileRow, meetPoint: string | null) {
       const member = toMember(row, meetPoint)
+      member.pinAt = registry.member(roomId, row.id)?.pinAt ?? null
       const left = registry.join(roomId, place.center, place.radiusM, member)
       if (left !== undefined) publish(left)
       publish(roomId)
-      const members = registry.members(roomId)
-      return { aggregates: computeAggregates(members), members: visibleTo(member, members) }
+      return viewOf(member, registry.members(roomId))
     },
     leave(roomId: string, profileId: string) {
       if (registry.leave(roomId, profileId)) publish(roomId)
     },
-    /** Applies a privacy change to the room the profile is in, so the others see it at once. */
-    updateProfile(row: ProfileRow) {
-      const roomId = registry.roomOf(row.id)
-      const member = roomId === undefined ? undefined : registry.member(roomId, row.id)
-      if (!roomId || !member) return
-      const { preset, toggles, hiddenTokens, skrName, verified } = toProfile(row)
-      Object.assign(member, { preset, toggles, hiddenTokens, skrName, verified })
+    /**
+     * Reads the profile and its blocks again for the room the profile is in, so the others see a change at once. Every
+     * profile writer calls it: privacy, sign-in, and the sign-in that takes a Genesis Token away. The pin state ends
+     * when the member can no longer pin.
+     */
+    refresh(profileId: string) {
+      const roomId = registry.roomOf(profileId)
+      const member = roomId === undefined ? undefined : registry.member(roomId, profileId)
+      const row = db.query('select * from profiles where id = ?').get(profileId) as ProfileRow | null
+      if (!roomId || !member || !row) return
+      const fresh = toMember(row, member.meetPoint)
+      Object.assign(member, { ...fresh, lastSeen: member.lastSeen, pinAt: canPin(fresh) ? member.pinAt : null })
       publish(roomId)
     },
     aggregates: (roomId: string): Aggregates => computeAggregates(registry.members(roomId)),

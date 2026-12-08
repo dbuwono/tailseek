@@ -48,25 +48,34 @@ export function toProfile(row: ProfileRow): Profile {
 /**
  * Finds or creates the profile of a wallet and stores what the chain says about it, in one transaction. A field the
  * chain could not read (undefined) keeps its stored value. One Genesis Token mint verifies one profile: the mint is
- * first taken from any other profile, so the unique column never fails.
+ * first taken from any other profile, so the unique column never fails. `displaced` names those profiles.
  */
-export function signInProfile(db: Database, owner: string, identity: Identity, now: number): ProfileRow {
+export function signInProfile(
+  db: Database,
+  owner: string,
+  identity: Identity,
+  now: number,
+): { profile: ProfileRow; displaced: string[] } {
   return db.transaction(() => {
     db.run('insert into profiles (id, address, created_at) values (?, ?, ?) on conflict (address) do nothing', [
       crypto.randomUUID(),
       owner,
       iso(now),
     ])
-    if (identity.sgtMint) {
-      db.run('update profiles set sgt_mint = null where sgt_mint = ? and address != ?', [identity.sgtMint, owner])
-    }
+    const displaced = identity.sgtMint
+      ? (
+          db
+            .query('update profiles set sgt_mint = null where sgt_mint = ? and address != ? returning id')
+            .all(identity.sgtMint, owner) as { id: string }[]
+        ).map((row) => row.id)
+      : []
     if (identity.sgtMint !== undefined) {
       db.run('update profiles set sgt_mint = ? where address = ?', [identity.sgtMint, owner])
     }
     if (identity.skrName !== undefined) {
       db.run('update profiles set skr_name = ? where address = ?', [identity.skrName, owner])
     }
-    return db.query('select * from profiles where address = ?').get(owner) as ProfileRow
+    return { profile: db.query('select * from profiles where address = ?').get(owner) as ProfileRow, displaced }
   })()
 }
 

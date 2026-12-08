@@ -1,9 +1,10 @@
 import type { Database } from 'bun:sqlite'
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { routePath } from 'hono/route'
 
 import { authRoutes } from './auth/routes'
-import { bearerToken, readSession } from './auth/sessions'
+import { readSession, sessionToken } from './auth/sessions'
 import type { Chain } from './chain'
 import type { Env } from './env'
 import { fail } from './http'
@@ -50,13 +51,13 @@ function createRateLimiter(now: () => number) {
 }
 
 /**
- * The rate limit key. A request with a live session counts per profile, because people at one venue share one Wi-Fi
- * address, and one profile with many sessions still has one limit. Every other request counts per client address: the
- * last x-forwarded-for hop, which the host's proxy adds, else the socket address. Thus a made-up token header gets no
- * limit of its own. Ceiling: the x-forwarded-for hop is only true behind a proxy that appends it.
+ * The rate limit key. A request with a live session (the bearer header, or the token of a WebSocket upgrade) counts per
+ * profile, because people at one venue share one Wi-Fi address, and one profile with many sessions still has one limit.
+ * Every other request counts per client address: the last x-forwarded-for hop, which the host's proxy adds, else the
+ * socket address. Thus a made-up token gets no limit of its own. Ceiling: the x-forwarded-for hop is only true behind a proxy that appends it.
  */
 function clientKey(c: Context<{ Bindings: Server }>, db: Database, now: number): string {
-  const token = bearerToken(c)
+  const token = sessionToken(c)
   const session = token ? readSession(db, token, now) : null
   if (session && !session.expired) return `profile:${session.profile.id}`
   const forwarded = c.req.header('x-forwarded-for')
@@ -64,7 +65,10 @@ function clientKey(c: Context<{ Bindings: Server }>, db: Database, now: number):
   return `ip:${c.env?.requestIP?.(c.req.raw)?.address ?? 'unknown'}`
 }
 
-/** The HTTP app: limits first, then routes. The log line never holds a body, a header value or a query string. */
+/**
+ * The HTTP app: limits first, then routes. The log line names the route pattern, such as `/rooms/:id/join`: never a
+ * room ID (a private room ID is its access key), a body, a header value or a query string.
+ */
 export function createApp(deps: Deps) {
   const app = new Hono<{ Bindings: Server }>()
   const allow = createRateLimiter(deps.now)
@@ -72,7 +76,7 @@ export function createApp(deps: Deps) {
   app.use(async (c, next) => {
     const started = performance.now()
     await next()
-    console.log(`${c.req.method} ${c.req.path} ${c.res.status} ${(performance.now() - started).toFixed(0)}ms`)
+    console.log(`${c.req.method} ${routePath(c, -1)} ${c.res.status} ${(performance.now() - started).toFixed(0)}ms`)
   })
   app.use(async (c, next) => {
     if (!allow(clientKey(c, deps.db, deps.now())))
@@ -91,11 +95,12 @@ export function createApp(deps: Deps) {
   app.route('/', roomRoutes(deps))
 
   app.get('/ws', (c) => {
-    const token = c.req.query('token')
+    const token = sessionToken(c)
     const session = token ? readSession(deps.db, token, deps.now()) : null
     if (!session) return fail(c, 401, 'unauthorized', 'Sign in first.')
     if (session.expired) return fail(c, 401, 'session_expired', 'The session is over. Sign in again.')
-    if (c.env?.upgrade?.(c.req.raw, { data: { profileId: session.profile.id } })) return new Response(null)
+    if (c.env?.upgrade?.(c.req.raw, { data: { profileId: session.profile.id, expiresAt: session.expiresAt } }))
+      return new Response(null)
     return fail(c, 400, 'bad_request', 'Send a WebSocket upgrade request.')
   })
 

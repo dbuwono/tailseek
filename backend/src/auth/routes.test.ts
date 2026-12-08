@@ -174,6 +174,34 @@ test('the SGT mint moves: profile A loses verified when profile B signs in with 
   expect((await (await t.me(sessionA.token)).json()).profile.verified).toBe(false)
 })
 
+test('a sign-in that takes the Genesis Token away updates the room of the old holder at once', async () => {
+  const t = setup()
+  const a = await makeWallet()
+  const b = await makeWallet()
+  const open = await makeWallet()
+  t.state.identities.set(a.address, { sgtMint: SGT_MINT, skrName: null })
+  const sessionA = await t.signIn(a)
+  const sessionOpen = await t.signIn(open)
+  const auth = (token: string) => ({ authorization: `Bearer ${token}` })
+  const center = { lat: -6.2, lng: 106.8166 }
+  const created = await t.send(
+    'POST',
+    '/rooms',
+    { name: 'r', ...center, radiusM: 50, isPublic: false },
+    auth(sessionOpen.token),
+  )
+  const { roomId } = await created.json()
+  const fix = { ...center, accuracyM: 5, mocked: false }
+  await t.send('POST', `/rooms/${roomId}/join`, { ...fix, preset: 'open', meetPoint: 'stage' }, auth(sessionOpen.token))
+  await t.send('POST', `/rooms/${roomId}/join`, { ...fix, preset: 'social' }, auth(sessionA.token))
+  const openSeenByA = async () =>
+    (await t.send('GET', `/rooms/${roomId}/members/${open.address}`, undefined, auth(sessionA.token))).json()
+  expect(await openSeenByA()).toMatchObject({ meetPoint: 'stage' })
+  t.state.identities.set(b.address, { sgtMint: SGT_MINT, skrName: null })
+  await t.signIn(b)
+  expect(await openSeenByA()).not.toHaveProperty('meetPoint')
+})
+
 test('a successful read with no Genesis Token removes the badge', async () => {
   const t = setup()
   const wallet = await makeWallet()

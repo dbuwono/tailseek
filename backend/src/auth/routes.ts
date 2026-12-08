@@ -54,7 +54,8 @@ export function authRoutes({ db, env, now, chain, coingecko, live }: Deps) {
     if (!stored) return fail(c, 401, 'nonce_used', 'This sign-in request is used or unknown. Start again.')
     if (isExpired(stored, now())) return fail(c, 401, 'nonce_expired', 'This sign-in request is older than 5 minutes.')
     if (!verifySiws(stored, output)) return fail(c, 401, 'bad_signature', 'The signature does not match.')
-    const profile = signInProfile(db, stored.address, await chain.readIdentity(stored.address), now())
+    const { profile, displaced } = signInProfile(db, stored.address, await chain.readIdentity(stored.address), now())
+    for (const id of [profile.id, ...displaced]) live.refresh(id)
     return c.json({ token: createSession(db, profile.id, now()), profile: toProfile(profile) } satisfies VerifyResponse)
   })
 
@@ -68,7 +69,7 @@ export function authRoutes({ db, env, now, chain, coingecko, live }: Deps) {
     const update = parsePrivacyUpdate(await readJson(c))
     if (!update) return fail(c, 400, 'bad_request', 'Send preset, toggles, autoApprove and hiddenTokens.')
     const row = updatePrivacy(db, c.var.profile.id, update)
-    live.updateProfile(row)
+    live.refresh(row.id)
     return c.json({ profile: toProfile(row) })
   })
 

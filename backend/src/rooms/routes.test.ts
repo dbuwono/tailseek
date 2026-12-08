@@ -1,5 +1,5 @@
 import { getAddressDecoder } from '@solana/kit'
-import type { WsServerMessage } from '@tailseek/sdk'
+import { WS_CLOSE, type WsServerMessage } from '@tailseek/sdk'
 import { afterEach, expect, spyOn, test } from 'bun:test'
 
 import { createApp } from '../app'
@@ -62,6 +62,7 @@ async function connect(host: string, token: string) {
   const ws = new WebSocket(`ws://${host}/ws?token=${token}`)
   const inbox: WsServerMessage[] = []
   ws.onmessage = (event) => inbox.push(JSON.parse(String(event.data)))
+  const closed = new Promise<number>((resolve) => (ws.onclose = (event) => resolve(event.code)))
   await new Promise((resolve, reject) => {
     ws.onopen = resolve
     ws.onerror = reject
@@ -74,10 +75,10 @@ async function connect(host: string, token: string) {
     throw new Error(`no matching message; got ${JSON.stringify(inbox)}`)
   }
   const none = async (match: (message: WsServerMessage) => boolean) => {
-    await Bun.sleep(150)
+    await Bun.sleep(300)
     expect(inbox.filter(match)).toEqual([])
   }
-  return { ws, inbox, until, none, say: (message: unknown) => ws.send(JSON.stringify(message)) }
+  return { ws, inbox, closed, until, none, say: (message: unknown) => ws.send(JSON.stringify(message)) }
 }
 
 test('a room gets a 128-bit ID and a URL, and a public room appears on the map list', async () => {
@@ -218,16 +219,25 @@ test('member details: only for members of the same room, never for a ghost', asy
   expect(await shown.json()).toMatchObject({ address: host.address, preset: 'social', holdings: [] })
 })
 
-test('the join request body never reaches the log or the database', async () => {
+test('a join body, a pin position and the room ID never reach the log; the join body never reaches the database', async () => {
   const t = setup()
+  const server = t.serve()
   const { token } = t.user()
   const roomId = await t.createRoom(token)
   const lines: string[] = []
-  const spy = spyOn(console, 'log').mockImplementation((...parts: unknown[]) => void lines.push(parts.join(' ')))
+  const keep = (...parts: unknown[]) => void lines.push(parts.map((part) => String(part)).join(' '))
+  const spies = [spyOn(console, 'log').mockImplementation(keep), spyOn(console, 'error').mockImplementation(keep)]
   const fix = { lat: -6.200012345, lng: 106.816654321, accuracyM: 12.3456, mocked: false, meetPoint: 'blue door' }
-  await t.join(roomId, token, fix)
-  spy.mockRestore()
+  await t.join(roomId, token, { ...fix, preset: 'open' })
+  const socket = await connect(server, token)
+  socket.say({ t: 'pos', roomId, lat: -6.200054321, lng: 106.816612345 })
+  await t.join(roomId, token, { lat: 'bad' })
+  await Bun.sleep(200)
+  spies.forEach((spy) => spy.mockRestore())
   const logged = lines.join('\n')
+  expect(logged).toContain('POST /rooms/:id/join 200')
+  expect(logged).not.toContain(roomId)
+  expect(logged).not.toContain('6.200054321')
   const stored = JSON.stringify(
     ['profiles', 'rooms', 'sessions'].map((table) => t.deps.db.query(`select * from ${table}`).all()),
   )
@@ -303,7 +313,7 @@ test('closing a room sends removed closed to every member', async () => {
   expect(await socket.until((m) => m.t === 'removed')).toEqual({ t: 'removed', roomId, reason: 'closed' })
 })
 
-test('a live pin goes only to verified members, only from inside the room, at most every 5 s', async () => {
+test('a live pin goes only to verified members, only from inside the room, at most every 5 s, never from a non-member', async () => {
   const t = setup()
   const server = t.serve()
   const pinner = t.user()
@@ -326,7 +336,13 @@ test('a live pin goes only to verified members, only from inside the room, at mo
   pinnerSocket.say({ t: 'pos', roomId, ...north(20) })
   await verifiedSocket.none((m) => m.t === 'pin')
   t.state.clock += 5_000
+  pinnerSocket.say({ t: 'pos', roomId, ...north(25) })
+  const next = await verifiedSocket.until((m) => m.t === 'pin')
+  expect(next.t === 'pin' && Math.round(next.dyM)).toBe(25)
+  verifiedSocket.inbox.length = 0
+  t.state.clock += 5_000
   pinnerSocket.say({ t: 'pos', roomId, ...north(400) })
+  unverifiedSocket.say({ t: 'pos', roomId: '0'.repeat(32), ...north(10) })
   await verifiedSocket.none((m) => m.t === 'pin')
 })
 
@@ -357,4 +373,127 @@ test('a privacy change while in a room updates what the others see', async () =>
   expect((await t.send('PUT', '/me/privacy', update, guest.token)).status).toBe(200)
   const room = await hostSocket.until((m) => m.t === 'room' && m.aggregates.ghostCount === 1)
   expect(room.t === 'room' && room.members).toEqual([])
+})
+
+const lastRoom = (inbox: WsServerMessage[]) => inbox.filter((m) => m.t === 'room').at(-1)
+
+test('a socket that opens after the join gets the current room at once', async () => {
+  const t = setup()
+  const server = t.serve()
+  const host = t.user()
+  const guest = t.user()
+  const roomId = await t.createRoom(host.token)
+  await t.join(roomId, host.token)
+  await t.join(roomId, guest.token)
+  await Bun.sleep(200)
+  const socket = await connect(server, host.token)
+  const room = await socket.until((m) => m.t === 'room', 50)
+  expect(room.t === 'room' && [room.aggregates.memberCount, room.members.map((m) => m.address)]).toEqual([
+    2,
+    [guest.address],
+  ])
+})
+
+test('a burst of joins reaches an open socket as a few room updates, not one per join', async () => {
+  const t = setup()
+  const server = t.serve()
+  const host = t.user()
+  const roomId = await t.createRoom(host.token)
+  await t.join(roomId, host.token)
+  const socket = await connect(server, host.token)
+  await socket.until((m) => m.t === 'room')
+  socket.inbox.length = 0
+  for (let i = 0; i < 6; i++) await t.join(roomId, t.user().token)
+  await socket.until((m) => m.t === 'room' && m.aggregates.memberCount === 7)
+  await Bun.sleep(200)
+  expect(socket.inbox.filter((m) => m.t === 'room').length).toBeLessThanOrEqual(2)
+})
+
+test('switching the pin off ends pinOn; switching it on again starts with no pin', async () => {
+  const t = setup()
+  const server = t.serve()
+  const pinner = t.user()
+  const viewer = t.user(true)
+  const roomId = await t.createRoom(pinner.token)
+  await t.join(roomId, pinner.token, { preset: 'open' })
+  await t.join(roomId, viewer.token)
+  const pinnerSocket = await connect(server, pinner.token)
+  const viewerSocket = await connect(server, viewer.token)
+  pinnerSocket.say({ t: 'pos', roomId, ...north(10) })
+  await viewerSocket.until((m) => m.t === 'room' && m.members[0]?.pinOn === true)
+  const privacy = (pin: boolean) => ({ preset: 'open', toggles: { pin }, autoApprove: false, hiddenTokens: [] })
+  await t.send('PUT', '/me/privacy', privacy(false), pinner.token)
+  await viewerSocket.until((m) => m.t === 'room' && m.members[0] !== undefined && !('pinOn' in m.members[0]))
+  viewerSocket.inbox.length = 0
+  t.state.clock += 5_000
+  pinnerSocket.say({ t: 'pos', roomId, ...north(10) })
+  await viewerSocket.none((m) => m.t === 'pin')
+  await t.send('PUT', '/me/privacy', privacy(true), pinner.token)
+  await viewerSocket.until((m) => m.t === 'room' && m.members[0]?.pinOn === false)
+})
+
+test('a block in the database hides the pair from each other in room updates and stops the pin', async () => {
+  const t = setup()
+  const server = t.serve()
+  const pinner = t.user()
+  const blocker = t.user(true)
+  t.deps.db.run("insert into blocks (blocker_profile_id, blocked_address, created_at) values (?, ?, 'now')", [
+    blocker.id,
+    pinner.address,
+  ])
+  const roomId = await t.createRoom(pinner.token)
+  await t.join(roomId, pinner.token, { preset: 'open' })
+  await t.join(roomId, blocker.token)
+  const pinnerSocket = await connect(server, pinner.token)
+  const blockerSocket = await connect(server, blocker.token)
+  await Bun.sleep(200)
+  const blockerView = lastRoom(blockerSocket.inbox)
+  const pinnerView = lastRoom(pinnerSocket.inbox)
+  expect(blockerView?.t === 'room' && [blockerView.aggregates.memberCount, blockerView.members]).toEqual([2, []])
+  expect(pinnerView?.t === 'room' && pinnerView.members).toEqual([])
+  pinnerSocket.say({ t: 'pos', roomId, ...north(10) })
+  await blockerSocket.none((m) => m.t === 'pin')
+})
+
+test('malformed frames are dropped and the socket stays open', async () => {
+  const t = setup()
+  const server = t.serve()
+  const socket = await connect(server, t.user().token)
+  socket.ws.send('not json')
+  for (const frame of [
+    { t: 'x', roomId: 'r' },
+    { t: 'pos', roomId: 'r', lat: 'a', lng: 1 },
+    { t: 'hb', roomId: 1 },
+  ])
+    socket.say(frame)
+  socket.say({ t: 'hb', roomId: 'r', inside: true })
+  expect(await socket.until((m) => m.t === 'removed')).toEqual({ t: 'removed', roomId: 'r', reason: 'timeout' })
+  expect(socket.inbox).toHaveLength(1)
+})
+
+test('a fourth socket of one profile closes the oldest with code replaced', async () => {
+  const t = setup()
+  const server = t.serve()
+  const { token } = t.user()
+  const sockets = [await connect(server, token), await connect(server, token), await connect(server, token)]
+  await connect(server, token)
+  expect(await sockets[0]!.closed).toBe(WS_CLOSE.replaced)
+  expect(sockets[1]!.ws.readyState).toBe(WebSocket.OPEN)
+})
+
+test('more than 20 messages in one second close the socket with code rateLimited', async () => {
+  const t = setup()
+  const server = t.serve()
+  const socket = await connect(server, t.user().token)
+  for (let i = 0; i < 21; i++) socket.say({ t: 'hb', roomId: 'r', inside: true })
+  expect(await socket.closed).toBe(WS_CLOSE.rateLimited)
+})
+
+test('a socket closes with code sessionExpired on its first message after the session ends', async () => {
+  const t = setup()
+  const server = t.serve()
+  const socket = await connect(server, t.user().token)
+  t.state.clock += 24 * 3_600_000
+  socket.say({ t: 'hb', roomId: 'r', inside: true })
+  expect(await socket.closed).toBe(WS_CLOSE.sessionExpired)
 })
