@@ -23,8 +23,9 @@ const PUBLISH_DELAY_MS = 100
  * 2 KB, so one update is about 20 MB of JSON; send diffs if a load test with holdings is too slow.
  *
  * The member and Ghost counts change at once. The numbers from holdings (`sharedBag`, `roomPnlPct`) and Fear & Greed
- * change only on the 30-second sweep. Thus a join and a holdings change do not come in the same message, and a
- * member cannot read what the one new person holds from the difference of two messages.
+ * change only on the 30-second sweep. The tick first sends a waiting update with the old numbers, then the new numbers
+ * in a message of their own. Thus no message changes both the counts and the holdings numbers. Limit: when only one
+ * member changed between two ticks, the change of the numbers is still that member's.
  */
 export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () => number }) {
   const registry = createRegistry()
@@ -48,15 +49,17 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
     members: visibleTo(viewer, members),
   })
 
+  function send(roomId: string) {
+    const members = registry.members(roomId)
+    const aggregates = aggregatesOf(roomId, members)
+    for (const viewer of members)
+      hub.send(viewer.profileId, { t: 'room', aggregates, members: visibleTo(viewer, members) })
+  }
+
   function flush() {
     const rooms = [...dirty]
     dirty.clear()
-    for (const roomId of rooms) {
-      const members = registry.members(roomId)
-      const aggregates = aggregatesOf(roomId, members)
-      for (const viewer of members)
-        hub.send(viewer.profileId, { t: 'room', aggregates, members: visibleTo(viewer, members) })
-    }
+    for (const roomId of rooms) send(roomId)
   }
 
   function publish(roomId: string) {
@@ -64,15 +67,19 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
     dirty.add(roomId)
   }
 
-  /** Recomputes the numbers from holdings for every room, and sends the rooms whose numbers changed. */
+  /**
+   * Recomputes the numbers from holdings for every room. A room whose numbers changed gets its waiting update first,
+   * with the old numbers, then the new numbers at once.
+   */
   function tick() {
     for (const roomId of ticked.keys()) if (registry.count(roomId) === 0) ticked.delete(roomId)
     for (const roomId of registry.rooms()) {
       const { sharedBag, roomPnlPct } = computeAggregates(registry.members(roomId))
       const next = { sharedBag, roomPnlPct, fearGreed }
       if (JSON.stringify(next) === JSON.stringify(ticked.get(roomId))) continue
+      if (dirty.delete(roomId)) send(roomId)
       ticked.set(roomId, next)
-      publish(roomId)
+      send(roomId)
     }
   }
 
@@ -143,9 +150,11 @@ export function createLive({ db, hub, now }: { db: Database; hub: Hub; now: () =
   return {
     /**
      * Adds the member and sends the update to the room, and to the room it left. A second join of the same room keeps
-     * the pin time, so a re-join does not reset the pin limit. Returns what the joiner sees.
+     * the pin time, so a re-join does not reset the pin limit. A join to an empty room drops the old holdings numbers,
+     * so the joiner never sees the numbers of the members who left. Returns what the joiner sees.
      */
     join(roomId: string, place: Place, row: ProfileRow, meetPoint: string | null) {
+      if (registry.count(roomId) === 0) ticked.delete(roomId)
       const member = toMember(row, meetPoint)
       member.pinAt = registry.member(roomId, row.id)?.pinAt ?? null
       const left = registry.join(roomId, place.center, place.radiusM, member)

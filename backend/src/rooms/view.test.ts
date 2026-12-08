@@ -31,12 +31,17 @@ test('3 holders put a token in sharedBag with the average hold days, and room Pn
   ]
   const aggregates = computeAggregates(three)
   expect(aggregates.sharedBag).toEqual([{ token: 'bonk', symbol: 'BONK', holders: 3, avgHoldDays: 15 }])
-  expect(aggregates.roomPnlPct).toBeCloseTo((300 / 2700) * 100, 6)
+  expect(aggregates.roomPnlPct).toBe(11.1)
 })
 
-test('room PnL needs 3 members with metrics, not only 3 members', () => {
+test('room PnL needs 3 members with a PnL row, not only 3 members', () => {
   const room = [member('a', { metrics: metrics(['x']) }), member('b', { metrics: metrics(['x']) }), member('c')]
   expect(computeAggregates(room).roomPnlPct).toBeNull()
+  const empty = member('e', { metrics: metrics([], 0, 0) })
+  expect(computeAggregates([...room.slice(0, 2), empty]).roomPnlPct).toBeNull()
+  expect(computeAggregates([...room.slice(0, 2), member('d', { metrics: metrics(['x'], 400, -100) })]).roomPnlPct).toBe(
+    4.3,
+  )
 })
 
 test('a ghost and a hidden token count in aggregates but are never shown', () => {

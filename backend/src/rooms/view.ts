@@ -13,7 +13,8 @@ const average = (values: number[]) =>
 
 /**
  * The room numbers. Ghost members and hidden tokens count here, because no number names a person: a token needs 3
- * holders to show, and the room PnL needs 3 members with metrics. The caller sets Fear & Greed; Pulse comes with B5.
+ * holders to show, and the room PnL needs 3 members with a PnL row (one decimal). The caller sets Fear & Greed; Pulse
+ * comes with B5.
  */
 export function computeAggregates(members: Member[]): Aggregates {
   const holders = new Map<string, { symbol: string; count: number; holdDays: number[] }>()
@@ -34,14 +35,14 @@ export function computeAggregates(members: Member[]): Aggregates {
       avgHoldDays: average(entry.holdDays),
     }))
 
-  const measured = members.flatMap((member) => (member.metrics ? [member.metrics] : []))
+  const measured = members.flatMap(({ metrics }) => (metrics && metrics.valueUsd > 0 ? [metrics] : []))
   const pnl = measured.reduce((sum, metrics) => sum + metrics.unrealizedPnlUsd, 0)
   const cost = measured.reduce((sum, metrics) => sum + metrics.valueUsd - metrics.unrealizedPnlUsd, 0)
   return {
     memberCount: members.length,
     ghostCount: members.filter((member) => member.preset === 'ghost').length,
     sharedBag,
-    roomPnlPct: measured.length >= MIN_GROUP && cost > 0 ? (pnl / cost) * 100 : null,
+    roomPnlPct: measured.length >= MIN_GROUP && cost > 0 ? Math.round((pnl / cost) * 1000) / 10 : null,
     fearGreed: null,
     pulsePct: null,
   }
