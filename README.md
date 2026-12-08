@@ -2,13 +2,10 @@
 
 A React Native (Expo) app for the Solana Mobile Seeker, with its backend. Android only.
 
-| Folder         | What it holds                                                                   |
-| -------------- | ------------------------------------------------------------------------------- |
-| `app/`         | The Expo app                                                                    |
-| `backend/`     | The Bun + Hono service that calls the Coingecko API, so no key ships in the APK |
-| `docs/SPEC.md` | The design                                                                      |
-
-Rules for changes: [CONTRIBUTING.md](CONTRIBUTING.md).
+| Folder     | What it holds                                                                   |
+| ---------- | ------------------------------------------------------------------------------- |
+| `app/`     | The Expo app                                                                    |
+| `backend/` | The Bun + Hono service that calls the Coingecko API, so no key ships in the APK |
 
 Started from the official Solana Mobile [`expo-kit-wallet`](https://templates.solanamobile.com) template
 (`npx solana-mobile@latest create`). It uses [@solana/kit](https://www.solanakit.com/) and
