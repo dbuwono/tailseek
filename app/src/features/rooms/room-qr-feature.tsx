@@ -16,8 +16,8 @@ import { PX } from '@/features/pixel/util/pixel-colors'
 import { readHosted, removeHosted } from '@/features/rooms/data-access/hosted-store'
 
 const QR_SIZE = 240
-/** About 4 modules for a link this long. */
-const QUIET = 16
+/** About 4.5 modules for a link this long (version 4–5 code at QR_SIZE); scanners need at least 4. */
+const QUIET = 32
 
 /** The QR of a room you host, with share, join and close. The QR is the only way into a private room. */
 export function RoomQrFeature() {
@@ -31,10 +31,12 @@ export function RoomQrFeature() {
   const [joinBusy, setJoinBusy] = useState(false)
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/'))
 
+  // The room is over for everyone, so a room screen under this one would show a dead room: go back to the map.
   function gone() {
     removeHosted(id)
+    client.removeQueries({ queryKey: ['room', id] })
     void client.invalidateQueries({ queryKey: ['rooms'] })
-    leave()
+    router.dismissTo('/')
   }
 
   const close = useMutation({
