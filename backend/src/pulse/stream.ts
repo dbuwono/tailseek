@@ -27,9 +27,9 @@ function parse(data: unknown): Record<string, unknown> | null {
  * One socket to the Coingecko price stream, channel G1 (`OnchainSimpleTokenPrice`), for the Solana tokens of `carry`.
  * It subscribes on open and sends `set_tokens` for the carried tokens on `confirm_subscription`; after that a new list
  * sends only the changes (`set_tokens` and `unset_tokens`). An update `{ c: 'G1', ta, p }` gives the USD price `p` of
- * token `ta`; any other message, and a price that is not a positive number, is dropped. A closed socket reports down
- * and opens again after 1, 2, 4 … 30 s while tokens are carried; a confirm resets the wait. With no token it opens no
- * socket. The URL holds the key, so nothing here logs it.
+ * token `ta`; any other message, and a price that is not a positive number, is dropped. A closed socket opens again
+ * after 1, 2, 4 … 30 s while tokens are carried; a confirm resets the wait. With no token it opens no socket. The URL
+ * holds the key, so nothing here logs it.
  */
 export function createPriceStream({
   apiKey,
@@ -72,7 +72,6 @@ export function createPriceStream({
         carried = []
         backoff = FIRST_BACKOFF_MS
         sync()
-        events.state(true)
       } else if (message?.c === 'G1' && typeof message.ta === 'string' && typeof message.p === 'number') {
         if (Number.isFinite(message.p) && message.p > 0) events.price(message.ta, message.p)
       }
@@ -80,7 +79,6 @@ export function createPriceStream({
     next.onclose = () => {
       socket = null
       carried = null
-      events.state(false)
       if (wanted.length === 0) return
       console.warn(`price stream closed, open again in ${backoff / 1000} s`)
       waiting = true

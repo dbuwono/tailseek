@@ -30,12 +30,11 @@ const tokensMessage = (action: string, tokens: string[]) => ({
 function setup() {
   const sockets: FakeSocket[] = []
   const prices: [string, number][] = []
-  const states: boolean[] = []
   const waits: number[] = []
   const timers: (() => void)[] = []
   const stream = createPriceStream({
     apiKey: 'test-key',
-    events: { price: (token, usd) => void prices.push([token, usd]), state: (up) => void states.push(up) },
+    events: { price: (token, usd) => void prices.push([token, usd]) },
     connect: (url) => {
       const socket = new FakeSocket(url)
       sockets.push(socket)
@@ -51,7 +50,7 @@ function setup() {
     socket().onopen?.()
     socket().emit({ type: 'confirm_subscription', identifier: IDENTIFIER })
   }
-  return { stream, sockets, socket, confirm, prices, states, waits, wake: () => timers.shift()!() }
+  return { stream, sockets, socket, confirm, prices, waits, wake: () => timers.shift()!() }
 }
 
 test('the stream subscribes channel G1 and sets the carried tokens once Coingecko confirms', () => {
@@ -63,7 +62,6 @@ test('the stream subscribes channel G1 and sets the carried tokens once Coingeck
     { command: 'subscribe', identifier: IDENTIFIER },
     tokensMessage('set_tokens', ['a', 'b']),
   ])
-  expect(t.states).toEqual([true])
 })
 
 test('a G1 update gives the token price, and any other message gives nothing', () => {
@@ -106,7 +104,7 @@ test('tokens carried before the confirm go out with the confirm, and none twice'
   ])
 })
 
-test('a closed stream reports down and reconnects after 1, 2, 4 … 30 s; a confirm resets the wait', () => {
+test('a closed stream reconnects after 1, 2, 4 … 30 s; a confirm resets the wait', () => {
   const t = setup()
   t.stream.carry(['a'])
   t.confirm()
@@ -119,7 +117,6 @@ test('a closed stream reports down and reconnects after 1, 2, 4 … 30 s; a conf
   t.confirm()
   t.socket().onclose?.()
   expect(t.waits.at(-1)).toBe(1_000)
-  expect(t.states).toEqual([true, false, false, false, false, false, false, false, true, false])
   expect(t.socket().sent).toEqual([
     { command: 'subscribe', identifier: IDENTIFIER },
     tokensMessage('set_tokens', ['a']),
