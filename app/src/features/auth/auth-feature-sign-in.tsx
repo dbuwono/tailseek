@@ -93,7 +93,7 @@ export function AuthFeatureSignIn() {
             Sign one message so we know this wallet is yours. It costs nothing and sends nothing.
           </PixelText>
           {account ? (
-            <View>
+            <View style={{ alignSelf: 'center' }}>
               <PixelChip label={ellipsify(account.address, 4)} tone="violet" />
             </View>
           ) : null}
