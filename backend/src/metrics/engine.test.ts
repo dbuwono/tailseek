@@ -91,47 +91,54 @@ const FULL: Wallet = {
  * An app whose Coingecko answers from `wallet`, by path, and records each path. A trade window waits for `hold` when
  * the test passes one. `state.fail` gives the paths that answer 429; `endless` gives every trade page a next cursor;
  * `patch` replaces client methods. `timers` keeps each retry that the engine asks for, to run by hand. The fake clock of
- * Coingecko runs 30 seconds behind, as the real one can: a scan window that ends after it gets 400, as measured.
+ * Coingecko runs `behind` seconds (default 30) behind the host and comes in the `Date` header, as the real one does: a
+ * scan window that ends after it gets 400, as measured.
  */
 function setup(
   wallet: Wallet,
-  options: { hold?: Promise<void>; fail?: RegExp; endless?: boolean; patch?: Partial<CoinGecko> } = {},
+  options: { hold?: Promise<void>; fail?: RegExp; endless?: boolean; patch?: Partial<CoinGecko>; behind?: number } = {},
 ) {
   const paths: string[] = []
   const timers: (() => void)[] = []
   const state: { clock: number; fail?: RegExp } = { clock: START, fail: options.fail }
+  const server = () => state.clock - (options.behind ?? 30) * 1000
+  async function answer(input: string | URL | Request): Promise<Response> {
+    const url = new URL(String(input))
+    const path = url.pathname.replace('/api/v3', '')
+    paths.push(path)
+    if (state.fail?.test(path)) return new Response('slow down', { status: 429 })
+    if (path.endsWith('/balances')) {
+      const total = wallet.balances.reduce((sum, row) => sum + Number(row.value_usd), 0)
+      return Response.json({ data: { attributes: { total_value_usd: String(total), balances: wallet.balances } } })
+    }
+    if (path.endsWith('/pnl')) return Response.json({ data: { attributes: { token_stats: wallet.pnl } } })
+    const [from, to] = [Number(url.searchParams.get('from')), Number(url.searchParams.get('to'))]
+    if (to > server() / 1000) return Response.json({ status: { error_code: 400 } }, { status: 400 })
+    if (path.endsWith('/trades')) {
+      await options.hold
+      const rows = wallet.trades.filter((row) => {
+        const at = Date.parse(row.block_timestamp) / 1000
+        return at >= from && at <= to
+      })
+      const meta = options.endless ? { next_cursor: 'more' } : {}
+      return Response.json({ data: rows.map((attributes) => ({ attributes })), meta })
+    }
+    if (path.endsWith('/transfers')) return Response.json({ data: [], meta: {} })
+    if (path === '/coins/solana/market_chart') return Response.json({ prices: SOL_CHART })
+    const token = path.split('/')[5]!
+    if (path.includes('/ohlcv/'))
+      return CANDLES[token]
+        ? Response.json({ data: { attributes: { ohlcv_list: CANDLES[token] } } })
+        : Response.json({ status: { error_code: 404 } }, { status: 404 })
+    return Response.json({ data: { attributes: { categories: CATEGORIES[token] ?? [] } } })
+  }
   const client = createCoinGecko({
     apiKey: 'test-key',
     now: () => state.clock,
     fetch: async (input) => {
-      const url = new URL(String(input))
-      const path = url.pathname.replace('/api/v3', '')
-      paths.push(path)
-      if (state.fail?.test(path)) return new Response('slow down', { status: 429 })
-      if (path.endsWith('/balances')) {
-        const total = wallet.balances.reduce((sum, row) => sum + Number(row.value_usd), 0)
-        return Response.json({ data: { attributes: { total_value_usd: String(total), balances: wallet.balances } } })
-      }
-      if (path.endsWith('/pnl')) return Response.json({ data: { attributes: { token_stats: wallet.pnl } } })
-      const [from, to] = [Number(url.searchParams.get('from')), Number(url.searchParams.get('to'))]
-      if (to > state.clock / 1000 - 30) return Response.json({ status: { error_code: 400 } }, { status: 400 })
-      if (path.endsWith('/trades')) {
-        await options.hold
-        const rows = wallet.trades.filter((row) => {
-          const at = Date.parse(row.block_timestamp) / 1000
-          return at >= from && at <= to
-        })
-        const meta = options.endless ? { next_cursor: 'more' } : {}
-        return Response.json({ data: rows.map((attributes) => ({ attributes })), meta })
-      }
-      if (path.endsWith('/transfers')) return Response.json({ data: [], meta: {} })
-      if (path === '/coins/solana/market_chart') return Response.json({ prices: SOL_CHART })
-      const token = path.split('/')[5]!
-      if (path.includes('/ohlcv/'))
-        return CANDLES[token]
-          ? Response.json({ data: { attributes: { ohlcv_list: CANDLES[token] } } })
-          : Response.json({ status: { error_code: 404 } }, { status: 404 })
-      return Response.json({ data: { attributes: { categories: CATEGORIES[token] ?? [] } } })
+      const response = await answer(input)
+      response.headers.set('date', new Date(server()).toUTCString())
+      return response
     },
   })
   const db = openDb(':memory:')
@@ -329,6 +336,22 @@ test('start tries a partial build once more after 1 minute, and only once', asyn
   expect(seen).toEqual([null, null])
   expect(t.timers).toHaveLength(1)
   expect(t.count(/\/balances$/)).toBe(2)
+})
+
+test('the scan ends by the Coingecko clock: a host 90 seconds ahead gets every window and a buy of 10 seconds ago', async () => {
+  const bought = new Date(START - 100_000).toISOString()
+  const t = setup(
+    {
+      balances: [{ address: BONK, symbol: 'BONK', value_usd: '100', price_usd: '1.5' }],
+      pnl: [{ address: BONK, total_buy_count: 1, total_sell_count: 0, average_buy_price_usd: '1' }],
+      trades: [{ block_timestamp: bought, from_token_address: WSOL, to_token_address: BONK }],
+    },
+    { behind: 90 },
+  )
+  await t.deps.metrics.load(OWNER)
+  const card = await t.get('/me/card')
+  expect(card.metricsStatus).toBe('ready')
+  expect(card.holdings[0]).toMatchObject({ token: BONK, holdDays: 0 })
 })
 
 test('start gives old metrics at once, then the new build, and asks no retry after a ready build', async () => {

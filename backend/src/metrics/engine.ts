@@ -20,8 +20,6 @@ import {
 const DAY_MS = 86_400_000
 const WINDOW_S = 30 * 86_400
 const WINDOWS = 12
-/** Coingecko answers 400 to a `to` after its own clock, and a host clock can run a second ahead (measured). */
-const CLOCK_SLACK_S = 60
 const READY_TTL_MS = 15 * 60_000
 const PARTIAL_TTL_MS = 60_000
 const KEEP_MS = 24 * 3_600_000
@@ -91,8 +89,12 @@ export function createMetrics({
       ? cache(`chart:${coinId}`, OHLCV_TTL_MS, () => coingecko.coinDailyCloses(coinId))
       : cache(`ohlcv:${address}`, OHLCV_TTL_MS, () => coingecko.tokenOhlcvDay(address))
 
+  /**
+   * Coingecko answers 400 to a window that ends after its own clock, and the host clock ran about 1 second ahead of it
+   * (measured). Thus the newest window ends 1 second before the Coingecko clock of the last answer.
+   */
   async function scan(address: string): Promise<Scan> {
-    const end = Math.floor(now() / 1000) - CLOCK_SLACK_S
+    const end = Math.floor(coingecko.serverNow() / 1000) - 1
     const windows = Array.from({ length: WINDOWS }, (_, i) => end - i * WINDOW_S)
     const [trades, transfers] = await Promise.all([
       Promise.all(windows.map((to) => coingecko.walletTrades(address, to - WINDOW_S + 1, to))),
