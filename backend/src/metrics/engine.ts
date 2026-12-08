@@ -20,6 +20,8 @@ import {
 const DAY_MS = 86_400_000
 const WINDOW_S = 30 * 86_400
 const WINDOWS = 12
+/** Coingecko answers 400 to a `to` after its own clock, and a host clock can run a second ahead (measured). */
+const CLOCK_SLACK_S = 60
 const READY_TTL_MS = 15 * 60_000
 const PARTIAL_TTL_MS = 60_000
 const KEEP_MS = 24 * 3_600_000
@@ -90,7 +92,7 @@ export function createMetrics({
       : cache(`ohlcv:${address}`, OHLCV_TTL_MS, () => coingecko.tokenOhlcvDay(address))
 
   async function scan(address: string): Promise<Scan> {
-    const end = Math.floor(now() / 1000)
+    const end = Math.floor(now() / 1000) - CLOCK_SLACK_S
     const windows = Array.from({ length: WINDOWS }, (_, i) => end - i * WINDOW_S)
     const [trades, transfers] = await Promise.all([
       Promise.all(windows.map((to) => coingecko.walletTrades(address, to - WINDOW_S + 1, to))),

@@ -90,7 +90,8 @@ const FULL: Wallet = {
 /**
  * An app whose Coingecko answers from `wallet`, by path, and records each path. A trade window waits for `hold` when
  * the test passes one. `state.fail` gives the paths that answer 429; `endless` gives every trade page a next cursor;
- * `patch` replaces client methods. `timers` keeps each retry that the engine asks for, to run by hand.
+ * `patch` replaces client methods. `timers` keeps each retry that the engine asks for, to run by hand. The fake clock of
+ * Coingecko runs 30 seconds behind, as the real one can: a scan window that ends after it gets 400, as measured.
  */
 function setup(
   wallet: Wallet,
@@ -112,9 +113,10 @@ function setup(
         return Response.json({ data: { attributes: { total_value_usd: String(total), balances: wallet.balances } } })
       }
       if (path.endsWith('/pnl')) return Response.json({ data: { attributes: { token_stats: wallet.pnl } } })
+      const [from, to] = [Number(url.searchParams.get('from')), Number(url.searchParams.get('to'))]
+      if (to > state.clock / 1000 - 30) return Response.json({ status: { error_code: 400 } }, { status: 400 })
       if (path.endsWith('/trades')) {
         await options.hold
-        const [from, to] = [Number(url.searchParams.get('from')), Number(url.searchParams.get('to'))]
         const rows = wallet.trades.filter((row) => {
           const at = Date.parse(row.block_timestamp) / 1000
           return at >= from && at <= to
