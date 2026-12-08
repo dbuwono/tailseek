@@ -63,12 +63,21 @@ test('an interactive call uses the last 50 calls of the minute, and fails when t
   expect(sleeps).toEqual([500])
 })
 
-test('balances: native SOL becomes the wrapped SOL mint, values are numbers, the amount is dropped', async () => {
+test('balances: native and wrapped SOL become one SOL row on the solana coin, wrapped first or not', async () => {
   const { coingecko } = client(() => ({
     data: {
       attributes: {
         total_value_usd: '300.5',
         balances: [
+          {
+            address: WSOL,
+            token_type: 'spl',
+            symbol: 'WSOL',
+            value_usd: '15',
+            price_usd: '150',
+            balance: '0.1',
+            coingecko_coin_id: 'wrapped-solana',
+          },
           {
             address: '11111111111111111111111111111111',
             token_type: 'native',
@@ -86,15 +95,6 @@ test('balances: native SOL becomes the wrapped SOL mint, values are numbers, the
             price_usd: '0.00002',
             balance: '5000000',
             coingecko_coin_id: null,
-          },
-          {
-            address: WSOL,
-            token_type: 'spl',
-            symbol: 'WSOL',
-            value_usd: '15',
-            price_usd: '150',
-            balance: '0.1',
-            coingecko_coin_id: 'wrapped-solana',
           },
         ],
       },
