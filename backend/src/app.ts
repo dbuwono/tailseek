@@ -1,20 +1,19 @@
 import type { Database } from 'bun:sqlite'
-import type { ApiErrorCode } from '@tailseek/sdk'
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 
+import { authRoutes } from './auth/routes'
+import type { Chain } from './chain'
 import type { Env } from './env'
+import { fail } from './http'
 
-export type Deps = { env: Env; db: Database; now: () => number }
+export type Deps = { env: Env; db: Database; now: () => number; chain: Chain }
 
 type Server = { requestIP?: (request: Request) => { address: string } | null }
 
 const RATE_LIMIT = 120
 const RATE_WINDOW_MS = 60_000
 const BODY_LIMIT_BYTES = 16 * 1024
-
-const fail = (c: Context, status: 404 | 413 | 429 | 500, error: ApiErrorCode, message: string) =>
-  c.json({ error, message }, status)
 
 /**
  * A fixed window shared by all keys: every count resets at the end of the window, so the Map never grows without
@@ -69,6 +68,7 @@ export function createApp(deps: Deps) {
   )
 
   app.get('/health', (c) => c.json({ ok: true }))
+  app.route('/', authRoutes(deps))
 
   app.notFound((c) => fail(c, 404, 'not_found', `No route for ${c.req.method} ${c.req.path}`))
   app.onError((error, c) => {
