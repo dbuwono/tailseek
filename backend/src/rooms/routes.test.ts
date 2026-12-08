@@ -1,5 +1,5 @@
 import { getAddressDecoder } from '@solana/kit'
-import { WS_CLOSE, type WsServerMessage } from '@tailseek/sdk'
+import { WS_CLOSE, type Aggregates, type WsServerMessage } from '@tailseek/sdk'
 import { afterEach, expect, spyOn, test } from 'bun:test'
 
 import { createApp } from '../app'
@@ -597,7 +597,7 @@ test('holdings numbers change only on the sweep tick; the counts change at once;
   t.deps.live.sweep()
   const ticked = t.deps.live.aggregates(roomId)
   expect(ticked.sharedBag).toEqual([{ token: 'bonkmint', symbol: 'BONK', holders: 3, avgHoldDays: null }])
-  expect(ticked.roomPnlPct).toBeCloseTo((30 / 270) * 100, 6)
+  expect(ticked.roomPnlPct).toBe(11.1)
   expect(ticked.fearGreed).toBe(12)
   await t.join(roomId, users[3]!.token)
   await t.deps.metrics.load(users[3]!.address)
@@ -606,6 +606,45 @@ test('holdings numbers change only on the sweep tick; the counts change at once;
   expect((await t.send('PUT', '/me/privacy', privacy, users[3]!.token)).status).toBe(200)
   t.deps.live.sweep()
   expect(t.deps.live.aggregates(roomId).sharedBag).toMatchObject([{ holders: 4 }])
+})
+
+test('no room message changes both the counts and the holdings numbers, even when a join waits at the tick', async () => {
+  const t = setup(bonkHolders)
+  const users = [t.user(), t.user(), t.user(), t.user()]
+  const roomId = await t.createRoom(users[0]!.token)
+  for (const user of users.slice(0, 3)) {
+    await t.join(roomId, user.token)
+    await t.deps.metrics.load(user.address)
+  }
+  const viewer = await connect(t.serve(), users[0]!.token)
+  t.deps.live.sweep()
+  await viewer.until((message) => message.t === 'room' && message.aggregates.sharedBag.length === 1)
+  await t.join(roomId, users[3]!.token)
+  await t.deps.metrics.load(users[3]!.address)
+  t.deps.live.sweep()
+  await viewer.until((message) => message.t === 'room' && message.aggregates.sharedBag[0]?.holders === 4)
+  const rooms = viewer.inbox.flatMap((message) => (message.t === 'room' ? [message.aggregates] : []))
+  const numbers = ({ sharedBag, roomPnlPct }: Aggregates) => JSON.stringify([sharedBag, roomPnlPct])
+  const both = rooms.filter(
+    (now, i) => i > 0 && now.memberCount !== rooms[i - 1]!.memberCount && numbers(now) !== numbers(rooms[i - 1]!),
+  )
+  expect(both).toEqual([])
+  expect(rooms.at(-2)).toMatchObject({ memberCount: 4, sharedBag: [{ holders: 3 }] })
+})
+
+test('a join to a room that emptied never shows the numbers of the members who left', async () => {
+  const t = setup(bonkHolders)
+  const users = [t.user(), t.user(), t.user(), t.user()]
+  const roomId = await t.createRoom(users[0]!.token)
+  for (const user of users.slice(0, 3)) {
+    await t.join(roomId, user.token)
+    await t.deps.metrics.load(user.address)
+  }
+  t.deps.live.sweep()
+  expect(t.deps.live.aggregates(roomId).sharedBag).toHaveLength(1)
+  for (const user of users.slice(0, 3)) t.deps.live.leave(roomId, user.id)
+  const joined = await (await t.join(roomId, users[3]!.token)).json()
+  expect(joined.aggregates).toMatchObject({ memberCount: 1, sharedBag: [], roomPnlPct: null })
 })
 
 test('My card after the metrics expire updates the holdings that the room sees', async () => {
