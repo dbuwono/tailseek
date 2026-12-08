@@ -270,7 +270,8 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
 
     /**
      * The USD price of each token, from its pools, 100 tokens a call: the limit of the Analyst plan in the Coingecko
-     * docs. A token that Coingecko does not price is not in the map.
+     * docs. A token that Coingecko does not price is not in the map. The call uses the interactive lane: the pulse of
+     * open rooms is live, so it fails fast and tries again with the next poll, and never waits behind a wallet scan.
      */
     async tokenPrices(tokens: string[]): Promise<Map<string, number>> {
       const what = 'token prices'
@@ -280,7 +281,10 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
           .slice(i, i + PRICE_BATCH)
           .map(encodeURIComponent)
           .join(',')
-        const found = attributes(what, await get(what, `/onchain/simple/networks/solana/token_price/${batch}`))
+        const found = attributes(
+          what,
+          await get(what, `/onchain/simple/networks/solana/token_price/${batch}`, { interactive: true }),
+        )
         if (!found.token_prices || typeof found.token_prices !== 'object')
           throw new UpstreamError(`${what}: an unknown body shape`)
         for (const [token, value] of Object.entries(found.token_prices)) {
