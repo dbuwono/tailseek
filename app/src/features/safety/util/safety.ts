@@ -1,5 +1,7 @@
 import type { JoinResponse, RoomWave } from '@tailseek/sdk'
 
+import { errorCode } from '../../auth/data-access/api-fetch.ts'
+
 export const REASON_MAX = 500
 
 /** The reason as sent: trimmed. */
@@ -31,5 +33,5 @@ export function withoutWavesWith(waves: RoomWave[], me: string, address: string)
 
 /** Deleting is done on 204 and on 401: the account is gone either way. */
 export function deleteDone(error: unknown): boolean {
-  return error === null || (error as { code?: unknown } | null)?.code === 'unauthorized'
+  return error === null || errorCode(error) === 'unauthorized'
 }

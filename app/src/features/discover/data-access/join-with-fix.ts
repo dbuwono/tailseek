@@ -1,5 +1,4 @@
 import type { JoinRequest, JoinResponse, Preset } from '@tailseek/sdk'
-import type { QueryClient } from '@tanstack/react-query'
 import * as Location from 'expo-location'
 
 import { takeFix } from '@/features/discover/data-access/take-fix'
@@ -10,7 +9,6 @@ import { publishFix } from '@/features/discover/data-access/use-public-rooms'
  * goes into the in-memory shared fix, so the map agrees with what the server judges. It never navigates.
  */
 export async function joinWithFix(
-  _client: QueryClient,
   authFetch: <T>(path: string, init?: { body?: unknown; method?: string }) => Promise<T>,
   roomId: string,
   preset: Preset,

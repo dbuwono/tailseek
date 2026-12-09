@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { badgeLabel } from '@/features/card/util/card-view'
+import { useRefetchOnOpen } from '@/features/rooms/data-access/room-cache'
 import type { SocketStatus } from '@/features/rooms/data-access/use-room-socket'
 import { earnedOnce, earnedToast, seedDone } from '@/features/rooms/util/quests'
 
@@ -18,10 +19,7 @@ export function useRoomQuests(roomId: string, status: SocketStatus) {
     queryFn: async () => (await authFetch<QuestsResponse>(`/rooms/${roomId}/quests`)).quests,
     queryKey: ['quests', roomId],
   })
-  const { refetch } = query
-  useEffect(() => {
-    if (status === 'open') void refetch()
-  }, [status, refetch])
+  useRefetchOnOpen(query.refetch, status)
   return query
 }
 
@@ -34,10 +32,7 @@ export function useRoomLeaderboard(roomId: string, status: SocketStatus) {
     queryKey: ['leaderboard', roomId],
     retry: false,
   })
-  const { refetch } = query
-  useEffect(() => {
-    if (status === 'open') void refetch()
-  }, [status, refetch])
+  useRefetchOnOpen(query.refetch, status)
   return query
 }
 

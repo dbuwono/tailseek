@@ -4,7 +4,9 @@ import { useState } from 'react'
 import { Alert, ScrollView, Share, View } from 'react-native'
 import QRCode from 'react-native-qrcode-svg'
 
+import { errorCode } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
+import { useBackOrHome } from '@/features/core/data-access/use-back-or-home'
 import { PresetSheet } from '@/features/discover/ui/preset-sheet'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
@@ -20,7 +22,12 @@ const QR_SIZE = 240
 /** About 4.5 modules for a link this long (version 4–5 code at QR_SIZE); scanners need at least 4. */
 const QUIET = 32
 
-/** The QR of a room you host, with share, join and close. The QR is the only way into a private room. */
+/**
+ * The QR of a room you host, with share, join and close. The QR is the only way into a private room. Dark modules on a
+ * white square, because scanners read inverted codes unreliably; the quiet zone is inside the white. Once the room is
+ * closed, or is not yours or already gone, it is dropped from this phone and the app goes back to the map, because a
+ * room screen under this one would show a dead room.
+ */
 export function RoomQrFeature() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
@@ -29,9 +36,8 @@ export function RoomQrFeature() {
   const [hosted] = useState(() => readHosted().find((r) => r.roomId === id))
   const [joining, setJoining] = useState(false)
   const [joinBusy, setJoinBusy] = useState(false)
-  const leave = () => (router.canGoBack() ? router.back() : router.replace('/'))
+  const leave = useBackOrHome()
 
-  // The room is over for everyone, so a room screen under this one would show a dead room: go back to the map.
   function gone() {
     removeHosted(id)
     clearJoined(id)
@@ -43,9 +49,8 @@ export function RoomQrFeature() {
   const close = useMutation({
     mutationFn: () => authFetch(`/rooms/${id}/close`, { method: 'POST' }),
     onSuccess: gone,
-    // Not yours or already gone: nothing left to close, so drop it from this phone too.
     onError: (error) => {
-      const code = error instanceof Error && 'code' in error ? error.code : undefined
+      const code = errorCode(error)
       if (code === 'forbidden' || code === 'not_found') gone()
     },
   })
@@ -81,7 +86,6 @@ export function RoomQrFeature() {
             className="items-center gap-3 p-4"
             style={{ backgroundColor: PX.sunk }}
           >
-            {/* Dark modules on a white square: scanners read inverted codes unreliably. The quiet zone is inside the white. */}
             <QRCode backgroundColor="#FFFFFF" color="#000000" quietZone={QUIET} size={QR_SIZE} value={hosted.url} />
             <PixelText className="text-center" style={{ color: PX.dim }} variant="small">
               {hosted.url}
