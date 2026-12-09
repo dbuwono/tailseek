@@ -1,3 +1,4 @@
+import { ROOM_LIMITS } from '@tailseek/sdk'
 import { useRouter } from 'expo-router'
 import { useRef, useState } from 'react'
 import { ScrollView, View } from 'react-native'
@@ -15,11 +16,13 @@ import { PX } from '@/features/pixel/util/pixel-colors'
 import { GUTTER } from '@/features/pixel/util/pixel-layout'
 import { useCreateRoom } from '@/features/rooms/data-access/use-create-room'
 
-const NAME_MAX = 60
 // ponytail: options, not a slider, because there is no slider dependency; add one if 50 to 500 m needs finer steps.
-const RADII = [50, 100, 200, 300, 500]
+const RADII = [ROOM_LIMITS.minRadiusM, 100, 200, 300, ROOM_LIMITS.maxRadiusM]
 
-/** Name, radius and (for verified users) public or private; the circle is centred on where you stand. */
+/**
+ * Name, radius and (for verified users) public or private; the circle is centred on where you stand. `sent` guards the
+ * submit: `isPending` flips only after a render, so a second tap in the same frame would make a second room.
+ */
 export function CreateRoomFeature() {
   const router = useRouter()
   const { profile } = useSession()
@@ -33,7 +36,6 @@ export function CreateRoomFeature() {
   const ready = loc.status === 'ready'
   const pending = create.isPending
 
-  // isPending flips only after a render; a second tap in the same frame would make a second room.
   const sent = useRef(false)
   const submit = () => {
     if (sent.current) return
@@ -59,7 +61,7 @@ export function CreateRoomFeature() {
         <PixelField
           editable={!pending}
           label="NAME"
-          maxLength={NAME_MAX}
+          maxLength={ROOM_LIMITS.maxNameLength}
           onChangeText={setName}
           placeholder="Friday meetup"
           value={name}

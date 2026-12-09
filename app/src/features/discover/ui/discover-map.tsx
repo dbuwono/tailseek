@@ -142,7 +142,13 @@ function RoomBadge({ count, inside }: { count: number; inside: boolean }) {
 
 /**
  * The whole Discover screen's map: live public rooms as their real circles on a night map. With no style it is just the
- * night background, so the overlays on top still work. The camera fits once per fix (and on recenter), never on a poll.
+ * night background, so the overlays on top still work. The camera fits when the first fix arrives (or the first rooms,
+ * with no fix), when the fix changes, and on recenter, never on a poll. A popup opening centres its room in the clear
+ * space above the sheet; closing does not move the camera. The first view comes from `getBounds`, so rooms load even
+ * with no fix and no rooms to fit to. Android fires the map press right after a marker press, so it is ignored for
+ * 400 ms. `Marker` has no zIndex and Android stacks native views by when they were added, so the `me` key re-adds that
+ * marker after the room badges whenever they change. Hidden from TalkBack on purpose: the room popup and the Explore
+ * page carry the same data.
  */
 export function DiscoverMap({
   fix,
@@ -194,37 +200,34 @@ export function DiscoverMap({
     [rooms, insideIds],
   )
 
-  // Fit when the first fix arrives (or the first rooms, with no fix), when the fix changes, and on recenter. Not on a poll.
   const bounds = viewBounds(fix, selected, rooms)
-  const latest = useRef(bounds)
+  const latest = useRef({ bounds, rooms, sheetHeight, top: padding.top })
   useEffect(() => {
-    latest.current = bounds
+    latest.current = { bounds, rooms, sheetHeight, top: padding.top }
   })
   const fitKey = fix ? `${fix.lat},${fix.lng}` : rooms.length > 0 ? 'rooms' : ''
   useEffect(() => {
-    if (!ready || !loaded || !latest.current) return
-    camera.current?.fitBounds(latest.current, {
+    if (!ready || !loaded || !latest.current.bounds) return
+    camera.current?.fitBounds(latest.current.bounds, {
       duration: 600,
       padding: { bottom: padding.bottom, left: 32, right: 32, top: padding.top },
     })
   }, [ready, loaded, fitKey, recenter, padding.bottom, padding.top])
 
-  // A popup opened: centre its room in the clear space above the sheet. Closing does not move the camera.
   useEffect(() => {
-    const room = rooms.find((r) => r.id === openId)
+    const { rooms: current, sheetHeight: bottom, top } = latest.current
+    const room = current.find((r) => r.id === openId)
     if (!room || !loaded) return
     camera.current?.easeTo({
       center: [room.lng, room.lat],
       duration: 400,
-      padding: { bottom: sheetHeight, left: 32, right: 32, top: padding.top },
+      padding: { bottom, left: 32, right: 32, top },
     })
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new open (or loading) moves the camera, not a poll
   }, [openId, loaded])
 
   if (!ready) return <View style={{ backgroundColor: PX.night, flex: 1 }} />
 
   return (
-    // ponytail: hidden from TalkBack on purpose; the room popup and the Explore page carry the same data.
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flex: 1 }}>
       <MapView
         attribution={false}
@@ -233,13 +236,11 @@ export function DiscoverMap({
         mapStyle={style.data}
         ref={map}
         onPress={() => {
-          // ponytail: Android fires the map press right after a marker press; ignore it for a moment
           if (Date.now() - selectedAt.current > 400) onClose()
         }}
         onDidFailLoadingMap={() => setFailed(true)}
         onDidFinishLoadingMap={() => {
           setLoaded(true)
-          // The first view, so rooms load even with no fix and no rooms to fit to.
           void map.current?.getBounds().then(regionChanged)
         }}
         onRegionDidChange={(e) => regionChanged(e.nativeEvent.bounds)}
@@ -277,7 +278,6 @@ export function DiscoverMap({
           </Marker>
         ))}
         {fix ? (
-          // ponytail: Marker has no zIndex; Android stacks native views by when they were added, so the key re-adds this one after the room badges whenever they change.
           <Marker
             id="me"
             key={`me-${rooms.map((r) => r.id).join()}`}

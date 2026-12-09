@@ -10,6 +10,7 @@ import { DiscoverMap } from '@/features/discover/ui/discover-map'
 import { PRESET_SHEET_HEIGHT, PresetSheet } from '@/features/discover/ui/preset-sheet'
 import { RoomSheet, SHEET_HEIGHT } from '@/features/discover/ui/room-sheet'
 import type { Bbox } from '@/features/discover/util/map-bbox'
+import { UNKNOWN_ACCURACY_M } from '@/features/discover/util/fix-accuracy'
 import { pickRoom } from '@/features/discover/util/pick-room'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelLogo } from '@/features/pixel/ui/pixel-art'
@@ -51,13 +52,12 @@ export function DiscoverFeature() {
   const [mapOffline, setMapOffline] = useState(false)
 
   usePublishFix(loc.fix, loc.accuracyM, loc.at)
-  // The join takes a more precise fix and shares it; the map judges "inside" on whichever is newest, as the server did.
   const shared = useSharedFix()
   const live = loc.status === 'ready' ? shared : null
   const fix = live?.fix ?? loc.fix
   const accuracyM = live?.accuracyM ?? loc.accuracyM
   const list = rooms.data?.rooms ?? []
-  const picked = fix ? pickRoom(list, fix, accuracyM ?? 0) : null
+  const picked = fix ? pickRoom(list, fix, accuracyM ?? UNKNOWN_ACCURACY_M) : null
   const insideIds = new Set(picked?.inside.map((r) => r.id))
   const distances = new Map(picked?.ranked.map((r) => [r.room.id, r.distanceM]))
 
@@ -67,7 +67,6 @@ export function DiscoverFeature() {
     insideRooms.length === 1 ? `You're inside ${insideRooms[0].name}` : `You're inside ${insideRooms.length} rooms`
   const truncated = rooms.data?.truncated === true
 
-  // A tap that would close or switch the sheet is ignored while a join runs; a new room opens on its room sheet.
   const select = (id: string) => {
     if (joinBusy) return
     setJoining(false)
@@ -200,7 +199,7 @@ export function DiscoverFeature() {
                 SEE ROOMS AROUND YOU
               </PixelText>
               <PixelText className="text-center" variant="small">
-                {"Used to check you're inside a room. Stays on your phone."}
+                {'Shared only when you join or create.'}
               </PixelText>
               <PixelButton
                 label={loc.status === 'blocked' ? 'OPEN SETTINGS' : 'ALLOW LOCATION'}

@@ -1,29 +1,34 @@
+import { useStore } from '@nanostores/react'
 import { useIsFocused } from 'expo-router'
 import type { LatLng, PublicRoom, PublicRoomsMapResponse, PublicRoomsResponse } from '@tailseek/sdk'
 import {
   type InfiniteData,
   type Query,
-  type QueryClient,
+  type QueryCache,
   keepPreviousData,
   useInfiniteQuery,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import { useEffect, useReducer } from 'react'
+import { atom } from 'nanostores'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 
 import { apiFetch } from '@/features/auth/data-access/api-fetch'
+import { UNKNOWN_ACCURACY_M } from '@/features/discover/util/fix-accuracy'
 import { newestFix } from '@/features/discover/util/newest-fix'
 import type { Bbox } from '@/features/discover/util/map-bbox'
 
 const POLL_MS = 30_000
 const PAGE_SIZE = 20
 export const EXPLORE_KEY = ['rooms', 'explore']
-const FIX_KEY = ['location-fix']
 
 /** `at`: when the request for this fix started; an older request never replaces a newer one. */
 export type SharedFix = { accuracyM: number; at: number; fix: LatLng }
 
-/** The live public rooms in the map view. It waits for the first bbox, and keeps the last rooms on screen while a pan loads. */
+/**
+ * The live public rooms in the map view. It waits for the first bbox, and keeps the last rooms on screen while a pan
+ * loads. It polls only while the screen is on top: tab screens stay attached in the background.
+ */
 export function useMapRooms(bbox: Bbox | null) {
   const focused = useIsFocused()
   return useQuery({
@@ -31,7 +36,6 @@ export function useMapRooms(bbox: Bbox | null) {
     placeholderData: keepPreviousData,
     queryFn: () => apiFetch<PublicRoomsMapResponse>(`/rooms/public?bbox=${bbox!.join(',')}`),
     queryKey: ['rooms', 'map', bbox],
-    // Poll only while the screen that reads it is on top: tab screens stay attached in the background.
     refetchInterval: focused ? POLL_MS : false,
     retry: false,
   })
@@ -49,15 +53,20 @@ export function useExploreRooms() {
   })
 }
 
+const latestMapRooms = (cache: QueryCache) =>
+  cache
+    .findAll({ queryKey: ['rooms', 'map'] })
+    .reduce<Query | null>((best, q) => (q.state.dataUpdatedAt > (best?.state.dataUpdatedAt ?? 0) ? q : best), null)
+    ?.state.data as PublicRoomsMapResponse | undefined
+
 /** The rooms of the map view loaded last, so Explore can pin the ones you are inside. It follows the cache: a poll or a refresh updates it. */
 export function useCachedMapRooms(): PublicRoom[] {
   const cache = useQueryClient().getQueryCache()
-  const [, bump] = useReducer((n: number) => n + 1, 0)
-  useEffect(() => cache.subscribe((event) => event.query.queryKey[1] === 'map' && bump()), [cache])
-  const latest = cache
-    .findAll({ queryKey: ['rooms', 'map'] })
-    .reduce<Query | null>((best, q) => (q.state.dataUpdatedAt > (best?.state.dataUpdatedAt ?? 0) ? q : best), null)
-  return (latest?.state.data as PublicRoomsMapResponse | undefined)?.rooms ?? []
+  const subscribe = useCallback(
+    (notify: () => void) => cache.subscribe((event) => event.query.queryKey[1] === 'map' && notify()),
+    [cache],
+  )
+  return useSyncExternalStore(subscribe, () => latestMapRooms(cache))?.rooms ?? []
 }
 
 /** Pull-to-refresh on Explore: back to page one, and the pinned map rooms are read again too. */
@@ -73,26 +82,26 @@ export function useRefreshExplore(refetch: () => unknown) {
   }
 }
 
-/** Discover owns the one location fix; it hands it to Explore through the query cache, in memory only. */
+/** The one location fix, in memory only: the map, Explore and the sheets judge "inside" on the same one. */
+const $fix = atom<SharedFix | null>(null)
+
+/** Discover owns the location fix; it hands it to Explore through the shared fix. */
 export function usePublishFix(fix: LatLng | undefined, accuracyM: number | undefined, at: number | undefined) {
-  const client = useQueryClient()
   useEffect(() => {
-    if (fix) publishFix(client, { accuracyM: accuracyM ?? 0, at: at ?? Date.now(), fix })
-  }, [client, fix, accuracyM, at])
+    if (fix) publishFix({ accuracyM: accuracyM ?? UNKNOWN_ACCURACY_M, at: at ?? Date.now(), fix })
+  }, [fix, accuracyM, at])
 }
 
-/** Puts a fix in the shared in-memory slot, so the map, Explore and the sheets judge "inside" on the same one. */
-export function publishFix(client: QueryClient, next: SharedFix) {
-  client.setQueryData<SharedFix | null>(FIX_KEY, (current) => newestFix(current, next))
+/** Puts a fix in the shared slot; an older request never replaces a newer one. */
+export function publishFix(next: SharedFix) {
+  $fix.set(newestFix($fix.get(), next))
+}
+
+/** Drops the held fix; the app calls it when the session ends, so the next user never sees it. */
+export function clearFix() {
+  $fix.set(null)
 }
 
 export function useSharedFix(): SharedFix | null {
-  return useQuery<SharedFix | null>({
-    enabled: false,
-    gcTime: Infinity, // nothing observes it while Explore is closed; it must outlive the 5 minute default
-    initialData: null,
-    queryFn: () => null,
-    queryKey: FIX_KEY,
-    staleTime: Infinity,
-  }).data
+  return useStore($fix)
 }

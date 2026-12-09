@@ -1,9 +1,9 @@
 import * as Location from 'expo-location'
-import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { AppState } from 'react-native'
 
 import { publishFix } from '@/features/discover/data-access/use-public-rooms'
+import { fixAccuracy } from '@/features/discover/util/fix-accuracy'
 
 const WATCH_MS = 10_000
 const WATCH_METERS = 10
@@ -13,7 +13,6 @@ const WATCH_METERS = 10
  * fresh. It never asks for permission, never runs in the background, and the position stays on the phone.
  */
 export function usePresence() {
-  const client = useQueryClient()
   useEffect(() => {
     let live = true
     let watch: Location.LocationSubscription | null = null
@@ -29,8 +28,8 @@ export function usePresence() {
         const sub = await Location.watchPositionAsync(
           { accuracy: Location.Accuracy.High, distanceInterval: WATCH_METERS, timeInterval: WATCH_MS },
           ({ coords }) =>
-            publishFix(client, {
-              accuracyM: coords.accuracy ?? 9999,
+            publishFix({
+              accuracyM: fixAccuracy(coords.accuracy),
               at: Date.now(),
               fix: { lat: coords.latitude, lng: coords.longitude },
             }),
@@ -51,5 +50,5 @@ export function usePresence() {
       sub.remove()
       stop()
     }
-  }, [client])
+  }, [])
 }
