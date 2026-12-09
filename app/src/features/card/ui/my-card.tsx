@@ -33,7 +33,7 @@ export function MyCard() {
     <PixelPanel>
       <View className="gap-3 p-3">
         <PixelText variant="label">MY CARD</PixelText>
-        {pending ? <PixelText>Reading your wallet…</PixelText> : null}
+        {pending ? <PixelText>Reading wallet…</PixelText> : null}
         {isError && !data ? (
           <>
             <PixelText>{"Couldn't load your card."}</PixelText>
@@ -92,7 +92,7 @@ export function MyCard() {
               </View>
             ) : null}
             {data.metricsStatus === 'partial' ? (
-              <PixelText variant="small">Some numbers are missing. They fill in later.</PixelText>
+              <PixelText variant="small">Some numbers still loading.</PixelText>
             ) : null}
             <CoingeckoAttribution />
           </>

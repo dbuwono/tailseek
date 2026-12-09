@@ -42,10 +42,8 @@ export function DeleteAccount() {
     <View className="gap-2">
       {confirming ? (
         <>
-          <PixelText>
-            Your profile, waves, handshakes, badges and the reports and blocks you made are deleted. Rooms you host
-            close. This cannot be undone.
-          </PixelText>
+          <PixelText>Deletes everything you have here.</PixelText>
+          <PixelText variant="small">{"Can't be undone."}</PixelText>
           <PixelButton label="DELETE" loading={busy} onPress={() => void remove()} variant="danger" />
           <PixelButton disabled={busy} label="CANCEL" onPress={() => setConfirming(false)} variant="secondary" />
         </>
@@ -53,7 +51,7 @@ export function DeleteAccount() {
         <PixelButton label="DELETE ACCOUNT" onPress={() => setConfirming(true)} variant="danger" />
       )}
       <View accessibilityLiveRegion="polite">
-        {failed ? <PixelText variant="small">Could not delete the account. Try again.</PixelText> : null}
+        {failed ? <PixelText variant="small">Delete failed. Try again.</PixelText> : null}
       </View>
     </View>
   )

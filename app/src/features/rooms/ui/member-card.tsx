@@ -85,7 +85,7 @@ export function MemberCard({ address, cached, onClose, roomId, waves }: Props) {
                   <PixelIcon color={PX.cream} name="close" />
                 </Pressable>
               </View>
-              {gone ? <PixelText variant="small">This member is not visible anymore.</PixelText> : null}
+              {gone ? <PixelText variant="small">Member no longer visible.</PixelText> : null}
               {m ? (
                 <>
                   <View className="flex-row gap-2">

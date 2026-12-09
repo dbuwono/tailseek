@@ -65,7 +65,7 @@ export function SafetyActions({ address, name, onBlocked, roomId }: Props) {
               multiline
               numberOfLines={5}
               onChangeText={setReason}
-              placeholder="Tell us what is wrong"
+              placeholder="What happened?"
               placeholderTextColor={PX.dim}
               selectionColor={PX.amber}
               style={{ minHeight: 112, textAlignVertical: 'top' }}
@@ -89,7 +89,7 @@ export function SafetyActions({ address, name, onBlocked, roomId }: Props) {
       ) : null}
       {step === 'block' ? (
         <View className="gap-2">
-          <PixelText>{`Block ${name}? You stop seeing each other. This cannot be undone.`}</PixelText>
+          <PixelText>{`Block ${name}? Can't be undone.`}</PixelText>
           <View className="flex-row gap-2">
             <PixelButton label="BLOCK" loading={block.isPending} onPress={() => block.mutate()} variant="danger" />
             <PixelButton label="CANCEL" onPress={() => setStep('idle')} variant="secondary" />
@@ -97,9 +97,9 @@ export function SafetyActions({ address, name, onBlocked, roomId }: Props) {
         </View>
       ) : null}
       <View accessibilityLiveRegion="polite">
-        {report.isSuccess ? <PixelText variant="small">Thanks. We got your report.</PixelText> : null}
-        {report.isError ? <PixelText variant="small">Could not send the report. Try again.</PixelText> : null}
-        {block.isError ? <PixelText variant="small">Could not block. Try again.</PixelText> : null}
+        {report.isSuccess ? <PixelText variant="small">Report sent.</PixelText> : null}
+        {report.isError ? <PixelText variant="small">Send failed. Try again.</PixelText> : null}
+        {block.isError ? <PixelText variant="small">Block failed. Try again.</PixelText> : null}
       </View>
     </View>
   )
