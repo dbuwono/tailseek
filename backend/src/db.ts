@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 /**
- * The tables of the spec (v0.2 section 6.3) plus `badges`. Room centers are nullable because the backend deletes them
+ * The tables of the spec (v0.2 section 6.3) plus `badges` and `quest_credits`. Room centers are nullable because the backend deletes them
  * when a room closes. No table holds a member position, a photo or an exact balance. `wallet_metrics_cache` holds
  * per token only shares and metrics; its two USD sums (the value and the unrealized PnL of the tokens with a PnL row)
  * feed the room PnL. The two cache indexes serve the delete of old rows on each write.
@@ -99,6 +99,14 @@ create table if not exists token_cache (
   expires_at text not null
 );
 create index if not exists token_cache_expires_at on token_cache (expires_at);
+create table if not exists quest_credits (
+  profile_id text not null references profiles (id) on delete cascade,
+  room_id text not null,
+  quest_id text not null,
+  other_profile_id text not null,
+  created_at text not null,
+  primary key (profile_id, room_id, quest_id, other_profile_id)
+);
 create table if not exists badges (
   profile_id text not null references profiles (id) on delete cascade,
   badge_id text not null,

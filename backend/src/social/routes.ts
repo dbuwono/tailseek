@@ -14,6 +14,7 @@ import { Hono, type Context } from 'hono'
 import type { Deps } from '../app'
 import { requireSession, type AuthEnv } from '../auth/sessions'
 import { fail, iso, readJson } from '../http'
+import { createQuests } from '../quests/quests'
 import { handshakeMemo, type MemoResult } from './memo'
 
 /** A wave as stored. `declined` stays in the database only: its sender sees it as `pending` until it expires. */
@@ -70,7 +71,9 @@ const MEMO_FAILURES: Record<
  * check, and a block made during the read still stops the confirm. Ceiling: each confirm makes one devnet RPC call,
  * under the rate limit of 120 requests a minute per profile only.
  */
-export function socialRoutes({ db, now, live, hub, memos }: Deps) {
+export function socialRoutes(deps: Deps) {
+  const { db, now, live, hub, memos } = deps
+  const quests = createQuests(deps)
   const app = new Hono<AuthEnv>()
   const session = requireSession(db, now)
   const since = () => iso(now() - WAVE_TTL_MS)
@@ -276,9 +279,13 @@ export function socialRoutes({ db, now, live, hub, memos }: Deps) {
     if (used()) return fail(c, 409, 'tx_used', 'This transaction already counted for a handshake.')
     const other = column === 'signature_a' ? row.signature_b : row.signature_a
     const status = other !== null ? 'complete' : 'waiting'
-    db.run(`update handshakes set ${column} = ?, status = ? where id = ?`, [signature, status, row.id])
+    const notes = db.transaction(() => {
+      db.run(`update handshakes set ${column} = ?, status = ? where id = ?`, [signature, status, row.id])
+      return status === 'complete' ? quests.onHandshake(row) : []
+    })()
     for (const profileId of [row.profile_a, row.profile_b])
       if (profileId) hub.send(profileId, { t: 'handshake', handshakeId: row.id, status })
+    for (const { profileId, message } of notes) hub.send(profileId, message)
     return c.json({ status } satisfies ConfirmHandshakeResponse)
   })
 
