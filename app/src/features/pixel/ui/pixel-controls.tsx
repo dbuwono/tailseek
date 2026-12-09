@@ -1,6 +1,7 @@
 import { Pressable, View } from 'react-native'
 
 import { PixelIcon } from '@/features/pixel/ui/pixel-art'
+import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
 
@@ -82,7 +83,88 @@ export function PixelCheckbox({
   )
 }
 
-/** A few mutually exclusive options in one bar (Nearby / Same bag / All). */
+type PixelOptionProps = {
+  accessibilityLabel?: string
+  disabled?: boolean
+  /** Share a row equally with the other options. */
+  fill?: boolean
+  label: string
+  /** A short line under the label, for options that need explaining (presets). */
+  line?: string
+  onPress: () => void
+  /** `radio` shows a square that fills when picked; `tab` shows the tab bar's underline. */
+  role?: 'radio' | 'tab'
+  selected: boolean
+}
+
+/** One selectable cell: radius chips, presets and tabs. Picked is magenta-edged, raised, and marked by more than colour. */
+export function PixelOption({
+  accessibilityLabel,
+  disabled,
+  fill,
+  label,
+  line,
+  onPress,
+  role = 'radio',
+  selected,
+}: PixelOptionProps) {
+  const tab = role === 'tab'
+  return (
+    <Pressable
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityRole={role}
+      accessibilityState={tab ? { disabled, selected } : { checked: selected, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={fill ? { flex: 1 } : undefined}
+    >
+      <PixelPanel edge={selected ? PX.magenta : PX.edge} fill={selected ? PX.raised : PX.panel}>
+        <View
+          style={{
+            alignItems: line ? 'flex-start' : 'center',
+            gap: 4,
+            justifyContent: 'center',
+            minHeight: 38,
+            paddingHorizontal: line ? 10 : 4,
+            paddingVertical: line ? 10 : 0,
+          }}
+        >
+          <View className="flex-row items-center" style={{ gap: 6 }}>
+            {tab ? null : (
+              <View
+                style={{ borderColor: selected ? PX.amber : PX.dim, borderWidth: 2, height: 10, padding: 1, width: 10 }}
+              >
+                {selected ? <View style={{ backgroundColor: PX.amber, flex: 1 }} /> : null}
+              </View>
+            )}
+            <PixelText
+              numberOfLines={1}
+              style={{ color: selected ? (tab ? PX.cream : PX.amber) : PX.lavender, fontSize: line ? 11 : 10 }}
+              variant="button"
+            >
+              {label}
+            </PixelText>
+          </View>
+          {line ? <PixelText variant="small">{line}</PixelText> : null}
+        </View>
+        {tab && selected ? (
+          <View
+            style={{
+              backgroundImage: `linear-gradient(90deg, ${PX.amber}, ${PX.magenta})`,
+              bottom: 0,
+              height: 3,
+              left: 6,
+              position: 'absolute',
+              right: 6,
+            }}
+          />
+        ) : null}
+      </PixelPanel>
+    </Pressable>
+  )
+}
+
+/** A few mutually exclusive options in one bar (Radar / Stats / Quests): equal-width tabs across the row. */
 export function PixelSegmented<T extends string>({
   onChange,
   options,
@@ -93,33 +175,17 @@ export function PixelSegmented<T extends string>({
   value: T
 }) {
   return (
-    <View
-      accessibilityRole="tablist"
-      style={{ backgroundColor: PX.sunk, boxShadow: edge(PX.edge, 3), flexDirection: 'row', gap: 3, padding: 3 }}
-    >
-      {options.map((o) => {
-        const on = o.value === value
-        return (
-          <Pressable
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            key={o.value}
-            onPress={() => onChange(o.value)}
-            style={{
-              alignItems: 'center',
-              backgroundColor: on ? PX.raised : 'transparent',
-              boxShadow: on ? `inset 0 2px 0 0 ${PX.edgeLight}, inset 0 -2px 0 0 ${PX.orange}` : undefined,
-              flex: 1,
-              height: 38,
-              justifyContent: 'center',
-            }}
-          >
-            <PixelText style={{ color: on ? PX.cream : PX.lavender, fontSize: 11 }} variant="button">
-              {o.label}
-            </PixelText>
-          </Pressable>
-        )
-      })}
+    <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: 8 }}>
+      {options.map((o) => (
+        <PixelOption
+          fill
+          key={o.value}
+          label={o.label}
+          onPress={() => onChange(o.value)}
+          role="tab"
+          selected={o.value === value}
+        />
+      ))}
     </View>
   )
 }

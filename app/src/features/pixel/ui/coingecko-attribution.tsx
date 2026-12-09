@@ -1,18 +1,13 @@
-import { Linking, Pressable } from 'react-native'
+import { Linking } from 'react-native'
 
-import { PixelText } from '@/features/pixel/ui/pixel-text'
+import { PixelLink } from '@/features/pixel/ui/pixel-link'
 
 /** The attribution Coingecko asks for next to its data; it opens their API page. */
 export function CoingeckoAttribution() {
   return (
-    <Pressable
-      accessibilityRole="link"
-      hitSlop={{ bottom: 12, top: 12 }}
+    <PixelLink
+      label="Powered by Coingecko API"
       onPress={() => void Linking.openURL('https://www.coingecko.com/en/api/')}
-    >
-      <PixelText style={{ textDecorationLine: 'underline' }} variant="small">
-        Powered by Coingecko API
-      </PixelText>
-    </Pressable>
+    />
   )
 }
