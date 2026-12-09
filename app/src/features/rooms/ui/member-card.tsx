@@ -69,17 +69,19 @@ export function MemberCard({ address, cached, onClose, roomId, waves }: Props) {
   })
   const gone = error instanceof ApiError && (error.code === 'not_found' || error.code === 'forbidden')
   const m = gone ? undefined : data
+  const met = waves.stateOf(address)
+  const name = met.kind === 'accepted' ? memberName(met.contact) : m ? memberName(m) : 'Member'
   return (
     <Modal animationType="slide" onRequestClose={onClose} transparent visible>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <Pressable accessibilityLabel="Close" onPress={onClose} style={{ backgroundColor: '#0006', flex: 1 }} />
         <View style={{ maxHeight: '75%' }}>
-          <PixelPanel fill={`${PX.panel}F2`}>
+          <PixelPanel fill={PX.panel}>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12, padding: 16 }}>
               <View className="flex-row items-center gap-3">
                 {m ? <PixelAvatar seed={m.address} size={48} /> : null}
                 <PixelText className="flex-1" numberOfLines={1} variant="title">
-                  {m ? memberName(m) : 'Member'}
+                  {name}
                 </PixelText>
                 <Pressable accessibilityLabel="Close" accessibilityRole="button" hitSlop={12} onPress={onClose}>
                   <PixelIcon color={PX.cream} name="close" />
@@ -98,7 +100,7 @@ export function MemberCard({ address, cached, onClose, roomId, waves }: Props) {
                   ))}
                   {m.holdings.length > 0 ? <CoingeckoAttribution /> : null}
                   <WaveSection address={address} waves={waves} />
-                  <SafetyActions address={address} name={memberName(m)} onBlocked={onClose} roomId={roomId} />
+                  <SafetyActions address={address} name={name} onBlocked={onClose} roomId={roomId} />
                 </>
               ) : null}
             </ScrollView>
