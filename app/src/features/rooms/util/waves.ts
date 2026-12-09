@@ -77,6 +77,6 @@ export function metContacts(waves: RoomWave[]): Contact[] {
 export function waveErrorMessage(code: string | undefined): string {
   if (code === 'too_many_waves') return '5 waves open. Wait for a reply.'
   if (code === 'forbidden') return 'Switch to Social to wave.'
-  if (code === 'not_found') return 'Member left view.'
+  if (code === 'not_found') return 'Member not visible.'
   return 'Could not wave. Try again.'
 }
