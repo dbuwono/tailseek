@@ -9,6 +9,12 @@ const AUTHORIZATION_FAILED = -1
 /** Codes after which the cached signature is useless: the next tap signs a fresh transaction. */
 export const DROP_SIGNATURE_CODES = ['wrong_signer', 'tx_used', 'bad_request']
 
+/** A failed refresh worth trying again on a later mount: the network or devnet did not answer. */
+export const isTransientError = (error: unknown): boolean => {
+  const { code } = (error ?? {}) as { code?: unknown }
+  return code === 'network' || code === 'upstream_error'
+}
+
 /** The wallet session dropped, which can happen after the wallet already sent the transaction. */
 export function isSessionClosed(error: unknown): boolean {
   const { code, name } = (error ?? {}) as { code?: unknown; name?: unknown }

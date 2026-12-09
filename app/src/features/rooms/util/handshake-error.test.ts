@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { CONFIRM_RETRY_MS, handshakeErrorMessage, isSessionClosed, NOT_ON_DEVNET } from './handshake-error.ts'
+import {
+  CONFIRM_RETRY_MS,
+  handshakeErrorMessage,
+  isSessionClosed,
+  isTransientError,
+  NOT_ON_DEVNET,
+} from './handshake-error.ts'
 
 const err = (message: string, code?: unknown) => Object.assign(new Error(message), { code })
 
@@ -35,4 +41,12 @@ test('a closed wallet session is told by name and code', () => {
   assert.equal(isSessionClosed(closed), true)
   assert.equal(isSessionClosed(err('x', 'ERROR_SESSION_CLOSED')), false)
   assert.equal(isSessionClosed(null), false)
+})
+
+test('only a network or devnet failure is worth another refresh', () => {
+  assert.equal(isTransientError(err('x', 'network')), true)
+  assert.equal(isTransientError(err('x', 'upstream_error')), true)
+  assert.equal(isTransientError(err(NOT_ON_DEVNET, 'tx_not_found')), false)
+  assert.equal(isTransientError(err('x', 'not_found')), false)
+  assert.equal(isTransientError(undefined), false)
 })

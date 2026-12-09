@@ -5,6 +5,7 @@ import { createMMKV } from 'react-native-mmkv'
 
 import { ApiError, apiFetch } from '@/features/auth/data-access/api-fetch'
 import { APP_STORAGE_ID } from '@/features/cluster/data-access/create-cluster-props'
+import { clearHandshakes } from '@/features/rooms/data-access/handshake-store'
 import { clearJoined } from '@/features/rooms/data-access/joined-store'
 import { createMmkvCache } from '@/features/cluster/data-access/mmkv-cache'
 
@@ -64,6 +65,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
     else {
       sessionCache.clear()
       clearJoined()
+      clearHandshakes()
     }
     setState(next)
   }
