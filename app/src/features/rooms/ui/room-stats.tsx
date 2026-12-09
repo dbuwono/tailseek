@@ -28,7 +28,7 @@ export function RoomStats({ aggregates, status }: { aggregates: Aggregates; stat
       <Block title="MEMBERS">
         <View className="flex-row gap-2">
           <PixelChip label={`${memberCount} inside`.toUpperCase()} />
-          <PixelChip label={`${ghostCount} ghosts`.toUpperCase()} tone="violet" />
+          <PixelChip label={`${ghostCount} ${ghostCount === 1 ? 'ghost' : 'ghosts'}`.toUpperCase()} tone="violet" />
         </View>
       </Block>
       <Block title="SHARED BAG">

@@ -37,7 +37,7 @@ export function MeetingModal({ meeting, onClose }: { meeting: Meeting; onClose: 
         onPress={onClose}
         style={{ backgroundColor: '#0006', flex: 1 }}
       />
-      <PixelPanel accent={PX.green} fill={`${PX.panel}F2`}>
+      <PixelPanel accent={PX.green} fill={PX.panel}>
         <View className="gap-3 p-4" style={{ paddingBottom: 16 + insets.bottom }}>
           <PixelText accessibilityRole="header" variant="title">{`You and ${memberName(contact)} can meet`}</PixelText>
           <MeetingDetails contact={contact}>
