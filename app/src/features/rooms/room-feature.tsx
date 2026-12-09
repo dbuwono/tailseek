@@ -12,6 +12,8 @@ import { PixelChip } from '@/features/pixel/ui/pixel-chip'
 import { PixelIcon } from '@/features/pixel/ui/pixel-art'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
+import { PixelToast } from '@/features/pixel/ui/pixel-toast'
+import { useBadgeToast, useRoomLeaderboard, useRoomQuests } from '@/features/rooms/data-access/use-room-quests'
 import { usePresence } from '@/features/rooms/data-access/use-presence'
 import { useRoomWaves } from '@/features/rooms/data-access/use-room-waves'
 import { IncomingWave } from '@/features/rooms/ui/incoming-wave'
@@ -22,6 +24,7 @@ import { ApiError } from '@/features/auth/data-access/api-fetch'
 import { useRoomSocket } from '@/features/rooms/data-access/use-room-socket'
 import { MemberCard } from '@/features/rooms/ui/member-card'
 import { RoomRadar } from '@/features/rooms/ui/room-radar'
+import { RoomQuests } from '@/features/rooms/ui/room-quests'
 import { RoomStats } from '@/features/rooms/ui/room-stats'
 import { readHosted } from '@/features/rooms/data-access/hosted-store'
 import { formatClosesIn } from '@/features/rooms/format-closes-in'
@@ -57,9 +60,12 @@ export function RoomFeature() {
   })
 
   usePresence()
-  const { room: state } = useRoomSocket(id)
+  const badge = useBadgeToast(id)
+  const { room: state } = useRoomSocket(id, badge.onQuest)
+  const quests = useRoomQuests(id, state.status)
+  const leaders = useRoomLeaderboard(id, state.status)
   const waves = useRoomWaves(id, state.status)
-  const [tab, setTab] = useState<'radar' | 'stats'>('radar')
+  const [tab, setTab] = useState<'quests' | 'radar' | 'stats'>('radar')
   const [selected, setSelected] = useState<string | null>(null)
 
   const top = waves.incoming[0]?.waveId
@@ -108,7 +114,7 @@ export function RoomFeature() {
         </View>
       </View>
       <View className="flex-row gap-2 px-4 pb-2">
-        {(['radar', 'stats'] as const).map((t) => (
+        {(['radar', 'stats', 'quests'] as const).map((t) => (
           <Pressable
             accessibilityLabel={t.toUpperCase()}
             accessibilityRole="tab"
@@ -133,8 +139,10 @@ export function RoomFeature() {
             />
             <RoomMet contacts={metContacts(waves.waves)} />
           </>
-        ) : (
+        ) : tab === 'stats' ? (
           <RoomStats aggregates={state.aggregates} status={state.status} />
+        ) : (
+          <RoomQuests leaders={leaders.data?.handshakes} me={waves.me} quests={quests.data} />
         )}
       </ScrollView>
       {selected ? (
@@ -145,6 +153,11 @@ export function RoomFeature() {
           roomId={id}
           waves={waves}
         />
+      ) : null}
+      {badge.text ? (
+        <View style={{ paddingHorizontal: 12 }}>
+          <PixelToast text={badge.text} title="BADGE" tone="success" />
+        </View>
       ) : null}
       {waves.meeting ? <MeetingModal meeting={waves.meeting} onClose={waves.dismissMeeting} /> : null}
       {/* The tab bar below already keeps clear of the system bar, so only a margin is needed here. */}

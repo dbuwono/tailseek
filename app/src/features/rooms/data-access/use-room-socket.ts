@@ -3,6 +3,7 @@ import {
   type RoomWave,
   type Aggregates,
   type JoinResponse,
+  type Quest,
   type VisibleMember,
   type WsClientMessage,
   type WsServerMessage,
@@ -19,6 +20,7 @@ import { FixUnavailableError } from '@/features/discover/util/join-failure-messa
 import { type SharedFix, useSharedFix } from '@/features/discover/data-access/use-public-rooms'
 import { walkedOut } from '@/features/rooms/util/presence'
 import { backoffMs } from '@/features/rooms/util/radar'
+import { applyQuest } from '@/features/rooms/util/quests'
 import { applyAccepted, applyWave } from '@/features/rooms/util/waves'
 
 const HEARTBEAT_MS = 30_000
@@ -75,10 +77,13 @@ function insideNow(fix: SharedFix | null, room: JoinResponse['room']): boolean {
 
 /**
  * The live room over the WebSocket: replaces aggregates and members from `room` messages (also written to
- * `['room', id]`), writes `wave` and `wave_accepted` into `['waves', id]` and `handshake` into `['handshake', waveId]`, keeps pins and the Room Pulse, sends the heartbeat, reconnects with backoff, and rejoins once when
+ * `['room', id]`), writes `wave` and `wave_accepted` into `['waves', id]` and `handshake` into `['handshake', waveId]`, `quest` into `['quests', id]`, keeps pins and the Room Pulse, sends the heartbeat, reconnects with backoff, and rejoins once when
  * the server timed this member out while it is still inside.
  */
-export function useRoomSocket(roomId: string): { room: RoomState; send: (msg: WsClientMessage) => void } {
+export function useRoomSocket(
+  roomId: string,
+  onQuest?: (quest: Quest | undefined, progress: number) => void,
+): { room: RoomState; send: (msg: WsClientMessage) => void } {
   const client = useQueryClient()
   const { authFetch, session, setSession } = useSession()
   const token = session?.token ?? null
@@ -92,9 +97,9 @@ export function useRoomSocket(roomId: string): { room: RoomState; send: (msg: Ws
   const [ended, setEnded] = useState<RoomState['ended']>(null)
   const socket = useRef<WebSocket | null>(null)
   const sharedFix = useSharedFix()
-  const latest = useRef({ authFetch, fix: sharedFix, session, setSession })
+  const latest = useRef({ authFetch, fix: sharedFix, onQuest, session, setSession })
   useEffect(() => {
-    latest.current = { authFetch, fix: sharedFix, session, setSession }
+    latest.current = { authFetch, fix: sharedFix, onQuest, session, setSession }
   })
   const present = data !== undefined
   const beatNow = useRef<() => void>(() => {})
@@ -191,7 +196,20 @@ export function useRoomSocket(roomId: string): { room: RoomState; send: (msg: Ws
           client.setQueriesData<HandshakeData | null>({ queryKey: ['handshake'] }, (prev) =>
             prev?.handshakeId === msg.handshakeId ? keepComplete(prev, { ...prev, status: msg.status }) : prev,
           )
+          void client.invalidateQueries({ queryKey: ['leaderboard'] })
           break
+        case 'quest': {
+          if (msg.roomId !== roomId) break
+          const prev = client.getQueryData<Quest[]>(['quests', roomId])
+          if (prev) {
+            client.setQueryData<Quest[]>(['quests', roomId], applyQuest(prev, msg.questId, msg.progress))
+          } else void client.invalidateQueries({ queryKey: ['quests', roomId] })
+          latest.current.onQuest?.(
+            prev?.find((q) => q.id === msg.questId),
+            msg.progress,
+          )
+          break
+        }
         case 'removed': {
           if (msg.roomId !== roomId) break
           const room = cached()?.room
