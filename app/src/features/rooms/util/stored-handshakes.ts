@@ -26,3 +26,9 @@ export function withHandshake(
   const { [waveId]: _old, ...rest } = owned(stored, address)
   return { address, waves: handshake ? { ...rest, [waveId]: handshake } : rest }
 }
+
+/** Whether the stored handshake already equals `handshake`, so there is nothing to write. */
+export const sameHandshake = (a: Stored | null | undefined, b: Stored | null | undefined): boolean =>
+  (a?.handshakeId ?? null) === (b?.handshakeId ?? null) &&
+  (a?.signature ?? null) === (b?.signature ?? null) &&
+  (a?.status ?? null) === (b?.status ?? null)

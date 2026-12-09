@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { seedHandshake, withHandshake } from './stored-handshakes.ts'
+import { sameHandshake, seedHandshake, withHandshake } from './stored-handshakes.ts'
 
 const h = { handshakeId: 'h1', signature: 'sig', status: 'waiting' as const }
 
@@ -25,4 +25,11 @@ test('keeps other waves, replaces another account, drops on null', () => {
   assert.equal(seedHandshake(two, 'me', 'w2')?.status, 'complete')
   assert.equal(seedHandshake(withHandshake(two, 'you', 'w3', h), 'me', 'w1'), undefined)
   assert.equal(seedHandshake(withHandshake(two, 'me', 'w1', null), 'me', 'w1'), undefined)
+})
+
+test('same handshake: equal fields, or both nothing', () => {
+  assert.equal(sameHandshake(h, { ...h }), true)
+  assert.equal(sameHandshake(null, undefined), true)
+  assert.equal(sameHandshake(h, { ...h, status: 'complete' }), false)
+  assert.equal(sameHandshake(h, null), false)
 })
