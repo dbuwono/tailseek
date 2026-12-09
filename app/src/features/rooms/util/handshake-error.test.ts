@@ -6,7 +6,9 @@ import {
   handshakeErrorMessage,
   isTransientError,
   mayHaveSent,
+  memoStep,
   NOT_ON_DEVNET,
+  STILL_CHECKING,
   WALLET_NOT_SENT,
   WALLET_TIMED_OUT,
 } from './handshake-error.ts'
@@ -38,19 +40,35 @@ test('the confirm retries wait 2, 4 and 8 seconds', () => {
 test('a wallet timeout says so, not failed', () => {
   assert.equal(handshakeErrorMessage(err('x', 'Timed out waiting for response')), WALLET_TIMED_OUT)
   assert.equal(handshakeErrorMessage(err('x', 'Timed out waiting for local association to be ready')), WALLET_TIMED_OUT)
-  assert.equal(handshakeErrorMessage(err('x', 'ERROR_SESSION_TIMEOUT')), WALLET_TIMED_OUT)
+  assert.equal(handshakeErrorMessage(err('x', 'Failed to end session')), WALLET_TIMED_OUT)
 })
 
-test('a wallet that dropped or did not submit says it did not send', () => {
+test('only a wallet that did not submit says it did not send', () => {
   assert.equal(handshakeErrorMessage(err('x', -4)), WALLET_NOT_SENT)
-  assert.equal(handshakeErrorMessage(err('x', 'ERROR_SESSION_CLOSED')), WALLET_NOT_SENT)
-  assert.equal(handshakeErrorMessage(err('x', 'Failed to end session')), WALLET_NOT_SENT)
+  assert.equal(handshakeErrorMessage(err(STILL_CHECKING)), STILL_CHECKING)
+})
+
+test('backing out of the wallet is a cancel', () => {
+  assert.equal(
+    handshakeErrorMessage(err('x', 'Session not established: Local association cancelled by user')),
+    'Signing cancelled.',
+  )
+})
+
+test('a memo is signed again only once its earlier send can no longer land', () => {
+  assert.equal(memoStep({ found: false }), 'sign')
+  assert.equal(memoStep({ found: true }), 'found')
+  assert.equal(memoStep({ blockHeight: 200n, found: true, lastValidBlockHeight: 150n }), 'found')
+  assert.equal(memoStep({ blockHeight: 100n, found: false, lastValidBlockHeight: 150n }), 'wait')
+  assert.equal(memoStep({ blockHeight: 150n, found: false, lastValidBlockHeight: 150n }), 'wait')
+  assert.equal(memoStep({ found: false, lastValidBlockHeight: 150n }), 'wait')
+  assert.equal(memoStep({ blockHeight: 151n, found: false, lastValidBlockHeight: 150n }), 'sign')
 })
 
 test('only failures that can follow a send are looked up on devnet', () => {
   assert.equal(mayHaveSent(err('x', 'Timed out waiting for response')), true)
   assert.equal(mayHaveSent(err('x', 'Failed to end session')), true)
-  assert.equal(mayHaveSent(err('x', 'ERROR_SESSION_CLOSED')), true)
+  assert.equal(mayHaveSent(err('x', 'ERROR_SESSION_CLOSED')), false)
   assert.equal(mayHaveSent(err('x', -4)), true)
   assert.equal(mayHaveSent(err('x', 'Timed out waiting for local association to be ready')), false)
   assert.equal(mayHaveSent(err('x', -3)), false)

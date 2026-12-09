@@ -5,6 +5,7 @@ export const NOT_ON_DEVNET = 'The transaction is not on devnet yet. Try again in
 
 export const WALLET_TIMED_OUT = 'Wallet timed out. Try again.'
 export const WALLET_NOT_SENT = 'Wallet did not send it. Try again.'
+export const STILL_CHECKING = 'Still checking. Try again in a minute.'
 
 const NOT_SIGNED = -3
 const AUTHORIZATION_FAILED = -1
@@ -16,11 +17,14 @@ const NOT_SUBMITTED = -4
  */
 const ANSWER_TIMEOUT = 'Timed out waiting for response'
 const ASSOCIATION_TIMEOUT = 'Timed out waiting for local association to be ready'
+const ASSOCIATION_CANCELLED = 'Session not established: Local association cancelled by user'
 const END_SESSION_FAILED = 'Failed to end session'
 
 /** Failures that can come after the wallet already sent the transaction. */
-const MAY_HAVE_SENT: unknown[] = [ANSWER_TIMEOUT, END_SESSION_FAILED, 'ERROR_SESSION_CLOSED', NOT_SUBMITTED]
-const TIMED_OUT: unknown[] = [ANSWER_TIMEOUT, ASSOCIATION_TIMEOUT, 'ERROR_SESSION_TIMEOUT']
+const MAY_HAVE_SENT: unknown[] = [ANSWER_TIMEOUT, END_SESSION_FAILED, NOT_SUBMITTED]
+/** The wallet or the session close did not answer in time; a failed close comes after the send, so it never says "did not send". */
+const TIMED_OUT: unknown[] = [ANSWER_TIMEOUT, ASSOCIATION_TIMEOUT, END_SESSION_FAILED]
+const CANCELLED: unknown[] = [NOT_SIGNED, AUTHORIZATION_FAILED, ASSOCIATION_CANCELLED]
 
 /** Codes after which the cached signature is useless: the next tap signs a fresh transaction. */
 export const DROP_SIGNATURE_CODES = ['wrong_signer', 'tx_used', 'bad_request']
@@ -36,15 +40,36 @@ export function mayHaveSent(error: unknown): boolean {
   return MAY_HAVE_SENT.includes((error as { code?: unknown } | null)?.code)
 }
 
+export type MemoStep = 'found' | 'sign' | 'wait'
+
+/**
+ * What to do with a memo whose earlier send may have landed: use the transaction found on devnet, wait while that
+ * send's blockhash is still valid (`blockHeight` at most `lastValidBlockHeight`), or sign a new one. Read the block
+ * height before looking the memo up, so a send that landed in time is already visible when the height has passed.
+ */
+export function memoStep({
+  blockHeight,
+  found,
+  lastValidBlockHeight,
+}: {
+  blockHeight?: bigint
+  found: boolean
+  lastValidBlockHeight?: bigint
+}): MemoStep {
+  if (found) return 'found'
+  if (lastValidBlockHeight !== undefined && (blockHeight === undefined || blockHeight <= lastValidBlockHeight))
+    return 'wait'
+  return 'sign'
+}
+
 /** What to tell the user when the handshake fails; matches on `code` and the fee message so it needs no wallet imports. */
 export function handshakeErrorMessage(error: unknown): string {
   const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown }
-  if (message === NOT_ON_DEVNET) return NOT_ON_DEVNET
+  if (message === NOT_ON_DEVNET || message === STILL_CHECKING) return message
   if (typeof message === 'string' && message.startsWith('Not enough SOL')) {
     return 'Your wallet needs devnet SOL.'
   }
-  if (code === NOT_SIGNED || code === AUTHORIZATION_FAILED || code === 'ERROR_ASSOCIATION_CANCELLED')
-    return 'Signing cancelled.'
+  if (CANCELLED.includes(code)) return 'Signing cancelled.'
   if (code === 'wrong_signer') return 'Sign with your sign-in wallet.'
   if (code === 'tx_used') return 'That transaction was already used.'
   if (code === 'upstream_error') return 'Devnet did not answer. Try again.'

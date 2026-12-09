@@ -17,7 +17,9 @@ import {
   handshakeErrorMessage,
   isTransientError,
   mayHaveSent,
+  memoStep,
   NOT_ON_DEVNET,
+  STILL_CHECKING,
 } from '@/features/rooms/util/handshake-error'
 import { executeWalletSignAndSendTransaction } from '@/features/wallet/util/execute-wallet-sign-and-send-transaction'
 
@@ -32,6 +34,8 @@ const LOOKUP_GAP_MS = 2000
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const rejected = new Set<string>()
 const buzzed = new Set<string>()
+/** Memo → last block height at which a send that may have landed can still land; no new signature until it passes. */
+const pendingSends = new Map<string, bigint>()
 
 const handshakeKey = (waveId: string) => ['handshake', waveId]
 
@@ -82,8 +86,8 @@ async function lookupMemo(
 /**
  * The handshake of one accepted wave, kept in `['handshake', waveId]`. `start` asks for the memo, looks on devnet
  * for a transaction that already carries it, signs one with the signed-in wallet account only when there is none,
- * and confirms the signature; after a restart the stored handshake is confirmed again without signing. The socket turns `waiting` into `complete`. A wallet that times out, drops the session or
- * fails to submit is looked up again a few times before giving up. A confirm that failed for a reason the next try can fix
+ * and confirms the signature; after a restart the stored handshake is confirmed again without signing. The socket turns `waiting` into `complete`. A wallet that times out or
+ * fails to submit is looked up again a few times; until that send's blockhash expires the memo is never signed again. A confirm that failed for a reason the next try can fix
  * keeps the signature, so it is not signed twice. Only one run per wave, across every screen showing it.
  */
 export function useHandshake(waveId: string) {
@@ -109,23 +113,38 @@ export function useHandshake(waveId: string) {
     const account = wallet.account
     if (!account) throw new Error('No wallet account.')
     const devnet = createSolanaClient(createSolanaDevnet({ label: DEVNET.label, url: DEVNET.url }))
-    const sent = await lookupMemo(devnet, account.address, memo)
-    if (sent) return sent
+    const check = async () => {
+      const lastValidBlockHeight = pendingSends.get(memo)
+      const blockHeight = lastValidBlockHeight === undefined ? undefined : await devnet.rpc.getBlockHeight().send()
+      const found = await lookupMemo(devnet, account.address, memo)
+      const step = memoStep({ blockHeight, found: found !== null, lastValidBlockHeight })
+      if (step !== 'wait') pendingSends.delete(memo)
+      return { found, step }
+    }
+    const before = await check()
+    if (before.found) return before.found
+    if (before.step === 'wait') throw new Error(STILL_CHECKING)
+    let lastValidBlockHeight: bigint | undefined
     try {
       return await executeWalletSignAndSendTransaction({
         account,
         client: devnet,
         getTransactionSigner: wallet.getTransactionSigner,
+        onSign: (height) => {
+          lastValidBlockHeight = height
+        },
         text: memo,
       })
     } catch (error) {
-      if (!mayHaveSent(error)) throw error
+      if (!mayHaveSent(error) || lastValidBlockHeight === undefined) throw error
+      pendingSends.set(memo, lastValidBlockHeight)
       for (let i = 0; i < LOOKUP_POLLS; i++) {
         await wait(LOOKUP_GAP_MS)
-        const found = await lookupMemo(devnet, account.address, memo)
+        const { found, step } = await check()
         if (found) return found
+        if (step === 'sign') throw error
       }
-      throw error
+      throw new Error(STILL_CHECKING)
     }
   }
 
