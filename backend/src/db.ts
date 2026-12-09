@@ -79,6 +79,7 @@ create table if not exists reports (
   reason text not null,
   created_at text not null
 );
+create unique index if not exists reports_one_per_target on reports (reporter_profile_id, target_address);
 create table if not exists blocks (
   blocker_profile_id text not null references profiles (id) on delete cascade,
   blocked_address text not null,

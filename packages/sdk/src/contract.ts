@@ -248,6 +248,20 @@ export type HandshakeResponse = { handshakeId: string; memo: string }
  * 2, 4 and 8 seconds), 409 `tx_used` (the signature already counted), 502 `upstream_error` (devnet RPC).
  */
 export type ConfirmHandshakeResponse = { status: HandshakeStatus }
+/**
+ * `POST /blocks { address }` answers 204. The two people stop seeing each other at once: room views, pins and wave
+ * lists; waves, accepts and handshakes between them stop. A second block changes nothing. There is no unblock. An
+ * address with no account also gets 204, and nothing is stored, so the answer does not tell whether a wallet uses
+ * Tailseek. Errors: 400 `bad_request` (not a Solana address, or your own).
+ */
+export type BlockRequest = { address: string }
+/**
+ * `POST /reports { address, roomId?, reason }` answers 204. `reason` is 1 to 500 characters (Unicode code points)
+ * after trimming. A reporter keeps one report per address: a new one replaces the old one. An address with no account
+ * also gets 204, and nothing is stored. Errors: 400 `bad_request` (no reason, a reason over 500 characters, not a
+ * Solana address, or your own), 404 `not_found` (no room with this `roomId`).
+ */
+export type ReportRequest = { address: string; roomId?: string | null; reason: string }
 export type RemovedReason = 'outside' | 'timeout' | 'closed'
 
 export type WsClientMessage =
