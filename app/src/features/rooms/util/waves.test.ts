@@ -46,6 +46,14 @@ test('upsert keeps the direction of a known wave and removeWave drops it', () =>
   assert.deepEqual(removeWave(list, 'w1'), [])
 })
 
+test('a wave accepted before the request answers stays accepted', () => {
+  const early = applyAccepted([], { contact, waveId: 'w1' }, 'A')
+  const list = upsertWave(early, { contact: null, from: 'A', status: 'pending', to: 'B', waveId: 'w1' })
+  assert.equal(list[0].status, 'accepted')
+  assert.deepEqual(list[0].contact, contact)
+  assert.equal(memberWaveState(list, 'A', 'B', NONE, 0).kind, 'accepted')
+})
+
 test('member state: none, waiting, incoming, accepted', () => {
   assert.deepEqual(memberWaveState([], 'A', 'B', NONE, 0), { kind: 'none' })
   assert.deepEqual(memberWaveState([pending('w', 'A', 'B')], 'A', 'B', NONE, 0), { kind: 'waiting' })

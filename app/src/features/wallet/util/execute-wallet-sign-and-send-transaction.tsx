@@ -16,7 +16,7 @@ import {
   type TransactionMessageBytesBase64,
   TransactionSendingSigner,
 } from '@solana/kit'
-import { getAddMemoInstruction } from '@solana-program/memo'
+import { getAddMemoInstruction, LEGACY_MEMO_PROGRAM_ADDRESS_V3 } from '@solana-program/memo'
 import { assertCanPayTransactionFee } from './assert-can-pay-transaction-fee'
 
 export async function executeWalletSignAndSendTransaction({
@@ -40,7 +40,10 @@ export async function executeWalletSignAndSendTransaction({
     (transactionMessage) => setTransactionMessageFeePayerSigner(transactionSigner, transactionMessage),
     (transactionMessage) => setTransactionMessageLifetimeUsingBlockhash(latestBlockhash, transactionMessage),
     (transactionMessage) =>
-      appendTransactionMessageInstruction(getAddMemoInstruction({ memo: text }), transactionMessage),
+      appendTransactionMessageInstruction(
+        getAddMemoInstruction({ memo: text }, { programAddress: LEGACY_MEMO_PROGRAM_ADDRESS_V3 }),
+        transactionMessage,
+      ),
   )
 
   assertIsTransactionMessageWithSingleSendingSigner(message)

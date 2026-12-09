@@ -23,10 +23,15 @@ export function applyAccepted(waves: RoomWave[], msg: { waveId: string; contact:
   return waves.map((w) => (w.waveId === msg.waveId ? { ...w, contact: msg.contact, status: 'accepted' } : w))
 }
 
-/** Puts the answer of a wave request into the list: a known wave takes the new status and contact, else it is added. */
+/**
+ * Puts the answer of a wave request into the list: a known wave takes the new status and contact, else it is added. An
+ * accepted wave stays accepted, because a `wave_accepted` message can arrive before the answer.
+ */
 export function upsertWave(waves: RoomWave[], wave: RoomWave): RoomWave[] {
   if (!waves.some((w) => w.waveId === wave.waveId)) return [wave, ...waves]
-  return waves.map((w) => (w.waveId === wave.waveId ? { ...w, contact: wave.contact, status: wave.status } : w))
+  return waves.map((w) =>
+    w.waveId === wave.waveId && w.status !== 'accepted' ? { ...w, contact: wave.contact, status: wave.status } : w,
+  )
 }
 
 export function removeWave(waves: RoomWave[], waveId: string): RoomWave[] {
