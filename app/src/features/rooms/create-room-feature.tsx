@@ -73,7 +73,7 @@ export function CreateRoomFeature() {
                 disabled={pending}
                 fill
                 key={r}
-                label={`${r} M`}
+                label={`${r}`}
                 onPress={() => setRadiusM(r)}
                 selected={r === radiusM}
               />

@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import {
   Animated,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   PanResponder,
@@ -52,13 +53,13 @@ export function PixelSheet({
   title,
 }: PixelSheetProps) {
   const insets = useSafeAreaInsets()
-  const { height } = useWindowDimensions()
+  const keyboard = useKeyboardOpen()
   const panel = (
-    <PixelPanel accent={accent} edge={edge} fill={PX.panel}>
+    <PixelPanel accent={accent} edge={edge} fill={PX.panel} style={{ flexShrink: 1 }}>
       <ScrollView
         contentContainerStyle={{ gap: 12, padding: 16 }}
         keyboardShouldPersistTaps="handled"
-        style={{ maxHeight: height * 0.75 }}
+        style={{ flexShrink: 1 }}
       >
         <View className="flex-row items-start gap-3">
           {leading}
@@ -100,7 +101,14 @@ export function PixelSheet({
             onPress={onClose}
             style={{ backgroundColor: '#0008', flex: 1 }}
           />
-          <View style={{ backgroundColor: '#0008', paddingBottom: GUTTER + insets.bottom, paddingHorizontal: GUTTER }}>
+          <View
+            style={{
+              backgroundColor: '#0008',
+              maxHeight: '75%',
+              paddingBottom: GUTTER + (keyboard ? 0 : insets.bottom),
+              paddingHorizontal: GUTTER,
+            }}
+          >
             {panel}
           </View>
         </KeyboardAvoidingView>
@@ -112,6 +120,20 @@ export function PixelSheet({
       {panel}
     </FloatingSheet>
   )
+}
+
+/** True while the software keyboard is up; it then covers the gesture bar, so the sheet drops that inset. */
+function useKeyboardOpen() {
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setOpen(true))
+    const hide = Keyboard.addListener('keyboardDidHide', () => setOpen(false))
+    return () => {
+      show.remove()
+      hide.remove()
+    }
+  }, [])
+  return open
 }
 
 /** Slides up from the bottom of its screen and closes on a swipe down. Stands still with Reduce Motion. */
@@ -141,7 +163,14 @@ function FloatingSheet({
   )
   return (
     <Animated.View
-      style={{ bottom: GUTTER, left: GUTTER, position: 'absolute', right: GUTTER, transform: [{ translateY: y }] }}
+      style={{
+        bottom: GUTTER,
+        left: GUTTER,
+        maxHeight: height * 0.75,
+        position: 'absolute',
+        right: GUTTER,
+        transform: [{ translateY: y }],
+      }}
       {...pan.panHandlers}
     >
       {children}
