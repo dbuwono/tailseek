@@ -4,6 +4,7 @@ import { Hono, type Context } from 'hono'
 import type { Deps } from '../app'
 import { requireSession, type AuthEnv } from '../auth/sessions'
 import { fail, iso, readJson } from '../http'
+import { holdingsKey } from '../metrics/holdings'
 
 const MAX_REASON_LENGTH = 500
 
@@ -14,7 +15,7 @@ const MAX_REASON_LENGTH = 500
  * address that no profile has gets the same 204 and stores nothing: the answer never tells whether a wallet uses
  * Tailseek, and a client cannot fill the tables with made-up addresses.
  */
-export function safetyRoutes({ db, now, live }: Deps) {
+export function safetyRoutes({ db, now, live, hub }: Deps) {
   const app = new Hono<AuthEnv>()
   const session = requireSession(db, now)
 
@@ -59,6 +60,33 @@ export function safetyRoutes({ db, now, live }: Deps) {
          do update set room_id = excluded.room_id, reason = excluded.reason, created_at = excluded.created_at`,
         [c.var.profile.id, address, roomId, reason, iso(now())],
       )
+    return c.body(null, 204)
+  })
+
+  /**
+   * Deletes the account in one transaction: the profile with its sessions, waves, reports, blocks and badges (by
+   * cascade), its handshake rows, the cached metrics and picker list of its wallet, its sign-in nonces, and the centers
+   * of its open rooms, which close. It keeps what other people made about the address (their reports and blocks), so a
+   * new sign-in with the same wallet stays blocked. After the commit the user leaves its room, the members of its rooms
+   * get `removed`, and its sockets close with `sessionExpired`; a crash there leaves no stored data behind.
+   */
+  app.delete('/me', session, (c) => {
+    const { id, address } = c.var.profile
+    const hosted = db.transaction(() => {
+      db.run('delete from handshakes where profile_a = ? or profile_b = ?', [id, id])
+      db.run('delete from wallet_metrics_cache where address = ?', [address])
+      db.run('delete from token_cache where key = ?', [holdingsKey(address)])
+      db.run('delete from nonces where address = ?', [address])
+      db.run('delete from profiles where id = ?', [id])
+      return db
+        .query(
+          'update rooms set lat = null, lng = null, closed_at = ? where host_profile_id = ? and closed_at is null returning id',
+        )
+        .all(iso(now()), id) as { id: string }[]
+    })()
+    live.forget(id)
+    for (const room of hosted) live.close(room.id)
+    hub.drop(id)
     return c.body(null, 204)
   })
 

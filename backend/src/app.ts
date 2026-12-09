@@ -7,7 +7,7 @@ import { authRoutes } from './auth/routes'
 import { readSession, sessionToken } from './auth/sessions'
 import type { Chain } from './chain'
 import type { Env } from './env'
-import { fail } from './http'
+import { fail, gone } from './http'
 import { UpstreamError } from './metrics/coingecko'
 import type { Metrics } from './metrics/engine'
 import type { Live } from './rooms/live'
@@ -112,7 +112,12 @@ export function createApp(deps: Deps) {
   })
 
   app.notFound((c) => fail(c, 404, 'not_found', `No route for ${c.req.method} ${c.req.path}`))
+  /**
+   * A foreign key failure means that the profile of the request is gone: the account was deleted while the request
+   * waited for its body. It answers 401, as a request with no session does.
+   */
   app.onError((error, c) => {
+    if ((error as { code?: unknown }).code === 'SQLITE_CONSTRAINT_FOREIGNKEY') return gone(c)
     console.error(error instanceof UpstreamError ? `${error.name}: ${error.message}` : error)
     if (error instanceof UpstreamError) return fail(c, 502, 'upstream_error', 'Coingecko did not answer. Try again.')
     return fail(c, 500, 'internal', 'Internal error.')

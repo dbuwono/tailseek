@@ -17,7 +17,7 @@ import { Hono, type Context } from 'hono'
 import type { Deps } from '../app'
 import { isPreset, type ProfileRow } from '../auth/profiles'
 import { requireSession, type AuthEnv } from '../auth/sessions'
-import { fail, iso, readJson } from '../http'
+import { fail, gone, iso, readJson } from '../http'
 import { checkJoin, type Fix } from './join'
 
 type RoomRow = {
@@ -138,8 +138,9 @@ export function roomRoutes({ db, env, now, live, metrics }: Deps) {
       .get(hostId, iso(now())) as { open: number }
     if (open >= MAX_OPEN_ROOMS) return fail(c, 403, 'forbidden', 'Close one of your 3 open rooms first.')
     const id = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('hex')
-    db.run(
-      'insert into rooms (id, host_profile_id, name, lat, lng, radius_m, is_public, created_at, closes_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    const { changes } = db.run(
+      `insert into rooms (id, host_profile_id, name, lat, lng, radius_m, is_public, created_at, closes_at)
+       select ?, ?, ?, ?, ?, ?, ?, ?, ? where exists (select 1 from profiles where id = ?)`,
       [
         id,
         hostId,
@@ -150,8 +151,10 @@ export function roomRoutes({ db, env, now, live, metrics }: Deps) {
         room.isPublic ? 1 : 0,
         iso(now()),
         iso(now() + ROOM_TTL_MS),
+        hostId,
       ],
     )
+    if (changes === 0) return gone(c)
     const url = `${env.publicBaseUrl.replace(/\/$/, '')}/r/${id}`
     return c.json({ roomId: id, url } satisfies CreateRoomResponse)
   })
@@ -242,7 +245,8 @@ export function roomRoutes({ db, env, now, live, metrics }: Deps) {
     if (error) return joinFail(c, error)
     const profile = db
       .query('update profiles set preset = ? where id = ? returning *')
-      .get(body.preset, c.var.profile.id) as ProfileRow
+      .get(body.preset, c.var.profile.id) as ProfileRow | null
+    if (!profile) return gone(c)
     const view = live.join(room.id, { center, radiusM: room.radiusM }, profile, body.meetPoint)
     metrics.start(profile.address, (wallet) => live.setMetrics(profile.id, wallet))
     return c.json({ room, ...view } satisfies JoinResponse)

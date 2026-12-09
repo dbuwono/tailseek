@@ -79,6 +79,10 @@ export function createHub({ now = Date.now }: { now?: () => number } = {}) {
     listen(next: Handlers) {
       handlers = next
     },
+    /** Closes every socket of a profile that no longer exists with `sessionExpired`, so the app signs in again. */
+    drop(profileId: string) {
+      for (const ws of sockets.get(profileId) ?? []) ws.close(WS_CLOSE.sessionExpired, 'session_expired')
+    },
     send(profileId: string, message: WsServerMessage) {
       const own = sockets.get(profileId)
       if (!own) return

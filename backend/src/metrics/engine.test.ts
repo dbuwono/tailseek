@@ -346,6 +346,18 @@ test('start tries a partial build once more after 1 minute, once per wallet howe
   expect(t.count(/\/balances$/)).toBe(3)
 })
 
+test('the retry after a partial build calls nothing when no profile has the wallet any more', async () => {
+  const t = setup(FULL, { fail: /\/trades$/ })
+  t.deps.metrics.start(OWNER)
+  await until(() => t.timers.length > 0)
+  const calls = t.paths.length
+  t.deps.db.run('delete from profiles')
+  t.state.clock += 60_000
+  t.timers[0]!()
+  await Bun.sleep(20)
+  expect(t.paths).toHaveLength(calls)
+})
+
 test('the scan ends by the Coingecko clock: a host 90 seconds ahead gets every window and a buy of 10 seconds ago', async () => {
   const bought = new Date(START - 100_000).toISOString()
   const t = setup(

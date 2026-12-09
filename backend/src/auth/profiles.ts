@@ -86,7 +86,7 @@ export function parsePrivacyUpdate(body: Record<string, unknown> | null): Privac
   return { preset, toggles: sent, autoApprove, hiddenTokens: [...new Set(hiddenTokens)] }
 }
 
-export function updatePrivacy(db: Database, id: string, update: PrivacyUpdate): ProfileRow {
+export function updatePrivacy(db: Database, id: string, update: PrivacyUpdate): ProfileRow | null {
   return db
     .query('update profiles set preset = ?, toggles = ?, auto_approve = ?, hidden_tokens = ? where id = ? returning *')
     .get(
@@ -95,5 +95,5 @@ export function updatePrivacy(db: Database, id: string, update: PrivacyUpdate): 
       update.autoApprove ? 1 : 0,
       JSON.stringify(update.hiddenTokens),
       id,
-    ) as ProfileRow
+    ) as ProfileRow | null
 }

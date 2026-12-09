@@ -65,6 +65,15 @@ export type SignInOutputBody = { signature: number[]; signedMessage: number[] }
 /** `signInInput` is the object from `POST /auth/nonce`, sent back unchanged. The backend reads only its nonce. */
 export type VerifyRequest = { signInInput: SignInInput; signInOutput: SignInOutputBody }
 export type VerifyResponse = { token: string; profile: Profile }
+/**
+ * `GET /me`. `DELETE /me` answers 204 and deletes the account: profile, sessions, waves, handshake rows, the reports
+ * and blocks the user made, badges, the cached wallet metrics and token list, and sign-in requests. The user leaves
+ * its room, its open rooms close, and its sockets close with `WS_CLOSE.sessionExpired`, which can come before the 204:
+ * sign out in the app, and do not start a new sign-in for it. A second `DELETE /me` with the same token, also after
+ * a lost 204, gets 401 `unauthorized`: the account is gone. A request that waits for its body while the account is
+ * deleted also gets 401. Reports and blocks that other people made about the address stay, so a new sign-in with the
+ * same wallet gets a new, empty profile that stays blocked.
+ */
 export type MeResponse = { profile: Profile; metricsStatus: MetricsStatus }
 
 /** One row of the token picker. No amount and no USD value; `holdDays` is null until the trade scan ends. */
@@ -149,7 +158,7 @@ export const ROOM_LIMITS = { minRadiusM: 50, maxRadiusM: 500, maxNameLength: 60,
 
 /**
  * The close codes of the `/ws` socket. `replaced`: the profile opened a fourth socket, so the oldest closed.
- * `rateLimited`: more than 20 messages in one second. On `sessionExpired`, sign in again.
+ * `rateLimited`: more than 20 messages in one second. On `sessionExpired`, sign in again, except during `DELETE /me`.
  */
 export const WS_CLOSE = { sessionExpired: 4001, replaced: 4002, rateLimited: 4008 } as const
 

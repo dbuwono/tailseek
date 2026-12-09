@@ -3,7 +3,7 @@ import type { Card, HoldingsResponse, MeResponse, SignInOutputBody, VerifyRespon
 import { Hono } from 'hono'
 
 import type { Deps } from '../app'
-import { fail, readJson } from '../http'
+import { fail, gone, readJson } from '../http'
 import { narrativeDna } from '../metrics/metrics'
 import { parsePrivacyUpdate, signInProfile, toProfile, updatePrivacy } from './profiles'
 import { createSession, requireSession, type AuthEnv } from './sessions'
@@ -71,6 +71,7 @@ export function authRoutes({ db, env, now, chain, metrics, live }: Deps) {
     const update = parsePrivacyUpdate(await readJson(c))
     if (!update) return fail(c, 400, 'bad_request', 'Send preset, toggles, autoApprove and hiddenTokens.')
     const row = updatePrivacy(db, c.var.profile.id, update)
+    if (!row) return gone(c)
     live.refresh(row.id)
     return c.json({ profile: toProfile(row) })
   })

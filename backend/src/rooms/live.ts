@@ -260,6 +260,11 @@ export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; no
     leave(roomId: string, profileId: string) {
       if (registry.leave(roomId, profileId)) recount(roomId)
     },
+    /** Takes the profile out of the room it is in, as a leave, for an account that is gone. */
+    forget(profileId: string) {
+      const roomId = registry.roomOf(profileId)
+      if (roomId !== undefined && registry.leave(roomId, profileId)) recount(roomId)
+    },
     /**
      * Reads the profile and its blocks again for the room the profile is in, so the others see a change at once. Every
      * profile writer calls it: privacy, sign-in, and the sign-in that takes a Genesis Token away. The pin state ends
