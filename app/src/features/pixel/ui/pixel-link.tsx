@@ -18,7 +18,8 @@ export function PixelLink({ accessibilityRole = 'link', color, label, onPress }:
       onPress={onPress}
       style={{ justifyContent: 'center', minHeight: 44 }}
     >
-      <PixelText style={{ color, textDecorationLine: 'underline' }} variant="small">
+      {/* An undefined `color` in `style` would wipe the variant's colour class, leaving the dark native default. */}
+      <PixelText style={{ textDecorationLine: 'underline', ...(color && { color }) }} variant="small">
         {label}
       </PixelText>
     </Pressable>
