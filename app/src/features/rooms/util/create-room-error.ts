@@ -1,3 +1,4 @@
+import { errorCode } from '../../auth/data-access/api-fetch.ts'
 import { FixTimeoutError, FixUnavailableError } from '../../discover/util/join-failure-message.ts'
 
 const SERVER_MESSAGE = new Set(['bad_radius', 'forbidden', 'not_verified'])
@@ -6,7 +7,7 @@ const SERVER_MESSAGE = new Set(['bad_radius', 'forbidden', 'not_verified'])
 export function createRoomErrorMessage(error: unknown): string {
   if (error instanceof FixUnavailableError) return 'Location is off. Allow it.'
   if (error instanceof FixTimeoutError) return 'No location fix. Try near a window.'
-  if (error instanceof Error && 'code' in error && typeof error.code === 'string' && SERVER_MESSAGE.has(error.code))
-    return error.message
+  const code = errorCode(error)
+  if (error instanceof Error && code && SERVER_MESSAGE.has(code)) return error.message
   return "Couldn't create. Try again."
 }

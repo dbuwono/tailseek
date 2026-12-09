@@ -1,8 +1,8 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { AppIdentity } from '@wallet-ui/react-native-kit'
 import { MobileWalletProvider } from '@wallet-ui/react-native-kit'
 import { HeroUINativeProvider } from 'heroui-native/provider'
-import { View } from 'react-native'
+import { AppState, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import type { PropsWithChildren, ReactNode } from 'react'
 
@@ -11,8 +11,9 @@ import { ClusterProvider, useAppCluster } from '@/features/cluster/data-access/c
 import { createClusterProps } from '@/features/cluster/data-access/create-cluster-props'
 import { ShellUiThemeStatusBar } from '@/features/shell/ui/shell-ui-theme-status-bar'
 
-const identity: AppIdentity = { name: 'Tailseek', uri: 'tailseek://tailseek' }
+const identity: AppIdentity = { name: 'Irbis', uri: 'tailseek://tailseek' }
 const queryClient = new QueryClient()
+AppState.addEventListener('change', (state) => focusManager.setFocused(state === 'active'))
 const clusterConfig = createClusterProps()
 
 export function AppProviders({ children }: { children: ReactNode }) {

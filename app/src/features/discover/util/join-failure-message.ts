@@ -1,5 +1,6 @@
 import type { JoinError } from '@tailseek/sdk'
 
+import { errorCode } from '../../auth/data-access/api-fetch.ts'
 import { joinErrorMessage } from './join-error-message.ts'
 
 /** Thrown when no precise fix arrives in time. */
@@ -20,6 +21,6 @@ export class FixUnavailableError extends Error {
 export function joinFailureMessage(error: unknown, copy: (code: JoinError) => string | undefined = joinErrorMessage) {
   if (error instanceof FixUnavailableError) return 'Location is off. Allow it to join.'
   if (error instanceof FixTimeoutError) return 'Location too rough. Try near a window.'
-  const code = error instanceof Error && 'code' in error ? error.code : undefined
-  return (typeof code === 'string' ? copy(code as JoinError) : undefined) ?? 'Could not join. Try again.'
+  const code = errorCode(error)
+  return (code ? copy(code as JoinError) : undefined) ?? 'Could not join. Try again.'
 }

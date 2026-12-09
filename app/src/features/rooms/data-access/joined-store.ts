@@ -1,15 +1,10 @@
 import type { Room } from '@tailseek/sdk'
-import { createMMKV } from 'react-native-mmkv'
 
-import { APP_STORAGE_ID } from '@/features/cluster/data-access/create-cluster-props'
-import { createMmkvCache } from '@/features/cluster/data-access/mmkv-cache'
+import { createJsonCache } from '@/features/core/data-access/storage'
 import { type StoredJoined, shouldClear } from '@/features/rooms/util/joined-room'
 
 /** The room this account is in, kept so a restart still knows it. The room only: no members, no position. */
-const cache = createMmkvCache<StoredJoined>({
-  storage: createMMKV({ id: APP_STORAGE_ID }),
-  storageKey: 'tailseek:joined',
-})
+const cache = createJsonCache<StoredJoined>('tailseek:joined')
 
 /** Rooms joined in this app run. A room not in here was restored from storage, and must never join by itself. */
 const joinedNow = new Set<string>()

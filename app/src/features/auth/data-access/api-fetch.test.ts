@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { ApiError, apiFetch } from './api-fetch.ts'
+import { ApiError, apiFetch, errorCode, resolveApiUrl } from './api-fetch.ts'
 
 function stubFetch(handler: (url: string, init: RequestInit) => Response | Promise<Response>) {
   const calls: { url: string; init: RequestInit }[] = []
@@ -49,4 +49,28 @@ test('an unreachable server throws the network code', async () => {
     throw new TypeError('Network request failed')
   })
   await assert.rejects(apiFetch('/me'), { code: 'network' })
+})
+
+test('an error body of another shape falls back to internal', async () => {
+  stubFetch(() => Response.json({ error: 7, message: ['x'] }, { status: 500 }))
+  await assert.rejects(apiFetch('/me'), { code: 'internal', message: 'The server answered 500.' })
+  stubFetch(() => Response.json(null, { status: 500 }))
+  await assert.rejects(apiFetch('/me'), { code: 'internal' })
+})
+
+test('errorCode reads a string code off anything', () => {
+  assert.equal(errorCode(new ApiError('network', 'x')), 'network')
+  assert.equal(errorCode(Object.assign(new Error('x'), { code: 'forbidden' })), 'forbidden')
+  assert.equal(errorCode(new Error('x')), undefined)
+  assert.equal(errorCode({ code: 4 }), undefined)
+  assert.equal(errorCode(null), undefined)
+})
+
+test('the API URL: dev falls back to the emulator host, a release needs https', () => {
+  assert.equal(resolveApiUrl(undefined, true), 'http://10.0.2.2:8787')
+  assert.equal(resolveApiUrl('http://x.test', true), 'http://x.test')
+  assert.equal(resolveApiUrl('https://api.test', false), 'https://api.test')
+  assert.equal(resolveApiUrl('', true), 'http://10.0.2.2:8787')
+  assert.throws(() => resolveApiUrl(undefined, false), /not set/)
+  assert.throws(() => resolveApiUrl('http://api.test', false), /https/)
 })

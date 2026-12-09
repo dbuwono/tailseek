@@ -1,8 +1,6 @@
 import type { HandshakeStatus } from '@tailseek/sdk'
-import { createMMKV } from 'react-native-mmkv'
 
-import { APP_STORAGE_ID } from '@/features/cluster/data-access/create-cluster-props'
-import { createMmkvCache } from '@/features/cluster/data-access/mmkv-cache'
+import { createJsonCache } from '@/features/core/data-access/storage'
 import {
   sameHandshake,
   seedHandshake,
@@ -10,10 +8,7 @@ import {
   withHandshake,
 } from '@/features/rooms/util/stored-handshakes'
 
-const cache = createMmkvCache<StoredHandshakes>({
-  storage: createMMKV({ id: APP_STORAGE_ID }),
-  storageKey: 'tailseek:handshakes',
-})
+const cache = createJsonCache<StoredHandshakes>('tailseek:handshakes')
 
 type Handshake = { handshakeId: string; signature: string; status: HandshakeStatus | null }
 

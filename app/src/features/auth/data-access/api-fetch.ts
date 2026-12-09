@@ -1,13 +1,47 @@
 import type { ApiErrorCode } from '@tailseek/sdk'
 
-/** Node (unit tests) has no __DEV__; treat it as dev. */
-function isDev() {
-  return typeof __DEV__ === 'undefined' || __DEV__
+const DEV_API_URL = 'http://10.0.2.2:8787'
+
+/** The backend URL: a release build must set an https `EXPO_PUBLIC_API_URL`. 10.0.2.2 is the host as the Android emulator sees it. */
+export function resolveApiUrl(url: string | undefined, dev: boolean): string {
+  const resolved = url || (dev ? DEV_API_URL : '')
+  if (!resolved) throw new Error('EXPO_PUBLIC_API_URL is not set for this release build.')
+  if (!dev && !resolved.startsWith('https://')) throw new Error('EXPO_PUBLIC_API_URL must be https in a release build.')
+  return resolved
 }
 
-/** The backend; a release build must set EXPO_PUBLIC_API_URL (https). 10.0.2.2 is the host machine as seen from the Android emulator. */
-export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? (isDev() ? 'http://10.0.2.2:8787' : '')
-if (!API_URL) throw new Error('EXPO_PUBLIC_API_URL is not set for this release build.')
+/** Node (unit tests) has no __DEV__; treat it as dev. */
+export const API_URL = resolveApiUrl(process.env.EXPO_PUBLIC_API_URL, typeof __DEV__ === 'undefined' || __DEV__)
+
+/** Every code the server can answer with, as a runtime set. */
+const API_ERROR_CODES: Record<ApiErrorCode, true> = {
+  bad_radius: true,
+  bad_request: true,
+  bad_signature: true,
+  coarse_location: true,
+  forbidden: true,
+  internal: true,
+  mocked_location: true,
+  nonce_expired: true,
+  nonce_used: true,
+  not_found: true,
+  not_verified: true,
+  outside_radius: true,
+  payload_too_large: true,
+  rate_limited: true,
+  room_closed: true,
+  session_expired: true,
+  too_many_waves: true,
+  tx_not_found: true,
+  tx_used: true,
+  unauthorized: true,
+  upstream_error: true,
+  wave_expired: true,
+  wrong_signer: true,
+}
+
+const isApiErrorCode = (value: string | undefined): value is ApiErrorCode =>
+  value !== undefined && Object.hasOwn(API_ERROR_CODES, value)
 
 /** `network`: the server could not be reached at all. Every other code comes from the server. */
 export class ApiError extends Error {
@@ -37,7 +71,26 @@ export async function apiFetch<T>(
   } catch {
     throw new ApiError('network', "Can't reach the server. Check your connection.")
   }
-  const data = await res.json().catch(() => null)
-  if (!res.ok) throw new ApiError(data?.error ?? 'internal', data?.message ?? `The server answered ${res.status}.`)
+  const data: unknown = await res.json().catch(() => null)
+  if (!res.ok) {
+    const { error, message } = errorBody(data)
+    throw new ApiError(isApiErrorCode(error) ? error : 'internal', message ?? `The server answered ${res.status}.`)
+  }
   return data as T
+}
+
+/** The `{ error, message }` of a failed response; anything of another shape is nothing. */
+function errorBody(data: unknown): { error?: string; message?: string } {
+  if (!data || typeof data !== 'object') return {}
+  const { error, message } = data as Record<string, unknown>
+  return {
+    error: typeof error === 'string' ? error : undefined,
+    message: typeof message === 'string' ? message : undefined,
+  }
+}
+
+/** The `code` of an error that carries one (an `ApiError`, or anything shaped like it). */
+export function errorCode(error: unknown): string | undefined {
+  const code = (error as { code?: unknown } | null | undefined)?.code
+  return typeof code === 'string' ? code : undefined
 }
