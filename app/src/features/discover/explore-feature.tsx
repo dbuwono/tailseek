@@ -22,7 +22,6 @@ import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PixelToast, TaliSays } from '@/features/pixel/ui/pixel-toast'
 import { PX } from '@/features/pixel/util/pixel-colors'
 
-const NOTE_MS = 3000
 const ORB = 40
 
 function RoomRow({ onPress, row }: { onPress: () => void; row: ExploreRow }) {
@@ -127,20 +126,12 @@ export function ExploreFeature() {
   const mapRooms = useCachedMapRooms()
   const refresh = useRefreshExplore(rooms.refetch)
   const shared = useSharedFix()
-  const [note, setNote] = useState<string | null>(null)
   const [joining, setJoining] = useState<PublicRoom | null>(null)
   const [joinBusy, setJoinBusy] = useState(false)
 
-  useEffect(() => {
-    if (!note) return
-    const id = setTimeout(() => setNote(null), NOTE_MS)
-    return () => clearTimeout(id)
-  }, [note])
-
   const paged = rooms.data?.pages.flatMap((page) => page.rooms) ?? []
   const rows = exploreRows(paged, mapRooms, shared?.fix ?? null, shared?.accuracyM ?? 0)
-  // ponytail: toasts until create and watch land, in their own tasks.
-  const create = () => setNote('Creating rooms comes next.')
+  const create = () => router.push('/create')
 
   return (
     <NightSky>
@@ -158,11 +149,6 @@ export function ExploreFeature() {
           >{`${rows.length}${rooms.hasNextPage ? '+' : ''} live`}</PixelText>
         ) : null}
       </View>
-      {note ? (
-        <View className="px-4 pb-3">
-          <PixelToast text={note} title="SOON" />
-        </View>
-      ) : null}
       {rooms.isRefetching && !rooms.isFetchingNextPage ? <Scanning /> : null}
       <FlatList
         ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
@@ -203,7 +189,7 @@ export function ExploreFeature() {
         }
         renderItem={({ item }) => (
           <RoomRow
-            onPress={() => !joinBusy && (item.inside ? setJoining(item.room) : setNote('Watching comes next.'))}
+            onPress={() => !joinBusy && (item.inside ? setJoining(item.room) : router.push(`/watch/${item.room.id}`))}
             row={item}
           />
         )}

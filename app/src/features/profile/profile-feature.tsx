@@ -18,9 +18,9 @@ import { DeleteAccount } from '@/features/safety/ui/delete-account'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
 
 const PRESET_LINES: Record<Profile['preset'], string> = {
-  ghost: 'Preset: Ghost — you count only in room totals.',
-  open: 'Open — Social plus your .skr name and meet point.',
-  social: 'Social — your shown tokens and tiers.',
+  ghost: 'Counted in totals only.',
+  open: 'Tokens, .skr name, meet point.',
+  social: 'Tokens and tiers.',
 }
 
 /** The Me tab: who you are, what you share, a slot for My card, and the way out. */
@@ -67,12 +67,7 @@ export function ProfileFeature() {
             <PixelText variant="label">PRIVACY</PixelText>
             <PixelText>{PRESET_LINES[profile.preset]}</PixelText>
             <PixelText>
-              {hidden === 1
-                ? '1 token hidden from everyone.'
-                : hidden > 1
-                  ? `${hidden} tokens hidden from everyone.`
-                  : 'No tokens hidden.'}{' '}
-              Stablecoins never show.
+              {hidden === 0 ? 'No tokens hidden.' : `${hidden} ${hidden === 1 ? 'token' : 'tokens'} hidden.`}
             </PixelText>
             <PixelButton
               label="EDIT TOKENS"
@@ -98,9 +93,6 @@ export function ProfileFeature() {
             size="lg"
             variant="danger"
           />
-          <PixelText className="text-center" variant="small">
-            Disconnects the wallet from Irbis. Signing back in takes one signature.
-          </PixelText>
           <DeleteAccount />
           <View className="flex-row justify-center gap-2">
             <PixelButton

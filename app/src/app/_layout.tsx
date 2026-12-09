@@ -37,7 +37,7 @@ function DeletingScreen() {
     <NightSky>
       <View className="flex-1 items-center justify-center p-6">
         <PixelText accessibilityLiveRegion="polite" variant="title">
-          Deleting your account.
+          Deleting account…
         </PixelText>
       </View>
     </NightSky>
