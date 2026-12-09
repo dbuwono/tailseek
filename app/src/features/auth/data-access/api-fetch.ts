@@ -13,7 +13,7 @@ export function resolveApiUrl(url: string | undefined, dev: boolean): string {
 /** Node (unit tests) has no __DEV__; treat it as dev. */
 export const API_URL = resolveApiUrl(process.env.EXPO_PUBLIC_API_URL, typeof __DEV__ === 'undefined' || __DEV__)
 
-/** `network`: the server could not be reached at all. Every other code comes from the server. */
+/** Every code the server can answer with, as a runtime set. */
 const API_ERROR_CODES: Record<ApiErrorCode, true> = {
   bad_radius: true,
   bad_request: true,
@@ -43,6 +43,7 @@ const API_ERROR_CODES: Record<ApiErrorCode, true> = {
 const isApiErrorCode = (value: string | undefined): value is ApiErrorCode =>
   value !== undefined && Object.hasOwn(API_ERROR_CODES, value)
 
+/** `network`: the server could not be reached at all. Every other code comes from the server. */
 export class ApiError extends Error {
   readonly code: ApiErrorCode | 'network'
 
