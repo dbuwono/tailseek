@@ -2,7 +2,7 @@ import type { Quest } from '@tailseek/sdk'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { applyQuest, earnedOnce, earnedText, isDone, seedDone } from './quests.ts'
+import { applyQuest, earnedOnce, earnedToast, isDone, seedDone } from './quests.ts'
 
 const quest = (id: Quest['id'], progress: number): Quest => ({
   badge: 'five-hands',
@@ -46,7 +46,7 @@ test('seedDone blocks a toast for quests already done', () => {
   assert.equal(earnedOnce(seen, 'r1', quest('top-token', 1), 5), true)
 })
 
-test('earnedText joins several badges', () => {
-  assert.equal(earnedText(['A']), 'Badge earned: A')
-  assert.equal(earnedText(['A', 'B']), 'Badges earned: A, B')
+test('earnedToast names the badges once', () => {
+  assert.deepEqual(earnedToast(['A']), { text: 'A', title: 'BADGE' })
+  assert.deepEqual(earnedToast(['A', 'B']), { text: 'A, B', title: 'BADGES' })
 })

@@ -4,9 +4,13 @@ import test from 'node:test'
 import {
   CONFIRM_RETRY_MS,
   handshakeErrorMessage,
-  isSessionClosed,
   isTransientError,
+  mayHaveSent,
+  memoStep,
   NOT_ON_DEVNET,
+  STILL_CHECKING,
+  WALLET_NOT_SENT,
+  WALLET_TIMED_OUT,
 } from './handshake-error.ts'
 
 const err = (message: string, code?: unknown) => Object.assign(new Error(message), { code })
@@ -33,14 +37,48 @@ test('the confirm retries wait 2, 4 and 8 seconds', () => {
   assert.deepEqual(CONFIRM_RETRY_MS, [2000, 4000, 8000])
 })
 
-test('a closed wallet session is told by name and code', () => {
-  const closed = Object.assign(new Error('closed'), {
-    code: 'ERROR_SESSION_CLOSED',
-    name: 'SolanaMobileWalletAdapterError',
-  })
-  assert.equal(isSessionClosed(closed), true)
-  assert.equal(isSessionClosed(err('x', 'ERROR_SESSION_CLOSED')), false)
-  assert.equal(isSessionClosed(null), false)
+test('a wallet timeout says so, not failed', () => {
+  assert.equal(handshakeErrorMessage(err('x', 'Timed out waiting for response')), WALLET_TIMED_OUT)
+  assert.equal(handshakeErrorMessage(err('x', 'Timed out waiting for local association to be ready')), WALLET_TIMED_OUT)
+  assert.equal(handshakeErrorMessage(err('x', 'Failed to end session')), WALLET_TIMED_OUT)
+})
+
+test('only a wallet that did not submit says it did not send', () => {
+  assert.equal(handshakeErrorMessage(err('x', -4)), WALLET_NOT_SENT)
+  assert.equal(handshakeErrorMessage(err(STILL_CHECKING)), STILL_CHECKING)
+})
+
+test('backing out of the wallet is a cancel', () => {
+  assert.equal(
+    handshakeErrorMessage(err('x', 'Session not established: Local association cancelled by user')),
+    'Signing cancelled.',
+  )
+})
+
+test('a memo is signed again only once its earlier send can no longer land', () => {
+  assert.equal(memoStep({ found: false }), 'sign')
+  assert.equal(memoStep({ found: true }), 'found')
+  assert.equal(memoStep({ blockHeight: 200n, found: true, lastValidBlockHeight: 150n }), 'found')
+  assert.equal(memoStep({ blockHeight: 100n, found: false, lastValidBlockHeight: 150n }), 'wait')
+  assert.equal(memoStep({ blockHeight: 150n, found: false, lastValidBlockHeight: 150n }), 'wait')
+  assert.equal(memoStep({ found: false, lastValidBlockHeight: 150n }), 'wait')
+  assert.equal(memoStep({ blockHeight: 151n, found: false, lastValidBlockHeight: 150n }), 'sign')
+})
+
+test('once the wallet has the transaction, only definite pre-send codes skip the lookup', () => {
+  for (const code of ['Timed out waiting for response', 'Failed to end session', -4, 'EUNSPECIFIED', 'SOMETHING_NEW'])
+    assert.equal(mayHaveSent(err('x', code)), true, String(code))
+  assert.equal(mayHaveSent(err('no code')), true)
+  for (const code of [
+    -1,
+    -2,
+    -3,
+    -5,
+    'Session not established: Local association cancelled by user',
+    'Timed out waiting for local association to be ready',
+    'ERROR_WALLET_NOT_FOUND',
+  ])
+    assert.equal(mayHaveSent(err('x', code)), false, String(code))
 })
 
 test('only a network or devnet failure is worth another refresh', () => {

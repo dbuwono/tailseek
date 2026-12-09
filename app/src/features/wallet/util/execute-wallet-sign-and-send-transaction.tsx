@@ -24,11 +24,14 @@ export async function executeWalletSignAndSendTransaction({
   client,
   text,
   getTransactionSigner,
+  onSign,
 }: {
   account: Account
   client: SolanaClient
   text: string
   getTransactionSigner: (address: Address, minContextSlot: bigint) => TransactionSendingSigner
+  /** Called as the wallet opens, with the last block height at which the transaction can still land. */
+  onSign?: (lastValidBlockHeight: bigint) => void
 }) {
   const {
     context: { slot: minContextSlot },
@@ -59,6 +62,7 @@ export async function executeWalletSignAndSendTransaction({
   ])
 
   assertCanPayTransactionFee({ balance, fee })
+  onSign?.(latestBlockhash.lastValidBlockHeight)
 
   const signatureBytes = await signAndSendTransactionMessageWithSigners(message)
   const signature = getBase58Decoder().decode(signatureBytes)
