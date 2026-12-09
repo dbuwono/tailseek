@@ -311,6 +311,16 @@ export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; no
     /** The wallet metrics of a member of the room, or null. */
     metricsOf: (roomId: string, profileId: string): WalletMetrics | null =>
       registry.member(roomId, profileId)?.metrics ?? null,
+    /**
+     * The room as the viewer sees it for the leaderboard: its own address, whether it is a Ghost, and the members it
+     * sees. Null when the viewer is not in the room.
+     */
+    board(roomId: string, viewerId: string) {
+      const viewer = registry.member(roomId, viewerId)
+      if (!viewer) return null
+      const members = visibleTo(viewer, registry.members(roomId))
+      return { address: viewer.address, ghost: viewer.preset === 'ghost', members }
+    },
     /** The record that `record` kept for a room, or null. */
     past(roomId: string): { aggregates: Aggregates; recordedAt: string } | null {
       const row = db.query('select recorded_at, data from room_snapshots where room_id = ?').get(roomId) as {

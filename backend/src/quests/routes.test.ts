@@ -201,6 +201,10 @@ test('the top-token quest counts 3 different people whose card shows the top tok
     [g, bonk],
   ])
   expect(t.deps.live.aggregates(roomId).sharedBag[0]).toMatchObject({ token: 'wif', holders: 3 })
+  expect((await t.json('GET', `/rooms/${roomId}/leaderboard`, undefined, a.token)).sharedBag[0]).toMatchObject({
+    token: 'wif',
+    holders: 3,
+  })
 
   for (const who of [e, b, c, d]) await t.shake(roomId, a, who)
   expect(await t.quests(roomId, a)).toMatchObject({ 'top-token': 2, 'five-hands': 4 })
@@ -273,6 +277,43 @@ test('the 25th completed handshake of a life earns shake-25', async () => {
 
   expect(await t.badges(a)).toEqual(['first-handshake', 'five-hands', 'shake-25'])
   expect(await t.badges(others[24]!)).toEqual(['first-handshake'])
+})
+
+test('the leaderboard lists the Social and Open members the caller sees, and the caller, by handshakes in the room', async () => {
+  const t = setup()
+  const [a, b, c, d, e, outsider] = [t.user({ verified: true }), t.user(), t.user(), t.user(), t.user(), t.user()]
+  const roomId = await t.room([
+    [a, wallet()],
+    [b, wallet(), 'open'],
+    [c, wallet(), 'ghost'],
+    [d, wallet()],
+    [e, wallet()],
+  ])
+  await t.send('POST', '/blocks', { address: d.address }, a.token)
+  await t.shake(roomId, b, a)
+  await t.shake(roomId, b, e)
+  await t.confirm(await t.start(roomId, e, a), e)
+  const board = (who: User) => t.json('GET', `/rooms/${roomId}/leaderboard`, undefined, who.token)
+  const [first, second] = [a, e].sort((x, y) => (x.address < y.address ? -1 : 1))
+
+  expect(await board(a)).toEqual({
+    handshakes: [
+      { address: b.address, skrName: null, handshakes: 2 },
+      { address: first!.address, handshakes: 1 },
+      { address: second!.address, handshakes: 1 },
+    ],
+    sharedBag: t.deps.live.aggregates(roomId).sharedBag,
+  })
+  expect((await board(e)).handshakes.find((row: { address: string }) => row.address === b.address)).toEqual({
+    address: b.address,
+    handshakes: 2,
+  })
+  expect((await board(c)).handshakes.map((row: { address: string }) => row.address)).not.toContain(c.address)
+  expect((await board(c)).handshakes).toHaveLength(4)
+  expect(await errorOf(await t.send('GET', `/rooms/${roomId}/leaderboard`, undefined, outsider.token))).toEqual([
+    403,
+    'forbidden',
+  ])
 })
 
 test('My card earns the wallet badges once from a ready read, and keeps them when the metrics change', async () => {
