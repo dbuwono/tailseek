@@ -33,7 +33,7 @@ export function RoomStats({ aggregates, status }: { aggregates: Aggregates; stat
       </Block>
       <Block title="SHARED BAG">
         {sharedBag.length === 0 ? (
-          <PixelText variant="small">Shared Bag shows when 3 people share a token.</PixelText>
+          <PixelText variant="small">Needs 3 holders of a token.</PixelText>
         ) : (
           sharedBag.map((t) => (
             <View className="flex-row items-center gap-2" key={t.token}>

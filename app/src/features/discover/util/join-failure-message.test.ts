@@ -6,12 +6,12 @@ import { FixTimeoutError, FixUnavailableError, joinFailureMessage } from './join
 const coded = (code: string) => Object.assign(new Error('x'), { code })
 
 test('a join error code shows its own copy', () => {
-  assert.equal(joinFailureMessage(coded('outside_radius')), 'You are outside this room. Walk into its circle to join.')
-  assert.equal(joinFailureMessage(coded('room_closed')), 'This room has closed.')
+  assert.equal(joinFailureMessage(coded('outside_radius')), "You're outside this room.")
+  assert.equal(joinFailureMessage(coded('room_closed')), 'Room closed.')
 })
 
 test('a fix timeout asks for a window', () => {
-  assert.equal(joinFailureMessage(new FixTimeoutError()), 'Could not get a precise location. Try again near a window.')
+  assert.equal(joinFailureMessage(new FixTimeoutError()), 'Location too rough. Try near a window.')
 })
 
 test('any other failure is the generic line', () => {

@@ -75,8 +75,8 @@ export function metContacts(waves: RoomWave[]): Contact[] {
 
 /** What to tell the user when a wave request fails. */
 export function waveErrorMessage(code: string | undefined): string {
-  if (code === 'too_many_waves') return 'You have 5 open waves. Wait for an answer.'
+  if (code === 'too_many_waves') return '5 waves open. Wait for a reply.'
   if (code === 'forbidden') return 'Switch to Social to wave.'
-  if (code === 'not_found') return 'This member is not visible anymore.'
+  if (code === 'not_found') return 'Member not visible.'
   return 'Could not wave. Try again.'
 }

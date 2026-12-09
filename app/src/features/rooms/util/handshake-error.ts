@@ -20,11 +20,11 @@ export function handshakeErrorMessage(error: unknown): string {
   const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown }
   if (message === NOT_ON_DEVNET) return NOT_ON_DEVNET
   if (typeof message === 'string' && message.startsWith('Not enough SOL')) {
-    return 'Your wallet needs a little devnet SOL for the fee.'
+    return 'Your wallet needs devnet SOL.'
   }
   if (code === NOT_SIGNED || code === AUTHORIZATION_FAILED || code === 'ERROR_ASSOCIATION_CANCELLED')
     return 'Signing cancelled.'
-  if (code === 'wrong_signer') return 'Sign with the wallet you signed in with.'
+  if (code === 'wrong_signer') return 'Sign with your sign-in wallet.'
   if (code === 'tx_used') return 'That transaction was already used.'
   if (code === 'upstream_error') return 'Devnet did not answer. Try again.'
   return 'Handshake failed. Try again.'

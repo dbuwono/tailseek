@@ -108,7 +108,7 @@ export function ScanFeature() {
                 SCAN A ROOM QR
               </PixelText>
               <PixelText className="text-center" variant="small">
-                Irbis uses the camera only to read a room QR on this screen. Nothing is recorded or saved.
+                Only reads room QR codes. Nothing is saved.
               </PixelText>
               {permission ? (
                 <PixelButton
@@ -118,7 +118,7 @@ export function ScanFeature() {
               ) : null}
               {permission && !permission.canAskAgain ? (
                 <PixelText className="text-center" variant="small">
-                  The camera is off for Irbis. Turn it on in Settings, then come back.
+                  Camera is off. Turn it on in Settings.
                 </PixelText>
               ) : null}
             </View>
@@ -149,7 +149,7 @@ export function ScanFeature() {
       </View>
       {note ? (
         <View pointerEvents="none" style={{ left: 12, position: 'absolute', right: 12, top: insets.top + 64 }}>
-          <PixelToast text="Not a Tailseek room QR." title="TRY AGAIN" tone="danger" />
+          <PixelToast text="Not a room QR." title="TRY AGAIN" tone="danger" />
         </View>
       ) : null}
       {found ? (
