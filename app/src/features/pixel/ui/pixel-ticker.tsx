@@ -1,7 +1,8 @@
 import { useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
-import { AccessibilityInfo, Animated, AppState, Easing, View } from 'react-native'
+import { Animated, AppState, View } from 'react-native'
 
+import { useLoop } from '@/features/pixel/data-access/use-loop'
 import { PX } from '@/features/pixel/util/pixel-colors'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 
@@ -13,11 +14,9 @@ const SPEED_DP_PER_S = 40
  * Reduce Motion is on; then the line just sits still.
  */
 export function PixelTicker({ text }: { text: string }) {
-  const [x] = useState(() => new Animated.Value(0))
   const [width, setWidth] = useState(0)
   const [focused, setFocused] = useState(true)
   const [active, setActive] = useState(AppState.currentState === 'active')
-  const [reduceMotion, setReduceMotion] = useState(false)
 
   useFocusEffect(
     useCallback(() => {
@@ -27,29 +26,12 @@ export function PixelTicker({ text }: { text: string }) {
   )
 
   useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion)
-    const motion = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion)
     const app = AppState.addEventListener('change', (s) => setActive(s === 'active'))
-    return () => {
-      motion.remove()
-      app.remove()
-    }
+    return () => app.remove()
   }, [])
 
-  useEffect(() => {
-    x.setValue(0)
-    if (!width || !focused || !active || reduceMotion) return
-    const loop = Animated.loop(
-      Animated.timing(x, {
-        duration: (width / SPEED_DP_PER_S) * 1000,
-        easing: Easing.linear,
-        toValue: -width,
-        useNativeDriver: true,
-      }),
-    )
-    loop.start()
-    return () => loop.stop()
-  }, [active, focused, reduceMotion, width, x])
+  const progress = useLoop((width / SPEED_DP_PER_S) * 1000, !focused || !active)
+  const x = progress.interpolate({ inputRange: [0, 1], outputRange: [0, -width] })
 
   const line = `${text}  ■  `
 
@@ -58,7 +40,7 @@ export function PixelTicker({ text }: { text: string }) {
       accessibilityLabel={text}
       accessible
       style={{
-        backgroundColor: '#0B0518',
+        backgroundColor: PX.abyss,
         borderColor: PX.edge,
         borderWidth: 3,
         height: 36,

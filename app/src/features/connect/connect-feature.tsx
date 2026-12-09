@@ -1,18 +1,18 @@
 import { avatarSvg } from '@tailseek/sdk'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
-import { useEffect, useState } from 'react'
-import { Animated, Easing, useWindowDimensions, View } from 'react-native'
+import { Animated, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SvgXml } from 'react-native-svg'
 
-import { useReduceMotion } from '@/features/pixel/data-access/use-reduce-motion'
+import { useWalletConnect } from '@/features/connect/data-access/use-wallet-connect'
+import { useLoop } from '@/features/pixel/data-access/use-loop'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelWordmark } from '@/features/pixel/ui/pixel-art'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PixelTicker } from '@/features/pixel/ui/pixel-ticker'
+import { PixelToast } from '@/features/pixel/ui/pixel-toast'
 import { PX } from '@/features/pixel/util/pixel-colors'
-import { useWalletConnect } from '@/features/wallet/ui/wallet-ui-connect-button'
 
 // Example faces on the radar: fixed seeds, so the hero looks the same every launch. Angle in degrees, distance 0..1.
 const FACES = [
@@ -27,17 +27,7 @@ const FACE_XML = FACES.map((f) => avatarSvg(f.seed))
 
 /** The hero: a glowing radar with a sweeping beam. One looping rotation on the native thread; still with Reduce Motion. */
 function RadarHero({ size }: { size: number }) {
-  const reduce = useReduceMotion()
-  const [spin] = useState(() => new Animated.Value(0))
-
-  useEffect(() => {
-    if (reduce) return
-    const loop = Animated.loop(
-      Animated.timing(spin, { duration: 4000, easing: Easing.linear, toValue: 1, useNativeDriver: true }),
-    )
-    loop.start()
-    return () => loop.stop()
-  }, [reduce, spin])
+  const spin = useLoop(4000)
 
   const r = size / 2
   const face = Math.round(size * 0.11)
@@ -128,7 +118,7 @@ function RadarHero({ size }: { size: number }) {
 /** The first screen: what the app is, and one way in. Shown until a wallet is connected. */
 export function ConnectFeature() {
   const { connect } = useMobileWallet()
-  const { connecting, handleConnect } = useWalletConnect(connect)
+  const { connecting, handleConnect, problem } = useWalletConnect(connect)
   const insets = useSafeAreaInsets()
   const { width } = useWindowDimensions()
 
@@ -151,6 +141,7 @@ export function ConnectFeature() {
         </View>
 
         <View className="gap-4">
+          {problem ? <PixelToast text={problem.text} title={problem.title} tone={problem.tone} /> : null}
           <PixelButton label="CONNECT WALLET" loading={connecting} onPress={() => void handleConnect()} size="lg" />
           <PixelText className="text-center" variant="small">
             Shares your wallet address only.

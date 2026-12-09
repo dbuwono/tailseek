@@ -1,5 +1,4 @@
 import { avatarSvg, LEGAL_PATHS, type Profile } from '@tailseek/sdk'
-import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Linking, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -28,7 +27,6 @@ const PRESET_LINES: Record<Profile['preset'], string> = {
 export function ProfileFeature() {
   const { session, setSession, signOut } = useSession()
   const insets = useSafeAreaInsets()
-  const router = useRouter()
   const [signingOut, setSigningOut] = useState(false)
   if (!session) return null
   const { profile } = session
@@ -82,7 +80,6 @@ export function ProfileFeature() {
         <MyCard />
 
         <View className="gap-2">
-          {__DEV__ ? <PixelButton label="SETTINGS" onPress={() => router.push('/settings')} variant="ghost" /> : null}
           <PixelButton
             disabled={signingOut}
             label="SIGN OUT"

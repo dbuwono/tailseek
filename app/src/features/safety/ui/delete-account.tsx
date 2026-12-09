@@ -55,7 +55,7 @@ export function DeleteAccount() {
         <View className="items-center">
           <PixelLink
             accessibilityRole="button"
-            color={PX.coral}
+            color={PX.coralText}
             label="Delete account"
             onPress={() => setConfirming(true)}
           />

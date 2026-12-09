@@ -1,7 +1,13 @@
 /** JS copies of the night theme colours (global.css has the same as px-* classes), for border colours and SVG fills. */
 export const PX = {
+  abyss: '#0B0518',
   amber: '#FFB25B',
+  blue: '#1D9BF0',
   coral: '#FF6B7A',
+  coralDark: '#B8364A',
+  coralInk: '#2A0A12',
+  coralLight: '#FFB3BB',
+  coralText: '#FF8794',
   cream: '#FFF1DC',
   dim: '#9A88BA',
   dusk: '#2A0F4A',
@@ -9,8 +15,13 @@ export const PX = {
   edgeLight: '#6A3FA0',
   gold: '#FFC27A',
   green: '#7CFF8A',
+  greenDark: '#2E9C3D',
+  greenInk: '#0E2A12',
+  greenLight: '#D4FFD9',
   ink: '#1B0A2E',
   lavender: '#B9A6D9',
+  lilac: '#B98CFF',
+  lilacLight: '#E7DBFF',
   magenta: '#FF4F8B',
   mint: '#9FFFE0',
   night: '#0E0619',
@@ -18,8 +29,10 @@ export const PX = {
   panel: '#1B0D33',
   plum: '#5B1A5E',
   raised: '#2A1547',
+  sun: '#FFC94A',
   sunk: '#140826',
   violet: '#8A2BE2',
+  white: '#FFFFFF',
 } as const
 
 /** The radial glow behind a hero or a live radar: plum core fading to the night sky. */
