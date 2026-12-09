@@ -212,13 +212,22 @@ export function roomRoutes({ db, env, now, live, metrics }: Deps) {
     } satisfies PublicRoomsResponse)
   })
 
+  /**
+   * An open public room gives its live numbers. A room that is closed, or past its end time before the sweep closes
+   * it, gives the record that `live` kept, if it has one.
+   */
   app.get('/rooms/:id/public', (c) => {
     const row = db
       .query(`select r.* from rooms r where r.id = ? and ${listed}`)
       .get(c.req.param('id')) as RoomRow | null
     const room = row && row.closes_at > iso(now()) ? toRoom(row) : null
-    if (!room) return fail(c, 404, 'not_found', 'No open public room with this ID.')
-    return c.json({ room, aggregates: live.aggregates(room.id) } satisfies SpectateResponse)
+    if (room) return c.json({ room, aggregates: live.aggregates(room.id), recordedAt: null } satisfies SpectateResponse)
+    const past = row && live.past(row.id)
+    if (!row || !past) return fail(c, 404, 'not_found', 'No public room with this ID.')
+    return c.json({
+      room: { id: row.id, name: row.name, radiusM: row.radius_m, closedAt: row.closed_at ?? row.closes_at },
+      ...past,
+    } satisfies SpectateResponse)
   })
 
   app.post('/rooms/:id/join', session, async (c) => {
