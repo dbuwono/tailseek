@@ -18,3 +18,8 @@ export function formatDays(value: number | null | undefined): string {
   if (value === null || value === undefined) return DASH
   return value < 10 ? value.toFixed(1) : String(Math.round(value))
 }
+
+/** A drawdown fraction (0.6) as a whole percent ("60%"), or a dash for null. */
+export function formatDrawdown(value: number | null | undefined): string {
+  return value === null || value === undefined ? DASH : `${Math.round(value * 100)}%`
+}

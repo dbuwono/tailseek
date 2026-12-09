@@ -1,4 +1,4 @@
-import type { TokenMetrics, VisibleMember } from '@tailseek/sdk'
+import type { VisibleMember } from '@tailseek/sdk'
 import { useQuery } from '@tanstack/react-query'
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, View } from 'react-native'
 
@@ -18,24 +18,7 @@ import { waveErrorMessage } from '@/features/rooms/util/waves'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { memberName } from '@/features/rooms/util/member-name'
 import { SafetyActions } from '@/features/safety/ui/safety-actions'
-import { formatDays } from '@/features/rooms/util/format-stat'
-
-function Holding({ h }: { h: Partial<TokenMetrics> }) {
-  const facts = [
-    h.tier ? h.tier.toUpperCase() : null,
-    h.holdDays != null ? `${formatDays(h.holdDays)}d held` : null,
-    h.portfolioPct != null ? `${h.portfolioPct.toFixed(1)}% of portfolio` : null,
-    h.vsEntry != null ? `${h.vsEntry.toFixed(1)}x vs entry` : h.vsEntry === null ? 'Free (airdrop)' : null,
-    h.dipBuyer ? 'Dip buyer' : null,
-    h.neverSold ? 'Never sold' : null,
-  ].filter((f): f is string => f !== null)
-  return (
-    <View className="gap-1">
-      {h.symbol ? <PixelText>{h.symbol}</PixelText> : null}
-      {facts.length > 0 ? <PixelText variant="small">{facts.join(' · ')}</PixelText> : null}
-    </View>
-  )
-}
+import { Holding } from '@/features/rooms/ui/holding'
 
 type Props = {
   cached: VisibleMember | undefined

@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
@@ -16,10 +16,8 @@ import { PixelLogo } from '@/features/pixel/ui/pixel-art'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { PixelToast } from '@/features/pixel/ui/pixel-toast'
 import { PX } from '@/features/pixel/util/pixel-colors'
 
-const NOTE_MS = 3000
 /** The tab bar is a sibling below the screen (not an overlay), so overlays only need a small margin from the bottom. */
 const EDGE = 12
 const TOP_BAR = 44
@@ -41,7 +39,6 @@ export function DiscoverFeature() {
   const loc = useLocationFix()
   const [bbox, setBbox] = useState<Bbox | null>(null)
   const rooms = useMapRooms(bbox)
-  const [note, setNote] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const [joining, setJoining] = useState(false)
   const [joinBusy, setJoinBusy] = useState(false)
@@ -65,13 +62,6 @@ export function DiscoverFeature() {
     insideRooms.length === 1 ? `You're inside ${insideRooms[0].name}` : `You're inside ${insideRooms.length} rooms`
   const truncated = rooms.data?.truncated === true
 
-  useEffect(() => {
-    if (!note) return
-    const id = setTimeout(() => setNote(null), NOTE_MS)
-    return () => clearTimeout(id)
-  }, [note])
-
-  // ponytail: a toast until watch lands, in its own task.
   // A tap that would close or switch the sheet is ignored while a join runs; a new room opens on its room sheet.
   const select = (id: string) => {
     if (joinBusy) return
@@ -83,7 +73,9 @@ export function DiscoverFeature() {
     setOpenId(null)
     setJoining(false)
   }
-  const watch = () => setNote('Watching comes next.')
+  const watch = () => {
+    if (openId) router.push(`/watch/${openId}`)
+  }
   const allow = loc.ask
   const noPermission = loc.status === 'needs' || loc.status === 'blocked'
 
@@ -148,7 +140,6 @@ export function DiscoverFeature() {
             </Glass>
           </View>
         ) : null}
-        {note ? <PixelToast text={note} title="SOON" /> : null}
       </View>
 
       <View
