@@ -15,7 +15,10 @@ test('work that settles in time wins', async () => {
 })
 
 test('work that is too slow rejects with the timeout error', async () => {
-  await assert.rejects(raceTimeout(new Promise(() => {}), 5, () => new Error('late')), /late/)
+  await assert.rejects(
+    raceTimeout(new Promise(() => {}), 5, () => new Error('late')),
+    /late/,
+  )
 })
 
 test('the timer is cleared, so the process can exit', async () => {
