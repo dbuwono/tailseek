@@ -17,6 +17,7 @@ import { MeetingDetails } from '@/features/rooms/ui/meeting-details'
 import { waveErrorMessage } from '@/features/rooms/util/waves'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { memberName } from '@/features/rooms/util/member-name'
+import { SafetyActions } from '@/features/safety/ui/safety-actions'
 import { formatDays } from '@/features/rooms/util/format-stat'
 
 function Holding({ h }: { h: Partial<TokenMetrics> }) {
@@ -113,6 +114,7 @@ export function MemberCard({ address, cached, onClose, roomId, waves }: Props) {
                 ))}
                 {m.holdings.length > 0 ? <CoingeckoAttribution /> : null}
                 <WaveSection address={address} waves={waves} />
+                <SafetyActions address={address} name={memberName(m)} onBlocked={onClose} roomId={roomId} />
               </>
             ) : null}
           </ScrollView>
