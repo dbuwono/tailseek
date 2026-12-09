@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router'
 import type { PublicRoom } from '@tailseek/sdk'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Animated, FlatList, RefreshControl, View } from 'react-native'
 
 import {
@@ -13,8 +13,8 @@ import { PresetSheet } from '@/features/discover/ui/preset-sheet'
 import { exploreRows, type ExploreRow } from '@/features/discover/util/explore-rows'
 import { UNKNOWN_ACCURACY_M } from '@/features/discover/util/fix-accuracy'
 import { formatDistance } from '@/features/discover/util/format-distance'
+import { useLoop } from '@/features/pixel/data-access/use-loop'
 import { useJoinedRoom } from '@/features/rooms/data-access/use-joined-room'
-import { useReduceMotion } from '@/features/pixel/data-access/use-reduce-motion'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { PixelLogo } from '@/features/pixel/ui/pixel-art'
@@ -72,14 +72,7 @@ function RoomRow({ onPress, row }: { onPress: () => void; row: ExploreRow }) {
 
 /** The radar orb with a slow sweep line while the list refetches. The sweep stands still with Reduce Motion. */
 function Scanning() {
-  const reduce = useReduceMotion()
-  const [t] = useState(() => new Animated.Value(0))
-  useEffect(() => {
-    if (reduce) return
-    const loop = Animated.loop(Animated.timing(t, { duration: 1800, toValue: 1, useNativeDriver: true }))
-    loop.start()
-    return () => loop.stop()
-  }, [reduce, t])
+  const t = useLoop(1800)
   return (
     <View accessibilityLiveRegion="polite" className="flex-row items-center justify-center gap-3 pb-3">
       <View style={{ height: ORB, width: ORB }}>

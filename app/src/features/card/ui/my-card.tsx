@@ -11,7 +11,7 @@ import { PixelChip } from '@/features/pixel/ui/pixel-chip'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
-import { Holding } from '@/features/rooms/ui/holding'
+import { Holding } from '@/features/holdings/ui/holding'
 
 const POLL_MS = 10_000
 

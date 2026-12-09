@@ -15,7 +15,7 @@ import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
 import { DeleteAccount } from '@/features/safety/ui/delete-account'
-import { ellipsify } from '@/features/wallet/util/ellipsify'
+import { ellipsify } from '@/features/core/util/ellipsify'
 
 const PRESET_LINES: Record<Profile['preset'], string> = {
   ghost: 'Counted in totals only.',

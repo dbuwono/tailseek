@@ -5,7 +5,7 @@ import { View } from 'react-native'
 
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { ApiError } from '@/features/auth/data-access/api-fetch'
-import { PixelAvatar } from '@/features/discover/ui/pixel-avatar'
+import { PixelAvatar } from '@/features/pixel/ui/pixel-avatar'
 import { CoingeckoAttribution } from '@/features/pixel/ui/coingecko-attribution'
 import { PixelChip } from '@/features/pixel/ui/pixel-chip'
 import { PixelSheet } from '@/features/pixel/ui/pixel-sheet'
@@ -17,7 +17,7 @@ import { waveErrorMessage } from '@/features/rooms/util/waves'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { memberName } from '@/features/rooms/util/member-name'
 import { SafetyActions } from '@/features/safety/ui/safety-actions'
-import { Holding } from '@/features/rooms/ui/holding'
+import { Holding } from '@/features/holdings/ui/holding'
 
 type Props = {
   cached: VisibleMember | undefined
