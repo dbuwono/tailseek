@@ -73,7 +73,6 @@ export function SafetyActions({ address, name, onBlocked, roomId }: Props) {
             />
           </PixelPanel>
           <PixelText
-            accessibilityLiveRegion="polite"
             style={reasonLength(reason) > REASON_MAX ? { color: PX.coral } : undefined}
             variant="small"
           >{`${reasonLength(reason)}/${REASON_MAX}`}</PixelText>
