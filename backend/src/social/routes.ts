@@ -172,7 +172,11 @@ export function socialRoutes({ db, now, live, hub, memos }: Deps) {
         `select w.*, f.address as from_address, t.address as to_address from waves w
          join profiles f on f.id = w.from_profile_id join profiles t on t.id = w.to_profile_id
          where w.room_id = ? and (w.from_profile_id = ? or w.to_profile_id = ?)
-         and (w.status = 'accepted' or w.created_at > ?) order by w.created_at desc limit ?`,
+         and (w.status = 'accepted' or w.created_at > ?)
+         and not exists (select 1 from blocks k
+           where (k.blocker_profile_id = f.id and k.blocked_address = t.address)
+              or (k.blocker_profile_id = t.id and k.blocked_address = f.address))
+         order by w.created_at desc limit ?`,
       )
       .all(roomId, me, me, since(), MAX_LISTED) as (WaveRow & { from_address: string; to_address: string })[]
     const waves = rows.flatMap((wave): RoomWave[] => {
