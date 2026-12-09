@@ -1,5 +1,4 @@
-import { avatarSvg, LEGAL_PATHS, type MeResponse, type Profile } from '@tailseek/sdk'
-import { useQuery } from '@tanstack/react-query'
+import { avatarSvg, LEGAL_PATHS, type Profile } from '@tailseek/sdk'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Linking, ScrollView, View } from 'react-native'
@@ -8,6 +7,7 @@ import { SvgXml } from 'react-native-svg'
 
 import { API_URL } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
+import { MyCard } from '@/features/card/ui/my-card'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { PixelChip } from '@/features/pixel/ui/pixel-chip'
@@ -17,8 +17,6 @@ import { PX } from '@/features/pixel/util/pixel-colors'
 import { DeleteAccount } from '@/features/safety/ui/delete-account'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
 
-const POLL_MS = 10_000
-
 const PRESET_LINES: Record<Profile['preset'], string> = {
   ghost: 'Preset: Ghost — you count only in room totals.',
   open: 'Open — Social plus your .skr name and meet point.',
@@ -27,22 +25,13 @@ const PRESET_LINES: Record<Profile['preset'], string> = {
 
 /** The Me tab: who you are, what you share, a slot for My card, and the way out. */
 export function ProfileFeature() {
-  const { authFetch, session, setSession, signOut } = useSession()
+  const { session, setSession, signOut } = useSession()
   const insets = useSafeAreaInsets()
   const router = useRouter()
   const [signingOut, setSigningOut] = useState(false)
-  const me = useQuery({
-    enabled: !!session,
-    queryFn: () => authFetch<MeResponse>('/me'),
-    queryKey: ['me', session?.address],
-    refetchInterval: (q) => (q.state.data?.metricsStatus === 'pending' ? POLL_MS : false),
-    retry: false,
-  })
-
   if (!session) return null
   const { profile } = session
   const hidden = profile.hiddenTokens.length
-  const ready = me.data && me.data.metricsStatus !== 'pending'
 
   return (
     <NightSky>
@@ -93,14 +82,7 @@ export function ProfileFeature() {
           </View>
         </PixelPanel>
 
-        <PixelPanel>
-          <View className="gap-3 p-3">
-            <PixelText variant="label">MY CARD</PixelText>
-            <PixelText>
-              {ready ? 'Your card is on its way.' : 'Reading your wallet. Tiers and Narrative DNA show up here.'}
-            </PixelText>
-          </View>
-        </PixelPanel>
+        <MyCard />
 
         <View className="gap-2">
           {__DEV__ ? <PixelButton label="SETTINGS" onPress={() => router.push('/settings')} variant="ghost" /> : null}
