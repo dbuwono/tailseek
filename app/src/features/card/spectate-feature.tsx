@@ -56,7 +56,7 @@ export function SpectateFeature() {
         ) : null}
         {error && !missing && !data ? (
           <View className="gap-3">
-            <PixelText>Couldn't load this room.</PixelText>
+            <PixelText>{"Couldn't load this room."}</PixelText>
             <PixelButton label="RETRY" onPress={() => void refetch()} variant="secondary" />
           </View>
         ) : null}

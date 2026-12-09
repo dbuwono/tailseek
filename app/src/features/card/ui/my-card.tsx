@@ -36,7 +36,7 @@ export function MyCard() {
         {pending ? <PixelText>Reading your wallet…</PixelText> : null}
         {isError && !data ? (
           <>
-            <PixelText>Couldn't load your card.</PixelText>
+            <PixelText>{"Couldn't load your card."}</PixelText>
             <PixelButton label="RETRY" onPress={() => void refetch()} variant="secondary" />
           </>
         ) : null}
