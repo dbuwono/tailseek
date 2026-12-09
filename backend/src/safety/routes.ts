@@ -69,11 +69,13 @@ export function safetyRoutes({ db, now, live, hub }: Deps) {
   })
 
   /**
-   * Deletes the account in one transaction: the profile with its sessions, waves, reports, blocks and badges (by
-   * cascade), its handshake rows, the cached metrics and picker list of its wallet, its sign-in nonces, and the centers
-   * of its open rooms, which close. It keeps what other people made about the address (their reports and blocks), so a
-   * new sign-in with the same wallet stays blocked. After the commit the user leaves its room, the members of its rooms
-   * get `removed`, and its sockets close with `sessionExpired`; a crash there leaves no stored data behind.
+   * Deletes the account in one transaction: the profile with its sessions, waves, reports, blocks, badges and quest
+   * progress (by cascade), its handshake rows, the cached metrics and picker list of its wallet, its sign-in nonces,
+   * and the centers of its open rooms, which close. The quest progress of other people stays, but their rows get a
+   * random ID in place of the profile ID. It keeps what other people made about the address (their reports and
+   * blocks), so a new sign-in with the same wallet stays blocked. After the commit the user leaves its room, the
+   * members of its rooms get `removed`, and its sockets close with `sessionExpired`; a crash there leaves no stored
+   * data behind.
    */
   app.delete('/me', session, (c) => {
     const { id, address } = c.var.profile
@@ -82,6 +84,7 @@ export function safetyRoutes({ db, now, live, hub }: Deps) {
       db.run('delete from wallet_metrics_cache where address = ?', [address])
       db.run('delete from token_cache where key = ?', [holdingsKey(address)])
       db.run('delete from nonces where address = ?', [address])
+      db.run('update quest_credits set other_profile_id = lower(hex(randomblob(16))) where other_profile_id = ?', [id])
       db.run('delete from profiles where id = ?', [id])
       return db
         .query(

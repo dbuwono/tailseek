@@ -37,7 +37,7 @@ export const PRIVACY_PAGE = page(
 <li>For a public room: the room numbers that it showed (member counts, shared tokens, room PnL). They name nobody. We keep them after the room closes, so other people can look at a past room.</li>
 <li>Waves and handshakes: who waved to whom in which room, the status and the time. For a handshake also the memo, a random salt and the devnet transaction signatures.</li>
 <li>The reports and blocks that you make, with the reason that you give, and the reports and blocks that other people make about your address.</li>
-<li>The badges that you earn.</li>
+<li>The badges that you earn, and your quest progress: per room, which quests a handshake counted for, and with which member.</li>
 </ul>
 
 <h2>What we do not keep</h2>
@@ -66,7 +66,7 @@ export const PRIVACY_PAGE = page(
 <p>A handshake is a memo transaction on Solana devnet. It is public and it stays. It holds a hash only, so it does not show the room or the place. But the transaction shows the two wallets that signed it and the time it was sent, so a reader of the chain can see that two wallets made a handshake at about that time.</p>
 
 <h2>Delete account</h2>
-<p>In the app, open Settings and tap Delete account. We delete your profile, sessions, waves, handshake rows, the reports and blocks that you made, your badges, the cached metrics and token list of your wallet and your sign-in requests. Your open rooms close and their centers go. We keep the reports and blocks that other people made about your address, so they still apply if you sign in again. We keep the name, radius and times of the rooms you created, and room numbers that name nobody. The blocks that you made go, so if you sign in again, the people you blocked can see you again. Memo transactions on chain stay.</p>
+<p>In the app, open Settings and tap Delete account. We delete your profile, sessions, waves, handshake rows, the reports and blocks that you made, your badges and quest progress, the cached metrics and token list of your wallet and your sign-in requests. Your open rooms close and their centers go. We keep the reports and blocks that other people made about your address, so they still apply if you sign in again. We keep the name, radius and times of the rooms you created, and room numbers that name nobody. The blocks that you made go, so if you sign in again, the people you blocked can see you again. Memo transactions on chain stay.</p>
 
 <h2>Contact</h2>
 <p>Open an issue in the Tailseek repository on GitHub.</p>`,

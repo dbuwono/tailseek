@@ -11,6 +11,7 @@ import { fail, gone } from './http'
 import { UpstreamError } from './metrics/coingecko'
 import type { Metrics } from './metrics/engine'
 import type { Live } from './rooms/live'
+import { questRoutes } from './quests/routes'
 import { roomRoutes } from './rooms/routes'
 import { safetyRoutes } from './safety/routes'
 import type { MemoCheck } from './social/memo'
@@ -100,6 +101,7 @@ export function createApp(deps: Deps) {
   app.route('/', roomRoutes(deps))
   app.route('/', socialRoutes(deps))
   app.route('/', safetyRoutes(deps))
+  app.route('/', questRoutes(deps))
 
   app.get('/ws', (c) => {
     const token = sessionToken(c)

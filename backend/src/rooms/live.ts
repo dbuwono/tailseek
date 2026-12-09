@@ -44,6 +44,7 @@ export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; no
   const ticked = new Map<string, Numbers>()
   const pnlShown = new Map<string, Map<string, string>[]>()
   const recounts = new Set<string>()
+  const shownBags = new Map<string, SharedToken[]>()
   let fearGreed: number | null = null
 
   /** A room shows its holdings numbers and its pulse only with at least 3 members and no recount waiting. */
@@ -91,6 +92,7 @@ export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; no
     const aggregates = aggregatesOf(roomId, members)
     for (const viewer of members)
       hub.send(viewer.profileId, { t: 'room', aggregates, members: visibleTo(viewer, members) })
+    shownBags.set(roomId, aggregates.sharedBag)
     if (showsNumbers(roomId, members.length)) record(roomId, aggregates)
   }
 
@@ -215,6 +217,7 @@ export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; no
 
   function closeMembers(roomId: string) {
     pnlShown.delete(roomId)
+    shownBags.delete(roomId)
     setNumbers(roomId)
     for (const member of registry.close(roomId)) notify({ roomId, profileId: member.profileId, reason: 'closed' })
   }
@@ -300,6 +303,14 @@ export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; no
       fearGreed = value
     },
     aggregates: (roomId: string): Aggregates => aggregatesOf(roomId, registry.members(roomId)),
+    /**
+     * The Shared Bag of the last room update, which the members see until the next update, also while a recount
+     * waits. Empty before the first update.
+     */
+    sharedBag: (roomId: string): SharedToken[] => shownBags.get(roomId) ?? [],
+    /** The wallet metrics of a member of the room, or null. */
+    metricsOf: (roomId: string, profileId: string): WalletMetrics | null =>
+      registry.member(roomId, profileId)?.metrics ?? null,
     /** The record that `record` kept for a room, or null. */
     past(roomId: string): { aggregates: Aggregates; recordedAt: string } | null {
       const row = db.query('select recorded_at, data from room_snapshots where room_id = ?').get(roomId) as {
