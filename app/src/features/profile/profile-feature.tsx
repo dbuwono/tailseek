@@ -1,11 +1,12 @@
-import { avatarSvg, type MeResponse, type Profile } from '@tailseek/sdk'
+import { avatarSvg, LEGAL_PATHS, type MeResponse, type Profile } from '@tailseek/sdk'
 import { useQuery } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { ScrollView, View } from 'react-native'
+import { Linking, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SvgXml } from 'react-native-svg'
 
+import { API_URL } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
@@ -13,6 +14,7 @@ import { PixelChip } from '@/features/pixel/ui/pixel-chip'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
+import { DeleteAccount } from '@/features/safety/ui/delete-account'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
 
 const POLL_MS = 10_000
@@ -117,6 +119,19 @@ export function ProfileFeature() {
           <PixelText className="text-center" variant="small">
             Disconnects the wallet from Irbis. Signing back in takes one signature.
           </PixelText>
+          <DeleteAccount />
+          <View className="flex-row justify-center gap-2">
+            <PixelButton
+              label="PRIVACY POLICY"
+              onPress={() => void Linking.openURL(`${API_URL}${LEGAL_PATHS.privacy}`).catch(() => undefined)}
+              variant="ghost"
+            />
+            <PixelButton
+              label="TERMS"
+              onPress={() => void Linking.openURL(`${API_URL}${LEGAL_PATHS.terms}`).catch(() => undefined)}
+              variant="ghost"
+            />
+          </View>
         </View>
       </ScrollView>
     </NightSky>
