@@ -28,7 +28,7 @@ export function PixelToggle({
       <View
         style={{
           backgroundColor: value ? PX.orange : PX.raised,
-          boxShadow: edge(PX.ink) + (value ? ', 0 0 12px #FF7A2F88' : ''),
+          boxShadow: edge(PX.ink) + (value ? `, 0 0 12px ${PX.emberGlowStrong}` : ''),
           height: 24,
           width: 48,
         }}
@@ -76,7 +76,7 @@ export function PixelCheckbox({
           width: 22,
         }}
       >
-        {value ? <PixelIcon color="#0E2A12" name="check" /> : null}
+        {value ? <PixelIcon color={PX.checkInk} name="check" /> : null}
       </View>
       <PixelText style={{ color: value ? PX.cream : PX.lavender }}>{label}</PixelText>
     </Pressable>

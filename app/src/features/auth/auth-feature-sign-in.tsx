@@ -15,7 +15,7 @@ import { PixelChip } from '@/features/pixel/ui/pixel-chip'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PixelToast } from '@/features/pixel/ui/pixel-toast'
 import { PX } from '@/features/pixel/util/pixel-colors'
-import { ellipsify } from '@/features/wallet/util/ellipsify'
+import { ellipsify } from '@/features/core/util/ellipsify'
 
 /**
  * Server-issued Sign-In With Solana: the backend writes the message (`/auth/nonce`), the wallet signs it, the backend

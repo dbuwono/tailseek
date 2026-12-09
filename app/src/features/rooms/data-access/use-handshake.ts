@@ -19,7 +19,7 @@ import {
   memoStep,
   STILL_CHECKING,
 } from '@/features/rooms/util/handshake-error'
-import { executeWalletSignAndSendTransaction } from '@/features/wallet/util/execute-wallet-sign-and-send-transaction'
+import { executeWalletSignAndSendTransaction } from '@/features/rooms/data-access/handshake-tx'
 
 const LOOKUP_POLLS = 3
 const LOOKUP_GAP_MS = 2000

@@ -1,7 +1,7 @@
 import type { RoomWave, VisibleMember } from '@tailseek/sdk'
 import { View } from 'react-native'
 
-import { PixelAvatar } from '@/features/discover/ui/pixel-avatar'
+import { PixelAvatar } from '@/features/pixel/ui/pixel-avatar'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'

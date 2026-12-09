@@ -9,7 +9,7 @@ import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { PixelHeader } from '@/features/pixel/ui/pixel-header'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { RoomStats } from '@/features/rooms/ui/room-stats'
+import { RoomStats } from '@/features/holdings/ui/room-stats'
 
 const POLL_MS = 15_000
 

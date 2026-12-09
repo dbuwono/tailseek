@@ -1,7 +1,7 @@
 import type { LeaderboardEntry, Quest } from '@tailseek/sdk'
 import { View } from 'react-native'
 
-import { PixelAvatar } from '@/features/discover/ui/pixel-avatar'
+import { PixelAvatar } from '@/features/pixel/ui/pixel-avatar'
 import { PixelChip } from '@/features/pixel/ui/pixel-chip'
 import { PixelIcon } from '@/features/pixel/ui/pixel-art'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'

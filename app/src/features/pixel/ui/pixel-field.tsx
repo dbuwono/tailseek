@@ -20,7 +20,7 @@ export function PixelField({ error, icon, label, onBlur, onFocus, ...input }: Pi
   return (
     <View className="gap-2">
       {label ? <PixelText variant="label">{label}</PixelText> : null}
-      <PixelPanel edge={edge} fill={PX.sunk} glow={focused && !error ? '#FF7A2F66' : undefined}>
+      <PixelPanel edge={edge} fill={PX.sunk} glow={focused && !error ? PX.emberGlow : undefined}>
         <View className="h-[38px] flex-row items-center gap-2 px-3">
           {icon ? <PixelIcon color={focused ? PX.amber : PX.dim} name={icon} /> : null}
           <TextInput

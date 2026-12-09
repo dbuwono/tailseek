@@ -1,6 +1,6 @@
 import { createMMKV } from 'react-native-mmkv'
 
-import type { SyncCache } from '@/features/cluster/data-access/sync-cache'
+import type { SyncCache } from '@/features/core/data-access/sync-cache'
 
 const storage = createMMKV({ id: 'tailseek' })
 

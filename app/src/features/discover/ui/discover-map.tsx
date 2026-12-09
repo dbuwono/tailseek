@@ -13,12 +13,12 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, View } from 'react-native'
 
-import { PixelAvatar } from '@/features/discover/ui/pixel-avatar'
+import { PixelAvatar } from '@/features/pixel/ui/pixel-avatar'
 import { circlePolygon } from '@/features/discover/util/circle-polygon'
 import { toBbox, type Bbox } from '@/features/discover/util/map-bbox'
 import { nightStyle } from '@/features/discover/util/night-style'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { useReduceMotion } from '@/features/pixel/data-access/use-reduce-motion'
+import { useLoop } from '@/features/pixel/data-access/use-loop'
 import { PX } from '@/features/pixel/util/pixel-colors'
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/dark'
@@ -76,14 +76,7 @@ function viewBounds(fix: LatLng | null, selected: PublicRoom | null, rooms: Publ
 
 /** Your avatar with a slow pulse ring under it. The ring stands still when Reduce Motion is on. */
 function MeMarker({ seed }: { seed: string }) {
-  const reduce = useReduceMotion()
-  const [t] = useState(() => new Animated.Value(0))
-  useEffect(() => {
-    if (reduce) return
-    const loop = Animated.loop(Animated.timing(t, { duration: 2400, toValue: 1, useNativeDriver: true }))
-    loop.start()
-    return () => loop.stop()
-  }, [reduce, t])
+  const t = useLoop(2400)
   return (
     <View style={{ alignItems: 'center', height: AVATAR * 2, justifyContent: 'center', width: AVATAR * 2 }}>
       <Animated.View
@@ -91,9 +84,9 @@ function MeMarker({ seed }: { seed: string }) {
           backgroundColor: `${PX.amber}55`,
           borderRadius: AVATAR,
           height: AVATAR,
-          opacity: reduce ? 0.5 : t.interpolate({ inputRange: [0, 1], outputRange: [0.8, 0] }),
+          opacity: t.interpolate({ inputRange: [0, 1], outputRange: [0.8, 0] }),
           position: 'absolute',
-          transform: [{ scale: reduce ? 1.3 : t.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1.9] }) }],
+          transform: [{ scale: t.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1.9] }) }],
           width: AVATAR,
         }}
       />

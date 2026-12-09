@@ -17,7 +17,7 @@ import {
   TransactionSendingSigner,
 } from '@solana/kit'
 import { getAddMemoInstruction, LEGACY_MEMO_PROGRAM_ADDRESS_V3 } from '@solana-program/memo'
-import { assertCanPayTransactionFee } from './assert-can-pay-transaction-fee'
+import { assertCanPayTransactionFee } from '../util/assert-can-pay-transaction-fee'
 
 export async function executeWalletSignAndSendTransaction({
   account,

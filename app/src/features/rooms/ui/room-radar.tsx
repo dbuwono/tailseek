@@ -2,7 +2,7 @@ import type { VisibleMember } from '@tailseek/sdk'
 import { Pressable, View } from 'react-native'
 import Svg, { Circle } from 'react-native-svg'
 
-import { PixelAvatar } from '@/features/discover/ui/pixel-avatar'
+import { PixelAvatar } from '@/features/pixel/ui/pixel-avatar'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
