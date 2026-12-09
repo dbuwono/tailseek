@@ -1,10 +1,12 @@
 import { isAddress } from '@solana/kit'
+import { LEGAL_PATHS } from '@tailseek/sdk'
 import { Hono, type Context } from 'hono'
 
 import type { Deps } from '../app'
 import { requireSession, type AuthEnv } from '../auth/sessions'
 import { fail, iso, readJson } from '../http'
 import { holdingsKey } from '../metrics/holdings'
+import { PRIVACY_PAGE, TERMS_PAGE } from './legal'
 
 const MAX_REASON_LENGTH = 500
 
@@ -26,6 +28,9 @@ export function safetyRoutes({ db, now, live, hub }: Deps) {
     if (address === c.var.profile.address) return fail(c, 400, 'bad_request', 'This is your own address.')
     return db.query('select 1 from profiles where address = ?').get(address) ? address : null
   }
+
+  app.get(LEGAL_PATHS.privacy, (c) => c.html(PRIVACY_PAGE))
+  app.get(LEGAL_PATHS.terms, (c) => c.html(TERMS_PAGE))
 
   app.post('/blocks', session, async (c) => {
     const address = target(c, (await readJson(c))?.address)

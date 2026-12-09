@@ -72,9 +72,11 @@ export type VerifyResponse = { token: string; profile: Profile }
  * sign out in the app, and do not start a new sign-in for it. A second `DELETE /me` with the same token, also after
  * a lost 204, gets 401 `unauthorized`: the account is gone. A request that waits for its body while the account is
  * deleted also gets 401. Reports and blocks that other people made about the address stay, so a new sign-in with the
- * same wallet gets a new, empty profile that stays blocked.
+ * same wallet gets a new, empty profile that stays blocked. The policy pages are HTML at `LEGAL_PATHS`.
  */
 export type MeResponse = { profile: Profile; metricsStatus: MetricsStatus }
+/** The privacy policy and the terms of use: HTML pages on the backend, with no session. */
+export const LEGAL_PATHS = { privacy: '/legal/privacy', terms: '/legal/terms' } as const
 
 /** One row of the token picker. No amount and no USD value; `holdDays` is null until the trade scan ends. */
 export type PickerHolding = { token: string; symbol: string; holdDays: number | null; isStable: boolean }

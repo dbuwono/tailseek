@@ -516,3 +516,25 @@ test('a new sign-in with the wallet of a deleted account stays blocked by the pe
     'not_found',
   ])
 })
+
+test('the privacy policy and the terms are HTML pages that need no session', async () => {
+  const t = setup()
+  const page = async (path: string) => {
+    const response = await t.send('GET', path)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toStartWith('text/html')
+    return await response.text()
+  }
+  const privacy = await page('/legal/privacy')
+  for (const fact of [
+    'wallet address',
+    'one location fix',
+    'drop it',
+    'inside or outside',
+    'Delete account',
+    'CoinGecko',
+    'devnet',
+  ])
+    expect(privacy).toContain(fact)
+  expect(await page('/legal/terms')).toContain('not financial advice')
+})
