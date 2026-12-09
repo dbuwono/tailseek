@@ -89,7 +89,7 @@ export function SafetyActions({ address, name, onBlocked, roomId }: Props) {
       ) : null}
       {step === 'block' ? (
         <View className="gap-2">
-          <PixelText>{`Block ${name}? Can't be undone.`}</PixelText>
+          <PixelText>{`Block ${name}? You won't see each other again.`}</PixelText>
           <View className="flex-row gap-2">
             <PixelButton label="BLOCK" loading={block.isPending} onPress={() => block.mutate()} variant="danger" />
             <PixelButton label="CANCEL" onPress={() => setStep('idle')} variant="secondary" />
