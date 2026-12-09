@@ -11,6 +11,7 @@ import { MyCard } from '@/features/card/ui/my-card'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { PixelChip } from '@/features/pixel/ui/pixel-chip'
+import { PixelLink } from '@/features/pixel/ui/pixel-link'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
@@ -37,7 +38,7 @@ export function ProfileFeature() {
     <NightSky>
       <ScrollView
         contentContainerClassName="gap-5 px-4"
-        contentContainerStyle={{ paddingBottom: insets.bottom + 16, paddingTop: insets.top + 32 }}
+        contentContainerStyle={{ paddingBottom: 16, paddingTop: insets.top + 32 }}
       >
         <View className="items-center gap-3">
           <View
@@ -90,24 +91,25 @@ export function ProfileFeature() {
                 .catch(() => undefined)
                 .finally(() => setSigningOut(false))
             }}
-            size="lg"
-            variant="danger"
+            variant="secondary"
           />
-          <DeleteAccount />
-          <View className="flex-row justify-center gap-2">
-            <PixelButton
-              label="PRIVACY POLICY"
+          <View className="flex-row justify-center gap-6">
+            <PixelLink
+              label="Privacy policy"
               onPress={() => void Linking.openURL(`${API_URL}${LEGAL_PATHS.privacy}`).catch(() => undefined)}
-              variant="ghost"
             />
-            <PixelButton
-              label="TERMS"
+            <PixelLink
+              label="Terms"
               onPress={() => void Linking.openURL(`${API_URL}${LEGAL_PATHS.terms}`).catch(() => undefined)}
-              variant="ghost"
             />
           </View>
+          <DeleteAccount />
         </View>
       </ScrollView>
+      <View
+        pointerEvents="none"
+        style={{ backgroundColor: PX.night, height: insets.top, left: 0, position: 'absolute', right: 0, top: 0 }}
+      />
     </NightSky>
   )
 }

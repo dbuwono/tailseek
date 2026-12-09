@@ -3,7 +3,7 @@ export const PX = {
   amber: '#FFB25B',
   coral: '#FF6B7A',
   cream: '#FFF1DC',
-  dim: '#7E6A9E',
+  dim: '#9A88BA',
   dusk: '#2A0F4A',
   edge: '#3B1D63',
   edgeLight: '#6A3FA0',

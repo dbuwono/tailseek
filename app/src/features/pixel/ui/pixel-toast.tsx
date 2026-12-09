@@ -38,7 +38,7 @@ export function TaliSays({ text }: { text: string }) {
         <View style={{ filter: `drop-shadow(0 0 6px ${PX.orange}88)` }}>
           <TaliIcon size={44} />
         </View>
-        <PixelText className="flex-1 leading-[18px]" style={{ color: PX.cream }} variant="label">
+        <PixelText className="flex-1" style={{ color: PX.cream }}>
           {text}
         </PixelText>
       </View>

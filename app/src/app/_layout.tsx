@@ -1,7 +1,9 @@
 import '../global.css'
 
+import { useQueryClient } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { Tabs } from 'expo-router/js-tabs'
+import { useEffect } from 'react'
 import { View } from 'react-native'
 
 import { AuthFeatureSignIn } from '@/features/auth/auth-feature-sign-in'
@@ -31,6 +33,9 @@ const TAB_ICONS = {
   wallet: 'wallet',
 } as const
 
+/** Caches that belong to the signed-in account's room. */
+const ROOM_KEYS = new Set(['handshake', 'leaderboard', 'member', 'quests', 'room', 'waves'])
+
 /** Shown while the account is being deleted, so the sign-in screen cannot start a new sign-in. */
 function DeletingScreen() {
   return (
@@ -48,6 +53,11 @@ function AppTabs() {
   const { backgroundColor } = useTheme()
   const { account } = useMobileWallet()
   const { deleting, session } = useSession()
+  const client = useQueryClient()
+  const signedIn = !!session
+  useEffect(() => {
+    if (!signedIn) client.removeQueries({ predicate: (q) => ROOM_KEYS.has(String(q.queryKey[0])) })
+  }, [client, signedIn])
 
   // ponytail: no wallet, no tabs. Move to Tabs.Protected if deep links into tabs must survive a signed-out start.
   if (!account) return <ConnectFeature />

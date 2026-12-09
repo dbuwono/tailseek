@@ -21,6 +21,9 @@ const VARIANTS = {
   success: { bg: PX.green, image: undefined, lit: '#D4FFD9', shade: '#2E9C3D', text: '#0E2A12' },
 } as const
 
+/** Every variant goes flat when disabled: no gradient, no glow, dim text, so it reads as off rather than broken. */
+const DISABLED = { bg: PX.raised, image: undefined, lit: undefined, shade: undefined, text: PX.dim }
+
 const SIZES = { lg: { font: 14, h: 52 }, md: { font: 13, h: 44 }, sm: { font: 11, h: 32 } } as const
 
 export type PixelButtonVariant = keyof typeof VARIANTS
@@ -28,6 +31,8 @@ export type PixelButtonVariant = keyof typeof VARIANTS
 type PixelButtonProps = {
   accessibilityLabel?: string
   disabled?: boolean
+  /** Grow to share a row equally with its siblings (two-button rows). */
+  fill?: boolean
   icon?: PixelIconName
   /** Leave out for an icon-only square button; then pass accessibilityLabel. */
   label?: string
@@ -58,6 +63,7 @@ function Dots({ color }: { color: string }) {
 export function PixelButton({
   accessibilityLabel,
   disabled,
+  fill,
   icon,
   label,
   loading,
@@ -65,7 +71,7 @@ export function PixelButton({
   size = 'md',
   variant = 'primary',
 }: PixelButtonProps) {
-  const v = VARIANTS[variant]
+  const v = disabled ? DISABLED : VARIANTS[variant]
   const s = SIZES[size]
   const inert = disabled || loading
   return (
@@ -76,6 +82,7 @@ export function PixelButton({
       disabled={inert}
       hitSlop={s.h < 44 ? (44 - s.h) / 2 : undefined}
       onPress={onPress}
+      style={fill ? { flex: 1 } : undefined}
     >
       {({ pressed }) => (
         <View
@@ -83,8 +90,8 @@ export function PixelButton({
             alignItems: 'center',
             backgroundColor: v.bg,
             backgroundImage: v.image,
-            borderColor: variant === 'ghost' ? PX.edge : PX.ink,
-            borderWidth: variant === 'ghost' ? 2 : 3,
+            borderColor: variant === 'ghost' && !disabled ? PX.edge : PX.ink,
+            borderWidth: variant === 'ghost' && !disabled ? 2 : 3,
             boxShadow: [
               v.lit && `inset 0 ${pressed ? -3 : 3}px 0 0 ${v.lit}`,
               v.shade && `inset 0 ${pressed ? 3 : -3}px 0 0 ${v.shade}`,
@@ -92,12 +99,10 @@ export function PixelButton({
             ]
               .filter(Boolean)
               .join(', '),
-            filter: disabled ? 'saturate(0.3)' : undefined,
             flexDirection: 'row',
             gap: 8,
             height: s.h,
             justifyContent: 'center',
-            opacity: disabled ? 0.4 : 1,
             paddingHorizontal: label ? 14 : 0,
             transform: [{ translateY: pressed ? 2 : 0 }],
             width: label ? undefined : s.h,

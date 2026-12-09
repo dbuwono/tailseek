@@ -31,8 +31,6 @@ const AVATAR = 44
 const BBOX_DEBOUNCE_MS = 300
 
 type Props = {
-  /** Where the map's attribution "i" sits, so the overlays never cover it. */
-  attributionTop: number
   /** Screen space the overlays use, so the fit lands in the clear middle. */
   padding: { bottom: number; top: number }
   fix: LatLng | null
@@ -147,7 +145,6 @@ function RoomBadge({ count, inside }: { count: number; inside: boolean }) {
  * night background, so the overlays on top still work. The camera fits once per fix (and on recenter), never on a poll.
  */
 export function DiscoverMap({
-  attributionTop,
   fix,
   insideIds,
   onBoundsChange,
@@ -230,8 +227,7 @@ export function DiscoverMap({
     // ponytail: hidden from TalkBack on purpose; the room popup and the Explore page carry the same data.
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flex: 1 }}>
       <MapView
-        attribution
-        attributionPosition={{ right: 12, top: attributionTop }}
+        attribution={false}
         compass={false}
         logo={false}
         mapStyle={style.data}
@@ -282,7 +278,15 @@ export function DiscoverMap({
         ))}
         {fix ? (
           // ponytail: Marker has no zIndex; Android stacks native views by when they were added, so the key re-adds this one after the room badges whenever they change.
-          <Marker id="me" key={`me-${rooms.map((r) => r.id).join()}`} lngLat={[fix.lng, fix.lat]}>
+          <Marker
+            id="me"
+            key={`me-${rooms.map((r) => r.id).join()}`}
+            lngLat={[fix.lng, fix.lat]}
+            onPress={() => {
+              const id = rooms.find((r) => insideIds.has(r.id))?.id
+              if (id) select(id)
+            }}
+          >
             <MeMarker seed={seed} />
           </Marker>
         ) : null}

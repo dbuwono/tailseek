@@ -16,7 +16,7 @@ export function RoomMet({ contacts }: { contacts: Contact[] }) {
           <PixelText
             key={c.address}
             variant="small"
-          >{`${memberName(c)} · ${c.meetPoint ?? 'No meet point.'}`}</PixelText>
+          >{`${memberName(c)} · ${c.meetPoint ?? 'No meet point'}`}</PixelText>
         ))}
       </View>
     </PixelPanel>

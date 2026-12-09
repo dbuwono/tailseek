@@ -8,7 +8,7 @@ import {
   type WsClientMessage,
   type WsServerMessage,
 } from '@tailseek/sdk'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 
@@ -18,6 +18,8 @@ import { type HandshakeData, keepComplete } from '@/features/rooms/data-access/u
 import { joinWithFix } from '@/features/discover/data-access/join-with-fix'
 import { FixUnavailableError } from '@/features/discover/util/join-failure-message'
 import { type SharedFix, useSharedFix } from '@/features/discover/data-access/use-public-rooms'
+import { clearJoined, isRestored } from '@/features/rooms/data-access/joined-store'
+import { useJoinedRoom } from '@/features/rooms/data-access/use-joined-room'
 import { walkedOut } from '@/features/rooms/util/presence'
 import { backoffMs } from '@/features/rooms/util/radar'
 import { applyQuest } from '@/features/rooms/util/quests'
@@ -55,7 +57,9 @@ export type Pins = Record<string, { dxM: number; dyM: number }>
 /** `ended`: why the room is gone for this screen ('outside' or 'closed'), null while you are in it. */
 export type RoomState = {
   aggregates: Aggregates
-  ended: 'outside' | 'closed' | null
+  ended: 'outside' | 'closed' | 'restored' | null
+  /** A restored room that the server has not confirmed yet. */
+  loading: boolean
   members: VisibleMember[]
   pins: Pins
   status: SocketStatus
@@ -83,17 +87,15 @@ function insideNow(fix: SharedFix | null, room: JoinResponse['room']): boolean {
 export function useRoomSocket(
   roomId: string,
   onQuest?: (quest: Quest | undefined, progress: number) => void,
+  attempt = 0,
 ): { room: RoomState; send: (msg: WsClientMessage) => void } {
   const client = useQueryClient()
   const { authFetch, session, setSession } = useSession()
   const token = session?.token ?? null
-  const { data } = useQuery<JoinResponse>({
-    enabled: false,
-    queryFn: () => Promise.reject(new Error('The room is filled by joining.')),
-    queryKey: ['room', roomId],
-  })
+  const { data } = useJoinedRoom(roomId)
   const [pins, setPins] = useState<Pins>({})
   const [status, setStatus] = useState<SocketStatus>('connecting')
+  const [synced, setSynced] = useState(false)
   const [ended, setEnded] = useState<RoomState['ended']>(null)
   const socket = useRef<WebSocket | null>(null)
   const sharedFix = useSharedFix()
@@ -132,8 +134,9 @@ export function useRoomSocket(
       if (room) send({ inside: insideNow(latest.current.fix, room), roomId, t: 'hb' })
     }
     beatNow.current = heartbeat
-    const end = (reason: 'outside' | 'closed') => {
+    const end = (reason: 'outside' | 'closed' | 'restored') => {
       stopped = true
+      clearJoined(roomId)
       client.removeQueries({ queryKey: ['room', roomId] })
       void client.invalidateQueries({ queryKey: ['rooms'] })
       setEnded(reason)
@@ -165,6 +168,7 @@ export function useRoomSocket(
     const handle = (msg: WsServerMessage) => {
       switch (msg.t) {
         case 'room':
+          setSynced(true)
           setPins((prev) => prunePins(prev, msg.members))
           client.setQueryData<JoinResponse>(
             ['room', roomId],
@@ -214,7 +218,8 @@ export function useRoomSocket(
           if (msg.roomId !== roomId) break
           const room = cached()?.room
           const inside = room ? insideNow(latest.current.fix, room) : false
-          if (msg.reason === 'timeout' && inside) void rejoin()
+          if (isRestored(roomId)) end('restored')
+          else if (msg.reason === 'timeout' && inside) void rejoin()
           else end(msg.reason === 'closed' ? 'closed' : 'outside')
           break
         }
@@ -284,11 +289,12 @@ export function useRoomSocket(
       socket.current = null
       ws?.close()
     }
-  }, [client, roomId, send, token, present])
+  }, [attempt, client, roomId, send, token, present])
 
   const room: RoomState = {
     aggregates: data?.aggregates ?? NO_AGGREGATES,
     ended,
+    loading: present && !synced && !ended && isRestored(roomId),
     members: data?.members ?? [],
     pins,
     status: token ? status : 'closed',

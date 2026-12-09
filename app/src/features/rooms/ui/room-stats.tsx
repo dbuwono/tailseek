@@ -20,6 +20,25 @@ function Block({ children, title }: { children: React.ReactNode; title: string }
   )
 }
 
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <View>
+      <PixelText style={{ color: PX.amber }} variant="number">
+        {value}
+      </PixelText>
+      <PixelText variant="small">{label}</PixelText>
+    </View>
+  )
+}
+
+function Waiting() {
+  return (
+    <PixelText style={{ color: PX.dim }} variant="small">
+      Prices load when 3 holders share a token.
+    </PixelText>
+  )
+}
+
 /** The second tab: counts, Shared Bag, Room vs Market and Room Pulse. */
 export function RoomStats({ aggregates, status }: { aggregates: Aggregates; status: SocketStatus }) {
   const { fearGreed, ghostCount, memberCount, pulsePct, roomPnlPct, sharedBag } = aggregates
@@ -47,31 +66,28 @@ export function RoomStats({ aggregates, status }: { aggregates: Aggregates; stat
         )}
       </Block>
       <Block title="ROOM VS MARKET">
-        <View className="flex-row gap-6">
-          <View>
-            <PixelText style={{ color: PX.amber }} variant="number">
-              {formatSignedPct(roomPnlPct, 1)}
-            </PixelText>
-            <PixelText variant="small">Room PnL</PixelText>
+        {roomPnlPct === null && fearGreed === null ? (
+          <Waiting />
+        ) : (
+          <View className="flex-row gap-6">
+            {roomPnlPct !== null ? <Stat label="Room PnL" value={formatSignedPct(roomPnlPct, 1)} /> : null}
+            {fearGreed !== null ? <Stat label="Fear & Greed" value={formatWhole(fearGreed)} /> : null}
           </View>
-          <View>
-            <PixelText style={{ color: PX.amber }} variant="number">
-              {formatWhole(fearGreed)}
-            </PixelText>
-            <PixelText variant="small">Fear & Greed</PixelText>
-          </View>
-        </View>
-        <CoingeckoAttribution />
+        )}
       </Block>
       <Block title="ROOM PULSE">
-        <View className="flex-row items-center gap-3">
-          <PixelText style={{ color: PX.amber }} variant="number">
-            {formatSignedPct(pulsePct, 2)}
-          </PixelText>
-          {status === 'open' && pulsePct !== null ? <PixelChip label="LIVE" tone="coral" /> : null}
-        </View>
-        <CoingeckoAttribution />
+        {pulsePct === null ? (
+          <Waiting />
+        ) : (
+          <View className="flex-row items-center gap-3">
+            <PixelText style={{ color: PX.amber }} variant="number">
+              {formatSignedPct(pulsePct, 2)}
+            </PixelText>
+            {status === 'open' ? <PixelChip label="LIVE" tone="coral" /> : null}
+          </View>
+        )}
       </Block>
+      <CoingeckoAttribution />
     </View>
   )
 }

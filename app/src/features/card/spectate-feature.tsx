@@ -1,16 +1,14 @@
 import type { SpectateResponse } from '@tailseek/sdk'
 import { useQuery } from '@tanstack/react-query'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { Pressable, ScrollView, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { ScrollView, View } from 'react-native'
 
 import { apiFetch, ApiError } from '@/features/auth/data-access/api-fetch'
 import { recordedLine } from '@/features/card/util/card-view'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelIcon } from '@/features/pixel/ui/pixel-art'
+import { PixelHeader } from '@/features/pixel/ui/pixel-header'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { PX } from '@/features/pixel/util/pixel-colors'
 import { RoomStats } from '@/features/rooms/ui/room-stats'
 
 const POLL_MS = 15_000
@@ -18,7 +16,6 @@ const POLL_MS = 15_000
 /** Spectate a public room without joining: live numbers while it is open, the recorded numbers after it closed. */
 export function SpectateFeature() {
   const { id } = useLocalSearchParams<{ id: string }>()
-  const insets = useSafeAreaInsets()
   const router = useRouter()
   const { data, error, isPending, refetch } = useQuery({
     queryFn: () => apiFetch<SpectateResponse>(`/rooms/${id}/public`),
@@ -30,23 +27,12 @@ export function SpectateFeature() {
 
   return (
     <NightSky>
-      <ScrollView
-        contentContainerClassName="gap-4 px-4"
-        contentContainerStyle={{ paddingBottom: insets.bottom + 16, paddingTop: insets.top + 12 }}
-      >
-        <View className="flex-row items-center gap-3">
-          <Pressable
-            accessibilityLabel="Back"
-            accessibilityRole="button"
-            onPress={() => router.back()}
-            style={{ alignItems: 'center', height: 44, justifyContent: 'center', width: 44 }}
-          >
-            <PixelIcon color={PX.cream} name="back" />
-          </Pressable>
-          <PixelText accessibilityRole="header" className="flex-1" numberOfLines={1} variant="title">
-            {data?.room.name ?? 'Room'}
-          </PixelText>
-        </View>
+      <PixelHeader
+        onBack={() => router.back()}
+        subtitle={data?.recordedAt === null ? 'Walk in to join.' : undefined}
+        title={data?.room.name ?? 'Room'}
+      />
+      <ScrollView contentContainerClassName="gap-4 px-4" contentContainerStyle={{ paddingBottom: 16 }}>
         {isPending ? <PixelText variant="small">Loading…</PixelText> : null}
         {missing ? (
           <View className="gap-3">

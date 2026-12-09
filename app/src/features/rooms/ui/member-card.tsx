@@ -1,16 +1,15 @@
 import type { VisibleMember } from '@tailseek/sdk'
 import { useQuery } from '@tanstack/react-query'
-import { KeyboardAvoidingView, Modal, Pressable, ScrollView, View } from 'react-native'
+import { useState } from 'react'
+import { View } from 'react-native'
 
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { ApiError } from '@/features/auth/data-access/api-fetch'
 import { PixelAvatar } from '@/features/discover/ui/pixel-avatar'
 import { CoingeckoAttribution } from '@/features/pixel/ui/coingecko-attribution'
 import { PixelChip } from '@/features/pixel/ui/pixel-chip'
-import { PixelIcon } from '@/features/pixel/ui/pixel-art'
-import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
+import { PixelSheet } from '@/features/pixel/ui/pixel-sheet'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { PX } from '@/features/pixel/util/pixel-colors'
 import type { RoomWaves } from '@/features/rooms/data-access/use-room-waves'
 import { HandshakeAction } from '@/features/rooms/ui/handshake-action'
 import { MeetingDetails } from '@/features/rooms/ui/meeting-details'
@@ -70,43 +69,31 @@ export function MemberCard({ address, cached, onClose, roomId, waves }: Props) {
   const gone = error instanceof ApiError && (error.code === 'not_found' || error.code === 'forbidden')
   const m = gone ? undefined : data
   const met = waves.stateOf(address)
+  const [reporting, setReporting] = useState(false)
   const name = met.kind === 'accepted' ? memberName(met.contact) : m ? memberName(m) : 'Member'
   return (
-    <Modal animationType="slide" onRequestClose={onClose} transparent visible>
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-        <Pressable accessibilityLabel="Close" onPress={onClose} style={{ backgroundColor: '#0006', flex: 1 }} />
-        <View style={{ maxHeight: '75%' }}>
-          <PixelPanel fill={PX.panel}>
-            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12, padding: 16 }}>
-              <View className="flex-row items-center gap-3">
-                {m ? <PixelAvatar seed={m.address} size={48} /> : null}
-                <PixelText className="flex-1" numberOfLines={1} variant="title">
-                  {name}
-                </PixelText>
-                <Pressable accessibilityLabel="Close" accessibilityRole="button" hitSlop={12} onPress={onClose}>
-                  <PixelIcon color={PX.cream} name="close" />
-                </Pressable>
-              </View>
-              {gone ? <PixelText variant="small">Member no longer visible.</PixelText> : null}
-              {m ? (
-                <>
-                  <View className="flex-row gap-2">
-                    <PixelChip label={m.preset.toUpperCase()} tone="violet" />
-                    {m.verified ? <PixelChip label="VERIFIED" tone="check" /> : null}
-                  </View>
-                  {m.meetPoint ? <PixelText variant="small">{`Meet point: ${m.meetPoint}`}</PixelText> : null}
-                  {m.holdings.map((h, i) => (
-                    <Holding h={h} key={h.token ?? i} />
-                  ))}
-                  {m.holdings.length > 0 ? <CoingeckoAttribution /> : null}
-                  <WaveSection address={address} waves={waves} />
-                  <SafetyActions address={address} name={name} onBlocked={onClose} roomId={roomId} />
-                </>
-              ) : null}
-            </ScrollView>
-          </PixelPanel>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+    <PixelSheet
+      leading={m ? <PixelAvatar seed={m.address} size={48} /> : undefined}
+      modal
+      onClose={onClose}
+      title={name}
+    >
+      {gone ? <PixelText variant="small">Member no longer visible.</PixelText> : null}
+      {m ? (
+        <>
+          <View className="flex-row gap-2">
+            <PixelChip label={m.preset.toUpperCase()} tone="violet" />
+            {m.verified ? <PixelChip label="VERIFIED" tone="check" /> : null}
+          </View>
+          {m.meetPoint ? <PixelText variant="small">{`Meet point: ${m.meetPoint}`}</PixelText> : null}
+          {m.holdings.map((h, i) => (
+            <Holding h={h} key={h.token ?? i} />
+          ))}
+          {m.holdings.length > 0 ? <CoingeckoAttribution /> : null}
+          {reporting ? null : <WaveSection address={address} waves={waves} />}
+          <SafetyActions address={address} name={name} onBlocked={onClose} onOpen={setReporting} roomId={roomId} />
+        </>
+      ) : null}
+    </PixelSheet>
   )
 }

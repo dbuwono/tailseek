@@ -121,7 +121,7 @@ export function PixelFeatureUiKit() {
           <PixelToast text="You and rara.skr shook hands." title="MET" tone="success" />
           <PixelToast text="andi.skr waved at you." title="WAVE" tone="info" />
           <PixelToast text="This room needs a Genesis token." title="CAN'T JOIN" tone="danger" />
-          <TaliSays text="RARA HOLDS BONK, JUP AND WIF LIKE YOU." />
+          <TaliSays text="Rara holds BONK, JUP and WIF like you." />
           <PixelTicker text="ANDI.SKR WAVED AT YOU ■ ROOM BAG +2.4% TODAY ■ 2 QUESTS LEFT" />
         </Section>
 

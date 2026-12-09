@@ -76,7 +76,7 @@ export function RoomRadar({ ghostCount, members, onSelect, pins, room }: Props) 
         {members.length === 0 ? <PixelText variant="small">Nobody visible yet.</PixelText> : null}
         {onRing ? (
           <PixelText style={{ color: PX.dim }} variant="small">
-            Ring: inside, place hidden
+            On the ring: here, spot hidden
           </PixelText>
         ) : null}
         {ghostCount > 0 ? (

@@ -4,7 +4,9 @@ import { View } from 'react-native'
 
 import { forgetPicked, useSession } from '@/features/auth/data-access/session-provider'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
+import { PixelLink } from '@/features/pixel/ui/pixel-link'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
+import { PX } from '@/features/pixel/util/pixel-colors'
 import { deleteDone } from '@/features/safety/util/safety'
 
 /** DELETE ACCOUNT with a confirm step and a second DELETE press; then sign out and drop every cached answer. */
@@ -44,11 +46,20 @@ export function DeleteAccount() {
         <>
           <PixelText>Deletes everything you have here.</PixelText>
           <PixelText variant="small">{"Can't be undone."}</PixelText>
-          <PixelButton label="DELETE" loading={busy} onPress={() => void remove()} variant="danger" />
-          <PixelButton disabled={busy} label="CANCEL" onPress={() => setConfirming(false)} variant="secondary" />
+          <View className="flex-row gap-2">
+            <PixelButton fill label="DELETE" loading={busy} onPress={() => void remove()} variant="danger" />
+            <PixelButton disabled={busy} fill label="CANCEL" onPress={() => setConfirming(false)} variant="secondary" />
+          </View>
         </>
       ) : (
-        <PixelButton label="DELETE ACCOUNT" onPress={() => setConfirming(true)} variant="danger" />
+        <View className="items-center">
+          <PixelLink
+            accessibilityRole="button"
+            color={PX.coral}
+            label="Delete account"
+            onPress={() => setConfirming(true)}
+          />
+        </View>
       )}
       <View accessibilityLiveRegion="polite">
         {failed ? <PixelText variant="small">Delete failed. Try again.</PixelText> : null}

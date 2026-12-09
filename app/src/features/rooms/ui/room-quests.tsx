@@ -2,7 +2,6 @@ import type { LeaderboardEntry, Quest } from '@tailseek/sdk'
 import { View } from 'react-native'
 
 import { PixelAvatar } from '@/features/discover/ui/pixel-avatar'
-import { badgeLabel } from '@/features/card/util/card-view'
 import { PixelChip } from '@/features/pixel/ui/pixel-chip'
 import { PixelIcon } from '@/features/pixel/ui/pixel-art'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
@@ -30,7 +29,6 @@ function QuestRow({ quest }: { quest: Quest }) {
           <PixelText className="flex-1" variant="small">
             {done ? 'Done' : `${quest.progress}/${quest.target}`}
           </PixelText>
-          <PixelChip label={badgeLabel(quest.badge).toUpperCase()} tone={done ? 'green' : 'violet'} />
         </View>
       </View>
     </PixelPanel>
@@ -76,7 +74,15 @@ export function RoomQuests({
                   <PixelText className="flex-1" numberOfLines={1}>
                     {memberName(l)}
                   </PixelText>
-                  <PixelText style={{ color: PX.amber }} variant="small">{`${l.handshakes}`}</PixelText>
+                  {l.address === me ? (
+                    <View style={{ alignSelf: 'center' }}>
+                      <PixelChip label="YOU" tone="gold" />
+                    </View>
+                  ) : null}
+                  <PixelText
+                    style={{ color: PX.amber }}
+                    variant="small"
+                  >{`${l.handshakes} ${l.handshakes === 1 ? 'shake' : 'shakes'}`}</PixelText>
                 </View>
               ))
             )}
