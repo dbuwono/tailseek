@@ -67,7 +67,7 @@ export type VerifyRequest = { signInInput: SignInInput; signInOutput: SignInOutp
 export type VerifyResponse = { token: string; profile: Profile }
 /**
  * `GET /me`. `DELETE /me` answers 204 and deletes the account: profile, sessions, waves, handshake rows, the reports
- * and blocks the user made, badges, the cached wallet metrics and token list, and sign-in requests. The user leaves
+ * and blocks the user made, badges, quest progress, the cached wallet metrics and token list, and sign-in requests. The user leaves
  * its room, its open rooms close, and its sockets close with `WS_CLOSE.sessionExpired`, which can come before the 204:
  * sign out in the app, and do not start a new sign-in for it. A second `DELETE /me` with the same token, also after
  * a lost 204, gets 401 `unauthorized`: the account is gone. A request that waits for its body while the account is
@@ -95,7 +95,23 @@ export type TokenMetrics = {
 }
 
 export type NarrativeSlice = { category: string; pct: number }
-export type Badge = { id: string; earnedAt: string }
+/**
+ * The badges (spec 5.11). From the wallet: `diamond-hands` (a Diamond token), `dip-buyer`. From handshakes, for life:
+ * `first-handshake`, `met-diamond-hand` (also the badge of the quest "Meet a Diamond hand"), `shake-25`. From the
+ * other room quests: `top-token-trio`, `different-dna`, `five-hands`. A badge is earned once and stays.
+ */
+export const BADGE_IDS = [
+  'diamond-hands',
+  'dip-buyer',
+  'first-handshake',
+  'met-diamond-hand',
+  'shake-25',
+  'top-token-trio',
+  'different-dna',
+  'five-hands',
+] as const
+export type BadgeId = (typeof BADGE_IDS)[number]
+export type Badge = { id: BadgeId; earnedAt: string }
 
 export type Card = {
   holdings: TokenMetrics[]
@@ -153,7 +169,28 @@ export type VisibleMember = {
 }
 
 export type Contact = { address: string; skrName: string | null; meetPoint: string | null }
-export type Quest = { id: string; title: string; progress: number; target: number; badge: string }
+export type QuestId = 'top-token' | 'diamond-hand' | 'other-dna' | 'five-hands'
+/**
+ * One room quest of the caller. `progress` counts different people met by a completed handshake in this room, at most
+ * `target`. A handshake counts only when, at the moment it completes, both people are in the room and the caller
+ * sees the other's card (not a Ghost, no block), and only from the fields that the card shows: a hidden tier is no
+ * Diamond hand, a hidden token is no holder, a hidden Narrative DNA is no other DNA. The top token is the first token
+ * of the Shared Bag that the room shows at that moment. A person who deletes the account and signs in again counts as
+ * a new person.
+ */
+export type Quest = { id: QuestId; title: string; progress: number; target: number; badge: BadgeId }
+/** `GET /rooms/:id/quests`: the four quests of the caller in this room. Errors: 404 `not_found` (no room with this ID). */
+export type QuestsResponse = { quests: Quest[] }
+/** One row of the room leaderboard: `skrName` only when the card of the member shows it to the caller. */
+export type LeaderboardEntry = { address: string; skrName?: string | null; handshakes: number }
+/**
+ * `GET /rooms/:id/leaderboard`: the Social and Open members in the room now whom the caller sees, and the caller
+ * unless it is a Ghost, sorted by completed handshakes in this room (then by address, in code-unit order). A count
+ * includes handshakes with people whom the caller does not see now, and it drops when one of the two deletes the
+ * account. `sharedBag` is the Shared Bag that the room shows. Errors: 403 `forbidden` (the caller is not in the
+ * room).
+ */
+export type LeaderboardResponse = { handshakes: LeaderboardEntry[]; sharedBag: SharedToken[] }
 
 /** The input limits the backend checks. The app checks the same values before it sends. */
 export const ROOM_LIMITS = { minRadiusM: 50, maxRadiusM: 500, maxNameLength: 60, maxMeetPointLength: 80 } as const
@@ -302,4 +339,8 @@ export type WsServerMessage =
   | { t: 'wave_accepted'; waveId: string; contact: Contact }
   | { t: 'handshake'; handshakeId: string; status: HandshakeStatus }
   | { t: 'removed'; roomId: string; reason: RemovedReason }
-  | { t: 'quest'; roomId: string; questId: string; progress: number }
+  /**
+   * The new progress of a quest of the receiver, after the `handshake` message of the handshake that completed it.
+   * None after the target. A lost message does not come again: `GET /rooms/:id/quests` gives the progress.
+   */
+  | { t: 'quest'; roomId: string; questId: QuestId; progress: number }
