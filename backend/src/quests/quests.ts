@@ -1,4 +1,14 @@
-import type { Badge, BadgeId, MetricsStatus, Quest, QuestId, TokenMetrics, WsServerMessage } from '@tailseek/sdk'
+import type {
+  Badge,
+  BadgeId,
+  LeaderboardEntry,
+  LeaderboardResponse,
+  MetricsStatus,
+  Quest,
+  QuestId,
+  TokenMetrics,
+  WsServerMessage,
+} from '@tailseek/sdk'
 
 import type { Deps } from '../app'
 import { iso } from '../http'
@@ -36,7 +46,7 @@ type Handshake = { id: string; room_id: string; profile_a: string | null; profil
 export type Note = { profileId: string; message: WsServerMessage }
 
 /**
- * Room quests and badges (spec 5.11). When a handshake completes, each side gets one credit per quest
+ * Room quests, badges and the leaderboard (spec 5.11). When a handshake completes, each side gets one credit per quest
  * that the card of the other earns at that moment, as that side sees the card in the room: no credit for a person who
  * left, a Ghost or a blocked pair, and only from the fields that the card shows. The top token is the top of the Shared
  * Bag that the room shows now, also while a recount waits. A credit row is unique per profile, room, quest and other
@@ -128,6 +138,31 @@ export function createQuests({ db, live, now }: Pick<Deps, 'db' | 'live' | 'now'
     progress(roomId: string, profileId: string): Quest[] {
       const done = credits(profileId, roomId)
       return QUESTS.map((quest) => ({ ...quest, progress: Math.min(done.get(quest.id) ?? 0, quest.target) }))
+    },
+    /** The leaderboard of the room as the viewer sees it, or null when the viewer is not in the room. */
+    leaderboard(roomId: string, viewerId: string): LeaderboardResponse | null {
+      const board = live.board(roomId, viewerId)
+      if (!board) return null
+      const counts = new Map(
+        (
+          db
+            .query(
+              `select p.address, count(*) as n from handshakes h join profiles p on p.id in (h.profile_a, h.profile_b)
+               where h.room_id = ? and h.status = 'complete' group by p.address`,
+            )
+            .all(roomId) as { address: string; n: number }[]
+        ).map((row) => [row.address, row.n]),
+      )
+      const rows: Omit<LeaderboardEntry, 'handshakes'>[] = [
+        ...(board.ghost ? [] : [{ address: board.address }]),
+        ...board.members.map(({ address, skrName }) => ({ address, skrName })),
+      ]
+      return {
+        handshakes: rows
+          .map((row) => ({ ...row, handshakes: counts.get(row.address) ?? 0 }))
+          .sort((x, y) => y.handshakes - x.handshakes || (x.address < y.address ? -1 : 1)),
+        sharedBag: live.sharedBag(roomId),
+      }
     },
     /**
      * Awards the wallet badges that ready metrics earn, then lists every badge of the profile, oldest first. A partial
