@@ -1,8 +1,7 @@
 import { useRouter } from 'expo-router'
 import type { PublicRoom } from '@tailseek/sdk'
 import { useEffect, useState } from 'react'
-import { Animated, FlatList, Pressable, RefreshControl, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Animated, FlatList, RefreshControl, View } from 'react-native'
 
 import {
   useCachedMapRooms,
@@ -11,69 +10,59 @@ import {
   useSharedFix,
 } from '@/features/discover/data-access/use-public-rooms'
 import { PresetSheet } from '@/features/discover/ui/preset-sheet'
-import { RoomAvatars } from '@/features/discover/ui/room-avatars'
 import { exploreRows, type ExploreRow } from '@/features/discover/util/explore-rows'
 import { formatDistance } from '@/features/discover/util/format-distance'
 import { useReduceMotion } from '@/features/pixel/data-access/use-reduce-motion'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelIcon, PixelLogo } from '@/features/pixel/ui/pixel-art'
+import { PixelLogo } from '@/features/pixel/ui/pixel-art'
+import { PixelChip } from '@/features/pixel/ui/pixel-chip'
+import { PixelHeader } from '@/features/pixel/ui/pixel-header'
+import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PixelToast, TaliSays } from '@/features/pixel/ui/pixel-toast'
 import { PX } from '@/features/pixel/util/pixel-colors'
+import { GUTTER } from '@/features/pixel/util/pixel-layout'
 
 const ORB = 40
 
 function RoomRow({ onPress, row }: { onPress: () => void; row: ExploreRow }) {
   const { distanceM, inside, room } = row
   return (
-    <View
-      style={{
-        alignItems: 'center',
-        backgroundColor: PX.panel,
-        borderColor: PX.edge,
-        borderWidth: 2,
-        flexDirection: 'row',
-        gap: 12,
-        minHeight: 88,
-        paddingHorizontal: 12,
-        paddingVertical: 10,
-      }}
-    >
-      {inside ? (
-        <View style={{ backgroundColor: PX.magenta, bottom: 0, left: 0, position: 'absolute', top: 0, width: 3 }} />
-      ) : null}
-      <View className="flex-1 gap-1.5">
-        <View className="flex-row items-center gap-2">
-          <View style={{ backgroundColor: PX.magenta, height: 6, width: 6 }} />
-          <PixelText style={{ color: PX.magenta, fontSize: 10 }} variant="button">
-            LIVE
-          </PixelText>
-          {inside || distanceM !== null ? (
-            <PixelText style={{ color: PX.dim }} variant="small">
-              {inside ? 'INSIDE' : formatDistance(distanceM!).replace(' away', '')}
+    <PixelPanel edge={inside ? PX.magenta : PX.edge}>
+      <View className="flex-row items-center gap-3 px-3 py-2.5" style={{ minHeight: 82 }}>
+        <View className="flex-1 gap-1.5">
+          <View className="flex-row items-center gap-2">
+            <View style={{ backgroundColor: PX.magenta, height: 6, width: 6 }} />
+            <PixelText style={{ color: PX.magenta, fontSize: 10 }} variant="button">
+              LIVE
             </PixelText>
-          ) : null}
-        </View>
-        <PixelText numberOfLines={1} style={{ fontSize: 15 }} variant="title">
-          {room.name}
-        </PixelText>
-        {room.memberCount > 0 ? (
-          <RoomAvatars count={room.memberCount} roomId={room.id} />
-        ) : (
-          <PixelText style={{ color: PX.dim }} variant="small">
-            Be the first here
+            {inside || distanceM !== null ? (
+              <PixelText style={{ color: PX.lavender, fontSize: 10 }} variant="button">
+                {inside ? 'INSIDE' : formatDistance(distanceM!).replace(' away', '').toUpperCase()}
+              </PixelText>
+            ) : null}
+          </View>
+          <PixelText numberOfLines={1} style={{ fontSize: 15 }} variant="title">
+            {room.name}
           </PixelText>
-        )}
+          {room.memberCount > 0 ? (
+            <PixelChip label={`${room.memberCount} IN`} />
+          ) : (
+            <PixelText style={{ color: PX.dim }} variant="small">
+              Be the first here
+            </PixelText>
+          )}
+        </View>
+        <PixelButton
+          accessibilityLabel={`${inside ? 'Join' : 'Watch'} ${room.name}`}
+          label={inside ? 'JOIN' : 'WATCH'}
+          onPress={onPress}
+          size="sm"
+          variant={inside ? 'primary' : 'secondary'}
+        />
       </View>
-      <PixelButton
-        accessibilityLabel={`${inside ? 'Join' : 'Watch'} ${room.name}`}
-        label={inside ? 'JOIN' : 'WATCH'}
-        onPress={onPress}
-        size="sm"
-        variant={inside ? 'primary' : 'secondary'}
-      />
-    </View>
+    </PixelPanel>
   )
 }
 
@@ -120,7 +109,6 @@ function Scanning() {
 
 /** The live public rooms as a compact feed, newest first and 20 at a time; rooms you are inside are pinned on top. */
 export function ExploreFeature() {
-  const insets = useSafeAreaInsets()
   const router = useRouter()
   const rooms = useExploreRooms()
   const mapRooms = useCachedMapRooms()
@@ -135,20 +123,17 @@ export function ExploreFeature() {
 
   return (
     <NightSky>
-      <View className="flex-row items-center gap-3 px-4 pb-4" style={{ paddingTop: insets.top + 16 }}>
-        <Pressable accessibilityLabel="Back" accessibilityRole="button" hitSlop={12} onPress={() => router.back()}>
-          <PixelIcon color={PX.cream} name="back" />
-        </Pressable>
-        <PixelText accessibilityRole="header" className="flex-1" variant="title">
-          EXPLORE
-        </PixelText>
-        {rooms.isSuccess ? (
-          <PixelText
-            style={{ color: PX.dim }}
-            variant="label"
-          >{`${rows.length}${rooms.hasNextPage ? '+' : ''} live`}</PixelText>
-        ) : null}
-      </View>
+      <PixelHeader
+        onBack={() => router.back()}
+        right={
+          rooms.isSuccess ? (
+            <PixelText style={{ color: PX.dim, lineHeight: 24 }} variant="label">
+              {`${rows.length}${rooms.hasNextPage ? '+' : ''} ${rows.length === 1 && !rooms.hasNextPage ? 'ROOM' : 'ROOMS'}`}
+            </PixelText>
+          ) : null
+        }
+        title="EXPLORE"
+      />
       {rooms.isRefetching && !rooms.isFetchingNextPage ? <Scanning /> : null}
       <FlatList
         ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
@@ -164,7 +149,7 @@ export function ExploreFeature() {
             <View />
           )
         }
-        contentContainerStyle={{ paddingBottom: 24, paddingHorizontal: 16 }}
+        contentContainerStyle={{ paddingBottom: 24, paddingHorizontal: GUTTER }}
         ListFooterComponent={
           rooms.isFetchingNextPage ? (
             <PixelText className="py-3 text-center" style={{ color: PX.dim }} variant="small">

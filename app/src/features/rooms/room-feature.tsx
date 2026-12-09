@@ -2,16 +2,16 @@ import type { JoinResponse } from '@tailseek/sdk'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
-import { Pressable, ScrollView, View } from 'react-native'
+import { ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelChip } from '@/features/pixel/ui/pixel-chip'
-import { PixelIcon } from '@/features/pixel/ui/pixel-art'
+import { PixelSegmented } from '@/features/pixel/ui/pixel-controls'
+import { PixelHeader } from '@/features/pixel/ui/pixel-header'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { PX } from '@/features/pixel/util/pixel-colors'
+import { GUTTER } from '@/features/pixel/util/pixel-layout'
 import { PixelToast } from '@/features/pixel/ui/pixel-toast'
 import { useBadgeToast, useRoomLeaderboard, useRoomQuests } from '@/features/rooms/data-access/use-room-quests'
 import { usePresence } from '@/features/rooms/data-access/use-presence'
@@ -28,6 +28,12 @@ import { RoomQuests } from '@/features/rooms/ui/room-quests'
 import { RoomStats } from '@/features/rooms/ui/room-stats'
 import { readHosted } from '@/features/rooms/data-access/hosted-store'
 import { formatClosesIn } from '@/features/rooms/format-closes-in'
+
+const TABS = [
+  { label: 'RADAR', value: 'radar' },
+  { label: 'STATS', value: 'stats' },
+  { label: 'QUESTS', value: 'quests' },
+] as const
 
 /** The room you joined, live over the socket: a Radar tab and a Stats tab. Leaving is LEAVE only. */
 export function RoomFeature() {
@@ -80,12 +86,6 @@ export function RoomFeature() {
     incomingError = 'Could not decline. Try again.'
   }
 
-  const back = (
-    <Pressable accessibilityLabel="Back" accessibilityRole="button" hitSlop={12} onPress={() => router.back()}>
-      <PixelIcon color={PX.cream} name="back" />
-    </Pressable>
-  )
-
   if (!data) {
     return (
       <NightSky>
@@ -105,32 +105,11 @@ export function RoomFeature() {
   const { room } = data
   return (
     <NightSky>
-      <View className="flex-row items-center gap-3 px-4 pb-3" style={{ paddingTop: insets.top + 16 }}>
-        {back}
-        <View className="flex-1 gap-1">
-          <PixelText accessibilityRole="header" numberOfLines={1} variant="title">
-            {room.name}
-          </PixelText>
-          <PixelText style={{ color: PX.dim }} variant="small">
-            {formatClosesIn(room.closesAt)}
-          </PixelText>
-        </View>
+      <PixelHeader onBack={() => router.back()} subtitle={formatClosesIn(room.closesAt)} title={room.name} />
+      <View style={{ paddingBottom: 12, paddingHorizontal: GUTTER }}>
+        <PixelSegmented onChange={setTab} options={TABS} value={tab} />
       </View>
-      <View className="flex-row gap-2 px-4 pb-2">
-        {(['radar', 'stats', 'quests'] as const).map((t) => (
-          <Pressable
-            accessibilityLabel={t.toUpperCase()}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: tab === t }}
-            key={t}
-            onPress={() => setTab(t)}
-            style={{ minHeight: 44, justifyContent: 'center' }}
-          >
-            <PixelChip label={t.toUpperCase()} tone={tab === t ? 'coral' : 'violet'} />
-          </Pressable>
-        ))}
-      </View>
-      <ScrollView contentContainerStyle={{ gap: 12, paddingBottom: 12, paddingHorizontal: 16 }} style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={{ gap: 12, paddingBottom: 12, paddingHorizontal: GUTTER }} style={{ flex: 1 }}>
         {tab === 'radar' ? (
           <>
             <RoomRadar
@@ -157,14 +136,9 @@ export function RoomFeature() {
           waves={waves}
         />
       ) : null}
-      {badge.text ? (
-        <View style={{ paddingHorizontal: 12 }}>
-          <PixelToast text={badge.text} title="BADGE" tone="success" />
-        </View>
-      ) : null}
       {waves.meeting ? <MeetingModal meeting={waves.meeting} onClose={waves.dismissMeeting} /> : null}
       {/* The tab bar below already keeps clear of the system bar, so only a margin is needed here. */}
-      <View style={{ gap: 8, padding: 12 }}>
+      <View style={{ gap: 8, paddingHorizontal: GUTTER, paddingVertical: 12 }}>
         <IncomingWave
           busy={waves.accept.isPending || waves.decline.isPending}
           error={incomingError}
@@ -173,15 +147,32 @@ export function RoomFeature() {
           onDecline={(waveId) => waves.decline.mutate(waveId)}
           waves={waves.incoming}
         />
-        {hosted ? (
+        <View className="flex-row items-center justify-end gap-2">
+          {hosted ? (
+            <PixelButton
+              fill
+              label="SHOW QR"
+              onPress={() => router.push({ params: { id }, pathname: '/room-qr/[id]' })}
+              variant="secondary"
+            />
+          ) : null}
           <PixelButton
-            label="SHOW QR"
-            onPress={() => router.push({ params: { id }, pathname: '/room-qr/[id]' })}
-            variant="secondary"
+            disabled={leave.isPending}
+            label="LEAVE"
+            onPress={() => leave.mutate()}
+            size="sm"
+            variant="ghost"
           />
-        ) : null}
-        <PixelButton disabled={leave.isPending} label="LEAVE" onPress={() => leave.mutate()} variant="danger" />
+        </View>
       </View>
+      {badge.text ? (
+        <View
+          pointerEvents="none"
+          style={{ left: GUTTER, position: 'absolute', right: GUTTER, top: insets.top + 64, zIndex: 10 }}
+        >
+          <PixelToast text={badge.text} title="BADGE" tone="success" />
+        </View>
+      ) : null}
     </NightSky>
   )
 }

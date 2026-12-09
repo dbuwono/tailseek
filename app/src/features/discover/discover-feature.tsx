@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router'
 import { useState, type ReactNode } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { Alert, Linking, Pressable, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useSession } from '@/features/auth/data-access/session-provider'
@@ -17,15 +17,20 @@ import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
+import { GUTTER } from '@/features/pixel/util/pixel-layout'
 
 /** The tab bar is a sibling below the screen (not an overlay), so overlays only need a small margin from the bottom. */
-const EDGE = 12
+const EDGE = GUTTER
 const TOP_BAR = 44
-/** Room under the top bar for the map's "i" button, then the state overlays. */
-const ATTRIBUTION_GAP = EDGE + TOP_BAR + 8
-const STATE_GAP = ATTRIBUTION_GAP + 40
+const STATE_GAP = EDGE + TOP_BAR + 8
 /** The bottom stack (recenter, inside chip, explore button) is about 130 dp; the map fit keeps clear of it. */
 const BOTTOM_STACK = 130
+
+const showCredits = () =>
+  Alert.alert('Map credits', '© OpenStreetMap contributors · © OpenMapTiles · OpenFreeMap · MapLibre', [
+    { onPress: () => void Linking.openURL('https://www.openstreetmap.org/copyright'), text: 'OSM licence' },
+    { style: 'cancel', text: 'OK' },
+  ])
 
 function Glass({ children }: { children: ReactNode }) {
   return <PixelPanel fill={`${PX.panel}E6`}>{children}</PixelPanel>
@@ -83,7 +88,6 @@ export function DiscoverFeature() {
     <NightSky>
       <View style={StyleSheet.absoluteFill}>
         <DiscoverMap
-          attributionTop={insets.top + ATTRIBUTION_GAP}
           fix={fix ?? null}
           insideIds={insideIds}
           onBoundsChange={setBbox}
@@ -105,17 +109,22 @@ export function DiscoverFeature() {
         style={{ gap: 8, left: EDGE, position: 'absolute', right: EDGE, top: insets.top + EDGE }}
       >
         <View style={{ alignItems: 'center', flexDirection: 'row', height: TOP_BAR, justifyContent: 'space-between' }}>
-          <Glass>
-            <View
-              accessibilityRole="header"
-              className="flex-row items-center gap-2 px-3"
-              style={{ height: TOP_BAR - 6 }}
-            >
-              <View style={{ backgroundColor: PX.magenta, height: 8, width: 8 }} />
-              <PixelText variant="label">{`${list.length} LIVE HERE`}</PixelText>
-            </View>
-          </Glass>
+          {rooms.isSuccess ? (
+            <Glass>
+              <View
+                accessibilityRole="header"
+                className="flex-row items-center gap-2 px-3"
+                style={{ height: TOP_BAR - 6 }}
+              >
+                <View style={{ backgroundColor: PX.magenta, height: 8, width: 8 }} />
+                <PixelText variant="label">{`${list.length} ${list.length === 1 ? 'ROOM' : 'ROOMS'} LIVE`}</PixelText>
+              </View>
+            </Glass>
+          ) : (
+            <View />
+          )}
           <View className="flex-row gap-2">
+            <PixelButton accessibilityLabel="Map credits" icon="info" onPress={showCredits} variant="secondary" />
             <PixelButton
               accessibilityLabel="Create a room"
               icon="plus"
@@ -247,7 +256,6 @@ export function DiscoverFeature() {
               accessibilityLabel={insideLabel}
               accessibilityRole="button"
               onPress={() => setOpenId(insideRooms[0].id)}
-              style={{ alignSelf: 'flex-start' }}
             >
               <Glass>
                 <View className="flex-row items-center gap-2 px-3" style={{ height: 36 }}>

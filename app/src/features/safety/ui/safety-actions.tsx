@@ -17,13 +17,26 @@ import {
   withoutWavesWith,
 } from '@/features/safety/util/safety'
 
-type Props = { address: string; name: string; onBlocked: () => void; roomId: string }
+type Step = 'idle' | 'report' | 'block'
+
+type Props = {
+  address: string
+  name: string
+  onBlocked: () => void
+  /** Tells the card a form is open, so it can hide what sits above it. */
+  onOpen?: (open: boolean) => void
+  roomId: string
+}
 
 /** REPORT and BLOCK for one member, with the report form and the block confirmation shown in place. */
-export function SafetyActions({ address, name, onBlocked, roomId }: Props) {
+export function SafetyActions({ address, name, onBlocked, onOpen, roomId }: Props) {
   const client = useQueryClient()
   const { authFetch, session } = useSession()
-  const [step, setStep] = useState<'idle' | 'report' | 'block'>('idle')
+  const [step, setStepState] = useState<Step>('idle')
+  const setStep = (next: Step) => {
+    setStepState(next)
+    onOpen?.(next !== 'idle')
+  }
   const [reason, setReason] = useState('')
   const report = useMutation({
     mutationFn: () => authFetch('/reports', { body: { address, reason: cleanReason(reason), roomId } }),
@@ -51,12 +64,13 @@ export function SafetyActions({ address, name, onBlocked, roomId }: Props) {
     <View className="gap-2">
       {step === 'idle' ? (
         <View className="flex-row gap-2">
-          <PixelButton label="REPORT" onPress={() => open('report')} variant="ghost" />
-          <PixelButton label="BLOCK" onPress={() => open('block')} variant="ghost" />
+          <PixelButton fill label="REPORT" onPress={() => open('report')} variant="ghost" />
+          <PixelButton fill label="BLOCK" onPress={() => open('block')} variant="ghost" />
         </View>
       ) : null}
       {step === 'report' ? (
         <View className="gap-2">
+          <PixelText variant="label">{`REPORT ${name}`.toUpperCase()}</PixelText>
           <PixelPanel edge={PX.edge} fill={PX.sunk}>
             <TextInput
               accessibilityLabel="What happened?"
@@ -73,26 +87,29 @@ export function SafetyActions({ address, name, onBlocked, roomId }: Props) {
             />
           </PixelPanel>
           <PixelText
+            className="text-right"
             style={reasonLength(reason) > REASON_MAX ? { color: PX.coral } : undefined}
             variant="small"
           >{`${reasonLength(reason)}/${REASON_MAX}`}</PixelText>
           <View className="flex-row gap-2">
             <PixelButton
               disabled={!reasonValid(reason)}
+              fill
               label="SEND REPORT"
               loading={report.isPending}
               onPress={() => report.mutate()}
             />
-            <PixelButton label="CANCEL" onPress={() => setStep('idle')} variant="secondary" />
+            <PixelButton fill label="CANCEL" onPress={() => setStep('idle')} variant="secondary" />
           </View>
         </View>
       ) : null}
       {step === 'block' ? (
         <View className="gap-2">
-          <PixelText>{`Block ${name}? You won't see each other again.`}</PixelText>
+          <PixelText variant="label">{`BLOCK ${name}?`.toUpperCase()}</PixelText>
+          <PixelText>{"You won't see each other again."}</PixelText>
           <View className="flex-row gap-2">
-            <PixelButton label="BLOCK" loading={block.isPending} onPress={() => block.mutate()} variant="danger" />
-            <PixelButton label="CANCEL" onPress={() => setStep('idle')} variant="secondary" />
+            <PixelButton fill label="BLOCK" loading={block.isPending} onPress={() => block.mutate()} variant="danger" />
+            <PixelButton fill label="CANCEL" onPress={() => setStep('idle')} variant="secondary" />
           </View>
         </View>
       ) : null}

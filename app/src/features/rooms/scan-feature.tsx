@@ -2,7 +2,7 @@ import type { SpectateResponse } from '@tailseek/sdk'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import { useIsFocused, useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
-import { AppState, Linking, Pressable, StyleSheet, View } from 'react-native'
+import { AppState, Linking, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { API_URL, apiFetch } from '@/features/auth/data-access/api-fetch'
@@ -10,11 +10,11 @@ import { PresetSheet } from '@/features/discover/ui/preset-sheet'
 import { parseRoomUrl } from '@/features/discover/util/parse-room-url'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelIcon } from '@/features/pixel/ui/pixel-art'
+import { PixelHeader } from '@/features/pixel/ui/pixel-header'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PixelToast } from '@/features/pixel/ui/pixel-toast'
-import { PX } from '@/features/pixel/util/pixel-colors'
+import { GUTTER } from '@/features/pixel/util/pixel-layout'
 
 const TOAST_EVERY_MS = 2000
 const NAME_WAIT_MS = 3000
@@ -84,29 +84,15 @@ export function ScanFeature() {
     void roomName(id).then((name) => setFound({ id, name }))
   }
 
-  const back = (
-    <Pressable
-      accessibilityLabel="Back"
-      accessibilityRole="button"
-      hitSlop={12}
-      onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-    >
-      <PixelIcon color={PX.cream} name="back" />
-    </Pressable>
-  )
+  const onBack = () => (router.canGoBack() ? router.back() : router.replace('/'))
 
   if (!permission?.granted) {
     return (
       <NightSky>
-        <View className="px-4 pb-3" style={{ paddingTop: insets.top + 16 }}>
-          {back}
-        </View>
+        <PixelHeader onBack={onBack} title="SCAN A ROOM QR" />
         <View className="flex-1 justify-center p-4">
           <PixelPanel>
             <View className="items-center gap-3 p-5">
-              <PixelText accessibilityRole="header" className="text-center" variant="title">
-                SCAN A ROOM QR
-              </PixelText>
               <PixelText className="text-center" variant="small">
                 Only reads room QR codes. Nothing is saved.
               </PixelText>
@@ -137,18 +123,9 @@ export function ScanFeature() {
         onBarcodeScanned={onScan}
         style={StyleSheet.absoluteFill}
       />
-      <View
-        className="flex-row items-center gap-3 px-4"
-        pointerEvents="box-none"
-        style={{ paddingTop: insets.top + 16 }}
-      >
-        {back}
-        <PixelText accessibilityRole="header" variant="title">
-          SCAN A ROOM QR
-        </PixelText>
-      </View>
+      <PixelHeader onBack={onBack} overlay title="SCAN A ROOM QR" />
       {note ? (
-        <View pointerEvents="none" style={{ left: 12, position: 'absolute', right: 12, top: insets.top + 64 }}>
+        <View pointerEvents="none" style={{ left: GUTTER, position: 'absolute', right: GUTTER, top: insets.top + 64 }}>
           <PixelToast text="Not a room QR." title="TRY AGAIN" tone="danger" />
         </View>
       ) : null}
