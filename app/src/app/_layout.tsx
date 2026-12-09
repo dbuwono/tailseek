@@ -2,13 +2,16 @@ import '../global.css'
 
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { Tabs } from 'expo-router/js-tabs'
+import { View } from 'react-native'
 
 import { AuthFeatureSignIn } from '@/features/auth/auth-feature-sign-in'
 import { AuthFeatureTokenPicker } from '@/features/auth/auth-feature-token-picker'
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { ConnectFeature } from '@/features/connect/connect-feature'
 import { AppProviders } from '@/features/core/data-access/app-providers'
+import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelTabBar } from '@/features/pixel/ui/pixel-tab-bar'
+import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 
 export default function Layout() {
@@ -28,14 +31,27 @@ const TAB_ICONS = {
   wallet: 'wallet',
 } as const
 
+/** Shown while the account is being deleted, so the sign-in screen cannot start a new sign-in. */
+function DeletingScreen() {
+  return (
+    <NightSky>
+      <View className="flex-1 items-center justify-center p-6">
+        <PixelText accessibilityLiveRegion="polite" variant="title">
+          Deleting your account.
+        </PixelText>
+      </View>
+    </NightSky>
+  )
+}
+
 function AppTabs() {
   const { backgroundColor } = useTheme()
   const { account } = useMobileWallet()
-  const { session } = useSession()
+  const { deleting, session } = useSession()
 
   // ponytail: no wallet, no tabs. Move to Tabs.Protected if deep links into tabs must survive a signed-out start.
   if (!account) return <ConnectFeature />
-  if (!session) return <AuthFeatureSignIn />
+  if (!session) return deleting ? <DeletingScreen /> : <AuthFeatureSignIn />
   if (!session.pickerDone) return <AuthFeatureTokenPicker />
 
   return (

@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { View } from 'react-native'
 
-import { useSession } from '@/features/auth/data-access/session-provider'
+import { forgetPicked, useSession } from '@/features/auth/data-access/session-provider'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { deleteDone } from '@/features/safety/util/safety'
@@ -10,7 +10,7 @@ import { deleteDone } from '@/features/safety/util/safety'
 /** DELETE ACCOUNT with a confirm step and a second DELETE press; then sign out and drop every cached answer. */
 export function DeleteAccount() {
   const client = useQueryClient()
-  const { authFetch, signOut } = useSession()
+  const { authFetch, session, setDeleting, signOut } = useSession()
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -18,6 +18,8 @@ export function DeleteAccount() {
   const remove = async () => {
     setBusy(true)
     setFailed(false)
+    const address = session?.address
+    setDeleting(true)
     let error: unknown = null
     try {
       await authFetch('/me', { method: 'DELETE' })
@@ -25,12 +27,15 @@ export function DeleteAccount() {
       error = e
     }
     if (!deleteDone(error)) {
+      setDeleting(false)
       setFailed(true)
       setBusy(false)
       return
     }
+    if (address) forgetPicked(address)
     await signOut().catch(() => undefined)
     client.clear()
+    setDeleting(false)
   }
 
   return (

@@ -123,12 +123,12 @@ export function ProfileFeature() {
           <View className="flex-row justify-center gap-2">
             <PixelButton
               label="PRIVACY POLICY"
-              onPress={() => void Linking.openURL(`${API_URL}${LEGAL_PATHS.privacy}`)}
+              onPress={() => void Linking.openURL(`${API_URL}${LEGAL_PATHS.privacy}`).catch(() => undefined)}
               variant="ghost"
             />
             <PixelButton
               label="TERMS"
-              onPress={() => void Linking.openURL(`${API_URL}${LEGAL_PATHS.terms}`)}
+              onPress={() => void Linking.openURL(`${API_URL}${LEGAL_PATHS.terms}`).catch(() => undefined)}
               variant="ghost"
             />
           </View>

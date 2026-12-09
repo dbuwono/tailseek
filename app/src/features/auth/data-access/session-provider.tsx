@@ -28,6 +28,12 @@ export function rememberPicked(address: string, hiddenTokens: string[]) {
   pickedCache.set({ ...picked(), [address]: hiddenTokens })
 }
 
+/** Forgets the picker choice saved for a wallet, after its account is deleted. */
+export function forgetPicked(address: string) {
+  const { [address]: _gone, ...rest } = picked()
+  pickedCache.set(rest)
+}
+
 /** A fresh session after `/auth/verify`. The picker is skipped only when the server still holds what this device saved. */
 export function newSession(address: string, token: string, profile: Profile): Session {
   const saved = picked()[address]
@@ -38,7 +44,12 @@ export function newSession(address: string, token: string, profile: Profile): Se
   return { address, expiresAt: Date.now() + SESSION_TTL_MS, pickerDone, profile, token }
 }
 
-const SessionContext = createContext<{ session: Session | null; setSession: (s: Session | null) => void } | null>(null)
+const SessionContext = createContext<{
+  deleting: boolean
+  session: Session | null
+  setDeleting: (d: boolean) => void
+  setSession: (s: Session | null) => void
+} | null>(null)
 
 /** The backend session, kept in MMKV so a restart does not ask for a new signature; dropped when it expires. */
 export function SessionProvider({ children }: PropsWithChildren) {
@@ -46,6 +57,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
     const stored = sessionCache.get()
     return stored && stored.expiresAt > Date.now() ? stored : null
   })
+  const [deleting, setDeleting] = useState(false)
   const setSession = (next: Session | null) => {
     if (next) sessionCache.set(next)
     else sessionCache.clear()
@@ -57,7 +69,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
     return () => clearTimeout(id)
   }, [session])
 
-  return <SessionContext value={{ session, setSession }}>{children}</SessionContext>
+  return <SessionContext value={{ deleting, session, setDeleting, setSession }}>{children}</SessionContext>
 }
 
 /**
@@ -69,7 +81,7 @@ export function useSession() {
   const context = use(SessionContext)
   if (!context) throw new Error('useSession needs SessionProvider')
   const { account, disconnect } = useMobileWallet()
-  const { session, setSession } = context
+  const { deleting, session, setDeleting, setSession } = context
   const live = session && session.address === account?.address ? session : null
 
   async function authFetch<T>(path: string, init: { body?: unknown; method?: string } = {}): Promise<T> {
@@ -85,8 +97,10 @@ export function useSession() {
 
   return {
     authFetch,
+    deleting,
     profile: live?.profile ?? null,
     session: live,
+    setDeleting,
     setSession,
     signOut: async () => {
       setSession(null)

@@ -1,6 +1,6 @@
 import type { TokenMetrics, VisibleMember } from '@tailseek/sdk'
 import { useQuery } from '@tanstack/react-query'
-import { Modal, Pressable, ScrollView, View } from 'react-native'
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, View } from 'react-native'
 
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { ApiError } from '@/features/auth/data-access/api-fetch'
@@ -88,38 +88,40 @@ export function MemberCard({ address, cached, onClose, roomId, waves }: Props) {
   const m = gone ? undefined : data
   return (
     <Modal animationType="slide" onRequestClose={onClose} transparent visible>
-      <Pressable accessibilityLabel="Close" onPress={onClose} style={{ backgroundColor: '#0006', flex: 1 }} />
-      <View style={{ maxHeight: '75%' }}>
-        <PixelPanel fill={`${PX.panel}F2`}>
-          <ScrollView contentContainerStyle={{ gap: 12, padding: 16 }}>
-            <View className="flex-row items-center gap-3">
-              {m ? <PixelAvatar seed={m.address} size={48} /> : null}
-              <PixelText className="flex-1" numberOfLines={1} variant="title">
-                {m ? memberName(m) : 'Member'}
-              </PixelText>
-              <Pressable accessibilityLabel="Close" accessibilityRole="button" hitSlop={12} onPress={onClose}>
-                <PixelIcon color={PX.cream} name="close" />
-              </Pressable>
-            </View>
-            {gone ? <PixelText variant="small">This member is not visible anymore.</PixelText> : null}
-            {m ? (
-              <>
-                <View className="flex-row gap-2">
-                  <PixelChip label={m.preset.toUpperCase()} tone="violet" />
-                  {m.verified ? <PixelChip label="VERIFIED" tone="check" /> : null}
-                </View>
-                {m.meetPoint ? <PixelText variant="small">{`Meet point: ${m.meetPoint}`}</PixelText> : null}
-                {m.holdings.map((h, i) => (
-                  <Holding h={h} key={h.token ?? i} />
-                ))}
-                {m.holdings.length > 0 ? <CoingeckoAttribution /> : null}
-                <WaveSection address={address} waves={waves} />
-                <SafetyActions address={address} name={memberName(m)} onBlocked={onClose} roomId={roomId} />
-              </>
-            ) : null}
-          </ScrollView>
-        </PixelPanel>
-      </View>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+        <Pressable accessibilityLabel="Close" onPress={onClose} style={{ backgroundColor: '#0006', flex: 1 }} />
+        <View style={{ maxHeight: '75%' }}>
+          <PixelPanel fill={`${PX.panel}F2`}>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12, padding: 16 }}>
+              <View className="flex-row items-center gap-3">
+                {m ? <PixelAvatar seed={m.address} size={48} /> : null}
+                <PixelText className="flex-1" numberOfLines={1} variant="title">
+                  {m ? memberName(m) : 'Member'}
+                </PixelText>
+                <Pressable accessibilityLabel="Close" accessibilityRole="button" hitSlop={12} onPress={onClose}>
+                  <PixelIcon color={PX.cream} name="close" />
+                </Pressable>
+              </View>
+              {gone ? <PixelText variant="small">This member is not visible anymore.</PixelText> : null}
+              {m ? (
+                <>
+                  <View className="flex-row gap-2">
+                    <PixelChip label={m.preset.toUpperCase()} tone="violet" />
+                    {m.verified ? <PixelChip label="VERIFIED" tone="check" /> : null}
+                  </View>
+                  {m.meetPoint ? <PixelText variant="small">{`Meet point: ${m.meetPoint}`}</PixelText> : null}
+                  {m.holdings.map((h, i) => (
+                    <Holding h={h} key={h.token ?? i} />
+                  ))}
+                  {m.holdings.length > 0 ? <CoingeckoAttribution /> : null}
+                  <WaveSection address={address} waves={waves} />
+                  <SafetyActions address={address} name={memberName(m)} onBlocked={onClose} roomId={roomId} />
+                </>
+              ) : null}
+            </ScrollView>
+          </PixelPanel>
+        </View>
+      </KeyboardAvoidingView>
     </Modal>
   )
 }

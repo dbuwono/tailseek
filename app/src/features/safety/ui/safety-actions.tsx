@@ -1,12 +1,13 @@
 import type { JoinResponse, RoomWave } from '@tailseek/sdk'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { View } from 'react-native'
+import { TextInput, View } from 'react-native'
 
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelField } from '@/features/pixel/ui/pixel-field'
+import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
+import { PX } from '@/features/pixel/util/pixel-colors'
 import {
   cleanReason,
   reasonLength,
@@ -56,15 +57,26 @@ export function SafetyActions({ address, name, onBlocked, roomId }: Props) {
       ) : null}
       {step === 'report' ? (
         <View className="gap-2">
-          <PixelField
-            label="WHAT HAPPENED?"
-            maxLength={REASON_MAX}
-            multiline
-            onChangeText={setReason}
-            placeholder="Tell us what is wrong"
-            value={reason}
-          />
-          <PixelText variant="small">{`${reasonLength(reason)}/${REASON_MAX}`}</PixelText>
+          <PixelPanel edge={PX.edge} fill={PX.sunk}>
+            <TextInput
+              accessibilityLabel="What happened?"
+              className="px-3 py-2 font-body text-[15px] text-px-cream"
+              cursorColor={PX.amber}
+              multiline
+              numberOfLines={5}
+              onChangeText={setReason}
+              placeholder="Tell us what is wrong"
+              placeholderTextColor={PX.dim}
+              selectionColor={PX.amber}
+              style={{ minHeight: 112, textAlignVertical: 'top' }}
+              value={reason}
+            />
+          </PixelPanel>
+          <PixelText
+            accessibilityLiveRegion="polite"
+            style={reasonLength(reason) > REASON_MAX ? { color: PX.coral } : undefined}
+            variant="small"
+          >{`${reasonLength(reason)}/${REASON_MAX}`}</PixelText>
           <View className="flex-row gap-2">
             <PixelButton
               disabled={!reasonValid(reason)}
