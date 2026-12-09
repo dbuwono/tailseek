@@ -17,7 +17,7 @@ export function MeetingDetails({ children, contact }: DetailsProps) {
   return (
     <View className="gap-2">
       <PixelText variant="label">WAVE ACCEPTED</PixelText>
-      <PixelText variant="small">{contact.meetPoint ? `Meet point: ${contact.meetPoint}` : 'No meet point.'}</PixelText>
+      <PixelText variant="small">{contact.meetPoint ? `Meet point: ${contact.meetPoint}` : 'No meet point'}</PixelText>
       {children}
     </View>
   )

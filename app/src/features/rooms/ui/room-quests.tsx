@@ -29,7 +29,6 @@ function QuestRow({ quest }: { quest: Quest }) {
           <PixelText className="flex-1" variant="small">
             {done ? 'Done' : `${quest.progress}/${quest.target}`}
           </PixelText>
-          <PixelChip label="BADGE" tone={done ? 'green' : 'violet'} />
         </View>
       </View>
     </PixelPanel>
