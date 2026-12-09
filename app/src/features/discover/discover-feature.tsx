@@ -115,8 +115,7 @@ export function DiscoverFeature() {
               <PixelText variant="label">{`${list.length} LIVE HERE`}</PixelText>
             </View>
           </Glass>
-          {/* The dev-client's floating button sits at the top right of debug builds; keep the buttons clear of it. */}
-          <View className="flex-row gap-2" style={{ marginRight: __DEV__ ? 56 : 0 }}>
+          <View className="flex-row gap-2">
             <PixelButton
               accessibilityLabel="Create a room"
               icon="plus"

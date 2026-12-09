@@ -79,10 +79,12 @@ export function RoomRadar({ ghostCount, members, onSelect, pins, room }: Props) 
             Ring: inside, place hidden
           </PixelText>
         ) : null}
-        <PixelText
-          style={{ color: PX.dim }}
-          variant="small"
-        >{`+${ghostCount} ${ghostCount === 1 ? 'ghost' : 'ghosts'}`}</PixelText>
+        {ghostCount > 0 ? (
+          <PixelText
+            style={{ color: PX.dim }}
+            variant="small"
+          >{`+${ghostCount} ${ghostCount === 1 ? 'ghost' : 'ghosts'}`}</PixelText>
+        ) : null}
       </View>
     </PixelPanel>
   )
