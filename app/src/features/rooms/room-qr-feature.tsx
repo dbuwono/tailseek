@@ -13,6 +13,7 @@ import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
 import { GUTTER } from '@/features/pixel/util/pixel-layout'
+import { clearJoined } from '@/features/rooms/data-access/joined-store'
 import { readHosted, removeHosted } from '@/features/rooms/data-access/hosted-store'
 
 const QR_SIZE = 240
@@ -33,6 +34,7 @@ export function RoomQrFeature() {
   // The room is over for everyone, so a room screen under this one would show a dead room: go back to the map.
   function gone() {
     removeHosted(id)
+    clearJoined(id)
     client.removeQueries({ queryKey: ['room', id] })
     void client.invalidateQueries({ queryKey: ['rooms'] })
     router.dismissTo('/')

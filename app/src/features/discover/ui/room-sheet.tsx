@@ -1,7 +1,9 @@
 import type { PublicRoom } from '@tailseek/sdk'
+import { useRouter } from 'expo-router'
 import { View } from 'react-native'
 
 import { formatDistance } from '@/features/discover/util/format-distance'
+import { useJoinedRoom } from '@/features/rooms/data-access/use-joined-room'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { PixelChip } from '@/features/pixel/ui/pixel-chip'
 import { PixelSheet } from '@/features/pixel/ui/pixel-sheet'
@@ -24,6 +26,8 @@ type Props = {
 
 /** The popup for one room: slides up, closes by the X, a swipe down, or a tap on the map. */
 export function RoomSheet({ distanceM, inside, onAllowLocation, onClose, onJoin, onWatch, room }: Props) {
+  const router = useRouter()
+  const member = useJoinedRoom(room.id).data !== undefined
   return (
     <PixelSheet edge={inside ? PX.magenta : PX.amber} onClose={onClose} title={room.name}>
       <View className="flex-row items-center gap-2">
@@ -31,13 +35,21 @@ export function RoomSheet({ distanceM, inside, onAllowLocation, onClose, onJoin,
         <PixelChip label={`${room.memberCount} IN`} />
       </View>
       <PixelText variant="small">
-        {inside
-          ? "You're inside."
-          : distanceM !== null
-            ? `${formatDistance(distanceM).replace(' away', '')} away. Walk in to join.`
-            : 'Turn on location to join.'}
+        {member
+          ? "You're in."
+          : inside
+            ? "You're inside."
+            : distanceM !== null
+              ? `${formatDistance(distanceM).replace(' away', '')} away. Walk in to join.`
+              : 'Turn on location to join.'}
       </PixelText>
-      {inside ? (
+      {member ? (
+        <PixelButton
+          accessibilityLabel={`Open ${room.name}`}
+          label="OPEN"
+          onPress={() => router.push({ params: { id: room.id }, pathname: '/room/[id]' })}
+        />
+      ) : inside ? (
         <PixelButton accessibilityLabel={`Join ${room.name}`} label="JOIN" onPress={onJoin} />
       ) : (
         <View className="gap-2">

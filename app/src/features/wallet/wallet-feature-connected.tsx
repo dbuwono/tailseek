@@ -23,7 +23,7 @@ export function WalletFeatureConnected({
     <View className="gap-6">
       <WalletFeatureAccount account={account} disconnect={signOut} />
       <WalletFeatureBalance account={account} />
-      <Link asChild href="./activity">
+      <Link asChild href="/wallet/activity">
         <Button variant="outline">
           <View className="flex-row items-center justify-center gap-2">
             <Ionicons color={tintColor} name="time-outline" size={18} />

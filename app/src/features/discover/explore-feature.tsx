@@ -12,6 +12,7 @@ import {
 import { PresetSheet } from '@/features/discover/ui/preset-sheet'
 import { exploreRows, type ExploreRow } from '@/features/discover/util/explore-rows'
 import { formatDistance } from '@/features/discover/util/format-distance'
+import { useJoinedRoom } from '@/features/rooms/data-access/use-joined-room'
 import { useReduceMotion } from '@/features/pixel/data-access/use-reduce-motion'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
@@ -28,6 +29,8 @@ const ORB = 40
 
 function RoomRow({ onPress, row }: { onPress: () => void; row: ExploreRow }) {
   const { distanceM, inside, room } = row
+  const router = useRouter()
+  const member = useJoinedRoom(room.id).data !== undefined
   return (
     <PixelPanel edge={inside ? PX.magenta : PX.edge}>
       <View className="flex-row items-center gap-3 px-3 py-2.5" style={{ minHeight: 82 }}>
@@ -55,11 +58,11 @@ function RoomRow({ onPress, row }: { onPress: () => void; row: ExploreRow }) {
           )}
         </View>
         <PixelButton
-          accessibilityLabel={`${inside ? 'Join' : 'Watch'} ${room.name}`}
-          label={inside ? 'JOIN' : 'WATCH'}
-          onPress={onPress}
+          accessibilityLabel={`${member ? 'Open' : inside ? 'Join' : 'Watch'} ${room.name}`}
+          label={member ? 'OPEN' : inside ? 'JOIN' : 'WATCH'}
+          onPress={member ? () => router.push({ params: { id: room.id }, pathname: '/room/[id]' }) : onPress}
           size="sm"
-          variant={inside ? 'primary' : 'secondary'}
+          variant={member || inside ? 'primary' : 'secondary'}
         />
       </View>
     </PixelPanel>
