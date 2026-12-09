@@ -17,6 +17,10 @@ type Numbers = { sharedBag: SharedToken[]; roomPnlPct: number | null; fearGreed:
 const PIN_INTERVAL_MS = 5_000
 const PUBLISH_DELAY_MS = 100
 
+/** The SQL rank of a stored record: the member count first, then whether it has a Shared Bag or a room PnL. */
+const RANK = (data: string) =>
+  `(json_extract(${data}, '$.memberCount') * 2 + (json_array_length(${data}, '$.sharedBag') > 0 or json_extract(${data}, '$.roomPnlPct') is not null))`
+
 /**
  * The live side of rooms: the registry, the room updates over the hub, the pin relay and the room close. Each member
  * gets its own `room` message, because what a member sees depends on the viewer. Changes within 100 ms go out as one
@@ -61,11 +65,33 @@ export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; no
     members: visibleTo(viewer, members),
   })
 
+  /**
+   * Keeps the numbers that an open public room shows with the most members in `room_snapshots`, for spectate after the
+   * room closes. On the same member count, numbers with a Shared Bag or a room PnL beat numbers without, and else the
+   * later ones win. They are the numbers every viewer got, so the record names nobody and tells no more than the room
+   * did. It is written while the room is open, so a restart or a room that ends empty at its time keeps it. A failed
+   * write is logged and skipped: the record is extra, and the update already went out.
+   */
+  function record(roomId: string, aggregates: Aggregates) {
+    try {
+      db.run(
+        `insert into room_snapshots (room_id, recorded_at, data)
+         select id, ?, ? from rooms where id = ? and is_public = 1 and closed_at is null
+         on conflict (room_id) do update set recorded_at = excluded.recorded_at, data = excluded.data
+         where ${RANK('excluded.data')} >= ${RANK('room_snapshots.data')}`,
+        [iso(now()), JSON.stringify(aggregates), roomId],
+      )
+    } catch (error) {
+      console.error(`room record failed: ${error instanceof Error ? error.name : 'unknown'}`)
+    }
+  }
+
   function send(roomId: string) {
     const members = registry.members(roomId)
     const aggregates = aggregatesOf(roomId, members)
     for (const viewer of members)
       hub.send(viewer.profileId, { t: 'room', aggregates, members: visibleTo(viewer, members) })
+    if (showsNumbers(roomId, members.length)) record(roomId, aggregates)
   }
 
   function flush() {
@@ -269,6 +295,14 @@ export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; no
       fearGreed = value
     },
     aggregates: (roomId: string): Aggregates => aggregatesOf(roomId, registry.members(roomId)),
+    /** The record that `record` kept for a room, or null. */
+    past(roomId: string): { aggregates: Aggregates; recordedAt: string } | null {
+      const row = db.query('select recorded_at, data from room_snapshots where room_id = ?').get(roomId) as {
+        recorded_at: string
+        data: string
+      } | null
+      return row && { aggregates: JSON.parse(row.data) as Aggregates, recordedAt: row.recorded_at }
+    },
     count: registry.count,
     /**
      * `inRoom` is false when the viewer is not a member, `ghost` true when the viewer is a Ghost in the room; `member`

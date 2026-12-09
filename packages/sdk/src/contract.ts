@@ -173,8 +173,20 @@ export type JoinResponse = { room: Room; aggregates: Aggregates; members: Visibl
 export type PublicRoomsResponse = { rooms: PublicRoom[]; nextCursor: string | null }
 /** `GET /rooms/public?bbox=minLng,minLat,maxLng,maxLat`: the open public rooms in the map view (at most 200); `truncated` means more matched. */
 export type PublicRoomsMapResponse = { rooms: PublicRoom[]; truncated: boolean }
-/** `GET /rooms/:id/public`: spectate a public room without signing in. */
-export type SpectateResponse = { room: Room; aggregates: Aggregates }
+/** A public room after it closed: its center is gone. */
+export type PastRoom = { id: string; name: string; radiusM: number; closedAt: string }
+/**
+ * `GET /rooms/:id/public`: spectate a public room without signing in. An open room gives its live numbers and
+ * `recordedAt: null`. A closed room, or one past `closesAt` that the server did not close yet, gives the numbers it
+ * showed with the most members, recorded at `recordedAt`: show "Recorded at <room name>, <date>". On the same member
+ * count, numbers with a Shared Bag or a room PnL win, and else the later ones. `pulsePct` of a closed room is the
+ * value of the last room update at that time. Error: 404 `not_found` (no public room with this ID, its host has no
+ * Genesis Token now or deleted the account, or a closed room that never showed numbers because it never had 3
+ * members).
+ */
+export type SpectateResponse =
+  | { room: Room; aggregates: Aggregates; recordedAt: null }
+  | { room: PastRoom; aggregates: Aggregates; recordedAt: string }
 
 export type JoinError = 'room_closed' | 'mocked_location' | 'coarse_location' | 'outside_radius'
 

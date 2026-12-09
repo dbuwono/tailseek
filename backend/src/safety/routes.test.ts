@@ -4,6 +4,7 @@ import { expect, test } from 'bun:test'
 
 import { createApp } from '../app'
 import { createSession } from '../auth/sessions'
+import { holding } from '../rooms/test-members'
 import { makeDeps } from '../test-deps'
 
 const START = Date.parse('2026-12-09T10:00:00Z')
@@ -178,3 +179,142 @@ for (const blocker of ['sender', 'receiver'] as const)
     expect(await listed(a)).toEqual([])
     expect(await listed(b)).toEqual([])
   })
+
+test('a closed public room shows the numbers it showed with the most members, and the record names nobody', async () => {
+  const t = setup()
+  const host = t.user({ verified: true })
+  const guests = [t.user(), t.user(), t.user()]
+  const roomId = await t.room(host, true)
+  for (const who of [host, ...guests]) await t.join(roomId, who)
+  await flush()
+  const open = await (await t.send('GET', `/rooms/${roomId}/public`)).json()
+  expect(open).toMatchObject({
+    room: { id: roomId, lat: CENTER.lat },
+    aggregates: { memberCount: 4 },
+    recordedAt: null,
+  })
+  t.state.clock += 60_000
+  await t.send('POST', `/rooms/${roomId}/leave`, undefined, guests[0]!.token)
+  await flush()
+  t.state.clock += 60_000
+  expect((await t.send('POST', `/rooms/${roomId}/close`, undefined, host.token)).status).toBe(204)
+
+  const response = await t.send('GET', `/rooms/${roomId}/public`)
+  expect(response.status).toBe(200)
+  expect(await response.json()).toEqual({
+    room: { id: roomId, name: 'Solana meetup', radiusM: 50, closedAt: '2026-12-09T10:02:00.000Z' },
+    aggregates: { memberCount: 4, ghostCount: 0, sharedBag: [], roomPnlPct: null, fearGreed: null, pulsePct: null },
+    recordedAt: '2026-12-09T10:00:00.000Z',
+  })
+  const { data } = t.deps.db.query('select data from room_snapshots').get() as { data: string }
+  for (const who of [host, ...guests]) {
+    expect(data).not.toContain(who.address)
+    expect(data).not.toContain(who.id)
+  }
+})
+
+test('with the same member count the later numbers win, and a room that ends at its time keeps its record', async () => {
+  const t = setup()
+  const host = t.user({ verified: true })
+  const guests = [t.user(), t.user()]
+  const roomId = await t.room(host, true)
+  for (const who of [host, ...guests]) await t.join(roomId, who)
+  await flush()
+  t.state.clock += 60_000
+  await t.join(roomId, guests[0]!, 'ghost')
+  await flush()
+  t.state.clock += 12 * 3_600_000
+  t.deps.live.sweep()
+
+  expect(await (await t.send('GET', `/rooms/${roomId}/public`)).json()).toMatchObject({
+    room: { id: roomId, closedAt: '2026-12-09T22:01:00.000Z' },
+    aggregates: { memberCount: 3, ghostCount: 1 },
+    recordedAt: '2026-12-09T10:01:00.000Z',
+  })
+})
+
+test('a private room, and a public room that never had 3 members, keep no record', async () => {
+  const t = setup()
+  const host = t.user({ verified: true })
+  const guests = [t.user(), t.user()]
+  const hidden = await t.room(host)
+  for (const who of [host, ...guests]) await t.join(hidden, who)
+  await flush()
+  const small = await t.room(host, true)
+  for (const who of [host, guests[0]!]) await t.join(small, who)
+  await flush()
+  for (const roomId of [hidden, small]) await t.send('POST', `/rooms/${roomId}/close`, undefined, host.token)
+
+  expect(count(t, 'room_snapshots')).toBe(0)
+  for (const roomId of [hidden, small])
+    expect(await errorOf(await t.send('GET', `/rooms/${roomId}/public`))).toEqual([404, 'not_found'])
+})
+
+const NUMBERS = {
+  'a Shared Bag': {
+    metrics: { holdings: [holding('bonk')], dna: [], valueUsd: 0, unrealizedPnlUsd: 0 },
+    shows: { sharedBag: [{ token: 'bonk' }] },
+  },
+  'a room PnL': {
+    metrics: { holdings: [], dna: [], valueUsd: 100, unrealizedPnlUsd: 10 },
+    shows: { sharedBag: [], roomPnlPct: expect.any(Number) },
+  },
+}
+for (const [kind, { metrics, shows }] of Object.entries(NUMBERS))
+  test(`the record is the last room message with ${kind}, and a later tie without numbers keeps it`, async () => {
+    const t = setup()
+    const host = t.user({ verified: true })
+    const everyone = [host, t.user(), t.user()]
+    const roomId = await t.room(host, true)
+    for (const who of everyone) await t.join(roomId, who)
+    await flush()
+    for (const who of everyone) t.deps.live.setMetrics(who.id, structuredClone(metrics))
+    await flush()
+    t.deps.live.sweep()
+    const shown = t.messages(host, 'room').at(-1)
+    expect(shown).toMatchObject({ aggregates: { memberCount: 3, ...shows } })
+    t.state.clock += 60_000
+    for (const who of everyone) await t.send('POST', `/rooms/${roomId}/leave`, undefined, who.token)
+    for (const who of everyone) await t.join(roomId, who)
+    await flush()
+    expect(t.messages(host, 'room').at(-1)).toMatchObject({
+      aggregates: { memberCount: 3, sharedBag: [], roomPnlPct: null },
+    })
+
+    await t.send('POST', `/rooms/${roomId}/close`, undefined, host.token)
+
+    expect(await (await t.send('GET', `/rooms/${roomId}/public`)).json()).toMatchObject({
+      aggregates: shown?.t === 'room' ? shown.aggregates : null,
+      recordedAt: '2026-12-09T10:00:00.000Z',
+    })
+  })
+
+test('a public room past its end time gives its record before the sweep, and none once its host has no Genesis Token', async () => {
+  const t = setup()
+  const host = t.user({ verified: true })
+  const roomId = await t.room(host, true)
+  for (const who of [host, t.user(), t.user()]) await t.join(roomId, who)
+  await flush()
+  t.state.clock += 12 * 3_600_000
+
+  expect(await (await t.send('GET', `/rooms/${roomId}/public`)).json()).toMatchObject({
+    room: { id: roomId, closedAt: '2026-12-09T22:00:00.000Z' },
+    aggregates: { memberCount: 3 },
+  })
+  t.deps.db.run('update profiles set sgt_mint = null where id = ?', [host.id])
+  expect(await errorOf(await t.send('GET', `/rooms/${roomId}/public`))).toEqual([404, 'not_found'])
+})
+
+test('a record that cannot be written still lets the room update go out', async () => {
+  const t = setup()
+  const host = t.user({ verified: true })
+  const guests = [t.user(), t.user()]
+  const roomId = await t.room(host, true)
+  t.deps.db.run('drop table room_snapshots')
+
+  for (const who of [host, ...guests]) await t.join(roomId, who)
+  await flush()
+
+  for (const who of [host, ...guests])
+    expect(t.messages(who, 'room').at(-1)).toMatchObject({ aggregates: { memberCount: 3 } })
+})
