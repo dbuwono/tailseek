@@ -5,6 +5,7 @@ import { Hono } from 'hono'
 import type { Deps } from '../app'
 import { fail, gone, readJson } from '../http'
 import { narrativeDna } from '../metrics/metrics'
+import { createQuests } from '../quests/quests'
 import { parsePrivacyUpdate, signInProfile, toProfile, updatePrivacy } from './profiles'
 import { createSession, requireSession, type AuthEnv } from './sessions'
 import { isExpired, issueSignIn, takeSignIn, verifySiws } from './siws'
@@ -32,7 +33,9 @@ function parseOutput(value: unknown): SignInOutputBody | null {
  * `/me/card`). Verify reads only the nonce from `signInInput`; everything else comes from the stored copy. A sign-in
  * starts the wallet scan, so My card is often ready when the app asks. A privacy change reaches the room at once.
  */
-export function authRoutes({ db, env, now, chain, metrics, live }: Deps) {
+export function authRoutes(deps: Deps) {
+  const { db, env, now, chain, metrics, live } = deps
+  const quests = createQuests(deps)
   const app = new Hono<AuthEnv>()
   const session = requireSession(db, now)
 
@@ -87,7 +90,7 @@ export function authRoutes({ db, env, now, chain, metrics, live }: Deps) {
     return c.json({
       holdings: card?.holdings ?? [],
       narrativeDna: narrativeDna(card?.dna ?? []),
-      badges: [],
+      badges: quests.badges(c.var.profile.id, status, card?.holdings ?? []),
       metricsStatus: status,
     } satisfies Card)
   })
