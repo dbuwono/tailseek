@@ -201,12 +201,12 @@ export function RoomFeature() {
           />
         </View>
       </View>
-      {badge.text ? (
+      {badge.toast ? (
         <View
           pointerEvents="none"
           style={{ left: GUTTER, position: 'absolute', right: GUTTER, top: insets.top + 64, zIndex: 10 }}
         >
-          <PixelToast text={badge.text} title="BADGE" tone="success" />
+          <PixelToast text={badge.toast.text} title={badge.toast.title} tone="success" />
         </View>
       ) : null}
     </NightSky>

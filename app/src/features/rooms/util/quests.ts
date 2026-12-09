@@ -27,7 +27,7 @@ export function seedDone(seen: Set<string>, roomId: string, quests: Quest[]): vo
   for (const q of quests) if (isDone(q)) seen.add(`${roomId}:${q.id}`)
 }
 
-/** "Badge earned: A" or "Badges earned: A, B". */
-export function earnedText(labels: string[]): string {
-  return `${labels.length === 1 ? 'Badge' : 'Badges'} earned: ${labels.join(', ')}`
+/** The badge toast: title "BADGE" or "BADGES", text "A" or "A, B". */
+export function earnedToast(labels: string[]): { text: string; title: string } {
+  return { text: labels.join(', '), title: labels.length === 1 ? 'BADGE' : 'BADGES' }
 }

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { badgeLabel } from '@/features/card/util/card-view'
 import type { SocketStatus } from '@/features/rooms/data-access/use-room-socket'
-import { earnedOnce, earnedText, seedDone } from '@/features/rooms/util/quests'
+import { earnedOnce, earnedToast, seedDone } from '@/features/rooms/util/quests'
 
 const TOAST_MS = 4000
 
@@ -42,7 +42,7 @@ export function useRoomLeaderboard(roomId: string, status: SocketStatus) {
 }
 
 /**
- * The badge toast text. Badges earned while `setBlocked(true)` (a sheet covers the screen) wait, and the timer starts once
+ * The badge toast. Badges earned while `setBlocked(true)` (a sheet covers the screen) wait, and the timer starts once
  * it is free; badges earned together show in one toast.
  */
 export function useBadgeToast(roomId: string) {
@@ -64,5 +64,5 @@ export function useBadgeToast(roomId: string) {
     const timer = setTimeout(() => setLabels([]), TOAST_MS)
     return () => clearTimeout(timer)
   }, [shown, labels])
-  return { onQuest, seed, setBlocked, text: shown ? earnedText(labels) : null }
+  return { onQuest, seed, setBlocked, toast: shown ? earnedToast(labels) : null }
 }
