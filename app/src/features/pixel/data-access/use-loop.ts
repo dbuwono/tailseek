@@ -14,7 +14,9 @@ export function useLoop(duration: number, paused = false) {
   useEffect(() => {
     value.setValue(0)
     if (reduce || paused || duration <= 0) return
-    const loop = Animated.loop(Animated.timing(value, { duration, easing: Easing.linear, toValue: 1, useNativeDriver: true }))
+    const loop = Animated.loop(
+      Animated.timing(value, { duration, easing: Easing.linear, toValue: 1, useNativeDriver: true }),
+    )
     loop.start()
     return () => loop.stop()
   }, [duration, paused, reduce, value])
