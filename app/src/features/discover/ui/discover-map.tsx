@@ -282,7 +282,15 @@ export function DiscoverMap({
         ))}
         {fix ? (
           // ponytail: Marker has no zIndex; Android stacks native views by when they were added, so the key re-adds this one after the room badges whenever they change.
-          <Marker id="me" key={`me-${rooms.map((r) => r.id).join()}`} lngLat={[fix.lng, fix.lat]}>
+          <Marker
+            id="me"
+            key={`me-${rooms.map((r) => r.id).join()}`}
+            lngLat={[fix.lng, fix.lat]}
+            onPress={() => {
+              const id = rooms.find((r) => insideIds.has(r.id))?.id
+              if (id) select(id)
+            }}
+          >
             <MeMarker seed={seed} />
           </Marker>
         ) : null}

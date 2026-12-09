@@ -1,9 +1,11 @@
 import type { PublicRoom } from '@tailseek/sdk'
+import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Animated, PanResponder, Pressable, View } from 'react-native'
 
 import { RoomAvatars } from '@/features/discover/ui/room-avatars'
 import { formatDistance } from '@/features/discover/util/format-distance'
+import { useJoinedRoom } from '@/features/rooms/data-access/use-joined-room'
 import { useReduceMotion } from '@/features/pixel/data-access/use-reduce-motion'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { PixelChip } from '@/features/pixel/ui/pixel-chip'
@@ -30,6 +32,8 @@ type Props = {
 /** The popup for one room: slides up, closes by the X, a swipe down, or a tap on the map. */
 export function RoomSheet({ distanceM, inside, onAllowLocation, onClose, onJoin, onWatch, room }: Props) {
   const reduce = useReduceMotion()
+  const router = useRouter()
+  const member = useJoinedRoom(room.id).data !== undefined
   const [y] = useState(() => new Animated.Value(SHEET_HEIGHT))
   useEffect(() => {
     if (reduce) y.setValue(0)
@@ -69,7 +73,13 @@ export function RoomSheet({ distanceM, inside, onAllowLocation, onClose, onJoin,
                 ? `${formatDistance(distanceM).replace(' away', '')} away. Walk in to join.`
                 : 'Turn on location to join.'}
           </PixelText>
-          {inside ? (
+          {member ? (
+            <PixelButton
+              accessibilityLabel={`Open ${room.name}`}
+              label="OPEN"
+              onPress={() => router.push({ params: { id: room.id }, pathname: '/room/[id]' })}
+            />
+          ) : inside ? (
             <PixelButton accessibilityLabel={`Join ${room.name}`} label="JOIN" onPress={onJoin} />
           ) : (
             <View className="gap-2">

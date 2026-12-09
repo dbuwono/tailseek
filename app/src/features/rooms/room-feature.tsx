@@ -1,5 +1,4 @@
-import type { JoinResponse } from '@tailseek/sdk'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
@@ -26,6 +25,8 @@ import { MemberCard } from '@/features/rooms/ui/member-card'
 import { RoomRadar } from '@/features/rooms/ui/room-radar'
 import { RoomQuests } from '@/features/rooms/ui/room-quests'
 import { RoomStats } from '@/features/rooms/ui/room-stats'
+import { clearJoined } from '@/features/rooms/data-access/joined-store'
+import { useJoinedRoom } from '@/features/rooms/data-access/use-joined-room'
 import { readHosted } from '@/features/rooms/data-access/hosted-store'
 import { formatClosesIn } from '@/features/rooms/format-closes-in'
 
@@ -39,11 +40,7 @@ export function RoomFeature() {
   // Read again each time this screen comes back, so a room closed from the QR screen loses its SHOW QR.
   const [hosted, setHosted] = useState(false)
   useFocusEffect(useCallback(() => setHosted(readHosted().some((r) => r.roomId === id)), [id]))
-  const { data } = useQuery<JoinResponse>({
-    enabled: false,
-    queryFn: () => Promise.reject(new Error('The room is filled by joining.')),
-    queryKey: ['room', id],
-  })
+  const { data } = useJoinedRoom(id)
   // If leave fails, still go back: the server times members out.
   const leave = useMutation({
     mutationFn: () => authFetch(`/rooms/${id}/leave`, { method: 'POST' }),
@@ -53,7 +50,10 @@ export function RoomFeature() {
       // After the screen is gone, so it does not flash "You left this room." while it slides away.
       setTimeout(() => {
         // Not if you joined again meanwhile: that is a newer room.
-        if (client.getQueryData(['room', id]) === cached) client.removeQueries({ queryKey: ['room', id] })
+        if (client.getQueryData(['room', id]) === cached) {
+          clearJoined(id)
+          client.removeQueries({ queryKey: ['room', id] })
+        }
         void client.invalidateQueries({ queryKey: ['rooms'] })
       }, 600)
     },
@@ -91,11 +91,12 @@ export function RoomFeature() {
       <NightSky>
         <View className="flex-1 items-center justify-center gap-4 p-6">
           <PixelText accessibilityRole="header" variant="title">
-            You left this room.
+            {state.ended === 'closed'
+              ? 'Room closed.'
+              : state.ended === 'outside'
+                ? 'You went outside.'
+                : 'Not in this room.'}
           </PixelText>
-          {state.ended ? (
-            <PixelText variant="small">{state.ended === 'closed' ? 'Room closed.' : 'You went outside.'}</PixelText>
-          ) : null}
           <PixelButton label="BACK" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         </View>
       </NightSky>

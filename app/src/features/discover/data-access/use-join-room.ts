@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router'
 
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { joinWithFix } from '@/features/discover/data-access/join-with-fix'
+import { saveJoined } from '@/features/rooms/data-access/joined-store'
 import { FixUnavailableError, joinFailureMessage } from '@/features/discover/util/join-failure-message'
 
 /**
@@ -18,6 +19,7 @@ export function useJoinRoom(roomId: string, onJoined: () => void) {
     mutationFn: (preset: Preset) => joinWithFix(client, authFetch, roomId, preset),
     onSuccess: (response, preset) => {
       if (session) setSession({ ...session, profile: { ...session.profile, preset } })
+      saveJoined(response.room)
       client.setQueryData(['room', roomId], response)
       void client.invalidateQueries({ queryKey: ['rooms'] })
       onJoined()

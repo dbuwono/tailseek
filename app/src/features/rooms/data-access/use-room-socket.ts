@@ -8,7 +8,7 @@ import {
   type WsClientMessage,
   type WsServerMessage,
 } from '@tailseek/sdk'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 
@@ -18,6 +18,8 @@ import { type HandshakeData, keepComplete } from '@/features/rooms/data-access/u
 import { joinWithFix } from '@/features/discover/data-access/join-with-fix'
 import { FixUnavailableError } from '@/features/discover/util/join-failure-message'
 import { type SharedFix, useSharedFix } from '@/features/discover/data-access/use-public-rooms'
+import { clearJoined } from '@/features/rooms/data-access/joined-store'
+import { useJoinedRoom } from '@/features/rooms/data-access/use-joined-room'
 import { walkedOut } from '@/features/rooms/util/presence'
 import { backoffMs } from '@/features/rooms/util/radar'
 import { applyQuest } from '@/features/rooms/util/quests'
@@ -87,11 +89,7 @@ export function useRoomSocket(
   const client = useQueryClient()
   const { authFetch, session, setSession } = useSession()
   const token = session?.token ?? null
-  const { data } = useQuery<JoinResponse>({
-    enabled: false,
-    queryFn: () => Promise.reject(new Error('The room is filled by joining.')),
-    queryKey: ['room', roomId],
-  })
+  const { data } = useJoinedRoom(roomId)
   const [pins, setPins] = useState<Pins>({})
   const [status, setStatus] = useState<SocketStatus>('connecting')
   const [ended, setEnded] = useState<RoomState['ended']>(null)
@@ -134,6 +132,7 @@ export function useRoomSocket(
     beatNow.current = heartbeat
     const end = (reason: 'outside' | 'closed') => {
       stopped = true
+      clearJoined(roomId)
       client.removeQueries({ queryKey: ['room', roomId] })
       void client.invalidateQueries({ queryKey: ['rooms'] })
       setEnded(reason)
