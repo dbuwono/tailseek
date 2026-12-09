@@ -3,10 +3,12 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 /**
- * The tables of the spec (v0.2 section 6.3) plus `badges` and `quest_credits`. Room centers are nullable because the backend deletes them
- * when a room closes. No table holds a member position, a photo or an exact balance. `wallet_metrics_cache` holds
- * per token only shares and metrics; its two USD sums (the value and the unrealized PnL of the tokens with a PnL row)
- * feed the room PnL. The two cache indexes serve the delete of old rows on each write.
+ * The tables of the spec (v0.2 section 6.3) plus `badges` and `quest_credits`. Room centers are nullable because the
+ * backend deletes them when a room closes. No table holds a member position, a photo or an exact balance.
+ * `wallet_metrics_cache` holds per token only shares and metrics; its two USD sums (the value and the unrealized PnL
+ * of the tokens with a PnL row) feed the room PnL. The two cache indexes serve the delete of old rows on each write.
+ * The three handshake indexes serve the leaderboard of a room and the count of the completed handshakes of a profile,
+ * which grow with every room.
  */
 const SCHEMA = `
 create table if not exists profiles (
@@ -71,6 +73,9 @@ create table if not exists handshakes (
   status text not null,
   created_at text not null
 );
+create index if not exists handshakes_by_room on handshakes (room_id, status);
+create index if not exists handshakes_by_a on handshakes (profile_a, status);
+create index if not exists handshakes_by_b on handshakes (profile_b, status);
 create table if not exists reports (
   id integer primary key,
   reporter_profile_id text not null references profiles (id) on delete cascade,
