@@ -74,7 +74,11 @@ export function RoomQuests({
                   <PixelText className="flex-1" numberOfLines={1}>
                     {memberName(l)}
                   </PixelText>
-                  {l.address === me ? <PixelChip label="YOU" tone="gold" /> : null}
+                  {l.address === me ? (
+                    <View style={{ alignSelf: 'center' }}>
+                      <PixelChip label="YOU" tone="gold" />
+                    </View>
+                  ) : null}
                   <PixelText
                     style={{ color: PX.amber }}
                     variant="small"
