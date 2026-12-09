@@ -15,12 +15,18 @@ export function errorLine(error: unknown): string {
   return errorCode(error) === 'network' ? OFFLINE : GENERIC
 }
 
+function errorMessage(error: unknown): string {
+  if (error !== null && typeof error === 'object' && 'message' in error) return String(error.message)
+  return typeof error === 'string' ? error : ''
+}
+
 /** The user closed the wallet instead of answering (Mobile Wallet Adapter cancel and decline errors). */
 export function isWalletCanceled(error: unknown): boolean {
   const code = errorCode(error)
-  const message = error instanceof Error ? error.message : ''
+  const message = errorMessage(error)
   return (
     code === 'ERROR_ASSOCIATION_CANCELLED' ||
+    code === 'Session not established: Local association cancelled by user' ||
     message.includes('CancellationException') ||
     message.includes('Local association cancelled by user') ||
     message.includes('authorization request failed')

@@ -42,7 +42,11 @@ const SessionContext = createContext<{
 
 /** The backend session, kept in MMKV so a restart does not ask for a new signature; dropped when it expires. */
 export function SessionProvider({ children }: PropsWithChildren) {
-  const [session, setState] = useState<Session | null>(() => restoreSession(sessionCache.get(), Date.now()))
+  const [session, setState] = useState<Session | null>(() => {
+    const restored = restoreSession(sessionCache.get(), Date.now())
+    if (!restored) sessionCache.clear()
+    return restored
+  })
   const [deleting, setDeleting] = useState(false)
   const setSession = (next: Session | null) => {
     if (next) sessionCache.set(next)

@@ -4,7 +4,7 @@ const DEV_API_URL = 'http://10.0.2.2:8787'
 
 /** The backend URL: a release build must set an https `EXPO_PUBLIC_API_URL`. 10.0.2.2 is the host as the Android emulator sees it. */
 export function resolveApiUrl(url: string | undefined, dev: boolean): string {
-  const resolved = url ?? (dev ? DEV_API_URL : '')
+  const resolved = url || (dev ? DEV_API_URL : '')
   if (!resolved) throw new Error('EXPO_PUBLIC_API_URL is not set for this release build.')
   if (!dev && !resolved.startsWith('https://')) throw new Error('EXPO_PUBLIC_API_URL must be https in a release build.')
   return resolved
@@ -14,6 +14,35 @@ export function resolveApiUrl(url: string | undefined, dev: boolean): string {
 export const API_URL = resolveApiUrl(process.env.EXPO_PUBLIC_API_URL, typeof __DEV__ === 'undefined' || __DEV__)
 
 /** `network`: the server could not be reached at all. Every other code comes from the server. */
+const API_ERROR_CODES: Record<ApiErrorCode, true> = {
+  bad_radius: true,
+  bad_request: true,
+  bad_signature: true,
+  coarse_location: true,
+  forbidden: true,
+  internal: true,
+  mocked_location: true,
+  nonce_expired: true,
+  nonce_used: true,
+  not_found: true,
+  not_verified: true,
+  outside_radius: true,
+  payload_too_large: true,
+  rate_limited: true,
+  room_closed: true,
+  session_expired: true,
+  too_many_waves: true,
+  tx_not_found: true,
+  tx_used: true,
+  unauthorized: true,
+  upstream_error: true,
+  wave_expired: true,
+  wrong_signer: true,
+}
+
+const isApiErrorCode = (value: string | undefined): value is ApiErrorCode =>
+  value !== undefined && Object.hasOwn(API_ERROR_CODES, value)
+
 export class ApiError extends Error {
   readonly code: ApiErrorCode | 'network'
 
@@ -44,10 +73,7 @@ export async function apiFetch<T>(
   const data: unknown = await res.json().catch(() => null)
   if (!res.ok) {
     const { error, message } = errorBody(data)
-    throw new ApiError(
-      (error as ApiErrorCode | undefined) ?? 'internal',
-      message ?? `The server answered ${res.status}.`,
-    )
+    throw new ApiError(isApiErrorCode(error) ? error : 'internal', message ?? `The server answered ${res.status}.`)
   }
   return data as T
 }

@@ -70,6 +70,7 @@ test('the API URL: dev falls back to the emulator host, a release needs https', 
   assert.equal(resolveApiUrl(undefined, true), 'http://10.0.2.2:8787')
   assert.equal(resolveApiUrl('http://x.test', true), 'http://x.test')
   assert.equal(resolveApiUrl('https://api.test', false), 'https://api.test')
+  assert.equal(resolveApiUrl('', true), 'http://10.0.2.2:8787')
   assert.throws(() => resolveApiUrl(undefined, false), /not set/)
   assert.throws(() => resolveApiUrl('http://api.test', false), /https/)
 })

@@ -11,9 +11,22 @@ const profile = {
   hiddenTokens: ['x', 'y'],
   preset: 'ghost',
   skrName: null,
-  toggles: {},
+  toggles: {
+    dipBuyer: false,
+    drawdown: false,
+    holdDays: false,
+    meetPoint: false,
+    narrativeDna: false,
+    neverSold: false,
+    pin: false,
+    portfolioPct: false,
+    skrName: false,
+    tier: false,
+    token: false,
+    vsEntry: false,
+  },
   verified: false,
-} as unknown as Profile
+} satisfies Profile
 const session = { address: 'a', expiresAt: 100, pickerDone: true, profile, token: 't' }
 
 test('a session of the current shape is accepted', () => {
