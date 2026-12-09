@@ -50,17 +50,17 @@ export function SpectateFeature() {
         {isPending ? <PixelText variant="small">Loading…</PixelText> : null}
         {missing ? (
           <View className="gap-3">
-            <PixelText>This room is not public or has no numbers yet.</PixelText>
+            <PixelText>Not public, or no numbers yet.</PixelText>
             <PixelButton label="BACK" onPress={() => router.back()} variant="secondary" />
           </View>
         ) : null}
-        {error && !missing ? (
+        {error && !missing && !data ? (
           <View className="gap-3">
-            <PixelText>{error.message}</PixelText>
+            <PixelText>Couldn't load this room.</PixelText>
             <PixelButton label="RETRY" onPress={() => void refetch()} variant="secondary" />
           </View>
         ) : null}
-        {data ? (
+        {data && !missing ? (
           <>
             {data.recordedAt !== null ? (
               <PixelText variant="small">{recordedLine(data.room.name, data.recordedAt)}</PixelText>

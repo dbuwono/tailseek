@@ -1,4 +1,4 @@
-import type { BadgeId, Card, Tier } from '@tailseek/sdk'
+import type { BadgeId, Card } from '@tailseek/sdk'
 
 const BADGE_LABELS: Record<BadgeId, string> = {
   'different-dna': 'Different DNA',
@@ -11,16 +11,9 @@ const BADGE_LABELS: Record<BadgeId, string> = {
   'top-token-trio': 'Top token trio',
 }
 
-const TIER_LABELS: Record<Tier, string> = { diamond: 'Diamond', paper: 'Paper', rock: 'Rock', tourist: 'Tourist' }
-
 /** The readable name of a badge. */
 export function badgeLabel(id: BadgeId): string {
   return BADGE_LABELS[id]
-}
-
-/** The readable name of a tier. */
-export function tierLabel(tier: Tier): string {
-  return TIER_LABELS[tier]
 }
 
 /** "Recorded at <room>, <local date and time>"; the raw text if the date does not parse. */

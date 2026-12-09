@@ -3,11 +3,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { BADGE_IDS } from '../../../../../packages/sdk/src/contract.ts'
-import { badgeLabel, isEmptyCard, recordedLine, tierLabel } from './card-view.ts'
+import { badgeLabel, isEmptyCard, recordedLine } from './card-view.ts'
 test('every badge has a readable name', () => {
   for (const id of BADGE_IDS) assert.ok(badgeLabel(id).length > 0 && badgeLabel(id) !== id)
   assert.equal(badgeLabel('shake-25'), '25 handshakes')
-  assert.equal(tierLabel('diamond'), 'Diamond')
 })
 
 test('recorded line names the room and the date', () => {

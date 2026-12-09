@@ -19,21 +19,28 @@ const POLL_MS = 10_000
 export function MyCard() {
   const { authFetch, session } = useSession()
   const router = useRouter()
-  const { data } = useQuery({
+  const { data, isError, refetch } = useQuery({
     enabled: !!session,
     queryFn: () => authFetch<Card>('/me/card'),
     queryKey: ['card', session?.address],
     refetchInterval: (q) => (q.state.data?.metricsStatus === 'pending' ? POLL_MS : false),
     retry: false,
   })
-  const pending = !data || data.metricsStatus === 'pending'
-  const shown = data && !isEmptyCard(data)
+  const empty = !!data && isEmptyCard(data)
+  const pending = !isError && (!data || data.metricsStatus === 'pending')
+  const shown = !!data && !empty
   return (
     <PixelPanel>
       <View className="gap-3 p-3">
         <PixelText variant="label">MY CARD</PixelText>
         {pending ? <PixelText>Reading your wallet…</PixelText> : null}
-        {data && isEmptyCard(data) ? (
+        {isError && !data ? (
+          <>
+            <PixelText>Couldn't load your card.</PixelText>
+            <PixelButton label="RETRY" onPress={() => void refetch()} variant="secondary" />
+          </>
+        ) : null}
+        {empty ? (
           <>
             <PixelText>Nothing to show yet.</PixelText>
             <PixelButton label="SEE PUBLIC ROOMS" onPress={() => router.push('/explore')} variant="secondary" />
@@ -77,7 +84,9 @@ export function MyCard() {
                 {data.badges.map((b) => (
                   <View className="flex-row items-center gap-2" key={b.id}>
                     <PixelChip label={badgeLabel(b.id).toUpperCase()} tone="violet" />
-                    <PixelText variant="small">{new Date(b.earnedAt).toLocaleDateString()}</PixelText>
+                    <PixelText variant="small">
+                      {new Date(b.earnedAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}
+                    </PixelText>
                   </View>
                 ))}
               </View>
