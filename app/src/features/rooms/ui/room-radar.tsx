@@ -1,4 +1,4 @@
-import type { Room, VisibleMember } from '@tailseek/sdk'
+import type { VisibleMember } from '@tailseek/sdk'
 import { Pressable, View } from 'react-native'
 import Svg, { Circle } from 'react-native-svg'
 
@@ -6,9 +6,8 @@ import { PixelAvatar } from '@/features/discover/ui/pixel-avatar'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
-import type { Pins } from '@/features/rooms/data-access/use-room-socket'
 import { memberName } from '@/features/rooms/util/member-name'
-import { radarPlaces } from '@/features/rooms/util/radar'
+import { ringPlaces } from '@/features/rooms/util/radar'
 
 const HIT = 44
 const AVATAR = 28
@@ -17,14 +16,11 @@ type Props = {
   ghostCount: number
   members: VisibleMember[]
   onSelect: (address: string) => void
-  pins: Pins
-  room: Room
 }
 
-/** The radar: you at the centre, pinned Open members by their pin, everyone else on the outer ring. */
-export function RoomRadar({ ghostCount, members, onSelect, pins, room }: Props) {
-  const places = radarPlaces(members, pins, room.radiusM)
-  const onRing = members.some((m) => m.preset !== 'open' || pins[m.address] === undefined)
+/** The radar: you at the centre, everyone else on the outer ring. No one's spot is shown. */
+export function RoomRadar({ ghostCount, members, onSelect }: Props) {
+  const places = ringPlaces(members.map((m) => m.address))
   return (
     <PixelPanel>
       <View className="items-center gap-2 p-3">
@@ -74,11 +70,6 @@ export function RoomRadar({ ghostCount, members, onSelect, pins, room }: Props) 
           })}
         </View>
         {members.length === 0 ? <PixelText variant="small">Nobody visible yet.</PixelText> : null}
-        {onRing ? (
-          <PixelText style={{ color: PX.dim }} variant="small">
-            On the ring: here, spot hidden
-          </PixelText>
-        ) : null}
         {ghostCount > 0 ? (
           <PixelText
             style={{ color: PX.dim }}

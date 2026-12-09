@@ -17,7 +17,7 @@ const err = (message: string, code?: unknown) => Object.assign(new Error(message
 
 test('each failure has its own line', () => {
   assert.equal(
-    handshakeErrorMessage(err('Not enough SOL to pay transaction fees on this cluster.')),
+    handshakeErrorMessage(err('Not enough SOL to pay transaction fees on this cluster.', 'insufficient_sol')),
     'Your wallet needs devnet SOL.',
   )
   assert.equal(handshakeErrorMessage(err('declined', -3)), 'Signing cancelled.')
@@ -30,6 +30,7 @@ test('each failure has its own line', () => {
 
 test('anything else gets the generic line', () => {
   assert.equal(handshakeErrorMessage(err('boom')), 'Handshake failed. Try again.')
+  assert.equal(handshakeErrorMessage(err('Not enough SOL')), 'Handshake failed. Try again.')
   assert.equal(handshakeErrorMessage(undefined), 'Handshake failed. Try again.')
 })
 

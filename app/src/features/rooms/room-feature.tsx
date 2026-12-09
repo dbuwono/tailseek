@@ -2,16 +2,17 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
 import { ScrollView, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { errorCode } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
+import { useBackOrHome } from '@/features/core/data-access/use-back-or-home'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { PixelSegmented } from '@/features/pixel/ui/pixel-controls'
 import { PixelHeader } from '@/features/pixel/ui/pixel-header'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { GUTTER } from '@/features/pixel/util/pixel-layout'
-import { PixelToast } from '@/features/pixel/ui/pixel-toast'
+import { PixelToastOverlay } from '@/features/pixel/ui/pixel-toast-overlay'
 import { useBadgeToast, useRoomLeaderboard, useRoomQuests } from '@/features/rooms/data-access/use-room-quests'
 import { usePresence } from '@/features/rooms/data-access/use-presence'
 import { useRoomWaves } from '@/features/rooms/data-access/use-room-waves'
@@ -19,7 +20,6 @@ import { IncomingWave } from '@/features/rooms/ui/incoming-wave'
 import { MeetingModal } from '@/features/rooms/ui/meeting-details'
 import { RoomMet } from '@/features/rooms/ui/room-met'
 import { metContacts } from '@/features/rooms/util/waves'
-import { ApiError } from '@/features/auth/data-access/api-fetch'
 import { useRoomSocket } from '@/features/rooms/data-access/use-room-socket'
 import { MemberCard } from '@/features/rooms/ui/member-card'
 import { RoomRadar } from '@/features/rooms/ui/room-radar'
@@ -28,7 +28,7 @@ import { RoomStats } from '@/features/rooms/ui/room-stats'
 import { clearJoined } from '@/features/rooms/data-access/joined-store'
 import { useJoinedRoom } from '@/features/rooms/data-access/use-joined-room'
 import { readHosted } from '@/features/rooms/data-access/hosted-store'
-import { formatClosesIn } from '@/features/rooms/format-closes-in'
+import { formatClosesIn } from '@/features/rooms/util/format-closes-in'
 
 const TABS = [
   { label: 'RADAR', value: 'radar' },
@@ -38,27 +38,30 @@ const TABS = [
 
 const STALL_MS = 10_000
 
-/** The room you joined, live over the socket: a Radar tab and a Stats tab. Leaving is LEAVE only. */
+/**
+ * The room you joined, live over the socket: Radar, Stats and Quests tabs. Leaving is LEAVE only. Whether you host it
+ * is read again each time the screen comes back, so a room closed from the QR screen loses its SHOW QR. LEAVE goes
+ * back even when the request fails (the server times members out), and drops the room only once the screen is gone,
+ * so it does not flash "You left this room." while it slides away, and only when you did not join again meanwhile.
+ * A socket replaced by another one shows RETRY at once. The bottom bar needs no inset: the tab bar below already
+ * clears the system bar.
+ */
 export function RoomFeature() {
   const { id } = useLocalSearchParams<{ id: string }>()
-  const insets = useSafeAreaInsets()
   const router = useRouter()
+  const backOrHome = useBackOrHome()
   const client = useQueryClient()
   const { authFetch } = useSession()
-  // Read again each time this screen comes back, so a room closed from the QR screen loses its SHOW QR.
   const [hosted, setHosted] = useState(false)
   useFocusEffect(useCallback(() => setHosted(readHosted().some((r) => r.roomId === id)), [id]))
   const { data } = useJoinedRoom(id)
-  // If leave fails, still go back: the server times members out.
   const leave = useMutation({
     mutationFn: () => authFetch(`/rooms/${id}/leave`, { method: 'POST' }),
     onSettled: () => {
       clearJoined(id)
       const cached = client.getQueryData(['room', id])
-      router.back()
-      // After the screen is gone, so it does not flash "You left this room." while it slides away.
+      backOrHome()
       setTimeout(() => {
-        // Not if you joined again meanwhile: that is a newer room.
         if (client.getQueryData(['room', id]) === cached) client.removeQueries({ queryKey: ['room', id] })
         void client.invalidateQueries({ queryKey: ['rooms'] })
       }, 600)
@@ -82,7 +85,8 @@ export function RoomFeature() {
   useEffect(() => {
     if (restored) router.replace({ params: { notice: 'restored' }, pathname: '/' })
   }, [restored, router])
-  const waiting = !!data && state.loading
+  const waiting = !!data && (state.loading || state.replaced)
+  const stuck = stalled || state.replaced
   useEffect(() => {
     if (!waiting) return
     const timer = setTimeout(() => setStalled(true), STALL_MS)
@@ -90,7 +94,7 @@ export function RoomFeature() {
   }, [waiting, attempt])
   const [tab, setTab] = useState<'quests' | 'radar' | 'stats'>('radar')
   const top = waves.incoming[0]?.waveId
-  const acceptCode = waves.accept.error instanceof ApiError ? waves.accept.error.code : undefined
+  const acceptCode = errorCode(waves.accept.error)
   let incomingError: string | null = null
   if (waves.accept.isError && waves.accept.variables === top) {
     incomingError = acceptCode === 'wave_expired' ? 'This wave expired.' : 'Could not approve. Try again.'
@@ -101,10 +105,12 @@ export function RoomFeature() {
   if (waiting) {
     return (
       <NightSky>
-        <PixelHeader onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} title="" />
+        <PixelHeader onBack={backOrHome} title="" />
         <View className="flex-1 items-center justify-center gap-4 p-6">
-          <PixelText variant="small">{stalled ? "Can't reach the room." : 'Loading room…'}</PixelText>
-          {stalled ? (
+          <PixelText variant="small">
+            {state.replaced ? 'Room opened elsewhere.' : stalled ? "Can't reach the room." : 'Loading room…'}
+          </PixelText>
+          {stuck ? (
             <>
               <PixelButton
                 label="RETRY"
@@ -132,7 +138,7 @@ export function RoomFeature() {
                 ? 'You went outside.'
                 : 'Not in this room.'}
           </PixelText>
-          <PixelButton label="BACK" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+          <PixelButton label="BACK" onPress={backOrHome} />
         </View>
       </NightSky>
     )
@@ -141,20 +147,14 @@ export function RoomFeature() {
   const { room } = data
   return (
     <NightSky>
-      <PixelHeader onBack={() => router.back()} subtitle={formatClosesIn(room.closesAt)} title={room.name} />
+      <PixelHeader onBack={backOrHome} subtitle={formatClosesIn(room.closesAt)} title={room.name} />
       <View style={{ paddingBottom: 12, paddingHorizontal: GUTTER }}>
         <PixelSegmented onChange={setTab} options={TABS} value={tab} />
       </View>
       <ScrollView contentContainerStyle={{ gap: 12, paddingBottom: 12, paddingHorizontal: GUTTER }} style={{ flex: 1 }}>
         {tab === 'radar' ? (
           <>
-            <RoomRadar
-              ghostCount={state.aggregates.ghostCount}
-              members={state.members}
-              onSelect={setSelected}
-              pins={state.pins}
-              room={room}
-            />
+            <RoomRadar ghostCount={state.aggregates.ghostCount} members={state.members} onSelect={setSelected} />
             <RoomMet contacts={metContacts(waves.waves)} />
           </>
         ) : tab === 'stats' ? (
@@ -173,7 +173,6 @@ export function RoomFeature() {
         />
       ) : null}
       {waves.meeting ? <MeetingModal meeting={waves.meeting} onClose={waves.dismissMeeting} /> : null}
-      {/* The tab bar below already keeps clear of the system bar, so only a margin is needed here. */}
       <View style={{ gap: 8, paddingHorizontal: GUTTER, paddingVertical: 12 }}>
         <IncomingWave
           busy={waves.accept.isPending || waves.decline.isPending}
@@ -201,14 +200,7 @@ export function RoomFeature() {
           />
         </View>
       </View>
-      {badge.toast ? (
-        <View
-          pointerEvents="none"
-          style={{ left: GUTTER, position: 'absolute', right: GUTTER, top: insets.top + 64, zIndex: 10 }}
-        >
-          <PixelToast text={badge.toast.text} title={badge.toast.title} tone="success" />
-        </View>
-      ) : null}
+      {badge.toast ? <PixelToastOverlay text={badge.toast.text} title={badge.toast.title} tone="success" /> : null}
     </NightSky>
   )
 }

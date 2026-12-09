@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { ApiError } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
+import { useRefetchOnOpen } from '@/features/rooms/data-access/use-refetch-on-open'
+import { editOrInvalidate } from '@/features/rooms/util/edit-or-invalidate'
 import type { SocketStatus } from '@/features/rooms/data-access/use-room-socket'
 import {
   applyAccepted,
@@ -52,9 +54,7 @@ export function useRoomWaves(roomId: string, status: SocketStatus): RoomWaves {
   const { data, refetch } = query
   const waves = useMemo(() => data ?? [], [data])
 
-  useEffect(() => {
-    if (status === 'open') void refetch()
-  }, [status, refetch])
+  useRefetchOnOpen(refetch, status)
 
   const [meeting, setMeeting] = useState<Meeting | null>(null)
   const seenAccepted = useRef<Set<string> | null>(null)
@@ -91,11 +91,7 @@ export function useRoomWaves(roomId: string, status: SocketStatus): RoomWaves {
   )
 
   const edit = useCallback(
-    (change: (prev: RoomWave[]) => RoomWave[]) => {
-      const prev = client.getQueryData<RoomWave[]>(key)
-      if (prev) client.setQueryData<RoomWave[]>(key, change(prev))
-      else void client.invalidateQueries({ queryKey: key })
-    },
+    (change: (prev: RoomWave[]) => RoomWave[]) => editOrInvalidate(client, key, change),
     [client, key],
   )
   const wave = useMutation<WaveResponse, Error, string>({

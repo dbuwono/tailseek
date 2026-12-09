@@ -16,7 +16,7 @@ export function useJoinRoom(roomId: string, onJoined: () => void) {
   const client = useQueryClient()
   const router = useRouter()
   const join = useMutation({
-    mutationFn: (preset: Preset) => joinWithFix(client, authFetch, roomId, preset),
+    mutationFn: (preset: Preset) => joinWithFix(authFetch, roomId, preset),
     onSuccess: (response, preset) => {
       if (session) setSession({ ...session, profile: { ...session.profile, preset } })
       if (session) saveJoined(session.address, response.room)
