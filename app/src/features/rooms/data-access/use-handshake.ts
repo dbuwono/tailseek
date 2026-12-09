@@ -9,6 +9,7 @@ import { useSession } from '@/features/auth/data-access/session-provider'
 import { DEFAULT_CLUSTERS } from '@/features/cluster/data-access/cluster-store'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { createSolanaClient, type SolanaClient } from '@/features/cluster/data-access/create-solana-client'
+import { readHandshake, saveHandshake } from '@/features/rooms/data-access/handshake-store'
 import { findMemoSignature } from '@/features/rooms/util/find-memo-signature'
 import {
   CONFIRM_RETRY_MS,
@@ -30,6 +31,7 @@ const LOOKUP_GAP_MS = 2000
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const rejected = new Set<string>()
 const buzzed = new Set<string>()
+const refreshed = new Set<string>()
 
 /** The status that stays: a finished handshake is never taken back to waiting by a late answer. */
 export function keepComplete(prev: HandshakeData | null | undefined, next: HandshakeData): HandshakeData {
@@ -77,13 +79,15 @@ async function lookupMemo(
  */
 export function useHandshake(waveId: string) {
   const client = useQueryClient()
-  const { authFetch } = useSession()
+  const { authFetch, session } = useSession()
+  const address = session?.address
   const wallet = useMobileWallet()
   const { cluster } = useAppCluster()
   const key = ['handshake', waveId]
   const running = useIsMutating({ mutationKey: key }) > 0
   const { data } = useQuery<HandshakeData | null>({
     enabled: false,
+    initialData: () => readHandshake(address, waveId) ?? null,
     queryFn: () => Promise.resolve(null),
     queryKey: key,
   })
@@ -140,6 +144,32 @@ export function useHandshake(waveId: string) {
     },
     mutationKey: key,
   })
+
+  useEffect(() => {
+    if (address && data !== undefined) saveHandshake(address, waveId, data)
+  }, [address, waveId, data])
+
+  useEffect(() => {
+    const stored = readHandshake(address, waveId)
+    if (!stored || stored.status === 'complete' || refreshed.has(waveId)) return
+    refreshed.add(waveId)
+    const { handshakeId, signature } = stored
+    confirmWithRetry(() =>
+      authFetch<ConfirmHandshakeResponse>(`/handshakes/${handshakeId}/confirm`, { body: { txSignature: signature } }),
+    )
+      .then((status) =>
+        client.setQueryData<HandshakeData | null>(key, (prev) =>
+          keepComplete(prev, { handshakeId, signature, status }),
+        ),
+      )
+      .catch((error: unknown) => {
+        if (error instanceof ApiError && DROP_SIGNATURE_CODES.includes(error.code)) {
+          rejected.add(signature)
+          client.setQueryData<HandshakeData | null>(key, null)
+        } else refreshed.delete(waveId)
+      })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [address, waveId])
 
   const status = data?.status ?? null
   const handshakeId = data?.handshakeId

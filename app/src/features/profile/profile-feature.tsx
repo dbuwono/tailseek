@@ -38,7 +38,8 @@ export function ProfileFeature() {
     <NightSky>
       <ScrollView
         contentContainerClassName="gap-5 px-4"
-        contentContainerStyle={{ paddingBottom: 16, paddingTop: insets.top + 32 }}
+        contentContainerStyle={{ paddingBottom: 16, paddingTop: 32 }}
+        style={{ marginTop: insets.top }}
       >
         <View className="items-center gap-3">
           <View
@@ -106,10 +107,6 @@ export function ProfileFeature() {
           <DeleteAccount />
         </View>
       </ScrollView>
-      <View
-        pointerEvents="none"
-        style={{ backgroundColor: PX.night, height: insets.top, left: 0, position: 'absolute', right: 0, top: 0 }}
-      />
     </NightSky>
   )
 }
