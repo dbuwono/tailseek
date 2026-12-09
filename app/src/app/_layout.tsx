@@ -15,7 +15,7 @@ import { clearFix } from '@/features/discover/data-access/use-public-rooms'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelTabBar } from '@/features/pixel/ui/pixel-tab-bar'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { useTheme } from '@/features/shell/data-access/use-theme'
+import { PX } from '@/features/pixel/util/pixel-colors'
 
 export default function Layout() {
   return (
@@ -25,14 +25,8 @@ export default function Layout() {
   )
 }
 
-// Discover is a pathless group so its index owns "/": the app opens on it. Wallet lives at /wallet.
-const TAB_ICONS = {
-  '(discover)': 'rooms',
-  me: 'me',
-  settings: 'settings',
-  tools: 'tools',
-  wallet: 'wallet',
-} as const
+/** Discover is a pathless group so its index owns "/": the app opens on it. */
+const TAB_ICONS = { '(discover)': 'rooms', me: 'me' } as const
 
 /** Caches that belong to the signed-in account's room. */
 const ROOM_KEYS = new Set(['handshake', 'leaderboard', 'member', 'quests', 'room', 'waves'])
@@ -50,8 +44,12 @@ function DeletingScreen() {
   )
 }
 
+/**
+ * No wallet, no tabs: a signed-out start shows the Connect and sign-in screens, so deep links into tabs do not survive
+ * it (use Tabs.Protected if they must). Android detaches hidden tabs by default, which tears down the map's GL surface
+ * and redraws it on return, so detachInactiveScreens stays off.
+ */
 function AppTabs() {
-  const { backgroundColor } = useTheme()
   const { account } = useMobileWallet()
   const { deleting, session } = useSession()
   const client = useQueryClient()
@@ -62,26 +60,18 @@ function AppTabs() {
     clearFix()
   }, [client, signedIn])
 
-  // ponytail: no wallet, no tabs. Move to Tabs.Protected if deep links into tabs must survive a signed-out start.
   if (!account) return <ConnectFeature />
   if (!session) return deleting ? <DeletingScreen /> : <AuthFeatureSignIn />
   if (!session.pickerDone) return <AuthFeatureTokenPicker />
 
   return (
     <Tabs
-      // Android detaches hidden tabs by default, which tears down the map's GL surface and redraws it on return.
       detachInactiveScreens={false}
-      screenOptions={{ headerShown: false, sceneStyle: { backgroundColor }, tabBarHideOnKeyboard: true }}
+      screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: PX.night }, tabBarHideOnKeyboard: true }}
       tabBar={(props) => <PixelTabBar {...props} icons={TAB_ICONS} />}
     >
       <Tabs.Screen name="(discover)" options={{ title: 'Discover' }} />
       <Tabs.Screen name="me" options={{ title: 'Me' }} />
-      {/* Protected keeps these out of the tab bar and unreachable (links included) in a release build. */}
-      <Tabs.Protected guard={__DEV__}>
-        <Tabs.Screen name="wallet" options={{ title: 'Wallet' }} />
-        <Tabs.Screen name="tools" options={{ title: 'Tools' }} />
-        <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
-      </Tabs.Protected>
     </Tabs>
   )
 }

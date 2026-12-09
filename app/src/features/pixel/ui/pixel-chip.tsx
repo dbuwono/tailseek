@@ -4,12 +4,12 @@ import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
 
 const TONES = {
-  check: { bg: '#1D9BF0', fg: '#FFFFFF' },
+  check: { bg: PX.blue, fg: PX.white },
   coral: { bg: PX.raised, fg: PX.coral },
-  gold: { bg: PX.raised, fg: '#FFC94A' },
+  gold: { bg: PX.raised, fg: PX.sun },
   green: { bg: PX.raised, fg: PX.green },
   plain: { bg: PX.raised, fg: PX.gold },
-  violet: { bg: PX.raised, fg: '#B98CFF' },
+  violet: { bg: PX.raised, fg: PX.lilac },
 } as const
 
 /** A small status label: ★ OFFICIAL, 23 IN, LIVE, +2.4%, NEW FACE, ✓ VERIFIED. */

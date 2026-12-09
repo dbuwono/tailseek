@@ -8,17 +8,17 @@ import type { PixelIconName } from '@/features/pixel/util/pixel-art'
 import { PX } from '@/features/pixel/util/pixel-colors'
 
 const VARIANTS = {
-  danger: { bg: PX.coral, image: undefined, lit: '#FFB3BB', shade: '#B8364A', text: '#2A0A12' },
+  danger: { bg: PX.coral, image: undefined, lit: PX.coralLight, shade: PX.coralDark, text: PX.coralInk },
   ghost: { bg: 'transparent', image: undefined, lit: undefined, shade: undefined, text: PX.gold },
   primary: {
     bg: PX.orange,
     image: `linear-gradient(90deg, ${PX.amber}, ${PX.orange} 45%, ${PX.magenta})`,
-    lit: '#FFFFFF55',
-    shade: '#8A2BE266',
+    lit: `${PX.white}55`,
+    shade: `${PX.violet}66`,
     text: PX.ink,
   },
-  secondary: { bg: PX.raised, image: undefined, lit: PX.edgeLight, shade: PX.sunk, text: '#E7DBFF' },
-  success: { bg: PX.green, image: undefined, lit: '#D4FFD9', shade: '#2E9C3D', text: '#0E2A12' },
+  secondary: { bg: PX.raised, image: undefined, lit: PX.edgeLight, shade: PX.sunk, text: PX.lilacLight },
+  success: { bg: PX.green, image: undefined, lit: PX.greenLight, shade: PX.greenDark, text: PX.greenInk },
 } as const
 
 /** Every variant goes flat when disabled: no gradient, no glow, dim text, so it reads as off rather than broken. */
@@ -95,7 +95,7 @@ export function PixelButton({
             boxShadow: [
               v.lit && `inset 0 ${pressed ? -3 : 3}px 0 0 ${v.lit}`,
               v.shade && `inset 0 ${pressed ? 3 : -3}px 0 0 ${v.shade}`,
-              variant === 'primary' && !inert && '0 0 18px #FF4F8B66',
+              variant === 'primary' && !inert && `0 0 18px ${PX.magenta}66`,
             ]
               .filter(Boolean)
               .join(', '),
