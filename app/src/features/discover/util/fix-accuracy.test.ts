@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { mock, test } from 'node:test'
 
 import { fixAccuracy, raceTimeout, UNKNOWN_ACCURACY_M } from './fix-accuracy.ts'
 
@@ -21,8 +21,14 @@ test('work that is too slow rejects with the timeout error', async () => {
   )
 })
 
-test('the timer is cleared, so the process can exit', async () => {
-  const start = Date.now()
-  await raceTimeout(Promise.resolve(1), 60_000, () => new Error('late'))
-  assert.ok(Date.now() - start < 1000)
+test('the timer is cleared once the work settles', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] })
+  const clear = mock.method(globalThis, 'clearTimeout')
+  try {
+    await raceTimeout(Promise.resolve(1), 60_000, () => new Error('late'))
+    assert.equal(clear.mock.callCount(), 1)
+  } finally {
+    mock.restoreAll()
+    mock.timers.reset()
+  }
 })

@@ -31,7 +31,7 @@ type LocationFix = {
 /**
  * Checks the foreground permission without prompting, then takes one fix. The prompt only comes from `ask()`, after the
  * screen has said why. `ask()` sets a flag the next run uses up, so a refresh never shows the system dialog. A quiet
- * retake that fails keeps the last fix on screen. The fix leaves the phone only when you join or create.
+ * retake that fails keeps the last fix on screen. The exact fix is sent only by join and create; the map asks for rooms by grid cell.
  */
 export function useLocationFix() {
   const [state, setState] = useState<LocationFix>({ status: 'asking' })

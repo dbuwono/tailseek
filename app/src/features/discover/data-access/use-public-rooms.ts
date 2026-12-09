@@ -11,7 +11,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { atom } from 'nanostores'
-import { useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 
 import { apiFetch } from '@/features/auth/data-access/api-fetch'
 import { UNKNOWN_ACCURACY_M } from '@/features/discover/util/fix-accuracy'
@@ -25,7 +25,10 @@ export const EXPLORE_KEY = ['rooms', 'explore']
 /** `at`: when the request for this fix started; an older request never replaces a newer one. */
 export type SharedFix = { accuracyM: number; at: number; fix: LatLng }
 
-/** The live public rooms in the map view. It waits for the first bbox, and keeps the last rooms on screen while a pan loads. */
+/**
+ * The live public rooms in the map view. It waits for the first bbox, and keeps the last rooms on screen while a pan
+ * loads. It polls only while the screen is on top: tab screens stay attached in the background.
+ */
 export function useMapRooms(bbox: Bbox | null) {
   const focused = useIsFocused()
   return useQuery({
@@ -33,7 +36,6 @@ export function useMapRooms(bbox: Bbox | null) {
     placeholderData: keepPreviousData,
     queryFn: () => apiFetch<PublicRoomsMapResponse>(`/rooms/public?bbox=${bbox!.join(',')}`),
     queryKey: ['rooms', 'map', bbox],
-    // Poll only while the screen that reads it is on top: tab screens stay attached in the background.
     refetchInterval: focused ? POLL_MS : false,
     retry: false,
   })
@@ -60,12 +62,11 @@ const latestMapRooms = (cache: QueryCache) =>
 /** The rooms of the map view loaded last, so Explore can pin the ones you are inside. It follows the cache: a poll or a refresh updates it. */
 export function useCachedMapRooms(): PublicRoom[] {
   const cache = useQueryClient().getQueryCache()
-  return (
-    useSyncExternalStore(
-      (notify) => cache.subscribe((event) => event.query.queryKey[1] === 'map' && notify()),
-      () => latestMapRooms(cache),
-    )?.rooms ?? []
+  const subscribe = useCallback(
+    (notify: () => void) => cache.subscribe((event) => event.query.queryKey[1] === 'map' && notify()),
+    [cache],
   )
+  return useSyncExternalStore(subscribe, () => latestMapRooms(cache))?.rooms ?? []
 }
 
 /** Pull-to-refresh on Explore: back to page one, and the pinned map rooms are read again too. */
@@ -94,6 +95,11 @@ export function usePublishFix(fix: LatLng | undefined, accuracyM: number | undef
 /** Puts a fix in the shared slot; an older request never replaces a newer one. */
 export function publishFix(next: SharedFix) {
   $fix.set(newestFix($fix.get(), next))
+}
+
+/** Drops the held fix; the app calls it when the session ends, so the next user never sees it. */
+export function clearFix() {
+  $fix.set(null)
 }
 
 export function useSharedFix(): SharedFix | null {

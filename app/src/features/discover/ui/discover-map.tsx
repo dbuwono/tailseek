@@ -147,7 +147,8 @@ function RoomBadge({ count, inside }: { count: number; inside: boolean }) {
  * space above the sheet; closing does not move the camera. The first view comes from `getBounds`, so rooms load even
  * with no fix and no rooms to fit to. Android fires the map press right after a marker press, so it is ignored for
  * 400 ms. `Marker` has no zIndex and Android stacks native views by when they were added, so the `me` key re-adds that
- * marker after the room badges whenever they change.
+ * marker after the room badges whenever they change. Hidden from TalkBack on purpose: the room popup and the Explore
+ * page carry the same data.
  */
 export function DiscoverMap({
   fix,
@@ -227,7 +228,6 @@ export function DiscoverMap({
   if (!ready) return <View style={{ backgroundColor: PX.night, flex: 1 }} />
 
   return (
-    // ponytail: hidden from TalkBack on purpose; the room popup and the Explore page carry the same data.
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flex: 1 }}>
       <MapView
         attribution={false}

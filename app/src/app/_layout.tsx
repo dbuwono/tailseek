@@ -11,6 +11,7 @@ import { AuthFeatureTokenPicker } from '@/features/auth/auth-feature-token-picke
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { ConnectFeature } from '@/features/connect/connect-feature'
 import { AppProviders } from '@/features/core/data-access/app-providers'
+import { clearFix } from '@/features/discover/data-access/use-public-rooms'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelTabBar } from '@/features/pixel/ui/pixel-tab-bar'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
@@ -56,7 +57,9 @@ function AppTabs() {
   const client = useQueryClient()
   const signedIn = !!session
   useEffect(() => {
-    if (!signedIn) client.removeQueries({ predicate: (q) => ROOM_KEYS.has(String(q.queryKey[0])) })
+    if (signedIn) return
+    client.removeQueries({ predicate: (q) => ROOM_KEYS.has(String(q.queryKey[0])) })
+    clearFix()
   }, [client, signedIn])
 
   // ponytail: no wallet, no tabs. Move to Tabs.Protected if deep links into tabs must survive a signed-out start.
