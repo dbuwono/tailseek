@@ -54,7 +54,7 @@ export function RoomQrFeature() {
       <NightSky>
         <View className="flex-1 items-center justify-center gap-4 p-6">
           <PixelText accessibilityRole="header" className="text-center" variant="title">
-            This room is not yours or has closed.
+            Room unavailable.
           </PixelText>
           <PixelButton label="BACK" onPress={leave} />
         </View>
@@ -63,7 +63,7 @@ export function RoomQrFeature() {
   }
 
   const confirmClose = () =>
-    Alert.alert('Close this room for everyone?', undefined, [
+    Alert.alert('Close this room?', 'Closes it for everyone.', [
       { style: 'cancel', text: 'Cancel' },
       { onPress: () => close.mutate(), style: 'destructive', text: 'Close' },
     ])
@@ -95,10 +95,10 @@ export function RoomQrFeature() {
           </View>
         </PixelPanel>
         <PixelText className="text-center" variant="small">
-          Scan to join. Works only for people standing inside the circle.
+          Scan to join. Inside the circle only.
         </PixelText>
         <PixelText accessibilityLiveRegion="polite" style={{ color: PX.coral }} variant="small">
-          {close.isError ? 'Could not close the room. Try again.' : ''}
+          {close.isError ? "Couldn't close. Try again." : ''}
         </PixelText>
       </ScrollView>
       <View style={{ gap: 8, padding: 12 }}>

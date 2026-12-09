@@ -64,10 +64,10 @@ export function RoomSheet({ distanceM, inside, onAllowLocation, onClose, onJoin,
           <RoomAvatars count={room.memberCount} roomId={room.id} />
           <PixelText variant="small">
             {inside
-              ? "You're inside this room."
+              ? "You're inside."
               : distanceM !== null
-                ? `You're ${formatDistance(distanceM).replace(' away', '')} away. Walk inside the circle to join.`
-                : 'Turn on location to see if you can join.'}
+                ? `${formatDistance(distanceM).replace(' away', '')} away. Walk in to join.`
+                : 'Turn on location to join.'}
           </PixelText>
           {inside ? (
             <PixelButton accessibilityLabel={`Join ${room.name}`} label="JOIN" onPress={onJoin} />

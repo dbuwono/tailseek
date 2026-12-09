@@ -143,7 +143,7 @@ export function DiscoverFeature() {
           <View style={{ alignSelf: 'center' }}>
             <Glass>
               <PixelText className="px-3 py-2" variant="small">
-                Zoom in to see every room
+                Zoom in for more rooms
               </PixelText>
             </Glass>
           </View>
@@ -165,7 +165,7 @@ export function DiscoverFeature() {
         {loc.status === 'error' ? (
           <Glass>
             <View className="gap-2 p-3">
-              <PixelText variant="small">Could not get a location fix.</PixelText>
+              <PixelText variant="small">{"Couldn't find you."}</PixelText>
               <PixelButton label="RETRY" onPress={loc.refresh} variant="secondary" />
             </View>
           </Glass>
@@ -201,8 +201,7 @@ export function DiscoverFeature() {
                 SEE ROOMS AROUND YOU
               </PixelText>
               <PixelText className="text-center" variant="small">
-                Irbis uses your location to show how far each room is and to check that you are inside one when you
-                join. It never leaves your phone.
+                {"Used to check you're inside a room. Stays on your phone."}
               </PixelText>
               <PixelButton
                 label={loc.status === 'blocked' ? 'OPEN SETTINGS' : 'ALLOW LOCATION'}
@@ -211,7 +210,7 @@ export function DiscoverFeature() {
               />
               {loc.status === 'blocked' ? (
                 <PixelText className="text-center" variant="small">
-                  Location is off for Irbis. Turn it on in Settings, then come back.
+                  Location is off. Turn it on in Settings.
                 </PixelText>
               ) : null}
             </View>

@@ -153,7 +153,7 @@ export function ConnectFeature() {
         <View className="gap-4">
           <PixelButton label="CONNECT WALLET" loading={connecting} onPress={() => void handleConnect()} size="lg" />
           <PixelText className="text-center" variant="small">
-            Connecting shares your wallet address only. Nothing is sent from it.
+            Shares your wallet address only.
           </PixelText>
           <PixelTicker text="HOLD THE SAME BAG ■ FIND THEM ON THE RADAR ■ WAVE, MEET, SHAKE HANDS ■" />
         </View>

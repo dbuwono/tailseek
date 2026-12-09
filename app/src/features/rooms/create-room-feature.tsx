@@ -113,12 +113,12 @@ export function CreateRoomFeature() {
         {verified ? (
           <View className="gap-1">
             <PixelToggle label="Public room" onChange={setPublic} value={isPublic} />
-            <PixelText variant="small">Public rooms show on the map and in Explore.</PixelText>
+            <PixelText variant="small">Shown on the map and in Explore.</PixelText>
           </View>
         ) : (
-          <PixelText variant="small">Private rooms only: public rooms need a Seeker Genesis Token.</PixelText>
+          <PixelText variant="small">Public rooms need a Seeker Genesis Token.</PixelText>
         )}
-        <PixelText variant="small">The circle is centred on where you stand now. It closes after 12 hours.</PixelText>
+        <PixelText variant="small">Centred on you. Closes in 12 hours.</PixelText>
         <PixelText accessibilityLiveRegion="polite" style={{ color: PX.coral }} variant="small">
           {create.errorMessage ?? ''}
         </PixelText>

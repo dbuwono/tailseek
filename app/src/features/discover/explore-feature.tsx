@@ -168,10 +168,10 @@ export function ExploreFeature() {
         ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
         ListEmptyComponent={
           rooms.isError ? (
-            <PixelToast text="Pull down to try again." title="CAN'T LOAD ROOMS" tone="danger" />
+            <PixelToast text="Pull down to retry." title="CAN'T LOAD ROOMS" tone="danger" />
           ) : rooms.isSuccess ? (
             <View className="gap-3">
-              <TaliSays text="No live rooms anywhere yet. Start the first one." />
+              <TaliSays text="No live rooms yet." />
               <PixelButton label="START ONE" onPress={create} />
             </View>
           ) : (

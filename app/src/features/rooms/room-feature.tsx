@@ -85,9 +85,7 @@ export function RoomFeature() {
             You left this room.
           </PixelText>
           {state.ended ? (
-            <PixelText variant="small">
-              {state.ended === 'closed' ? 'The room closed.' : 'You are outside the room.'}
-            </PixelText>
+            <PixelText variant="small">{state.ended === 'closed' ? 'Room closed.' : 'You went outside.'}</PixelText>
           ) : null}
           <PixelButton label="BACK" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         </View>

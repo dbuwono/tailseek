@@ -31,15 +31,14 @@ function describe(error: unknown): { text: string; title: string } {
   if (isWalletConnectionCanceled(error)) return { text: 'Sign when you are ready.', title: 'YOU CLOSED THE WALLET' }
   if (error instanceof WrongAccountError)
     return {
-      text: `Your wallet switched to ${ellipsify(error.address, 4)}. Sign in with it, or pick the other account in your wallet.`,
+      text: `Wallet switched to ${ellipsify(error.address, 4)}. Sign in with it.`,
       title: 'ANOTHER ACCOUNT SIGNED',
     }
   if (error instanceof ApiError) {
     if (error.code === 'network') return { text: error.message, title: 'OFFLINE' }
     if (error.code === 'nonce_expired' || error.code === 'nonce_used')
       return { text: 'That took a while. Sign again.', title: 'REQUEST TIMED OUT' }
-    if (error.code === 'bad_signature')
-      return { text: 'The signature did not match. Sign again.', title: "CAN'T VERIFY" }
+    if (error.code === 'bad_signature') return { text: "Signature didn't match. Sign again.", title: "CAN'T VERIFY" }
     return { text: error.message, title: "CAN'T SIGN IN" }
   }
   return { text: error instanceof Error ? error.message : 'Something went wrong. Try again.', title: "CAN'T SIGN IN" }
@@ -89,9 +88,7 @@ export function AuthFeatureSignIn() {
           <PixelText className="text-center text-xl" variant="title">
             {"PROVE IT'S YOU"}
           </PixelText>
-          <PixelText className="text-center">
-            Sign one message so we know this wallet is yours. It costs nothing and sends nothing.
-          </PixelText>
+          <PixelText className="text-center">Sign one free message. Nothing is sent.</PixelText>
           {account ? (
             <View style={{ alignSelf: 'center' }}>
               <PixelChip label={ellipsify(account.address, 4)} tone="violet" />

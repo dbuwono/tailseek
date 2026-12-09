@@ -17,9 +17,9 @@ export const PRESET_SHEET_HEIGHT = 480
 const SWIPE_CLOSE = 50
 
 const CHOICES: { line: string; preset: Preset }[] = [
-  { line: 'Only counted. Nobody sees anything about you.', preset: 'ghost' },
-  { line: 'Members see your tokens, hold time and conviction. You can get waves.', preset: 'social' },
-  { line: 'Social, plus your .skr name, value range, photo and meet point.', preset: 'open' },
+  { line: 'Counted only. Nobody sees you.', preset: 'ghost' },
+  { line: 'Tokens, hold time, conviction. Waves on.', preset: 'social' },
+  { line: 'Social plus name, value, photo, meet point.', preset: 'open' },
 ]
 
 /**
@@ -109,7 +109,7 @@ export function PresetSheet({ onBusy, onClose, onJoined, room }: Props) {
               )
             })}
           </View>
-          <PixelText variant="small">Your choice becomes your default.</PixelText>
+          <PixelText variant="small">Saved as your default.</PixelText>
           {join.errorMessage ? (
             <PixelText accessibilityLiveRegion="polite" style={{ color: PX.coral }} variant="small">
               {join.errorMessage}

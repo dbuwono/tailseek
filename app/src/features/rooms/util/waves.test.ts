@@ -85,8 +85,8 @@ test('an accepted wave is announced once', () => {
 test('met contacts and error messages', () => {
   const accepted: RoomWave = { ...pending('w1', 'B', 'A'), contact, status: 'accepted' }
   assert.deepEqual(metContacts([accepted, pending('w2', 'B', 'A')]), [contact])
-  assert.equal(waveErrorMessage('too_many_waves'), 'You have 5 open waves. Wait for an answer.')
+  assert.equal(waveErrorMessage('too_many_waves'), '5 waves open. Wait for a reply.')
   assert.equal(waveErrorMessage('forbidden'), 'Switch to Social to wave.')
-  assert.equal(waveErrorMessage('not_found'), 'This member is not visible anymore.')
+  assert.equal(waveErrorMessage('not_found'), 'Member left view.')
   assert.equal(waveErrorMessage(undefined), 'Could not wave. Try again.')
 })

@@ -90,9 +90,7 @@ export function AuthFeatureTokenPicker() {
           <PixelText className="text-center text-xl" variant="title">
             PICK YOUR BAG
           </PixelText>
-          <PixelText className="text-center">
-            Tokens you switch off never show to anyone. Amounts are never shown.
-          </PixelText>
+          <PixelText className="text-center">Switched-off tokens stay hidden. Amounts never show.</PixelText>
         </View>
 
         <ScrollView className="flex-1" contentContainerClassName="gap-3 pb-4">

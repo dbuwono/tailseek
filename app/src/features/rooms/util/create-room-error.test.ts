@@ -12,7 +12,7 @@ test('forbidden, not_verified and bad_radius use the server message', () => {
 })
 
 test('anything else gets the generic line', () => {
-  const generic = 'Could not create the room. Try again.'
+  const generic = "Couldn't create. Try again."
   assert.equal(createRoomErrorMessage(apiError('network', "Can't reach the server.")), generic)
   assert.equal(createRoomErrorMessage(apiError('bad_request', 'Send name')), generic)
   assert.equal(createRoomErrorMessage(new Error('boom')), generic)
