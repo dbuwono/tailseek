@@ -30,6 +30,8 @@ import { useJoinedRoom } from '@/features/rooms/data-access/use-joined-room'
 import { readHosted } from '@/features/rooms/data-access/hosted-store'
 import { formatClosesIn } from '@/features/rooms/format-closes-in'
 
+const STALL_MS = 10_000
+
 /** The room you joined, live over the socket: a Radar tab and a Stats tab. Leaving is LEAVE only. */
 export function RoomFeature() {
   const { id } = useLocalSearchParams<{ id: string }>()
@@ -45,23 +47,23 @@ export function RoomFeature() {
   const leave = useMutation({
     mutationFn: () => authFetch(`/rooms/${id}/leave`, { method: 'POST' }),
     onSettled: () => {
+      clearJoined(id)
       const cached = client.getQueryData(['room', id])
       router.back()
       // After the screen is gone, so it does not flash "You left this room." while it slides away.
       setTimeout(() => {
         // Not if you joined again meanwhile: that is a newer room.
-        if (client.getQueryData(['room', id]) === cached) {
-          clearJoined(id)
-          client.removeQueries({ queryKey: ['room', id] })
-        }
+        if (client.getQueryData(['room', id]) === cached) client.removeQueries({ queryKey: ['room', id] })
         void client.invalidateQueries({ queryKey: ['rooms'] })
       }, 600)
     },
   })
 
   usePresence()
+  const [attempt, setAttempt] = useState(0)
+  const [stalled, setStalled] = useState(false)
   const badge = useBadgeToast(id)
-  const { room: state } = useRoomSocket(id, badge.onQuest)
+  const { room: state } = useRoomSocket(id, badge.onQuest, attempt)
   const quests = useRoomQuests(id, state.status)
   const leaders = useRoomLeaderboard(id, state.status)
   const waves = useRoomWaves(id, state.status)
@@ -72,8 +74,14 @@ export function RoomFeature() {
   useEffect(() => seed(quests.data), [quests.data, seed])
   const restored = state.ended === 'restored'
   useEffect(() => {
-    if (restored) router.replace('/')
+    if (restored) router.replace({ params: { notice: 'restored' }, pathname: '/' })
   }, [restored, router])
+  const waiting = !!data && state.loading
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setTimeout(() => setStalled(true), STALL_MS)
+    return () => clearTimeout(timer)
+  }, [waiting, attempt])
   const [tab, setTab] = useState<'quests' | 'radar' | 'stats'>('radar')
   const top = waves.incoming[0]?.waveId
   const acceptCode = waves.accept.error instanceof ApiError ? waves.accept.error.code : undefined
@@ -90,11 +98,26 @@ export function RoomFeature() {
     </Pressable>
   )
 
-  if (data && state.loading) {
+  if (waiting) {
     return (
       <NightSky>
-        <View className="flex-1 items-center justify-center p-6">
-          <PixelText variant="small">Loading room…</PixelText>
+        <View className="flex-row items-center gap-3 px-4 pb-3" style={{ paddingTop: insets.top + 16 }}>
+          {back}
+        </View>
+        <View className="flex-1 items-center justify-center gap-4 p-6">
+          <PixelText variant="small">{stalled ? "Can't reach the room." : 'Loading room…'}</PixelText>
+          {stalled ? (
+            <>
+              <PixelButton
+                label="RETRY"
+                onPress={() => {
+                  setStalled(false)
+                  setAttempt((n) => n + 1)
+                }}
+              />
+              <PixelButton label="BACK TO MAP" onPress={() => router.replace('/')} variant="secondary" />
+            </>
+          ) : null}
         </View>
       </NightSky>
     )

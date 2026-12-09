@@ -87,6 +87,7 @@ function insideNow(fix: SharedFix | null, room: JoinResponse['room']): boolean {
 export function useRoomSocket(
   roomId: string,
   onQuest?: (quest: Quest | undefined, progress: number) => void,
+  attempt = 0,
 ): { room: RoomState; send: (msg: WsClientMessage) => void } {
   const client = useQueryClient()
   const { authFetch, session, setSession } = useSession()
@@ -288,7 +289,7 @@ export function useRoomSocket(
       socket.current = null
       ws?.close()
     }
-  }, [client, roomId, send, token, present])
+  }, [attempt, client, roomId, send, token, present])
 
   const room: RoomState = {
     aggregates: data?.aggregates ?? NO_AGGREGATES,
