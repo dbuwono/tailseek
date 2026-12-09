@@ -1,9 +1,11 @@
 import { getAddressDecoder } from '@solana/kit'
 import type { WsServerMessage } from '@tailseek/sdk'
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import { createApp } from '../app'
 import { createSession } from '../auth/sessions'
+import { createCoinGecko, type CoinGecko } from '../metrics/coingecko'
+import { holdingsKey } from '../metrics/holdings'
 import { holding } from '../rooms/test-members'
 import { makeDeps } from '../test-deps'
 
@@ -12,9 +14,9 @@ const CENTER = { lat: -6.2, lng: 106.8166 }
 const GOOD_FIX = { lat: -6.19991, lng: 106.8166, accuracyM: 10, mocked: false }
 
 /** A fresh app with a clock the test moves. `sent` keeps every socket message by profile. */
-function setup() {
+function setup(coingecko?: CoinGecko) {
   const state = { clock: START }
-  const deps = makeDeps({ now: () => state.clock })
+  const deps = makeDeps({ now: () => state.clock, coingecko })
   const sent: { profileId: string; message: WsServerMessage }[] = []
   const hubSend = deps.hub.send
   deps.hub.send = (profileId, message) => {
@@ -51,7 +53,51 @@ function setup() {
     send('POST', `/rooms/${roomId}/join`, { ...GOOD_FIX, preset }, who.token)
   const messages = (who: { id: string }, t: WsServerMessage['t']) =>
     sent.filter(({ profileId, message }) => profileId === who.id && message.t === t).map(({ message }) => message)
-  return { state, deps, send, user, room, join, messages }
+  const serve = () => {
+    const server = Bun.serve({ port: 0, fetch: app.fetch, websocket: deps.hub.websocket })
+    servers.push(server)
+    return server.url.host
+  }
+  /** A request with a content-length whose body arrives only after `release()`, as from a slow phone. */
+  const held = (method: string, path: string, body: unknown, token: string) => {
+    const bytes = new TextEncoder().encode(JSON.stringify(body))
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const stream = new ReadableStream({
+      async pull(controller) {
+        await gate
+        controller.enqueue(bytes)
+        controller.close()
+      },
+    })
+    const response = app.request(path, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        'content-length': String(bytes.length),
+        'x-forwarded-for': '2.2.2.2',
+        authorization: `Bearer ${token}`,
+      },
+      body: stream,
+      duplex: 'half',
+    } as RequestInit)
+    return { response, release }
+  }
+  return { state, deps, send, user, room, join, messages, serve, held }
+}
+
+const servers: { stop(force?: boolean): void }[] = []
+afterEach(() => servers.splice(0).forEach((server) => server.stop(true)))
+
+/** A WebSocket client; `closed` gives the close code. */
+async function connect(host: string, token: string) {
+  const ws = new WebSocket(`ws://${host}/ws?token=${token}`)
+  const closed = new Promise<number>((resolve) => (ws.onclose = (event) => resolve(event.code)))
+  await new Promise((resolve, reject) => {
+    ws.onopen = resolve
+    ws.onerror = reject
+  })
+  return { closed }
 }
 
 const errorOf = async (response: Response) => [response.status, (await response.json()).error]
@@ -317,4 +363,156 @@ test('a record that cannot be written still lets the room update go out', async 
 
   for (const who of [host, ...guests])
     expect(t.messages(who, 'room').at(-1)).toMatchObject({ aggregates: { memberCount: 3 } })
+})
+
+test('deleting the account removes what the user made and keeps what others made about the address', async () => {
+  const t = setup()
+  const [a, b, c] = [t.user(), t.user(), t.user()]
+  const roomId = await t.room(b)
+  await t.join(roomId, b)
+  await t.join(roomId, a)
+  const { waveId } = await (await t.send('POST', `/rooms/${roomId}/waves`, { to: b.address }, a.token)).json()
+  await t.send('POST', `/waves/${waveId}/accept`, undefined, b.token)
+  expect((await t.send('POST', '/handshakes', { waveId }, a.token)).status).toBe(200)
+  await t.send('POST', '/reports', { address: b.address, reason: 'spam' }, a.token)
+  await t.send('POST', '/reports', { address: a.address, reason: 'spam' }, b.token)
+  await t.send('POST', '/blocks', { address: c.address }, a.token)
+  await t.send('POST', '/blocks', { address: a.address }, c.token)
+  const { db } = t.deps
+  db.run("insert into badges (profile_id, badge_id, earned_at) values (?, 'first-handshake', 'now')", [a.id])
+  for (const who of [a, b])
+    db.run(
+      "insert or replace into wallet_metrics_cache (address, status, data, fetched_at) values (?, 'ready', '{}', 'now')",
+      [who.address],
+    )
+  db.run("insert into nonces (nonce, address, payload, expires_at) values ('n1', ?, '{}', 'later')", [a.address])
+  for (const who of [a, b])
+    db.run("insert or replace into token_cache (key, data, expires_at) values (?, '[]', 'later')", [
+      holdingsKey(who.address),
+    ])
+  const second = createSession(db, a.id, t.state.clock)
+
+  expect((await t.send('DELETE', '/me', undefined, a.token)).status).toBe(204)
+
+  for (const token of [a.token, second])
+    expect(await errorOf(await t.send('GET', '/me', undefined, token))).toEqual([401, 'unauthorized'])
+  expect(count(t, 'profiles where id = ?', a.id)).toBe(0)
+  expect(count(t, 'sessions where profile_id = ?', a.id)).toBe(0)
+  expect(count(t, 'waves')).toBe(0)
+  expect(count(t, 'handshakes')).toBe(0)
+  expect(db.query('select reporter_profile_id, target_address from reports').all()).toEqual([
+    { reporter_profile_id: b.id, target_address: a.address },
+  ])
+  expect(db.query('select blocker_profile_id, blocked_address from blocks').all()).toEqual([
+    { blocker_profile_id: c.id, blocked_address: a.address },
+  ])
+  expect(count(t, 'badges')).toBe(0)
+  expect(db.query('select address from wallet_metrics_cache').all()).toEqual([{ address: b.address }])
+  expect(count(t, 'nonces')).toBe(0)
+  expect(db.query('select key from token_cache').all()).toEqual([{ key: holdingsKey(b.address) }])
+  expect(count(t, 'profiles')).toBe(2)
+})
+
+test('deleting the account leaves the room, closes the rooms the user hosts and closes its sockets with 4001', async () => {
+  const t = setup()
+  const host = t.serve()
+  const [a, b, c] = [t.user(), t.user(), t.user()]
+  const own = await t.room(a)
+  await t.join(own, c)
+  const other = await t.room(b)
+  await t.join(other, b)
+  await t.join(other, a)
+  const socket = await connect(host, a.token)
+  await flush()
+  expect(t.messages(b, 'room').at(-1)).toMatchObject({ aggregates: { memberCount: 2 } })
+
+  expect((await t.send('DELETE', '/me', undefined, a.token)).status).toBe(204)
+
+  expect(await socket.closed).toBe(4001)
+  await flush()
+  expect(t.messages(b, 'room').at(-1)).toMatchObject({ aggregates: { memberCount: 1 }, members: [] })
+  expect(t.messages(c, 'removed')).toEqual([{ t: 'removed', roomId: own, reason: 'closed' }])
+  expect(t.deps.db.query('select lat, closed_at from rooms where id = ?').get(own)).toEqual({
+    lat: null,
+    closed_at: '2026-12-09T10:00:00.000Z',
+  })
+  expect(t.deps.db.query('select closed_at from rooms where id = ?').get(other)).toEqual({ closed_at: null })
+})
+
+test('a wallet scan that ends after the delete stores no metrics', async () => {
+  let open = () => {}
+  const gate = new Promise<void>((resolve) => (open = resolve))
+  const fetch = async () => {
+    await gate
+    return new Response('{}', { status: 500 })
+  }
+  const t = setup(createCoinGecko({ apiKey: 'test-key', fetch }))
+  const a = t.user()
+  const roomId = await t.room(a)
+  await t.join(roomId, a)
+
+  expect((await t.send('DELETE', '/me', undefined, a.token)).status).toBe(204)
+  open()
+  await flush()
+
+  expect(count(t, 'wallet_metrics_cache')).toBe(0)
+})
+
+test('a request that waits for its body while the account is deleted gets 401 and changes nothing', async () => {
+  const t = setup()
+  const [a, b] = [t.user({ verified: true }), t.user()]
+  const roomId = await t.room(b)
+  const requests = [
+    t.held('POST', '/rooms', { name: 'late', ...CENTER, radiusM: 50, isPublic: false }, a.token),
+    t.held('POST', `/rooms/${roomId}/join`, { ...GOOD_FIX, preset: 'social' }, a.token),
+    t.held('PUT', '/me/privacy', { preset: 'open', toggles: {}, autoApprove: false, hiddenTokens: [] }, a.token),
+    t.held('POST', '/blocks', { address: b.address }, a.token),
+    t.held('POST', '/reports', { address: b.address, reason: 'spam' }, a.token),
+  ]
+  await Bun.sleep(50)
+
+  expect((await t.send('DELETE', '/me', undefined, a.token)).status).toBe(204)
+  for (const request of requests) request.release()
+
+  for (const request of requests) expect(await errorOf(await request.response)).toEqual([401, 'unauthorized'])
+  expect(count(t, 'rooms where host_profile_id = ?', a.id)).toBe(0)
+  expect(count(t, 'blocks')).toBe(0)
+  expect(count(t, 'reports')).toBe(0)
+  expect(t.deps.live.count(roomId)).toBe(0)
+})
+
+test('the rooms of a deleted account close in the same transaction, so a crash after it leaves no open center', async () => {
+  const t = setup()
+  const a = t.user()
+  const roomId = await t.room(a)
+  t.deps.live.forget = () => {
+    throw new Error('crash after the commit')
+  }
+
+  expect((await t.send('DELETE', '/me', undefined, a.token)).status).toBe(500)
+
+  expect(count(t, 'profiles')).toBe(0)
+  expect(t.deps.db.query('select lat, lng, closed_at from rooms where id = ?').get(roomId)).toEqual({
+    lat: null,
+    lng: null,
+    closed_at: '2026-12-09T10:00:00.000Z',
+  })
+})
+
+test('a new sign-in with the wallet of a deleted account stays blocked by the people who blocked it', async () => {
+  const t = setup()
+  const [a, c] = [t.user(), t.user()]
+  await t.send('POST', '/blocks', { address: a.address }, c.token)
+  await t.send('DELETE', '/me', undefined, a.token)
+  const id = crypto.randomUUID()
+  t.deps.db.run("insert into profiles (id, address, created_at) values (?, ?, 'now')", [id, a.address])
+  const again = { id, token: createSession(t.deps.db, id, t.state.clock) }
+  const roomId = await t.room(c)
+  await t.join(roomId, c)
+  await t.join(roomId, again)
+
+  expect(await errorOf(await t.send('GET', `/rooms/${roomId}/members/${a.address}`, undefined, c.token))).toEqual([
+    404,
+    'not_found',
+  ])
 })

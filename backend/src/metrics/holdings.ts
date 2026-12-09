@@ -31,9 +31,12 @@ export function pickerHoldings(balances: Pick<Balance, 'address' | 'symbol' | 'v
  * The picker balances of a wallet, cached 15 minutes. The cache holds no amount and no value: only the order, the
  * mint and the symbol. The caller adds `holdDays` from the latest scan, so the cache row never goes stale on it.
  */
+/** The `token_cache` key of the picker list of a wallet. */
+export const holdingsKey = (owner: string) => `holdings:${owner}`
+
 export function createHoldingsReader({ cache, coingecko }: { cache: Cached; coingecko: CoinGecko }) {
   return (owner: string, holdDays?: ReadonlyMap<string, number | null>): Promise<PickerHolding[]> =>
-    cache(`holdings:${owner}`, CACHE_TTL_MS, async () =>
+    cache(holdingsKey(owner), CACHE_TTL_MS, async () =>
       pickerHoldings((await coingecko.walletBalances(owner, true)).balances),
     ).then((rows) => rows.map((row) => ({ ...row, holdDays: holdDays?.get(row.token) ?? null })))
 }

@@ -187,7 +187,10 @@ export function createMetrics({
     return { status: partial ? 'partial' : 'ready', metrics: { holdings, dna, valueUsd, unrealizedPnlUsd } }
   }
 
-  /** Stores a build. A partial build after ready metrics of the last day keeps them, and returns them. */
+  /**
+   * Stores a build, only while a profile has the wallet: a build or a retry that ends after the account was deleted
+   * stores nothing. A partial build after ready metrics of the last day keeps them, and returns them.
+   */
   function store(address: string, { status, metrics }: Built) {
     db.run('delete from wallet_metrics_cache where fetched_at <= ?', [iso(now() - KEEP_MS)])
     if (status === 'ready') retryAt.delete(address)
@@ -195,8 +198,10 @@ export function createMetrics({
     const previous = stored(address)
     if (status === 'partial' && previous?.status === 'ready') return previous.metrics
     db.run(
-      'insert into wallet_metrics_cache (address, status, data, fetched_at) values (?, ?, ?, ?) on conflict (address) do update set status = excluded.status, data = excluded.data, fetched_at = excluded.fetched_at',
-      [address, status, JSON.stringify(metrics), iso(now())],
+      `insert into wallet_metrics_cache (address, status, data, fetched_at)
+       select ?, ?, ?, ? where exists (select 1 from profiles where address = ?)
+       on conflict (address) do update set status = excluded.status, data = excluded.data, fetched_at = excluded.fetched_at`,
+      [address, status, JSON.stringify(metrics), iso(now()), address],
     )
     return metrics
   }
@@ -237,8 +242,8 @@ export function createMetrics({
     read,
     /**
      * Gives `onMetrics` the stored metrics at once when they are old, then loads in the background and gives it the
-     * result. After a partial build it loads once more 1 minute later, with one such retry per wallet at a time. A
-     * failure is logged without the wallet address.
+     * result. After a partial build it loads once more 1 minute later, with one such retry per wallet at a time, only
+     * while a profile still has the wallet. A failure is logged without the wallet address.
      */
     start(address: string, onMetrics: (metrics: WalletMetrics) => void = () => {}) {
       const { status, metrics } = read(address)
@@ -251,7 +256,7 @@ export function createMetrics({
             retrying.add(address)
             later(() => {
               retrying.delete(address)
-              run(false)
+              if (db.query('select 1 from profiles where address = ?').get(address)) run(false)
             }, PARTIAL_TTL_MS)
           })
           .catch(logFailure)
