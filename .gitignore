@@ -1,6 +1,6 @@
 # Each folder (app/, backend/) has its own .gitignore. These rules hold for the whole repo.
 
-node_modules/
+node_modules
 .env
 .env*.local
 *.pem

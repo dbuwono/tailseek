@@ -1,14 +1,8 @@
-import { createMMKV } from 'react-native-mmkv'
-
-import { APP_STORAGE_ID } from '@/features/cluster/data-access/create-cluster-props'
-import { createMmkvCache } from '@/features/cluster/data-access/mmkv-cache'
+import { createJsonCache } from '@/features/core/data-access/storage'
 import { type HostedRoom, pruneHosted, upsertHosted } from '@/features/rooms/util/hosted-rooms'
 
 /** The rooms this phone hosts. Only here, never sent anywhere; expired ones are dropped when read. */
-const cache = createMmkvCache<HostedRoom[]>({
-  storage: createMMKV({ id: APP_STORAGE_ID }),
-  storageKey: 'tailseek:hosted',
-})
+const cache = createJsonCache<HostedRoom[]>('tailseek:hosted')
 
 export function readHosted(): HostedRoom[] {
   const stored: unknown = cache.get()
