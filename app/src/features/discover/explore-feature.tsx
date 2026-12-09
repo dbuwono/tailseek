@@ -11,6 +11,7 @@ import {
 } from '@/features/discover/data-access/use-public-rooms'
 import { PresetSheet } from '@/features/discover/ui/preset-sheet'
 import { exploreRows, type ExploreRow } from '@/features/discover/util/explore-rows'
+import { UNKNOWN_ACCURACY_M } from '@/features/discover/util/fix-accuracy'
 import { formatDistance } from '@/features/discover/util/format-distance'
 import { useJoinedRoom } from '@/features/rooms/data-access/use-joined-room'
 import { useReduceMotion } from '@/features/pixel/data-access/use-reduce-motion'
@@ -121,7 +122,7 @@ export function ExploreFeature() {
   const [joinBusy, setJoinBusy] = useState(false)
 
   const paged = rooms.data?.pages.flatMap((page) => page.rooms) ?? []
-  const rows = exploreRows(paged, mapRooms, shared?.fix ?? null, shared?.accuracyM ?? 0)
+  const rows = exploreRows(paged, mapRooms, shared?.fix ?? null, shared?.accuracyM ?? UNKNOWN_ACCURACY_M)
   const create = () => router.push('/create')
 
   return (
