@@ -4,9 +4,11 @@ import test from 'node:test'
 import {
   CONFIRM_RETRY_MS,
   handshakeErrorMessage,
-  isSessionClosed,
   isTransientError,
+  mayHaveSent,
   NOT_ON_DEVNET,
+  WALLET_NOT_SENT,
+  WALLET_TIMED_OUT,
 } from './handshake-error.ts'
 
 const err = (message: string, code?: unknown) => Object.assign(new Error(message), { code })
@@ -33,14 +35,27 @@ test('the confirm retries wait 2, 4 and 8 seconds', () => {
   assert.deepEqual(CONFIRM_RETRY_MS, [2000, 4000, 8000])
 })
 
-test('a closed wallet session is told by name and code', () => {
-  const closed = Object.assign(new Error('closed'), {
-    code: 'ERROR_SESSION_CLOSED',
-    name: 'SolanaMobileWalletAdapterError',
-  })
-  assert.equal(isSessionClosed(closed), true)
-  assert.equal(isSessionClosed(err('x', 'ERROR_SESSION_CLOSED')), false)
-  assert.equal(isSessionClosed(null), false)
+test('a wallet timeout says so, not failed', () => {
+  assert.equal(handshakeErrorMessage(err('x', 'Timed out waiting for response')), WALLET_TIMED_OUT)
+  assert.equal(handshakeErrorMessage(err('x', 'Timed out waiting for local association to be ready')), WALLET_TIMED_OUT)
+  assert.equal(handshakeErrorMessage(err('x', 'ERROR_SESSION_TIMEOUT')), WALLET_TIMED_OUT)
+})
+
+test('a wallet that dropped or did not submit says it did not send', () => {
+  assert.equal(handshakeErrorMessage(err('x', -4)), WALLET_NOT_SENT)
+  assert.equal(handshakeErrorMessage(err('x', 'ERROR_SESSION_CLOSED')), WALLET_NOT_SENT)
+  assert.equal(handshakeErrorMessage(err('x', 'Failed to end session')), WALLET_NOT_SENT)
+})
+
+test('only failures that can follow a send are looked up on devnet', () => {
+  assert.equal(mayHaveSent(err('x', 'Timed out waiting for response')), true)
+  assert.equal(mayHaveSent(err('x', 'Failed to end session')), true)
+  assert.equal(mayHaveSent(err('x', 'ERROR_SESSION_CLOSED')), true)
+  assert.equal(mayHaveSent(err('x', -4)), true)
+  assert.equal(mayHaveSent(err('x', 'Timed out waiting for local association to be ready')), false)
+  assert.equal(mayHaveSent(err('x', -3)), false)
+  assert.equal(mayHaveSent(err('Timed out waiting for response')), false)
+  assert.equal(mayHaveSent(null), false)
 })
 
 test('only a network or devnet failure is worth another refresh', () => {

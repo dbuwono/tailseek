@@ -15,8 +15,8 @@ import {
   CONFIRM_RETRY_MS,
   DROP_SIGNATURE_CODES,
   handshakeErrorMessage,
-  isSessionClosed,
   isTransientError,
+  mayHaveSent,
   NOT_ON_DEVNET,
 } from '@/features/rooms/util/handshake-error'
 import { executeWalletSignAndSendTransaction } from '@/features/wallet/util/execute-wallet-sign-and-send-transaction'
@@ -82,8 +82,8 @@ async function lookupMemo(
 /**
  * The handshake of one accepted wave, kept in `['handshake', waveId]`. `start` asks for the memo, looks on devnet
  * for a transaction that already carries it, signs one with the signed-in wallet account only when there is none,
- * and confirms the signature; after a restart the stored handshake is confirmed again without signing. The socket turns `waiting` into `complete`. A wallet that closes its session after
- * sending is looked up again a few times before giving up. A confirm that failed for a reason the next try can fix
+ * and confirms the signature; after a restart the stored handshake is confirmed again without signing. The socket turns `waiting` into `complete`. A wallet that times out, drops the session or
+ * fails to submit is looked up again a few times before giving up. A confirm that failed for a reason the next try can fix
  * keeps the signature, so it is not signed twice. Only one run per wave, across every screen showing it.
  */
 export function useHandshake(waveId: string) {
@@ -119,7 +119,7 @@ export function useHandshake(waveId: string) {
         text: memo,
       })
     } catch (error) {
-      if (!isSessionClosed(error)) throw error
+      if (!mayHaveSent(error)) throw error
       for (let i = 0; i < LOOKUP_POLLS; i++) {
         await wait(LOOKUP_GAP_MS)
         const found = await lookupMemo(devnet, account.address, memo)
