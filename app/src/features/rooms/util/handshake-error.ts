@@ -10,6 +10,8 @@ export const STILL_CHECKING = 'Still checking. Try again in a minute.'
 const NOT_SIGNED = -3
 const AUTHORIZATION_FAILED = -1
 const NOT_SUBMITTED = -4
+const INVALID_PAYLOADS = -2
+const TOO_MANY_PAYLOADS = -5
 
 /*
  * Rejection codes of the Android MWA module (SolanaMobileWalletAdapterModule.kt). It passes these sentences as the
@@ -20,8 +22,16 @@ const ASSOCIATION_TIMEOUT = 'Timed out waiting for local association to be ready
 const ASSOCIATION_CANCELLED = 'Session not established: Local association cancelled by user'
 const END_SESSION_FAILED = 'Failed to end session'
 
-/** Failures that can come after the wallet already sent the transaction. */
-const MAY_HAVE_SENT: unknown[] = [ANSWER_TIMEOUT, END_SESSION_FAILED, NOT_SUBMITTED]
+/** Wallet failures that prove nothing was sent: refused, unsigned, bad payloads, or no session at all. */
+const NOT_SENT: unknown[] = [
+  AUTHORIZATION_FAILED,
+  INVALID_PAYLOADS,
+  NOT_SIGNED,
+  TOO_MANY_PAYLOADS,
+  ASSOCIATION_CANCELLED,
+  ASSOCIATION_TIMEOUT,
+  'ERROR_WALLET_NOT_FOUND',
+]
 /** The wallet or the session close did not answer in time; a failed close comes after the send, so it never says "did not send". */
 const TIMED_OUT: unknown[] = [ANSWER_TIMEOUT, ASSOCIATION_TIMEOUT, END_SESSION_FAILED]
 const CANCELLED: unknown[] = [NOT_SIGNED, AUTHORIZATION_FAILED, ASSOCIATION_CANCELLED]
@@ -35,9 +45,12 @@ export const isTransientError = (error: unknown): boolean => {
   return code === 'network' || code === 'upstream_error'
 }
 
-/** The wallet timed out, dropped the session or failed to submit: the transaction may still be on devnet. */
+/**
+ * Whether a failure once the transaction went to the wallet may still have sent it: anything but a definite
+ * pre-send code, so an unspecified native error (`EUNSPECIFIED`) or a code not seen before is looked up too.
+ */
 export function mayHaveSent(error: unknown): boolean {
-  return MAY_HAVE_SENT.includes((error as { code?: unknown } | null)?.code)
+  return !NOT_SENT.includes((error as { code?: unknown } | null)?.code)
 }
 
 export type MemoStep = 'found' | 'sign' | 'wait'
@@ -74,6 +87,6 @@ export function handshakeErrorMessage(error: unknown): string {
   if (code === 'tx_used') return 'That transaction was already used.'
   if (code === 'upstream_error') return 'Devnet did not answer. Try again.'
   if (TIMED_OUT.includes(code)) return WALLET_TIMED_OUT
-  if (MAY_HAVE_SENT.includes(code)) return WALLET_NOT_SENT
+  if (code === NOT_SUBMITTED) return WALLET_NOT_SENT
   return 'Handshake failed. Try again.'
 }

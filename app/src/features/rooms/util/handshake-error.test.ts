@@ -65,15 +65,20 @@ test('a memo is signed again only once its earlier send can no longer land', () 
   assert.equal(memoStep({ blockHeight: 151n, found: false, lastValidBlockHeight: 150n }), 'sign')
 })
 
-test('only failures that can follow a send are looked up on devnet', () => {
-  assert.equal(mayHaveSent(err('x', 'Timed out waiting for response')), true)
-  assert.equal(mayHaveSent(err('x', 'Failed to end session')), true)
-  assert.equal(mayHaveSent(err('x', 'ERROR_SESSION_CLOSED')), false)
-  assert.equal(mayHaveSent(err('x', -4)), true)
-  assert.equal(mayHaveSent(err('x', 'Timed out waiting for local association to be ready')), false)
-  assert.equal(mayHaveSent(err('x', -3)), false)
-  assert.equal(mayHaveSent(err('Timed out waiting for response')), false)
-  assert.equal(mayHaveSent(null), false)
+test('once the wallet has the transaction, only definite pre-send codes skip the lookup', () => {
+  for (const code of ['Timed out waiting for response', 'Failed to end session', -4, 'EUNSPECIFIED', 'SOMETHING_NEW'])
+    assert.equal(mayHaveSent(err('x', code)), true, String(code))
+  assert.equal(mayHaveSent(err('no code')), true)
+  for (const code of [
+    -1,
+    -2,
+    -3,
+    -5,
+    'Session not established: Local association cancelled by user',
+    'Timed out waiting for local association to be ready',
+    'ERROR_WALLET_NOT_FOUND',
+  ])
+    assert.equal(mayHaveSent(err('x', code)), false, String(code))
 })
 
 test('only a network or devnet failure is worth another refresh', () => {
