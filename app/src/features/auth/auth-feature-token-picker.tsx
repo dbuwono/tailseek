@@ -5,6 +5,7 @@ import { ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { rememberPicked, useSession } from '@/features/auth/data-access/session-provider'
+import { errorLine } from '@/features/auth/util/sign-in-error'
 import { ownToggles } from '@/features/auth/util/own-toggles'
 import { pickerHiddenTokens } from '@/features/auth/util/picker-hidden-tokens'
 import { NightSky } from '@/features/pixel/ui/night-sky'
@@ -20,17 +21,17 @@ const POLL_MS = 10_000
 
 /**
  * After sign-in: one switch per token of the wallet. Switched-off tokens, and every stablecoin, go into `hiddenTokens`.
- * The trade scan fills the hold days in the background, so both reads repeat while `metricsStatus` is pending.
+ * The trade scan fills the hold days in the background, so both reads repeat while `metricsStatus` is pending; a failed
+ * poll keeps the list and the picks on screen. A save writes the session as it is when the save returns, not as it was
+ * when Continue was pressed. A flipped token shows the opposite of what the profile says.
  */
 export function AuthFeatureTokenPicker() {
   const { authFetch, session, setSession } = useSession()
-  // the session at the time the save returns, not the one of the render that pressed Continue
   const latest = useRef(session)
   useEffect(() => {
     latest.current = session
   }, [session])
   const insets = useSafeAreaInsets()
-  // true = the user flipped it, so the switch shows the opposite of what the profile says
   const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set())
 
   const address = session?.address
@@ -80,7 +81,6 @@ export function AuthFeatureTokenPicker() {
   }
   const skip = () => setSession({ ...session, pickerDone: true })
 
-  // a failed background poll keeps the list and the picks on screen
   const failed = holdings.isError && !holdings.data
 
   return (
@@ -101,13 +101,7 @@ export function AuthFeatureTokenPicker() {
               </PixelText>
             </PixelPanel>
           ) : null}
-          {failed ? (
-            <PixelToast
-              text={holdings.error instanceof Error ? holdings.error.message : 'Something went wrong.'}
-              title="CAN'T READ YOUR WALLET"
-              tone="danger"
-            />
-          ) : null}
+          {failed ? <PixelToast text={errorLine(holdings.error)} title="CAN'T READ YOUR WALLET" tone="danger" /> : null}
           {holdings.isSuccess && list.length === 0 ? (
             <View className="items-center gap-3 py-6">
               <TaliIcon size={80} />
@@ -134,13 +128,7 @@ export function AuthFeatureTokenPicker() {
         </ScrollView>
 
         <View className="gap-3">
-          {save.isError ? (
-            <PixelToast
-              text={save.error instanceof Error ? save.error.message : 'Something went wrong.'}
-              title="CAN'T SAVE"
-              tone="danger"
-            />
-          ) : null}
+          {save.isError ? <PixelToast text={errorLine(save.error)} title="CAN'T SAVE" tone="danger" /> : null}
           {failed ? (
             <>
               <PixelButton

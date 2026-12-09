@@ -1,29 +1,22 @@
 import type { Profile } from '@tailseek/sdk'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { createContext, type PropsWithChildren, use, useEffect, useState } from 'react'
-import { createMMKV } from 'react-native-mmkv'
 
 import { ApiError, apiFetch } from '@/features/auth/data-access/api-fetch'
-import { APP_STORAGE_ID } from '@/features/cluster/data-access/create-cluster-props'
+import { createSession, parsePicked, restoreSession, type Session } from '@/features/auth/util/session'
+import { createJsonCache } from '@/features/core/data-access/storage'
 import { clearHandshakes } from '@/features/rooms/data-access/handshake-store'
 import { clearJoined } from '@/features/rooms/data-access/joined-store'
-import { createMmkvCache } from '@/features/cluster/data-access/mmkv-cache'
 
 /** The backend keeps a session 24 h (`SESSION_TTL_MS` in backend/src/auth/sessions.ts); we drop ours 5 min earlier. */
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000 - 5 * 60 * 1000
 
-/** `pickerDone`: this wallet has been through the token picker, so a new sign-in goes straight in. */
-export type Session = { address: string; expiresAt: number; pickerDone: boolean; profile: Profile; token: string }
+export type { Session }
 
-const storage = createMMKV({ id: APP_STORAGE_ID })
-const sessionCache = createMmkvCache<Session>({ storage, storageKey: 'tailseek:session' })
-const pickedCache = createMmkvCache<Record<string, string[]>>({ storage, storageKey: 'tailseek:picked' })
+const sessionCache = createJsonCache<Session>('tailseek:session')
+const pickedCache = createJsonCache<Record<string, string[]>>('tailseek:picked')
 
-/** The hiddenTokens each wallet saved from the picker. An old stored array (earlier shape) counts as nothing. */
-function picked(): Record<string, string[]> {
-  const stored: unknown = pickedCache.get()
-  return stored && typeof stored === 'object' && !Array.isArray(stored) ? (stored as Record<string, string[]>) : {}
-}
+const picked = () => parsePicked(pickedCache.get())
 
 /** Call after the picker's save succeeded. */
 export function rememberPicked(address: string, hiddenTokens: string[]) {
@@ -36,15 +29,9 @@ export function forgetPicked(address: string) {
   pickedCache.set(rest)
 }
 
-/** A fresh session after `/auth/verify`. The picker is skipped only when the server still holds what this device saved. */
-export function newSession(address: string, token: string, profile: Profile): Session {
-  const saved = picked()[address]
-  const pickerDone =
-    saved !== undefined &&
-    saved.length === profile.hiddenTokens.length &&
-    saved.every((token) => profile.hiddenTokens.includes(token))
-  return { address, expiresAt: Date.now() + SESSION_TTL_MS, pickerDone, profile, token }
-}
+/** A fresh session after `/auth/verify`. */
+export const newSession = (address: string, token: string, profile: Profile): Session =>
+  createSession(address, token, profile, picked()[address], Date.now() + SESSION_TTL_MS)
 
 const SessionContext = createContext<{
   deleting: boolean
@@ -55,10 +42,7 @@ const SessionContext = createContext<{
 
 /** The backend session, kept in MMKV so a restart does not ask for a new signature; dropped when it expires. */
 export function SessionProvider({ children }: PropsWithChildren) {
-  const [session, setState] = useState<Session | null>(() => {
-    const stored = sessionCache.get()
-    return stored && stored.expiresAt > Date.now() ? stored : null
-  })
+  const [session, setState] = useState<Session | null>(() => restoreSession(sessionCache.get(), Date.now()))
   const [deleting, setDeleting] = useState(false)
   const setSession = (next: Session | null) => {
     if (next) sessionCache.set(next)

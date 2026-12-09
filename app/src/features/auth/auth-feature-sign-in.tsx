@@ -4,8 +4,9 @@ import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { ApiError, apiFetch } from '@/features/auth/data-access/api-fetch'
+import { apiFetch } from '@/features/auth/data-access/api-fetch'
 import { newSession, useSession } from '@/features/auth/data-access/session-provider'
+import { describeSignInError, WrongAccountError } from '@/features/auth/util/sign-in-error'
 import { serializeSignInOutput } from '@/features/auth/util/serialize-sign-in-output'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { TaliIcon } from '@/features/pixel/ui/pixel-art'
@@ -14,35 +15,7 @@ import { PixelChip } from '@/features/pixel/ui/pixel-chip'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PixelToast } from '@/features/pixel/ui/pixel-toast'
 import { PX } from '@/features/pixel/util/pixel-colors'
-import { isWalletConnectionCanceled } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
-
-class WrongAccountError extends Error {
-  readonly address: string
-
-  constructor(address: string) {
-    super('The wallet signed with another account.')
-    this.address = address
-  }
-}
-
-/** What went wrong, in words a user can act on. */
-function describe(error: unknown): { text: string; title: string } {
-  if (isWalletConnectionCanceled(error)) return { text: 'Sign when you are ready.', title: 'YOU CLOSED THE WALLET' }
-  if (error instanceof WrongAccountError)
-    return {
-      text: `Wallet switched to ${ellipsify(error.address, 4)}. Sign in with it.`,
-      title: 'ANOTHER ACCOUNT SIGNED',
-    }
-  if (error instanceof ApiError) {
-    if (error.code === 'network') return { text: error.message, title: 'OFFLINE' }
-    if (error.code === 'nonce_expired' || error.code === 'nonce_used')
-      return { text: 'That took a while. Sign again.', title: 'REQUEST TIMED OUT' }
-    if (error.code === 'bad_signature') return { text: "Signature didn't match. Sign again.", title: "CAN'T VERIFY" }
-    return { text: error.message, title: "CAN'T SIGN IN" }
-  }
-  return { text: error instanceof Error ? error.message : 'Something went wrong. Try again.', title: "CAN'T SIGN IN" }
-}
 
 /**
  * Server-issued Sign-In With Solana: the backend writes the message (`/auth/nonce`), the wallet signs it, the backend
@@ -58,7 +31,7 @@ function useServerSignIn() {
         body: { address: account.address },
       })
       const output = await signIn(signInInput)
-      if (output.account.address !== account.address) throw new WrongAccountError(output.account.address)
+      if (output.account.address !== account.address) throw new WrongAccountError()
       const { profile, token } = await apiFetch<VerifyResponse>('/auth/verify', {
         body: { signInInput, signInOutput: serializeSignInOutput(output) },
       })
@@ -73,7 +46,7 @@ export function AuthFeatureSignIn() {
   const { signOut } = useSession()
   const signIn = useServerSignIn()
   const insets = useSafeAreaInsets()
-  const problem = signIn.error ? describe(signIn.error) : null
+  const problem = signIn.error ? describeSignInError(signIn.error) : null
 
   return (
     <NightSky>
