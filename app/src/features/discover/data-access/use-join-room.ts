@@ -19,7 +19,7 @@ export function useJoinRoom(roomId: string, onJoined: () => void) {
     mutationFn: (preset: Preset) => joinWithFix(client, authFetch, roomId, preset),
     onSuccess: (response, preset) => {
       if (session) setSession({ ...session, profile: { ...session.profile, preset } })
-      saveJoined(response.room)
+      if (session) saveJoined(session.address, response.room)
       client.setQueryData(['room', roomId], response)
       void client.invalidateQueries({ queryKey: ['rooms'] })
       onJoined()

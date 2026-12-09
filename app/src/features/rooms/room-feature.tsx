@@ -70,6 +70,10 @@ export function RoomFeature() {
   const covered = selected !== null || waves.meeting !== null
   useEffect(() => setBlocked(covered), [covered, setBlocked])
   useEffect(() => seed(quests.data), [quests.data, seed])
+  const restored = state.ended === 'restored'
+  useEffect(() => {
+    if (restored) router.replace('/')
+  }, [restored, router])
   const [tab, setTab] = useState<'quests' | 'radar' | 'stats'>('radar')
   const top = waves.incoming[0]?.waveId
   const acceptCode = waves.accept.error instanceof ApiError ? waves.accept.error.code : undefined
@@ -85,6 +89,16 @@ export function RoomFeature() {
       <PixelIcon color={PX.cream} name="back" />
     </Pressable>
   )
+
+  if (data && state.loading) {
+    return (
+      <NightSky>
+        <View className="flex-1 items-center justify-center p-6">
+          <PixelText variant="small">Loading room…</PixelText>
+        </View>
+      </NightSky>
+    )
+  }
 
   if (!data) {
     return (

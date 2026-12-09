@@ -5,6 +5,7 @@ import { createMMKV } from 'react-native-mmkv'
 
 import { ApiError, apiFetch } from '@/features/auth/data-access/api-fetch'
 import { APP_STORAGE_ID } from '@/features/cluster/data-access/create-cluster-props'
+import { clearJoined } from '@/features/rooms/data-access/joined-store'
 import { createMmkvCache } from '@/features/cluster/data-access/mmkv-cache'
 
 /** The backend keeps a session 24 h (`SESSION_TTL_MS` in backend/src/auth/sessions.ts); we drop ours 5 min earlier. */
@@ -60,7 +61,10 @@ export function SessionProvider({ children }: PropsWithChildren) {
   const [deleting, setDeleting] = useState(false)
   const setSession = (next: Session | null) => {
     if (next) sessionCache.set(next)
-    else sessionCache.clear()
+    else {
+      sessionCache.clear()
+      clearJoined()
+    }
     setState(next)
   }
   useEffect(() => {
