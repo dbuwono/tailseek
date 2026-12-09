@@ -72,7 +72,7 @@ export function RoomFeature() {
   const covered = selected !== null || waves.meeting !== null
   useEffect(() => setBlocked(covered), [covered, setBlocked])
   useEffect(() => seed(quests.data), [quests.data, seed])
-  const restored = state.ended === 'restored'
+  const restored = state.ended === 'restored' && leave.isIdle
   useEffect(() => {
     if (restored) router.replace({ params: { notice: 'restored' }, pathname: '/' })
   }, [restored, router])
