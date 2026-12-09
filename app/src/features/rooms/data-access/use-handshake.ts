@@ -2,10 +2,11 @@ import type { ConfirmHandshakeResponse, HandshakeResponse } from '@tailseek/sdk'
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as Haptics from 'expo-haptics'
 import { useEffect, useRef } from 'react'
-import { createSolanaDevnet, useMobileWallet } from '@wallet-ui/react-native-kit'
+import { useMobileWallet } from '@wallet-ui/react-native-kit'
 
 import { ApiError } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
+import { APP_CLUSTER } from '@/features/cluster/data-access/cluster-store'
 import { createSolanaClient, type SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 import { readHandshake, refreshed, saveHandshake } from '@/features/rooms/data-access/handshake-store'
 import { findMemoSignature } from '@/features/rooms/util/find-memo-signature'
@@ -52,12 +53,13 @@ async function lookupMemo(
 }
 
 /**
- * The handshake of one accepted wave, kept in `['handshake', waveId]`. It always signs and looks up on devnet, whatever
- * the app cluster. `start` asks for the memo, looks on devnet
- * for a transaction that already carries it, signs one with the signed-in wallet account only when there is none,
- * and confirms the signature; after a restart the stored handshake is confirmed again without signing. The socket turns `waiting` into `complete`. A wallet that times out or
- * fails to submit is looked up again a few times; until that send's blockhash expires the memo is never signed again. A confirm that failed for a reason the next try can fix
- * keeps the signature, so it is not signed twice. Only one run per wave, across every screen showing it.
+ * The handshake of one accepted wave, kept in `['handshake', waveId]`. It always signs and looks up on devnet
+ * (`APP_CLUSTER`), never on a cluster the user picks. `start` asks for the memo, looks on devnet for a transaction that
+ * already carries it, signs one with the signed-in wallet account only when there is none, and confirms the
+ * signature; after a restart the stored handshake is confirmed again without signing. The socket turns `waiting` into
+ * `complete`. A wallet that times out or fails to submit is looked up again a few times; until that send's blockhash
+ * expires the memo is never signed again. A confirm that failed for a reason the next try can fix keeps the
+ * signature, so it is not signed twice. Only one run per wave, across every screen showing it.
  */
 export function useHandshake(waveId: string) {
   const client = useQueryClient()
@@ -80,7 +82,7 @@ export function useHandshake(waveId: string) {
   const signMemo = async (memo: string): Promise<string> => {
     const account = wallet.account
     if (!account) throw new Error('No wallet account.')
-    const devnet = createSolanaClient(createSolanaDevnet())
+    const devnet = createSolanaClient(APP_CLUSTER)
     const check = async () => {
       const lastValidBlockHeight = pendingSends.get(memo)
       const blockHeight = lastValidBlockHeight === undefined ? undefined : await devnet.rpc.getBlockHeight().send()

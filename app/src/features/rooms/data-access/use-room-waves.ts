@@ -5,7 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { ApiError } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
-import { editOrInvalidate, useRefetchOnOpen } from '@/features/rooms/data-access/room-cache'
+import { useRefetchOnOpen } from '@/features/rooms/data-access/use-refetch-on-open'
+import { editOrInvalidate } from '@/features/rooms/util/edit-or-invalidate'
 import type { SocketStatus } from '@/features/rooms/data-access/use-room-socket'
 import {
   applyAccepted,

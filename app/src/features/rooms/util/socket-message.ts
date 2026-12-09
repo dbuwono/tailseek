@@ -24,22 +24,55 @@ const isString = (value: unknown): value is string => typeof value === 'string'
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 const isNumberOrNull = (value: unknown) => value === null || isNumber(value)
 
+const TIERS: readonly unknown[] = ['diamond', 'paper', 'rock', 'tourist']
+
+const isListOf = (value: unknown, item: (v: unknown) => boolean) => Array.isArray(value) && value.every(item)
+/** An optional field: absent, or of the right type. */
+const optional = (value: unknown, check: (v: unknown) => boolean) => value === undefined || check(value)
+const isBoolean = (value: unknown) => typeof value === 'boolean'
+
+const isSharedToken = (value: unknown) =>
+  isFields(value) &&
+  isString(value.token) &&
+  isString(value.symbol) &&
+  isNumber(value.holders) &&
+  isNumberOrNull(value.avgHoldDays)
+
 const isAggregates = (value: unknown) =>
   isFields(value) &&
   isNumber(value.memberCount) &&
   isNumber(value.ghostCount) &&
-  Array.isArray(value.sharedBag) &&
+  isListOf(value.sharedBag, isSharedToken) &&
   isNumberOrNull(value.roomPnlPct) &&
   isNumberOrNull(value.fearGreed) &&
   isNumberOrNull(value.pulsePct)
 
+/** A card token: every field may be hidden, but one that is shown has its type. */
+const isHolding = (value: unknown) =>
+  isFields(value) &&
+  optional(value.token, isString) &&
+  optional(value.symbol, isString) &&
+  optional(value.tier, (v) => TIERS.includes(v)) &&
+  optional(value.portfolioPct, isNumber) &&
+  optional(value.holdDays, isNumberOrNull) &&
+  optional(value.drawdown, isNumberOrNull) &&
+  optional(value.vsEntry, isNumberOrNull) &&
+  optional(value.dipBuyer, isBoolean) &&
+  optional(value.neverSold, isBoolean)
+
+const isSlice = (value: unknown) => isFields(value) && isString(value.category) && isNumber(value.pct)
+
 const isMember = (value: unknown) =>
-  isFields(value) && isString(value.address) && isString(value.preset) && Array.isArray(value.holdings)
+  isFields(value) &&
+  isString(value.address) &&
+  isString(value.preset) &&
+  isListOf(value.holdings, isHolding) &&
+  optional(value.narrativeDna, (v) => isListOf(v, isSlice))
 
 function isRoomMessage(m: Fields): boolean {
   switch (m.t) {
     case 'room':
-      return isAggregates(m.aggregates) && Array.isArray(m.members) && m.members.every(isMember)
+      return isAggregates(m.aggregates) && isListOf(m.members, isMember)
     case 'pulse':
       return isString(m.roomId) && isNumber(m.pct)
     case 'wave':
@@ -76,6 +109,20 @@ export function applyRoomMessage(
   if (!prev) return prev
   if (msg.t === 'room') return { ...prev, aggregates: msg.aggregates, members: msg.members }
   return { ...prev, aggregates: { ...prev.aggregates, pulsePct: msg.pct } }
+}
+
+/** What a socket close does: sign out, wait for RETRY, retry from the longest step, or retry with backoff. */
+export type CloseStep = 'rate_limited' | 'replaced' | 'retry' | 'sign_out'
+
+/** `codes` is the sdk `WS_CLOSE`; passed in so this file needs no runtime sdk import. */
+export function closeStep(
+  code: number | undefined,
+  codes: { rateLimited: number; replaced: number; sessionExpired: number },
+): CloseStep {
+  if (code === codes.sessionExpired) return 'sign_out'
+  if (code === codes.replaced) return 'replaced'
+  if (code === codes.rateLimited) return 'rate_limited'
+  return 'retry'
 }
 
 export type RemovedStep = 'closed' | 'outside' | 'rejoin' | 'restored'

@@ -17,7 +17,7 @@ import { useSession } from '@/features/auth/data-access/session-provider'
 import { joinWithFix } from '@/features/discover/data-access/join-with-fix'
 import { type SharedFix, useSharedFix } from '@/features/discover/data-access/use-public-rooms'
 import { clearJoined, isRestored } from '@/features/rooms/data-access/joined-store'
-import { editOrInvalidate } from '@/features/rooms/data-access/room-cache'
+import { editOrInvalidate } from '@/features/rooms/util/edit-or-invalidate'
 import { useJoinedRoom } from '@/features/rooms/data-access/use-joined-room'
 import { type HandshakeData, keepComplete } from '@/features/rooms/util/handshake-confirm'
 import { NO_AGGREGATES } from '@/features/rooms/util/joined-room'
@@ -26,6 +26,7 @@ import { applyQuest } from '@/features/rooms/util/quests'
 import { backoffMs, LAST_STEP } from '@/features/rooms/util/radar'
 import {
   applyRoomMessage,
+  closeStep,
   isFinalJoinError,
   parseServerMessage,
   removedStep,
@@ -69,7 +70,8 @@ function insideNow(fix: SharedFix | null, room: JoinResponse['room']): boolean {
  * `room` messages (also written to `['room', id]`), writes `wave` and `wave_accepted` into `['waves', id]`, `handshake`
  * into `['handshake', waveId]` and `quest` into `['quests', id]`, keeps the Room Pulse, sends the heartbeat,
  * reconnects with backoff (from the longest step when rate limited), and rejoins once when the server timed this
- * member out while it is still inside. A frame it cannot parse is dropped. A new `retryKey` connects again.
+ * member out while it is still inside. A frame it cannot parse is dropped. A replaced socket stays closed, also
+ * across an app resume, until a new `retryKey` connects again.
  */
 export function useRoomSocket(
   roomId: string,
@@ -219,15 +221,17 @@ export function useRoomSocket(
         clearTimeout(stable)
         if (socket.current === ws) setStatus('closed')
         if (stopped || paused || socket.current !== ws) return
-        if (event.code === WS_CLOSE.sessionExpired) {
+        const step = closeStep(event.code, WS_CLOSE)
+        if (step === 'sign_out') {
           latest.current.setSession(null)
           return
         }
-        if (event.code === WS_CLOSE.replaced) {
+        if (step === 'replaced') {
+          stopped = true
           setReplacedAt(retryKey)
           return
         }
-        if (event.code === WS_CLOSE.rateLimited) attempt = Math.max(attempt, LAST_STEP)
+        if (step === 'rate_limited') attempt = Math.max(attempt, LAST_STEP)
         retry = setTimeout(connect, backoffMs(attempt++))
       }
     }

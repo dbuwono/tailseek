@@ -60,7 +60,7 @@ export function RoomFeature() {
     onSettled: () => {
       clearJoined(id)
       const cached = client.getQueryData(['room', id])
-      router.back()
+      backOrHome()
       setTimeout(() => {
         if (client.getQueryData(['room', id]) === cached) client.removeQueries({ queryKey: ['room', id] })
         void client.invalidateQueries({ queryKey: ['rooms'] })
@@ -147,7 +147,7 @@ export function RoomFeature() {
   const { room } = data
   return (
     <NightSky>
-      <PixelHeader onBack={() => router.back()} subtitle={formatClosesIn(room.closesAt)} title={room.name} />
+      <PixelHeader onBack={backOrHome} subtitle={formatClosesIn(room.closesAt)} title={room.name} />
       <View style={{ paddingBottom: 12, paddingHorizontal: GUTTER }}>
         <PixelSegmented onChange={setTab} options={TABS} value={tab} />
       </View>

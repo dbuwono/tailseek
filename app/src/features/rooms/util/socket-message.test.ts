@@ -5,10 +5,13 @@ import type { JoinResponse } from '@tailseek/sdk'
 
 import { ApiError } from '../../auth/data-access/api-fetch.ts'
 import { FixTimeoutError, FixUnavailableError } from '../../discover/util/join-failure-message.ts'
-import { applyRoomMessage, isFinalJoinError, parseServerMessage, removedStep } from './socket-message.ts'
+import { applyRoomMessage, closeStep, isFinalJoinError, parseServerMessage, removedStep } from './socket-message.ts'
 
-const aggregates = { fearGreed: null, ghostCount: 1, memberCount: 3, pulsePct: 2, roomPnlPct: null, sharedBag: [] }
-const member = { address: 'a', holdings: [], preset: 'social', verified: false }
+const token = { avgHoldDays: null, holders: 3, symbol: 'BONK', token: 'b' }
+const aggregates = { fearGreed: null, ghostCount: 1, memberCount: 3, pulsePct: 2, roomPnlPct: null, sharedBag: [token] }
+const holding = { symbol: 'BONK', tier: 'diamond', vsEntry: null }
+const member = { address: 'a', holdings: [holding], preset: 'social', verified: false }
+const WS_CLOSE = { rateLimited: 4008, replaced: 4002, sessionExpired: 4001 }
 const frame = (value: unknown) => JSON.stringify(value)
 
 test('parses each message the room reads', () => {
@@ -35,6 +38,11 @@ test('drops junk, unknown types, pins and messages missing a field the room read
     frame({ aggregates, t: 'room' }),
     frame({ aggregates: { ...aggregates, ghostCount: '1' }, members: [], t: 'room' }),
     frame({ aggregates, members: [{ preset: 'open' }], t: 'room' }),
+    frame({ aggregates: { ...aggregates, sharedBag: [{ ...token, avgHoldDays: '4' }] }, members: [], t: 'room' }),
+    frame({ aggregates: { ...aggregates, sharedBag: [null] }, members: [], t: 'room' }),
+    frame({ aggregates, members: [{ ...member, holdings: [{ tier: 'gold' }] }], t: 'room' }),
+    frame({ aggregates, members: [{ ...member, holdings: [{ vsEntry: '2' }] }], t: 'room' }),
+    frame({ aggregates, members: [{ ...member, narrativeDna: [{ category: 'meme' }] }], t: 'room' }),
     frame({ roomId: 'r', t: 'pulse' }),
     frame({ t: 'wave', waveId: 'w' }),
     frame({ contact: null, t: 'wave_accepted', waveId: 'w' }),
@@ -69,4 +77,12 @@ test('only a rejoin failure that retrying cannot fix is final', () => {
   assert.equal(isFinalJoinError(new FixTimeoutError()), false)
   assert.equal(isFinalJoinError(new ApiError('network', 'x')), false)
   assert.equal(isFinalJoinError(new ApiError('internal', 'x')), false)
+})
+
+test('close: session expired signs out, replaced waits for RETRY, rate limited backs off longest, else retry', () => {
+  assert.equal(closeStep(4001, WS_CLOSE), 'sign_out')
+  assert.equal(closeStep(4002, WS_CLOSE), 'replaced')
+  assert.equal(closeStep(4008, WS_CLOSE), 'rate_limited')
+  assert.equal(closeStep(1006, WS_CLOSE), 'retry')
+  assert.equal(closeStep(undefined, WS_CLOSE), 'retry')
 })
