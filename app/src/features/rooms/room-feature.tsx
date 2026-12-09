@@ -1,7 +1,7 @@
 import type { JoinResponse } from '@tailseek/sdk'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
@@ -65,9 +65,12 @@ export function RoomFeature() {
   const quests = useRoomQuests(id, state.status)
   const leaders = useRoomLeaderboard(id, state.status)
   const waves = useRoomWaves(id, state.status)
-  const [tab, setTab] = useState<'quests' | 'radar' | 'stats'>('radar')
   const [selected, setSelected] = useState<string | null>(null)
-
+  const { seed, setBlocked } = badge
+  const covered = selected !== null || waves.meeting !== null
+  useEffect(() => setBlocked(covered), [covered, setBlocked])
+  useEffect(() => seed(quests.data), [quests.data, seed])
+  const [tab, setTab] = useState<'quests' | 'radar' | 'stats'>('radar')
   const top = waves.incoming[0]?.waveId
   const acceptCode = waves.accept.error instanceof ApiError ? waves.accept.error.code : undefined
   let incomingError: string | null = null

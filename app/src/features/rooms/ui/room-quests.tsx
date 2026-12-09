@@ -4,6 +4,7 @@ import { View } from 'react-native'
 import { PixelAvatar } from '@/features/discover/ui/pixel-avatar'
 import { badgeLabel } from '@/features/card/util/card-view'
 import { PixelChip } from '@/features/pixel/ui/pixel-chip'
+import { PixelIcon } from '@/features/pixel/ui/pixel-art'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
@@ -12,7 +13,7 @@ import { memberName } from '@/features/rooms/util/member-name'
 
 function QuestRow({ quest }: { quest: Quest }) {
   const done = isDone(quest)
-  const pct = Math.min(100, (quest.progress / quest.target) * 100)
+  const pct = Math.min(100, (quest.progress / Math.max(quest.target, 1)) * 100)
   return (
     <PixelPanel>
       <View
@@ -25,6 +26,7 @@ function QuestRow({ quest }: { quest: Quest }) {
           <View style={{ backgroundColor: done ? PX.green : PX.amber, height: 8, width: `${pct}%` }} />
         </View>
         <View className="flex-row items-center gap-2">
+          {done ? <PixelIcon color={PX.green} name="check" /> : null}
           <PixelText className="flex-1" variant="small">
             {done ? 'Done' : `${quest.progress}/${quest.target}`}
           </PixelText>
@@ -59,7 +61,7 @@ export function RoomQuests({
             ) : (
               leaders.map((l, i) => (
                 <View
-                  accessibilityLabel={`${i + 1}, ${memberName(l)}, ${l.handshakes} handshakes${l.address === me ? ', you' : ''}`}
+                  accessibilityLabel={`${i + 1}, ${memberName(l)}, ${l.handshakes} ${l.handshakes === 1 ? 'handshake' : 'handshakes'}${l.address === me ? ', you' : ''}`}
                   accessible
                   className="flex-row items-center gap-2"
                   key={l.address}

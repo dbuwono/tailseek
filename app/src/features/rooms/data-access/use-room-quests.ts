@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { badgeLabel } from '@/features/card/util/card-view'
 import type { SocketStatus } from '@/features/rooms/data-access/use-room-socket'
-import { earnedOnce } from '@/features/rooms/util/quests'
+import { earnedOnce, earnedText, seedDone } from '@/features/rooms/util/quests'
 
 const TOAST_MS = 4000
 
@@ -41,21 +41,28 @@ export function useRoomLeaderboard(roomId: string, status: SocketStatus) {
   return query
 }
 
-/** The "Badge earned" toast text, set when a quest first reaches its target in a room, for a few seconds. */
+/**
+ * The badge toast text. Badges earned while `setBlocked(true)` (a sheet covers the screen) wait, and the timer starts once
+ * it is free; badges earned together show in one toast.
+ */
 export function useBadgeToast(roomId: string) {
-  const [text, setText] = useState<string | null>(null)
+  const [blocked, setBlocked] = useState(false)
+  const [labels, setLabels] = useState<string[]>([])
   const seen = useRef(new Set<string>())
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
   const onQuest = useCallback(
     (quest: Quest | undefined, progress: number) => {
-      if (!earnedOnce(seen.current, roomId, quest, progress) || !quest) return
+      if (!quest || !earnedOnce(seen.current, roomId, quest, progress)) return
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-      setText(`Badge earned: ${badgeLabel(quest.badge)}`)
-      clearTimeout(timer.current)
-      timer.current = setTimeout(() => setText(null), TOAST_MS)
+      setLabels((prev) => [...prev, badgeLabel(quest.badge)])
     },
     [roomId],
   )
-  return { onQuest, text }
+  const seed = useCallback((quests: Quest[] | undefined) => quests && seedDone(seen.current, roomId, quests), [roomId])
+  const shown = labels.length > 0 && !blocked
+  useEffect(() => {
+    if (!shown) return
+    const timer = setTimeout(() => setLabels([]), TOAST_MS)
+    return () => clearTimeout(timer)
+  }, [shown, labels])
+  return { onQuest, seed, setBlocked, text: shown ? earnedText(labels) : null }
 }

@@ -21,3 +21,13 @@ export function earnedOnce(seen: Set<string>, roomId: string, quest: Quest | und
   seen.add(key)
   return true
 }
+
+/** Marks the quests that are already done as seen, so only a later completion earns a toast. */
+export function seedDone(seen: Set<string>, roomId: string, quests: Quest[]): void {
+  for (const q of quests) if (isDone(q)) seen.add(`${roomId}:${q.id}`)
+}
+
+/** "Badge earned: A" or "Badges earned: A, B". */
+export function earnedText(labels: string[]): string {
+  return `${labels.length === 1 ? 'Badge' : 'Badges'} earned: ${labels.join(', ')}`
+}
