@@ -342,11 +342,7 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
           const price = numOrNull(prices[token])
           quotes.get(token)!.priceUsd = price !== null && price > 0 && Number.isFinite(price) ? price : null
           const change = numOrNull(changes[token])
-          // CoinGecko sends "0" for a token whose 24 h change it does not have; a real change is never exactly 0, so
-          // it counts as unknown and the app shows no change. A body that is not a number is unknown too.
-          const asked = changes[token]
-          quotes.get(token)!.change24hPct =
-            change !== null && change !== 0 && Number.isFinite(change) && Number.isFinite(Number(asked)) ? change : null
+          quotes.get(token)!.change24hPct = change !== null && Number.isFinite(change) ? change : null
         }
       }
       for (let i = 0; i < tokens.length; i += INFO_BATCH) {
