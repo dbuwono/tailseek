@@ -499,8 +499,19 @@ export type WaveResponse = { waveId: string; status: WaveStatus; contact: Contac
  * wave changes nothing. Error: 404 `not_found` (no wave to the caller).
  */
 export type AcceptWaveResponse = { contact: Contact }
-/** One wave of the caller in a room. `from` and `to` are addresses; `contact` is the other person's, once accepted. */
-export type RoomWave = { waveId: string; from: string; to: string; status: WaveStatus; contact: Contact | null }
+/**
+ * One wave of the caller in a room. `from` and `to` are addresses; `contact` is the other person's, once accepted.
+ * `sealed`: the handshake of this wave is complete, so the two met. Only `GET /rooms/:id/waves` sets it; absent is
+ * not sealed.
+ */
+export type RoomWave = {
+  waveId: string
+  from: string
+  to: string
+  status: WaveStatus
+  contact: Contact | null
+  sealed?: boolean
+}
 /**
  * `GET /rooms/:id/waves`: the caller's waves in the room, newest first: the accepted ones and the ones from the last
  * 10 minutes, at most 200. It gives again what a lost `wave` or `wave_accepted` message held; call it after the

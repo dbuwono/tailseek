@@ -27,7 +27,6 @@ const FILTERS = [
   { label: 'All', value: 'all' },
   { label: 'In common', value: 'common' },
   { label: 'Verified', value: 'verified' },
-  { label: 'Met', value: 'met' },
 ] as const
 type Filter = (typeof FILTERS)[number]['value']
 
@@ -159,9 +158,11 @@ type Props = {
 
 /**
  * The People tab, as a radar or a list. The radar comes first: who is worth a handshake, around you. The list is you
- * first, then everyone you can see, one row each with what you have in common and a wave pill. A tap on a person opens
- * their card. The chips narrow the list. Ghosts are a count; no one's spot is shown. One wave runs
- * at a time: every pill waits for it. A wave from a row that fails opens that person's card, where the reason is told.
+ * first, then everyone you can see, one row each with what you have in common and where you stand: a wave pill,
+ * Waved, Handshake once the wave is accepted, and Met once the handshake is sealed. A tap on a person opens their
+ * card. The chips narrow the list; you stay in it while you match (Verified). The people you met have their own
+ * section under the tab, so there is no Met chip. Ghosts are a count; no one's spot is shown. One wave runs at a time:
+ * every pill waits for it. A wave from a row that fails opens that person's card, where the reason is told.
  */
 export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onSelect, waves }: Props) {
   const { profile } = useSession().session ?? {}
@@ -185,9 +186,10 @@ export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onS
   const shown = members.filter((m) => {
     if (filter === 'common') return sharedTokens(mine ?? [], m.holdings).length > 0
     if (filter === 'verified') return m.verified
-    if (filter === 'met') return waves.stateOf(m.address).kind === 'accepted'
     return true
   })
+  // You are in the list under All, and under Verified when you are; sharing a token with yourself means nothing.
+  const youShown = !!profile && (filter === 'all' || (filter === 'verified' && profile.verified))
 
   return (
     <View>
@@ -242,7 +244,7 @@ export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onS
           </TsText>
         </View>
       ) : null}
-      {list && profile && filter === 'all' ? (
+      {list && profile && youShown ? (
         <PersonRow
           label={`${memberName(profile)}, you`}
           leading={<TsAvatar address={profile.address} size={44} />}
@@ -264,7 +266,15 @@ export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onS
           <Animated.View entering={FadeIn.duration(220).delay(Math.min(i, 8) * 30)} key={m.address}>
             <PersonRow
               action={
-                state.kind === 'accepted' ? (
+                state.kind === 'accepted' && !state.sealed ? (
+                  // The wave was accepted; the handshake that makes it a meeting is on the card.
+                  <RowAction
+                    accessibilityLabel={`Handshake with ${memberName(m)}`}
+                    label="Handshake"
+                    onPress={() => onSelect(m.address)}
+                    primary
+                  />
+                ) : state.kind === 'accepted' ? (
                   <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
                     <TsIcon color={TS.up} name="check" size={16} strokeWidth={2.25} />
                     <TsText className="font-inter-semibold" style={{ color: TS.up, fontSize: 14 }}>
@@ -317,7 +327,7 @@ export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onS
       })}
       {list && shown.length === 0 ? (
         <TsText style={{ paddingHorizontal: TS_GUTTER, paddingVertical: 16 }} variant="meta">
-          {members.length === 0 ? 'Nobody visible yet.' : 'Nobody matches.'}
+          {members.length === 0 ? 'Nobody visible yet.' : youShown ? 'Nobody else matches.' : 'Nobody matches.'}
         </TsText>
       ) : null}
       {ghostCount > 0 ? (
