@@ -87,6 +87,8 @@ function isRoomMessage(m: Fields): boolean {
       return isString(m.roomId) && REMOVED_REASONS.includes(m.reason)
     case 'dm':
       return isString(m.peer) && isFields(m.message)
+    case 'dm_read':
+      return isString(m.peer) && isNumber(m.upTo)
     default:
       return false
   }
