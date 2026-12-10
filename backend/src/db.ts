@@ -17,7 +17,8 @@ export type Tx = TransactionSQL & { readonly [writeLock]: true }
  * when `run` resolves and rolls back when it throws. Inside `run`: only `tx` queries, then synchronous in-memory
  * steps (the live registry). After `write` resolves: socket sends, `metrics.start`, timers.
  */
-export type Write = <T>(run: (tx: Tx) => Promise<T>) => Promise<T>
+/** `stuck` is true while one write has run for more than 3 times its time limit: its connection does not answer. */
+export type Write = (<T>(run: (tx: Tx) => Promise<T>) => Promise<T>) & { stuck?: () => boolean }
 
 export type Db = { db: Sql; write: Write }
 
@@ -69,25 +70,52 @@ export function createDb(
 /**
  * The queue is a promise chain: each write starts when the one before it settles. The async-local mark makes a
  * `write` called inside an open write fail at once, because the inner call would wait forever on the outer one.
+ * The server stops a slow statement or lock wait after 4 s and the callback after `timeoutMs`, so a write that runs 3
+ * times its limit waits on a connection that does not answer: `stuck` tells `/health`, and every later write waits.
  */
 function createWrite(db: Sql, timeoutMs: number): Write {
   const inside = new AsyncLocalStorage<{ open: boolean }>()
   let tail: Promise<unknown> = Promise.resolve()
-  return <T>(run: (tx: Tx) => Promise<T>): Promise<T> => {
+  let started: number | null = null
+  const write = <T>(run: (tx: Tx) => Promise<T>): Promise<T> => {
     if (inside.getStore()?.open) return Promise.reject(new Error('write() inside write(): pass tx to the helper'))
     const mark = { open: true }
-    const once = () =>
-      inside
+    const once = () => {
+      started = performance.now()
+      return inside
         .run(mark, () =>
           db.begin(async (tx) => {
             await tx`select pg_advisory_xact_lock(${WRITE_LOCK})`
             return within(run(tx as Tx), timeoutMs, () => expired.add(tx))
           }),
         )
-        .finally(() => (mark.open = false)) as Promise<T>
+        .finally(() => {
+          mark.open = false
+          started = null
+        }) as Promise<T>
+    }
     const result = tail.then(once, once)
     tail = result.catch(() => {})
     return result
+  }
+  return Object.assign(write, { stuck: () => started !== null && performance.now() - started > timeoutMs * 3 })
+}
+
+/**
+ * `up` when `select 1` answers within `ms`; `down` when it fails or throws before that (the database refuses);
+ * `stuck` when it does not answer in time, and then the query is cancelled.
+ */
+export async function databaseState(db: Sql, ms: number): Promise<'up' | 'down' | 'stuck'> {
+  let late = false
+  try {
+    const query = db`select 1`
+    await within(query, ms, () => {
+      late = true
+      query.cancel()
+    })
+    return 'up'
+  } catch {
+    return late ? 'stuck' : 'down'
   }
 }
 

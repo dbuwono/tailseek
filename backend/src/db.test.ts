@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { createDb, migrate, MIGRATIONS, sqlState, stillHeld, type Tx } from './db'
+import { createDb, databaseState, migrate, MIGRATIONS, sqlState, stillHeld, type Tx } from './db'
 import { iso } from './http'
 import { rejection, testDb, testUrl } from './test-db'
 
@@ -172,4 +172,54 @@ test('two processes (two pools, two queues) still write one at a time through th
   await Promise.all([first, second])
   expect(order).toEqual(['first in', 'first out', 'second in'])
   await other.db.close()
+})
+
+/** Holds a transaction open on its own pool until `release()`, after `run` ran in it. */
+function holdOpen(run: (tx: Tx) => Promise<unknown>) {
+  const pool = createDb(testUrl, { max: 1 })
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  let ready = () => {}
+  const started = new Promise<void>((resolve) => (ready = resolve))
+  const done = pool.db.begin(async (tx) => {
+    await run(tx as Tx)
+    ready()
+    await gate
+  })
+  return { started, release: async () => (release(), await done, await pool.db.close()) }
+}
+
+test('databaseState: up, down for a closed pool, stuck for a pool with no free connection, and that query is cancelled', async () => {
+  expect(await databaseState(db, 1_000)).toBe('up')
+  const closed = createDb(testUrl, { max: 1 })
+  await closed.db.close()
+  const started = performance.now()
+  expect(await databaseState(closed.db, 1_000)).toBe('down')
+  expect(performance.now() - started).toBeLessThan(500)
+
+  const busy = createDb(testUrl, { max: 1 })
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  const holding = busy.db.begin(() => gate)
+  expect(await databaseState(busy.db, 100)).toBe('stuck')
+  release()
+  await holding
+  expect(await databaseState(busy.db, 1_000)).toBe('up')
+  await busy.db.close()
+})
+
+test('a write that waits past 3 times its limit is stuck until it settles', async () => {
+  const other = holdOpen((tx) => tx`select pg_advisory_xact_lock(7301)`)
+  await other.started
+  const slow = createDb(testUrl, { max: 2, writeTimeoutMs: 50 })
+  expect(slow.write.stuck!()).toBe(false)
+  const waiting = slow.write((tx) => tx`select 1`)
+  await Bun.sleep(100)
+  expect(slow.write.stuck!()).toBe(false)
+  await Bun.sleep(100)
+  expect(slow.write.stuck!()).toBe(true)
+  await other.release()
+  await waiting
+  expect(slow.write.stuck!()).toBe(false)
+  await slow.db.close()
 })
