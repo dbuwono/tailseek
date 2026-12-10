@@ -12,7 +12,10 @@ import { TS } from '@/features/ui/util/ts-colors'
 
 type Props = {
   name: string
-  /** With it a last button closes the sheet around: "Later" until the handshake is sealed, then "Done". */
+  /**
+   * With it a last button closes the sheet around: "Later" until the handshake is sealed, then "Done". It waits while a
+   * sign runs, so an error of that sign is not lost with the sheet.
+   */
   onClose?: () => void
   /** Named in the sealed line ("… shook hands at Solana Jakarta."). */
   roomName?: string
@@ -21,7 +24,8 @@ type Props = {
 
 /**
  * The handshake of an accepted wave and where it stands: the Handshake button (signing, confirming), waiting for the
- * other person, or sealed. The seal pops in on a spring when it happens in front of you (not when you open a card that
+ * other person, or sealed ("+1 handshake" when it happens in front of you, "Handshake sealed" on a card opened later).
+ * The seal pops in on a spring when it happens in front of you (not when you open a card that
  * is already sealed, and not with Reduce Motion); `useHandshake` buzzes at the same moment.
  */
 export function HandshakeAction({ name, onClose, roomName, waveId }: Props) {
@@ -76,7 +80,7 @@ export function HandshakeAction({ name, onClose, roomName, waveId }: Props) {
             </View>
           </Animated.View>
           <TsText className="text-center" style={{ marginTop: 14 }} variant="title">
-            +1 handshake
+            {sealedBefore ? 'Handshake sealed' : '+1 handshake'}
           </TsText>
           <TsText className="text-center text-ts-text-2" style={{ marginTop: 4 }}>
             {`You and ${name} shook hands${roomName ? ` at ${roomName}` : ''}.`}
@@ -108,7 +112,12 @@ export function HandshakeAction({ name, onClose, roomName, waveId }: Props) {
         ) : null}
       </View>
       {onClose ? (
-        <TsButton label={status === 'complete' ? 'Done' : 'Later'} onPress={onClose} variant="secondary" />
+        <TsButton
+          disabled={running}
+          label={status === 'complete' ? 'Done' : 'Later'}
+          onPress={onClose}
+          variant="secondary"
+        />
       ) : null}
     </View>
   )

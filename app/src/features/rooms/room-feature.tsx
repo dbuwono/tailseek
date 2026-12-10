@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
-import { ScrollView, View } from 'react-native'
+import { Alert, ScrollView, View } from 'react-native'
 
 import { errorCode } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
@@ -25,6 +25,7 @@ import { RoomMet } from '@/features/rooms/ui/room-met'
 import { RoomPeople } from '@/features/rooms/ui/room-people'
 import { RoomQuests } from '@/features/rooms/ui/room-quests'
 import { RoomTabs } from '@/features/rooms/ui/room-tabs'
+import { canAddDemoCrew } from '@/features/rooms/util/demo-crew'
 import { formatClosesIn } from '@/features/rooms/util/format-closes-in'
 import { hereLine } from '@/features/rooms/util/member-line'
 import { memberName } from '@/features/rooms/util/member-name'
@@ -35,13 +36,14 @@ import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsHeader } from '@/features/ui/ui/ts-header'
 import { TsIcon } from '@/features/ui/ui/ts-icon'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
+import { TsRow } from '@/features/ui/ui/ts-row'
 import { TsScreen } from '@/features/ui/ui/ts-screen'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TsToast } from '@/features/ui/ui/ts-toast'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 const TABS = [
-  { label: 'People', value: 'radar' },
+  { label: 'People', value: 'people' },
   { label: 'Bag', value: 'stats' },
   { label: 'Quests', value: 'quests' },
 ] as const
@@ -52,7 +54,7 @@ const WAVE_CARD = 148
 
 type TopButtonProps = { disabled?: boolean; icon?: 'scan'; label: string; onPress: () => void }
 
-/** A 36 dp text pill in the top bar (Show QR, Leave); its tap area is 44 dp. */
+/** A 36 dp text pill in the top bar (Show QR); its tap area is 44 dp. */
 function TopButton({ disabled, icon, label, onPress }: TopButtonProps) {
   return (
     <TsPressScale
@@ -82,7 +84,7 @@ function TopButton({ disabled, icon, label, onPress }: TopButtonProps) {
 }
 
 /**
- * The room you joined, live over the socket: People, Bag and Quests tabs. Leaving is Leave only. Whether you host it
+ * The room you joined, live over the socket: People, Bag and Quests tabs. Leave room is the last row under every tab and asks first. Whether you host it
  * is read again each time the screen comes back, so a room closed from the QR screen loses its Show QR. Leave goes
  * back even when the request fails (the server times members out), and drops the room only once the screen is gone,
  * so it does not flash "You left this room." while it slides away, and only when you did not join again meanwhile.
@@ -143,7 +145,7 @@ export function RoomFeature() {
     const timer = setTimeout(() => setStalled(true), STALL_MS)
     return () => clearTimeout(timer)
   }, [waiting, attempt])
-  const [tab, setTab] = useState<'quests' | 'radar' | 'stats'>('radar')
+  const [tab, setTab] = useState<'people' | 'quests' | 'stats'>('people')
   const mine = useMyHoldings({ staleTime: 60_000 }).data?.holdings
   const demoCrewOn = useDemoCrewOn()
   const crew = useAddDemoCrew(id)
@@ -203,6 +205,11 @@ export function RoomFeature() {
   }
 
   const { room } = data
+  const confirmLeave = () =>
+    Alert.alert('Leave this room?', 'You can walk back in while it is open.', [
+      { style: 'cancel', text: 'Cancel' },
+      { onPress: () => leave.mutate(), style: 'destructive', text: 'Leave' },
+    ])
   const { aggregates, members } = state
   const open = state.status === 'open'
   return (
@@ -218,7 +225,6 @@ export function RoomFeature() {
                 onPress={() => router.push({ params: { id }, pathname: '/room-qr/[id]' })}
               />
             ) : null}
-            <TopButton disabled={leave.isPending} label="Leave" onPress={() => leave.mutate()} />
           </View>
         }
       />
@@ -255,13 +261,19 @@ export function RoomFeature() {
           contentContainerStyle={{ paddingBottom: 16 + (waves.incoming.length > 0 ? WAVE_CARD : 0) }}
           style={{ flex: 1 }}
         >
-          {tab === 'radar' ? (
+          {tab === 'people' ? (
             <>
               <RoomPeople
                 crew={{
                   added: crew.isSuccess,
                   busy: crew.isPending,
-                  canAdd: hosted && demoCrewOn && !crew.isSuccess && !members.some((m) => m.demo),
+                  canAdd: canAddDemoCrew({
+                    added: crew.isSuccess,
+                    hosted,
+                    members,
+                    on: demoCrewOn,
+                    status: state.status,
+                  }),
                   failed: crew.isError,
                   onAdd: () => crew.mutate(),
                 }}
@@ -279,6 +291,9 @@ export function RoomFeature() {
           ) : (
             <RoomQuests leaders={leaders.data?.handshakes} me={waves.me} quests={quests.data} roomName={room.name} />
           )}
+          <View style={{ borderTopColor: TS.line, borderTopWidth: 1, marginTop: 16 }}>
+            <TsRow danger disabled={leave.isPending} last onPress={confirmLeave} title="Leave room" />
+          </View>
         </ScrollView>
         <IncomingWave
           busy={waves.accept.isPending || waves.decline.isPending}

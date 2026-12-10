@@ -15,7 +15,6 @@ type RoomTabsProps<T extends string> = {
 /**
  * Text tabs over a hairline, at the page gutter: the picked one is in the text colour with a 2 dp ice underline, the
  * others are grey. A tap that changes the tab ticks.
- * ponytail: local twin of the kit's `TsTextTabs`, which lands with another branch; swap to it after the merge.
  */
 export function RoomTabs<T extends string>({ accessibilityLabel, onChange, options, value }: RoomTabsProps<T>) {
   return (
