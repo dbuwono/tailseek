@@ -43,3 +43,6 @@ export function tabLayout(
     slots: tabSlots(barWidth, count, active, labelWidths[active] ?? 0),
   }
 }
+
+/** A chat thread (`/dm/<address>` in any tab's stack, e.g. `/me/dm/<address>`): the bar steps away there. */
+export const isChatPath = (pathname: string) => /\/dm\/[^/]+$/.test(pathname)

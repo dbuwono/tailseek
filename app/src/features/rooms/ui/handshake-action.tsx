@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import Animated, { ZoomIn } from 'react-native-reanimated'
 
+import { useOpenChat } from '@/features/network/data-access/use-open-profile'
 import { useHandshake } from '@/features/rooms/data-access/use-handshake'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsIcon } from '@/features/ui/ui/ts-icon'
@@ -11,6 +12,8 @@ import { tapLight } from '@/features/ui/util/haptics'
 import { TS } from '@/features/ui/util/ts-colors'
 
 type Props = {
+  /** The other person: once sealed, Message opens your chat with them. */
+  address: string
   name: string
   /**
    * With it a last button closes the sheet around: "Later" until the handshake is sealed, then "Done". It waits while a
@@ -24,12 +27,14 @@ type Props = {
 
 /**
  * The handshake of an accepted wave and where it stands: the Handshake button (signing, confirming), waiting for the
- * other person, or sealed ("+1 handshake" when it happens in front of you, "Handshake sealed" on a card opened later).
+ * other person, or sealed ("+1 handshake" when it happens in front of you, "Handshake sealed" on a card opened later)
+ * with Message, which closes the sheet around and opens the chat.
  * The seal pops in on a spring when it happens in front of you (not when you open a card that
  * is already sealed, and not with Reduce Motion); `useHandshake` buzzes at the same moment.
  */
-export function HandshakeAction({ name, onClose, roomName, waveId }: Props) {
+export function HandshakeAction({ address, name, onClose, roomName, waveId }: Props) {
   const { error, running, signature, start, status } = useHandshake(waveId)
+  const openChat = useOpenChat()
   const [sealedBefore] = useState(status === 'complete')
   return (
     <View style={{ gap: 8 }}>
@@ -103,6 +108,18 @@ export function HandshakeAction({ name, onClose, roomName, waveId }: Props) {
             ) : null}
           </View>
         </View>
+      ) : null}
+      {status === 'complete' ? (
+        <TsButton
+          icon="chat"
+          label="Message"
+          onPress={() => {
+            tapLight()
+            onClose?.()
+            openChat(address)
+          }}
+          variant="secondary"
+        />
       ) : null}
       <View accessibilityLiveRegion="polite">
         {error ? (

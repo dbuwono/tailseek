@@ -87,7 +87,13 @@ export function MeetingModal({ meeting, onClose, roomName }: ModalProps) {
       title={`You and ${memberName(contact)} can meet`}
     >
       <MeetingDetails contact={contact} fresh>
-        <HandshakeAction name={memberName(contact)} onClose={onClose} roomName={roomName} waveId={waveId} />
+        <HandshakeAction
+          address={contact.address}
+          name={memberName(contact)}
+          onClose={onClose}
+          roomName={roomName}
+          waveId={waveId}
+        />
       </MeetingDetails>
     </TsSheet>
   )

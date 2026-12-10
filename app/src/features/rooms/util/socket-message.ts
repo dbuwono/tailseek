@@ -85,6 +85,8 @@ function isRoomMessage(m: Fields): boolean {
       return isString(m.roomId) && isString(m.questId) && isNumber(m.progress)
     case 'removed':
       return isString(m.roomId) && REMOVED_REASONS.includes(m.reason)
+    case 'dm':
+      return isString(m.peer) && isFields(m.message)
     default:
       return false
   }
