@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { AVATAR_DEMO_HUE, AVATAR_HUES, AVATAR_SPOTS, avatarLook } from './avatar-look.ts'
-import { POSTER_MOTIFS, POSTER_WAYS, posterLines, posterLook } from './poster-look.ts'
+import { POSTER_CAST, POSTER_MOTIFS, POSTER_WAYS, posterLines, posterLook } from './poster-look.ts'
 import { tsHash } from './ts-hash.ts'
 
 const ids = Array.from({ length: 500 }, (_, i) => `So1anaAddre55${i * 7919}`)
@@ -48,6 +48,32 @@ test('poster look: the same room gives the same poster, from the palette', () =>
   }
   assert.equal(new Set(ids.map((id) => posterLook(id).bg)).size, POSTER_WAYS.length)
   assert.equal(new Set(ids.map((id) => posterLook(id).motif)).size, POSTER_MOTIFS.length)
+})
+
+test('poster look: a cast room has its own poster, by name in any case, whatever the ID', () => {
+  const jakarta = { bg: '#2B1463', ink: '#FFFFFF', mark: '#19D3A2', motif: 'circle' }
+  for (const id of ids.slice(0, 20)) {
+    assert.deepEqual(posterLook(id, 'Solana Jakarta: SCBD'), jakarta)
+    assert.deepEqual(posterLook(id, '  SOLANA JAKARTA'), jakarta)
+  }
+  assert.deepEqual(posterLook('x', 'Superteam ID Demo Day'), {
+    bg: '#FFD60A',
+    ink: '#0A0B0D',
+    mark: '#0A0B0D',
+    motif: 'stripes',
+  })
+  assert.deepEqual(posterLook('x', 'seeker night senopati'), {
+    bg: '#0A0B0D',
+    ink: '#FFFFFF',
+    mark: '#8FD8FF',
+    motif: 'arcs',
+  })
+  assert.deepEqual(posterLook('x', 'Jakarta Solana'), posterLook('x'))
+})
+
+test('poster look: no hashed ground repeats a cast ground', () => {
+  const cast: string[] = POSTER_CAST.map((c) => c.bg)
+  assert.ok(!POSTER_WAYS.some((w) => cast.includes(w.bg)))
 })
 
 test('poster lines: the short name, one word a line', () => {

@@ -7,7 +7,7 @@ import { TsIcon, type TsIconName } from '@/features/ui/ui/ts-icon'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TS, TS_GLASS_SHADOW } from '@/features/ui/util/ts-colors'
 
-// ponytail: no blur library in the app, so the "glass" is a near-opaque white. Swap in a blur view if one is added.
+// ponytail: no blur library in the app, so the bar is solid white (0.98). Go back to glass if a blur view is added.
 const GLASS = { backgroundColor: TS.glass, borderColor: TS.line, borderWidth: 1, boxShadow: TS_GLASS_SHADOW } as const
 
 /**

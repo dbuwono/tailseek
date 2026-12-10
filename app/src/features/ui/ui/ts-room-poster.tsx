@@ -15,7 +15,7 @@ function Motif({ color, motif }: { color: string; motif: PosterMotif }) {
 }
 
 type TsRoomPosterProps = {
-  /** The room name; its short form is set on the poster above 56 dp. */
+  /** The room name: it picks the poster of a cast room, and its short form is set on the poster above 56 dp. */
   name?: string
   radius?: number
   roomId: string
@@ -23,12 +23,12 @@ type TsRoomPosterProps = {
 }
 
 /**
- * A room as a typographic poster: a flat colour block with one geometric motif, always the same for the same room ID.
+ * A room as a typographic poster: a flat colour block with one geometric motif, always the same for the same room.
  * Up to 56 dp it is colour and motif only; larger, it carries the room's short name in Inter Bold. It is decoration:
  * the room name next to it speaks for screen readers.
  */
 export function TsRoomPoster({ name, radius = 12, roomId, size }: TsRoomPosterProps) {
-  const { bg, ink, mark, motif } = posterLook(roomId)
+  const { bg, ink, mark, motif } = posterLook(roomId, name)
   const lines = size > 56 && name ? posterLines(name) : []
   const pad = size * 0.11
   // Inter Bold runs about 0.6 em a letter: the longest word sets the size, capped at a quarter of the poster.

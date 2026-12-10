@@ -7,7 +7,7 @@ export const TS = {
   downSoft: '#FBE9EA',
   fill: '#EEF0F3',
   fill2: '#E4E7EB',
-  glass: 'rgba(255,255,255,0.94)',
+  glass: 'rgba(255,255,255,0.98)',
   gold: '#D4A017',
   ice: '#8FD8FF',
   iceSoft: '#E3F5FF',
@@ -25,7 +25,7 @@ export const TS = {
 
 /** The soft shadow of an embedded card. */
 export const TS_CARD_SHADOW = '0 1px 2px rgba(10,11,13,0.04), 0 4px 12px rgba(10,11,13,0.05)'
-/** The soft shadow under the floating tab bar. */
-export const TS_GLASS_SHADOW = '0 8px 24px rgba(10,11,13,0.08)'
+/** The shadow under the floating tab bar: a wide soft one and a tight one, so the bar reads as lifted off the list. */
+export const TS_GLASS_SHADOW = '0 8px 24px rgba(10,11,13,0.12), 0 1px 3px rgba(10,11,13,0.08)'
 /** The page gutter of the v3 screens in dp. */
 export const TS_GUTTER = 20
