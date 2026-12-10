@@ -5,9 +5,11 @@ import {
   type DmInboxResponse,
   type DmMessage,
   type FeedActor,
+  type NetworkResponse,
+  WS_CLOSE,
   type WsServerMessage,
 } from '@tailseek/sdk'
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import { createApp } from '../app'
 import { createSession } from '../auth/sessions'
@@ -19,8 +21,9 @@ const START = Date.parse('2026-12-10T10:00:00Z')
 type User = { id: string; address: string; token: string; actor: FeedActor }
 
 /**
- * A fresh app. `user` inserts a profile, `shake` a handshake row between two users, `block` a block. The hub records
- * every message it sends, and `later` keeps its runs in `timers` until the test runs them.
+ * A fresh app with one room. `user` inserts a profile with an ID that sorts in the order of creation, so the first
+ * user is the low side of a thread. `shake` inserts a handshake row in the room, `block` a block. The hub records every
+ * message it sends, and `later` keeps its runs in `timers` until the test runs them.
  */
 function setup({ demoCrew = false } = {}) {
   const state = { clock: START }
@@ -41,6 +44,10 @@ function setup({ demoCrew = false } = {}) {
     hubSend(profileId, message)
   }
   const app = createApp(deps)
+  deps.db.run(
+    `insert into rooms (id, host_profile_id, name, radius_m, is_public, created_at, closes_at)
+     values ('room', 'h', 'Room', 50, 1, 'now', 'later')`,
+  )
   const headers = (token: string) => ({
     authorization: `Bearer ${token}`,
     'content-type': 'application/json',
@@ -52,8 +59,9 @@ function setup({ demoCrew = false } = {}) {
       headers: headers(token),
       body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
     })
+  let users = 0
   const user = (patch: { skrName?: string; verified?: boolean; demo?: boolean } = {}): User => {
-    const id = crypto.randomUUID()
+    const id = `p${String(++users).padStart(4, '0')}`
     const address: string = getAddressDecoder().decode(crypto.getRandomValues(new Uint8Array(32)))
     deps.db.run('insert into profiles (id, address, sgt_mint, skr_name, demo, created_at) values (?, ?, ?, ?, ?, ?)', [
       id,
@@ -66,12 +74,12 @@ function setup({ demoCrew = false } = {}) {
     const actor = { address, skrName: patch.skrName ?? null, verified: !!patch.verified, demo: !!patch.demo }
     return { id, address, token: createSession(deps.db, id, START), actor }
   }
-  const shake = (a: User, b: User, status = 'complete') => {
+  const shake = (a: User, b: User, status = 'complete', roomId = 'room') => {
     const id = crypto.randomUUID()
     deps.db.run(
       `insert into handshakes (id, wave_id, room_id, profile_a, profile_b, salt, memo, signature_a, signature_b, status, created_at)
-       values (?, ?, 'room', ?, ?, 's', 'm', ?, ?, ?, 'now')`,
-      [id, id, a.id, b.id, `sig-a-${id}`, `sig-b-${id}`, status],
+       values (?, ?, ?, ?, ?, 's', 'm', ?, ?, ?, 'now')`,
+      [id, id, roomId, a.id, b.id, `sig-a-${id}`, `sig-b-${id}`, status],
     )
   }
   const block = (blocker: User, target: User) =>
@@ -97,7 +105,7 @@ function setup({ demoCrew = false } = {}) {
   const dms = (who: User) =>
     sent.filter(({ profileId, message }) => profileId === who.id && message.t === 'dm').map(({ message }) => message)
   /** A request with a content-length whose body arrives only after `release()`, as from a slow phone. */
-  const held = (path: string, body: unknown, token: string) => {
+  const held = (method: 'POST' | 'PUT', path: string, body: unknown, token: string) => {
     const bytes = new TextEncoder().encode(JSON.stringify(body))
     let release = () => {}
     const gate = new Promise<void>((resolve) => (release = resolve))
@@ -109,15 +117,41 @@ function setup({ demoCrew = false } = {}) {
       },
     })
     const response = app.request(path, {
-      method: 'POST',
+      method,
       headers: { ...headers(token), 'content-length': String(bytes.length) },
       body: stream,
       duplex: 'half',
     } as RequestInit)
     return { response, release }
   }
-  return { state, deps, timers, sent, call, user, shake, block, send, sendOk, history, inbox, read, count, dms, held }
+  const serve = () => {
+    const server = Bun.serve({ port: 0, fetch: app.fetch, websocket: deps.hub.websocket })
+    servers.push(server)
+    return server.url.host
+  }
+  return {
+    state,
+    deps,
+    timers,
+    sent,
+    call,
+    user,
+    shake,
+    block,
+    send,
+    sendOk,
+    history,
+    inbox,
+    read,
+    count,
+    dms,
+    held,
+    serve,
+  }
 }
+
+const servers: { stop(force?: boolean): void }[] = []
+afterEach(() => servers.splice(0).forEach((server) => server.stop(true)))
 
 test('a network member sends a message: 201, the peer sees it in the thread and the inbox, both sockets get dm', async () => {
   const t = setup()
@@ -139,10 +173,9 @@ test('a network member sends a message: 201, the peer sees it in the thread and 
   expect(await t.history(a, b)).toEqual({ peer: b.actor, messages: [message], nextBefore: null })
   expect(await t.inbox(b)).toEqual([{ peer: a.actor, last: message, unread: 1 }])
   expect(await t.inbox(a)).toEqual([{ peer: b.actor, last: message, unread: 0 }])
-  expect(t.sent).toEqual([
-    { profileId: b.id, message: { t: 'dm', peer: a.address, message } },
-    { profileId: a.id, message: { t: 'dm', peer: b.address, message } },
-  ])
+  expect(t.sent).toHaveLength(2)
+  expect(t.dms(b)).toEqual([{ t: 'dm', peer: a.address, message }])
+  expect(t.dms(a)).toEqual([{ t: 'dm', peer: b.address, message }])
   expect(t.timers).toEqual([])
 })
 
@@ -154,11 +187,19 @@ test('a network member with no messages yet gets an empty thread, and the inbox 
   expect(await t.inbox(a)).toEqual([])
 })
 
-test('the text is trimmed at the ends, keeps tabs and new lines, and may have exactly maxChars code points', async () => {
+test('the text is trimmed at the ends, keeps tabs, new lines, joined emoji and accents, and may have maxChars code points', async () => {
   const t = setup()
   const [a, b] = [t.user(), t.user()]
   t.shake(a, b)
   expect((await t.sendOk(a, b, '  hi\n\tthere \n')).text).toBe('hi\n\tthere')
+  for (const text of [
+    'a\r\nb',
+    'cafe\u0301',
+    '\u{1F469}\u200d\u{1F4BB}',
+    `a${'\u0301'.repeat(10)}`,
+    '\u05e9\u05dc\u05d5\u05dd \u200f!',
+  ])
+    expect((await t.sendOk(a, b, text)).text).toBe(text)
   const longest = '\u{1F600}'.repeat(DM_LIMITS.maxChars)
   expect((await t.sendOk(a, b, longest)).text).toBe(longest)
 })
@@ -174,6 +215,14 @@ test('a bad body answers 400 bad_request and stores nothing', async () => {
     { text: 'a\u0000b', clientId: 'x' },
     { text: 'a\u001bb', clientId: 'x' },
     { text: 'a\u007fb', clientId: 'x' },
+    { text: 'a\u0085b', clientId: 'x' },
+    { text: '\u200b', clientId: 'x' },
+    { text: '\u2800\u3164 \u2060', clientId: 'x' },
+    { text: '\u202epay this', clientId: 'x' },
+    { text: 'see \u2066addr\u2069', clientId: 'x' },
+    { text: `a${'\u0301'.repeat(11)}`, clientId: 'x' },
+    '{"text":"hi\\ud800there","clientId":"x"}',
+    '{"text":"end\\udc00","clientId":"x"}',
     { text: 5, clientId: 'x' },
     { text: 'hi' },
     { text: 'hi', clientId: '' },
@@ -251,10 +300,14 @@ test('a retry with the same clientId gives 200 with the stored message and sends
   const first = await t.send(a, b, 'hi', 'k1')
   const { message } = (await first.json()) as { message: DmMessage }
   t.state.clock += 5_000
-  const again = await t.send(a, b, 'hi, edited', 'k1')
+  const again = await t.send(a, b, ' hi ', 'k1')
   expect(again.status).toBe(200)
   expect(await again.json()).toEqual({ message })
   expect(t.dms(b)).toHaveLength(1)
+  const reused = await t.send(a, b, 'hi, edited', 'k1')
+  expect(reused.status).toBe(400)
+  expect(((await reused.json()) as { error: string }).error).toBe('bad_request')
+  expect(t.count('dm_messages')).toBe(1)
   const fromB = await t.send(b, a, 'yo', 'k1')
   expect(fromB.status).toBe(201)
   expect(t.count('dm_messages')).toBe(2)
@@ -273,6 +326,11 @@ test('history pages run newest first, DM_LIMITS.page per page, and a bad before 
   expect(first.nextBefore).toBe(newest[DM_LIMITS.page - 1]!.id)
   const second = await t.history(a, b, first.nextBefore!)
   expect(second).toEqual({ peer: b.actor, messages: newest.slice(DM_LIMITS.page), nextBefore: null })
+
+  for (let i = all.length; i < DM_LIMITS.page * 2; i++) all.push(await t.sendOk(a, b, `m${i}`))
+  const full = await t.history(a, b, (await t.history(a, b)).nextBefore!)
+  expect(full.messages).toHaveLength(DM_LIMITS.page)
+  expect(full.nextBefore).toBeNull()
 
   for (const before of ['abc', '-1', '1.5', '']) {
     const response = await t.call('GET', `/dm/${b.address}?before=${before}`, a.token)
@@ -297,7 +355,11 @@ test('the read mark moves up to upTo, never down, never past the newest message,
   expect(await unread()).toBe(0)
   await t.sendOk(a, b, 'three')
   expect(await unread()).toBe(1)
-  await t.sendOk(b, a, 'my own reply')
+  const reply = await t.sendOk(b, a, 'my own reply')
+  expect(await unread()).toBe(1)
+  expect((await t.inbox(a))[0]!.unread).toBe(1)
+  expect((await t.read(a, b, reply.id)).status).toBe(204)
+  expect((await t.inbox(a))[0]!.unread).toBe(0)
   expect(await unread()).toBe(1)
 
   expect((await t.read(b, c, 5)).status).toBe(204)
@@ -333,16 +395,97 @@ test('deleting an account deletes its threads and messages on both sides', async
   expect(t.count('dm_messages')).toBe(1)
 })
 
-test('an account deleted while its message body arrives gets 401 and stores nothing', async () => {
+test('an account deleted while a send or a read body arrives gets 401 and nothing changes', async () => {
   const t = setup()
   const [a, b] = [t.user(), t.user()]
   t.shake(a, b)
-  const { response, release } = t.held(`/dm/${b.address}`, { text: 'late', clientId: 'x' }, a.token)
-  t.deps.db.run('delete from profiles where id = ?', [a.id])
-  release()
-  expect((await response).status).toBe(401)
+  const send = t.held('POST', `/dm/${b.address}`, { text: 'late', clientId: 'x' }, a.token)
+  const read = t.held('PUT', `/dm/${b.address}/read`, { upTo: 1 }, a.token)
+  expect((await t.call('DELETE', '/me', a.token)).status).toBe(204)
+  send.release()
+  read.release()
+  for (const response of [await send.response, await read.response]) {
+    expect(response.status).toBe(401)
+    expect(((await response.json()) as { error: string }).error).toBe('unauthorized')
+  }
   expect(t.count('dm_messages')).toBe(0)
-  expect(t.sent).toEqual([])
+  expect(t.dms(b)).toEqual([])
+})
+
+test('who can message is the network: the same people as GET /me/network, whatever the handshake rows say', async () => {
+  const t = setup()
+  const me = t.user()
+  const [met, pending, blockedMe, iBlocked, noRoom, gone] = [t.user(), t.user(), t.user(), t.user(), t.user(), t.user()]
+  t.shake(me, met)
+  t.shake(me, pending, 'pending')
+  t.shake(blockedMe, me)
+  t.block(blockedMe, me)
+  t.shake(me, iBlocked)
+  t.block(me, iBlocked)
+  t.shake(me, noRoom, 'complete', 'no-such-room')
+  t.shake(me, gone)
+  t.deps.db.run('update handshakes set profile_b = null where profile_b = ?', [gone.id])
+  const network = ((await (await t.call('GET', '/me/network', me.token)).json()) as NetworkResponse).people.map(
+    (person) => person.address,
+  )
+  for (const other of [met, pending, blockedMe, iBlocked, noRoom, gone]) {
+    const status = (await t.call('GET', `/dm/${other.address}`, me.token)).status
+    expect({ who: other.id, inNetwork: network.includes(other.address), ok: status === 200 }).toEqual({
+      who: other.id,
+      inNetwork: status === 200,
+      ok: status === 200,
+    })
+  }
+  expect(network).toEqual([met.address])
+})
+
+test('the inbox shows at most DM_LIMITS.maxThreads threads, and a blocked thread takes no place', async () => {
+  const t = setup()
+  const me = t.user()
+  const people = Array.from({ length: DM_LIMITS.maxThreads + 2 }, () => t.user())
+  for (const person of people) {
+    t.shake(person, me)
+    await t.sendOk(person, me, 'hi')
+  }
+  t.block(me, people.at(-1)!)
+  const threads = await t.inbox(me)
+  expect(threads).toHaveLength(DM_LIMITS.maxThreads)
+  expect(threads.map((thread) => thread.peer.address)).toEqual(
+    people
+      .slice(1, -1)
+      .toReversed()
+      .map((person) => person.address),
+  )
+})
+
+test('message IDs are never used again, also after an account delete frees the newest ones', async () => {
+  const t = setup()
+  const [a, b, c, d] = [t.user(), t.user(), t.user(), t.user()]
+  t.shake(a, b)
+  t.shake(c, d)
+  await t.sendOk(a, b, 'one')
+  const top = await t.sendOk(a, b, 'two')
+  expect((await t.call('DELETE', '/me', a.token)).status).toBe(204)
+  expect((await t.sendOk(c, d, 'three')).id).toBeGreaterThan(top.id)
+})
+
+test('a socket whose session ended gets no dm and is closed with sessionExpired', async () => {
+  const t = setup()
+  const [a, b] = [t.user(), t.user()]
+  t.shake(a, b)
+  const host = t.serve()
+  const ws = new WebSocket(`ws://${host}/ws?token=${b.token}`)
+  const frames: string[] = []
+  ws.onmessage = (event) => frames.push(String(event.data))
+  const closed = new Promise<number>((resolve) => (ws.onclose = (event) => resolve(event.code)))
+  await new Promise((resolve) => (ws.onopen = resolve))
+  await Bun.sleep(50)
+  const before = frames.length
+  t.state.clock += 24 * 3_600_000 + 1
+  const fresh = { ...a, token: createSession(t.deps.db, a.id, t.state.clock) }
+  await t.sendOk(fresh, b, 'secret')
+  expect(await closed).toBe(WS_CLOSE.sessionExpired)
+  expect(frames.slice(before).some((frame) => frame.includes('secret'))).toBe(false)
 })
 
 test('a demo person answers each new message once, about 2 s later, only while the demo crew is on', async () => {
@@ -359,10 +502,16 @@ test('a demo person answers each new message once, about 2 s later, only while t
   const { messages } = await t.history(a, kai)
   expect(messages).toHaveLength(2)
   const reply = messages[0]!
+  await t.sendOk(a, kai, 'and again')
+  t.timers.shift()!.run()
+  const after = (await t.history(a, kai)).messages
+  expect(after).toHaveLength(4)
+  expect(after[0]!.from).toBe(kai.address)
+  expect(after[0]!.text).not.toBe(reply.text)
   expect(reply).toMatchObject({ from: kai.address, at: '2026-12-10T10:00:02.000Z' })
   expect(reply.text.length).toBeGreaterThan(0)
-  expect(t.dms(a).at(-1)).toEqual({ t: 'dm', peer: kai.address, message: reply })
-  expect((await t.inbox(a))[0]).toEqual({ peer: kai.actor, last: reply, unread: 1 })
+  expect(t.dms(a)).toContainEqual({ t: 'dm', peer: kai.address, message: reply })
+  expect((await t.inbox(a))[0]).toEqual({ peer: kai.actor, last: after[0], unread: 2 })
 
   const off = setup()
   const [x, mira] = [off.user(), off.user({ demo: true })]

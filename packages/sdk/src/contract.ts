@@ -238,8 +238,9 @@ export type FeedResponse = { items: FeedItem[]; nextCursor: string | null }
  */
 export const DM_LIMITS = { maxChars: 1000, maxClientIdLength: 64, page: 50, maxThreads: 100 } as const
 /**
- * One direct message. `id` grows on the server with every message, so it orders a thread and is the history cursor.
- * `from` is the sender's address. `clientId` is the key that the sender gave, so a sender can match its own message.
+ * One direct message. `id` grows on the server with every message and is never given again, so it orders a thread and
+ * is the history cursor. `from` is the sender's address. `clientId` is the key that the sender gave, so a sender can
+ * match its own message; the peer sees it too, so it must be random.
  */
 export type DmMessage = { id: number; from: string; text: string; at: string; clientId: string }
 /**
@@ -257,14 +258,17 @@ export type DmInboxResponse = { threads: DmThread[] }
  * with an `id` below `before`. `nextBefore` is the `before` of the next page, or null on the last page. A network
  * member with no messages yet gives `[]`. Errors: 400 `bad_request` (`before` is not a whole number), 404 `not_found`
  * (no profile with this address, the caller's own address, or a block in either direction; the same 404 for all
- * three), 403 `not_in_network` (no complete handshake with the person).
+ * three), 403 `not_in_network` (no complete handshake with the person, as `GET /me/network` counts it), 401
+ * `unauthorized` (the caller's account went while the request waited).
  */
 export type DmHistoryResponse = { peer: FeedActor; messages: DmMessage[]; nextBefore: number | null }
 /**
  * `POST /dm/:address`: sends `text` to a member of the caller's network. 201 with the new message; the same `clientId`
- * again gives 200 with the stored message and sends nothing. After the commit, both people's sockets get `dm`. A demo
- * person answers once per message, about 2 s later. Errors: 400 `bad_request` (empty text, more than
- * `DM_LIMITS.maxChars`, a control character other than a tab or a new line, or a bad `clientId`), then the errors of
+ * with the same text again gives 200 with the stored message and sends nothing. After the commit, both people's
+ * sockets get `dm`. With the demo crew on, a demo person answers once per message, about 2 s later. Errors: 400
+ * `bad_request` (text with nothing that shows, more than `DM_LIMITS.maxChars`, a control character other than a tab,
+ * a line feed or a carriage return, a bidi embedding, override or isolate, a lone surrogate, more than 10 combining
+ * marks in a row, a bad `clientId`, or a `clientId` already used for another text), then the errors of
  * `DmHistoryResponse`.
  */
 export type DmSendRequest = { text: string; clientId: string }
