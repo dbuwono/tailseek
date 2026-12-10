@@ -1,32 +1,36 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Alert, ScrollView, Share, View } from 'react-native'
+import { Alert, Pressable, ScrollView, Share, View } from 'react-native'
 import QRCode from 'react-native-qrcode-svg'
 
 import { errorCode } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { useBackOrHome } from '@/features/core/data-access/use-back-or-home'
-import { useOpenRecap } from '@/features/network/data-access/use-open-profile'
 import { PresetSheet } from '@/features/discover/ui/preset-sheet'
-import { NightSky } from '@/features/pixel/ui/night-sky'
-import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelHeader } from '@/features/pixel/ui/pixel-header'
-import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
-import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { PX } from '@/features/pixel/util/pixel-colors'
-import { GUTTER } from '@/features/pixel/util/pixel-layout'
-import { clearJoined } from '@/features/rooms/data-access/joined-store'
+import { useOpenRecap } from '@/features/network/data-access/use-open-profile'
 import { readHosted, removeHosted } from '@/features/rooms/data-access/hosted-store'
+import { clearJoined } from '@/features/rooms/data-access/joined-store'
+import { formatClosesIn } from '@/features/rooms/util/format-closes-in'
+import { TsButton } from '@/features/ui/ui/ts-button'
+import { TsHeader } from '@/features/ui/ui/ts-header'
+import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
+import { TsRoundButton } from '@/features/ui/ui/ts-round-button'
+import { TsScreen } from '@/features/ui/ui/ts-screen'
+import { TsState } from '@/features/ui/ui/ts-state'
+import { TsTag } from '@/features/ui/ui/ts-tag'
+import { TsText } from '@/features/ui/ui/ts-text'
+import { tapLight } from '@/features/ui/util/haptics'
+import { TS, TS_CARD_SHADOW, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 const QR_SIZE = 240
 /** About 4.5 modules for a link this long (version 4–5 code at QR_SIZE); scanners need at least 4. */
 const QUIET = 32
 
 /**
- * The QR of a room you host, with share, join and close. The QR is the only way into a private room. Dark modules on a
- * white square, because scanners read inverted codes unreliably; the quiet zone is inside the white. Once the room is
- * closed, it is dropped from this phone and its recap takes the place of every screen above the tab's first one. When
+ * The QR of a room you host, with share, join and end. The QR is the only way into a private room. Dark modules on a
+ * white card, because scanners read inverted codes unreliably; the quiet zone is inside the white. Once the room is
+ * ended, it is dropped from this phone and its recap takes the place of every screen above the tab's first one. When
  * it is not yours or already gone, the app goes back to the map instead, because a room screen under this one would
  * show a dead room.
  */
@@ -70,63 +74,121 @@ export function RoomQrFeature() {
 
   if (!hosted) {
     return (
-      <NightSky>
-        <View className="flex-1 items-center justify-center gap-4 p-6">
-          <PixelText accessibilityRole="header" className="text-center" variant="title">
-            Room unavailable.
-          </PixelText>
-          <PixelButton label="BACK" onPress={leave} />
-        </View>
-      </NightSky>
+      <TsScreen>
+        <TsState
+          actionLabel="Back"
+          kind="empty"
+          onAction={leave}
+          text="It has closed, or this phone does not host it."
+          title="Room unavailable"
+        />
+      </TsScreen>
     )
   }
 
   const confirmClose = () =>
-    Alert.alert('Close this room?', 'Closes it for everyone.', [
+    Alert.alert('End this room?', 'It closes for everyone.', [
       { style: 'cancel', text: 'Cancel' },
-      { onPress: () => close.mutate(), style: 'destructive', text: 'Close' },
+      { onPress: () => close.mutate(), style: 'destructive', text: 'End room' },
     ])
+  const share = () => void Share.share({ message: hosted.url })
+  const busy = close.isPending
 
   return (
-    <NightSky>
-      <PixelHeader onBack={leave} title={hosted.name} />
-      <ScrollView contentContainerStyle={{ gap: 12, padding: GUTTER }} style={{ flex: 1 }}>
-        <PixelPanel>
-          <View
-            accessibilityLabel="QR code to join this room"
-            accessibilityRole="image"
-            accessible
-            className="items-center gap-3 p-4"
-            style={{ backgroundColor: PX.sunk }}
-          >
-            <QRCode backgroundColor="#FFFFFF" color="#000000" quietZone={QUIET} size={QR_SIZE} value={hosted.url} />
-            <PixelText className="text-center" style={{ color: PX.dim }} variant="small">
-              {hosted.url}
-            </PixelText>
+    <TsScreen>
+      <TsHeader
+        onBack={leave}
+        right={<TsRoundButton disabled={busy} icon="share" label="Share link" onPress={share} size={40} tone="fill" />}
+      />
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: 16, paddingHorizontal: TS_GUTTER, paddingTop: 12 }}
+        style={{ flex: 1 }}
+      >
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
+          <TsRoomPoster name={hosted.name} roomId={hosted.roomId} size={56} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <TsText
+              accessibilityRole="header"
+              numberOfLines={1}
+              style={{ fontSize: 17, lineHeight: 22 }}
+              variant="rowTitle"
+            >
+              {hosted.name}
+            </TsText>
+            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+              <View style={{ backgroundColor: TS.up, borderRadius: 4, height: 8, width: 8 }} />
+              <TsText
+                className="text-ts-text-2"
+                numberOfLines={1}
+                style={{ flexShrink: 1, fontSize: 14, lineHeight: 20 }}
+              >
+                {`Live · ${hosted.isPublic ? 'Public' : 'Private'} · ${formatClosesIn(new Date(hosted.closesAt).toISOString())}`}
+              </TsText>
+            </View>
           </View>
-        </PixelPanel>
-        <PixelText className="text-center" variant="small">
-          Scan to join. Inside the circle only.
-        </PixelText>
-        <PixelText accessibilityLiveRegion="polite" style={{ color: PX.coral }} variant="small">
-          {close.isError ? "Couldn't close. Try again." : ''}
-        </PixelText>
+          <TsTag label="Host" tone="ice" />
+        </View>
+        <View
+          style={{
+            alignItems: 'center',
+            backgroundColor: TS.surface,
+            borderColor: TS.line,
+            borderRadius: 24,
+            borderWidth: 1,
+            boxShadow: TS_CARD_SHADOW,
+            marginTop: 20,
+            paddingBottom: 24,
+            paddingHorizontal: 16,
+            paddingTop: 8,
+          }}
+        >
+          <View accessibilityLabel="QR code to join this room" accessibilityRole="image" accessible>
+            <QRCode backgroundColor="#FFFFFF" color={TS.primary} quietZone={QUIET} size={QR_SIZE} value={hosted.url} />
+          </View>
+          <TsText className="text-center font-inter-semibold" style={{ lineHeight: 20 }}>
+            Scan to join. Inside the circle only.
+          </TsText>
+          <TsText className="text-center" selectable style={{ marginTop: 8 }} variant="meta">
+            {hosted.url}
+          </TsText>
+        </View>
+        <TsText
+          accessibilityLiveRegion="polite"
+          className="text-center"
+          style={{ color: TS.down, marginTop: 12 }}
+          variant="meta"
+        >
+          {close.isError ? "Couldn't end the room. Try again." : ''}
+        </TsText>
+        <View style={{ gap: 10, marginTop: 12 }}>
+          <TsButton
+            disabled={busy}
+            label="Join your room"
+            onPress={() => {
+              tapLight()
+              setJoining(true)
+            }}
+          />
+          <TsButton disabled={busy} label="Share link" onPress={share} variant="secondary" />
+          <Pressable
+            accessibilityLabel={busy ? 'Ending…' : 'End room'}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: busy }}
+            disabled={busy}
+            onPress={confirmClose}
+            style={({ pressed }) => ({
+              alignItems: 'center',
+              height: 44,
+              justifyContent: 'center',
+              opacity: busy ? 0.4 : pressed ? 0.6 : 1,
+            })}
+          >
+            <TsText className="font-inter-semibold" style={{ color: TS.down }}>
+              {busy ? 'Ending…' : 'End room'}
+            </TsText>
+          </Pressable>
+        </View>
       </ScrollView>
-      <View style={{ gap: 8, paddingHorizontal: GUTTER, paddingVertical: 12 }}>
-        <PixelButton disabled={close.isPending} label="JOIN YOUR ROOM" onPress={() => setJoining(true)} />
-        <PixelButton
-          disabled={close.isPending}
-          label="SHARE LINK"
-          onPress={() => void Share.share({ message: hosted.url })}
-          variant="secondary"
-        />
-        <PixelButton
-          disabled={close.isPending}
-          label={close.isPending ? 'CLOSING…' : 'CLOSE ROOM'}
-          onPress={confirmClose}
-          variant="danger"
-        />
-      </View>
       {joining ? (
         <PresetSheet
           onBusy={setJoinBusy}
@@ -135,6 +197,6 @@ export function RoomQrFeature() {
           room={{ id: hosted.roomId, name: hosted.name }}
         />
       ) : null}
-    </NightSky>
+    </TsScreen>
   )
 }
