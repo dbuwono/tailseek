@@ -39,6 +39,7 @@ function Embed({ ago, item }: { ago: string; item: FeedItem }) {
         accessibilityHint="Opens the token"
         accessibilityRole="button"
         onPress={() => openToken(item.token)}
+        scale={0.98}
       >
         <TsCard>
           <TsTokenLogo uri={imageUrl} />

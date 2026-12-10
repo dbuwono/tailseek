@@ -2,7 +2,6 @@ import type { TokenQuote } from '@tailseek/sdk'
 import { useState } from 'react'
 import { View } from 'react-native'
 
-import { useTopTokens } from '@/features/discover/data-access/use-top-tokens'
 import { useTrending } from '@/features/discover/data-access/use-trending'
 import { eventsLabel, topTokenLabel } from '@/features/discover/util/top-token-label'
 import { useOpenToken } from '@/features/token/data-access/use-open-token'
@@ -35,6 +34,7 @@ function TokenRow({ events, last, line, quote, symbol, token }: TokenRowProps) {
       accessibilityLabel={topTokenLabel({ events, quote, symbol })}
       accessibilityRole="button"
       onPress={() => openToken(token)}
+      scale={0.98}
     >
       <TsRow
         last={last}
@@ -55,20 +55,19 @@ function TokenRow({ events, last, line, quote, symbol, token }: TokenRowProps) {
 }
 
 /**
- * Under the rooms on Explore: CoinGecko's trending Solana tokens, 5 of them until "See all" opens the rest, then "Data by CoinGecko" once, for these prices and
- * for the ones in the "Top at events" hero above the rooms. The list shows nothing while it loads, on an error, or with
- * no tokens, so it never holds the rooms back.
+ * Under the rooms on Explore: CoinGecko's trending Solana tokens, 5 of them until "See all" opens the rest, then
+ * "Data provided by CoinGecko" for these prices (the hero above the rooms carries its own). It shows nothing while it
+ * loads, on an error, or with no tokens, so it never holds the rooms back.
  */
 export function ExploreTokens() {
   const [all, setAll] = useState(false)
   const tokens = useTrending().data?.tokens ?? []
   const trending = all ? tokens : tokens.slice(0, MAX_TRENDING)
   const more = tokens.length > trending.length
-  const quoted = useTopTokens().data?.tokens.some((t) => t.quote) ?? false
-  if (trending.length === 0 && !quoted) return null
+  if (trending.length === 0) return null
   return (
     <View>
-      {trending.length > 0 ? <TsSectionHeader title="Trending now" /> : null}
+      <TsSectionHeader title="Trending now" />
       {trending.map((t, i) => (
         <TokenRow
           events={t.heldAtEvents}

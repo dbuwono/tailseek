@@ -7,6 +7,7 @@ import { formatDays, formatSignedPct, formatWhole } from '@/features/rooms/util/
 import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
 import { useOpenToken } from '@/features/token/data-access/use-open-token'
 import { TsDivider } from '@/features/ui/ui/ts-divider'
+import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsRow } from '@/features/ui/ui/ts-row'
 import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
 import { TsTag } from '@/features/ui/ui/ts-tag'
@@ -80,14 +81,20 @@ export function RoomStats({ aggregates, status }: { aggregates: Aggregates; stat
         </TsText>
       ) : (
         sharedBag.map((t, i) => (
-          <TsRow
-            chevron
+          <TsPressScale
+            accessibilityHint="Opens the token"
+            accessibilityRole="button"
             key={t.token}
-            last={i === sharedBag.length - 1}
             onPress={() => openToken(t.token)}
-            subtitle={`${t.holders} of ${memberCount} hold · avg ${formatDays(t.avgHoldDays)}d`}
-            title={t.symbol}
-          />
+            scale={0.98}
+          >
+            <TsRow
+              chevron
+              last={i === sharedBag.length - 1}
+              subtitle={`${t.holders} of ${memberCount} hold · avg ${formatDays(t.avgHoldDays)}d`}
+              title={t.symbol}
+            />
+          </TsPressScale>
         ))
       )}
       {fearGreed !== null && band ? (

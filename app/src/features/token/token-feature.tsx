@@ -1,3 +1,4 @@
+import type { TokenDetailResponse } from '@tailseek/sdk'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { Linking, ScrollView, Text, View } from 'react-native'
 
@@ -5,7 +6,7 @@ import { ApiError } from '@/features/auth/data-access/api-fetch'
 import { formatPrice } from '@/features/holdings/util/quote'
 import { shortDate } from '@/features/network/util/met-line'
 import { useJoinedRoom } from '@/features/rooms/data-access/use-joined-room'
-import { type TokenDetailResponse, useTokenDetail } from '@/features/token/data-access/use-token-detail'
+import { useTokenDetail } from '@/features/token/data-access/use-token-detail'
 import { canBuy, jupiterSwapUrl, tokenRoomLine, tokenStatLine } from '@/features/token/util/token-view'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsButton } from '@/features/ui/ui/ts-button'

@@ -13,6 +13,8 @@ test('buy: any token but SOL and the stablecoins', () => {
   assert.equal(canBuy(USDC, ''), false)
   assert.equal(canBuy('SomeOtherMint', ' usdt '), false)
   assert.equal(canBuy(BONK, ''), true)
+  assert.equal(canBuy(BONK, null), true)
+  assert.equal(canBuy(USDC, null), false)
 })
 
 test('buy: the Jupiter link swaps from SOL to the mint', () => {

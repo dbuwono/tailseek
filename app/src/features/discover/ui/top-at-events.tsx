@@ -17,6 +17,7 @@ import { useOpenToken } from '@/features/token/data-access/use-open-token'
 import { TsBlip } from '@/features/ui/ui/ts-blip'
 import { TsCard } from '@/features/ui/ui/ts-card'
 import { TsChange } from '@/features/ui/ui/ts-change'
+import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsPrice } from '@/features/ui/ui/ts-price'
 import { TsText } from '@/features/ui/ui/ts-text'
@@ -40,6 +41,7 @@ function TokenCard({ rank, token }: { rank: number; token: TopToken }) {
   const openToken = useOpenToken()
   return (
     <TsPressScale
+      scale={0.98}
       accessibilityLabel={topCardLabel(rank, token)}
       accessibilityRole="button"
       onPress={() => openToken(token.token)}
@@ -105,7 +107,8 @@ function Skeleton() {
 /**
  * The hero of Explore: the tokens people hold at the most events of the last 7 days, as a row of large cards that
  * snaps card by card and ticks when it lands on another one. The cards rise in when they load. While it loads it is a
- * skeleton; with no token, or on an error, it is one quiet line, so it never holds the rooms back.
+ * skeleton; with no token, or on an error, it is one quiet line, so it never holds the rooms back. "Data provided by
+ * CoinGecko" stands under the cards when any of them shows a price.
  */
 export function TopAtEvents() {
   const { data, isPending } = useTopTokens()
@@ -155,6 +158,7 @@ export function TopAtEvents() {
           ))}
         </ScrollView>
       )}
+      {tokens.some((t) => t.quote) ? <TsCoingeckoAttribution /> : null}
     </View>
   )
 }

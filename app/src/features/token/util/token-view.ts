@@ -13,8 +13,8 @@ const STABLE_MINTS = new Set([
 const STABLE_SYMBOLS = new Set(['USDC', 'USDT', 'PYUSD', 'USDS', 'USDG', 'FDUSD', 'USDE', 'DAI', 'USD1'])
 
 /** A token the Buy button makes sense for: not SOL itself, and not a stablecoin (by mint, or by symbol for one the list misses). */
-export function canBuy(mint: string, symbol: string): boolean {
-  return mint !== SOL_MINT && !STABLE_MINTS.has(mint) && !STABLE_SYMBOLS.has(symbol.trim().toUpperCase())
+export function canBuy(mint: string, symbol: string | null): boolean {
+  return mint !== SOL_MINT && !STABLE_MINTS.has(mint) && !STABLE_SYMBOLS.has((symbol ?? '').trim().toUpperCase())
 }
 
 /** Jupiter's swap page from SOL to the token. It opens in the browser, which signs through the phone's wallet. */
