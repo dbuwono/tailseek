@@ -15,6 +15,7 @@ import type { Deps } from '../app'
 import { requireSession, type AuthEnv } from '../auth/sessions'
 import { fail, iso, readJson } from '../http'
 import { createQuests } from '../quests/quests'
+import { addressOfProfile, isBlocked } from './lookup'
 import { handshakeMemo, type MemoResult } from './memo'
 
 /** A wave as stored. `declined` stays in the database only: its sender sees it as `pending` until it expires. */
@@ -78,8 +79,7 @@ export function socialRoutes(deps: Deps) {
   const session = requireSession(db, now)
   const since = () => iso(now() - WAVE_TTL_MS)
   const expired = (wave: WaveRow) => Date.parse(wave.created_at) + WAVE_TTL_MS <= now()
-  const addressOf = (profileId: string) =>
-    (db.query('select address from profiles where id = ?').get(profileId) as { address: string }).address
+  const addressOf = (profileId: string) => addressOfProfile(db, profileId)
 
   function contact(roomId: string, profileId: string): Contact {
     const row = db.query('select address, skr_name from profiles where id = ?').get(profileId) as {
@@ -100,14 +100,7 @@ export function socialRoutes(deps: Deps) {
     return contact(wave.room_id, wave.from_profile_id)
   }
 
-  const blocked = (a: string | null, b: string | null) =>
-    db
-      .query(
-        `select 1 from blocks k join profiles p on p.id = ? join profiles q on q.id = ?
-         where (k.blocker_profile_id = p.id and k.blocked_address = q.address)
-            or (k.blocker_profile_id = q.id and k.blocked_address = p.address)`,
-      )
-      .get(a, b) !== null
+  const blocked = (a: string | null, b: string | null) => isBlocked(db, a, b)
 
   const myWave = (c: Context<AuthEnv>) =>
     db

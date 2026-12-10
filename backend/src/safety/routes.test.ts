@@ -279,7 +279,7 @@ test('with the same member count the later numbers win, and a room that ends at 
   })
 })
 
-test('a private room, and a public room that never had 3 members, keep no record', async () => {
+test('a public room that never had 3 members keeps no record, and a private room keeps one that spectate never serves', async () => {
   const t = setup()
   const host = t.user({ verified: true })
   const guests = [t.user(), t.user()]
@@ -291,7 +291,7 @@ test('a private room, and a public room that never had 3 members, keep no record
   await flush()
   for (const roomId of [hidden, small]) await t.send('POST', `/rooms/${roomId}/close`, undefined, host.token)
 
-  expect(count(t, 'room_snapshots')).toBe(0)
+  expect(t.deps.db.query('select room_id from room_snapshots').all()).toEqual([{ room_id: hidden }])
   for (const roomId of [hidden, small])
     expect(await errorOf(await t.send('GET', `/rooms/${roomId}/public`))).toEqual([404, 'not_found'])
 })
@@ -537,4 +537,19 @@ test('the privacy policy and the terms are HTML pages that need no session', asy
   ])
     expect(privacy).toContain(fact)
   expect(await page('/legal/terms')).toContain('not financial advice')
+})
+
+test('deleting the account deletes its room visits and the profile row', async () => {
+  const t = setup()
+  const a = t.user()
+  const b = t.user()
+  const roomId = await t.room(a)
+  await t.join(roomId, a)
+  await t.join(roomId, b)
+  expect(count(t, 'room_visits')).toBe(2)
+
+  expect((await t.send('DELETE', '/me', undefined, a.token)).status).toBe(204)
+
+  expect(t.deps.db.query('select profile_id from room_visits').all()).toEqual([{ profile_id: b.id }])
+  expect(t.deps.db.query('select 1 from profiles where id = ?').get(a.id)).toBeNull()
 })
