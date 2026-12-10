@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { createApp } from './app'
 import { createSession } from './auth/sessions'
-import type { Sql } from './db'
+import type { Sql, Tx, Write } from './db'
 import { testDb } from './test-db'
 import { makeDeps } from './test-deps'
 
@@ -24,20 +24,17 @@ const fromIp = (ip: string) => ({ headers: { 'x-forwarded-for': ip } })
 
 test('health answers ok while the database answers', async () => {
   const response = await makeApp().request('/health')
-  expect(response.status).toBe(200)
-  expect(await response.json()).toEqual({ ok: true })
+  expect([response.status, await response.json()]).toEqual([200, { ok: true, database: 'up' }])
 })
 
-test('health answers 503 when the database fails, and after 2 s when it does not answer', async () => {
+test('health answers 503 only when the server is stuck; a database that refuses gives 200 down', async () => {
   const deps = makeDeps({ now: () => 0 })
-  const failing = (() => Promise.reject(new Error('connection refused'))) as unknown as Sql
-  const down = await createApp({ ...deps, db: failing }).request('/health')
-  expect([down.status, await down.json()]).toEqual([503, { ok: false }])
-  const hanging = (() => new Promise(() => {})) as unknown as Sql
-  const started = performance.now()
-  const stuck = await createApp({ ...deps, db: hanging }).request('/health')
-  expect([stuck.status, await stuck.json()]).toEqual([503, { ok: false }])
-  expect(performance.now() - started).toBeGreaterThanOrEqual(1_900)
+  const refusing = (() => Promise.reject(new Error('connection refused'))) as unknown as Sql
+  const down = await createApp({ ...deps, db: refusing }).request('/health')
+  expect([down.status, await down.json()]).toEqual([200, { ok: true, database: 'down' }])
+  const stuckWrite: Write = Object.assign(<T>(run: (tx: Tx) => Promise<T>) => deps.write(run), { stuck: () => true })
+  const stuck = await createApp({ ...deps, write: stuckWrite }).request('/health')
+  expect([stuck.status, await stuck.json()]).toEqual([503, { ok: false, database: 'stuck' }])
 })
 
 test('the root is a page about the app and the icon the wallet shows is a png', async () => {
@@ -53,33 +50,33 @@ test('the root is a page about the app and the icon the wallet shows is a png', 
 
 test('120 requests from one IP in one minute pass and the 121st gets 429 rate_limited', async () => {
   const app = makeApp()
-  for (let i = 0; i < 120; i++) expect((await app.request('/health', fromIp('1.2.3.4'))).status).toBe(200)
-  const limited = await app.request('/health', fromIp('1.2.3.4'))
+  for (let i = 0; i < 120; i++) expect((await app.request('/config', fromIp('1.2.3.4'))).status).toBe(200)
+  const limited = await app.request('/config', fromIp('1.2.3.4'))
   expect(limited.status).toBe(429)
   expect((await limited.json()).error).toBe('rate_limited')
-  expect((await app.request('/health', fromIp('5.6.7.8'))).status).toBe(200)
+  expect((await app.request('/config', fromIp('5.6.7.8'))).status).toBe(200)
 })
 
 test('the limit resets after one minute', async () => {
   let clock = 0
   const app = makeApp(() => clock)
-  for (let i = 0; i < 121; i++) await app.request('/health', fromIp('1.2.3.4'))
+  for (let i = 0; i < 121; i++) await app.request('/config', fromIp('1.2.3.4'))
   clock += minute
-  expect((await app.request('/health', fromIp('1.2.3.4'))).status).toBe(200)
+  expect((await app.request('/config', fromIp('1.2.3.4'))).status).toBe(200)
 })
 
 test('requests with a live session count per profile, not per shared venue IP', async () => {
   const { app, tokens } = await withSessions()
-  for (let i = 0; i < 120; i++) await app.request('/health', venue(tokens[0]!))
-  expect((await app.request('/health', venue(tokens[1]!))).status).toBe(429)
-  expect((await app.request('/health', venue(tokens[2]!))).status).toBe(200)
-  expect((await app.request('/health', fromIp('9.9.9.9'))).status).toBe(200)
+  for (let i = 0; i < 120; i++) await app.request('/config', venue(tokens[0]!))
+  expect((await app.request('/config', venue(tokens[1]!))).status).toBe(429)
+  expect((await app.request('/config', venue(tokens[2]!))).status).toBe(200)
+  expect((await app.request('/config', fromIp('9.9.9.9'))).status).toBe(200)
 })
 
 test('a made-up bearer token counts per address, so it opens no limit of its own', async () => {
   const app = makeApp()
-  for (let i = 0; i < 120; i++) await app.request('/health', venue(`fake-${i}`))
-  expect((await app.request('/health', venue('fake-x'))).status).toBe(429)
+  for (let i = 0; i < 120; i++) await app.request('/config', venue(`fake-${i}`))
+  expect((await app.request('/config', venue('fake-x'))).status).toBe(429)
   expect((await app.request('/auth/nonce', { method: 'POST', ...venue('fake-y') })).status).toBe(429)
 })
 

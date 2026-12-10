@@ -7,7 +7,7 @@ import { authRoutes } from './auth/routes'
 import { readSession, sessionToken } from './auth/sessions'
 import type { Chain } from './chain'
 import { dmRoutes } from './dm/routes'
-import { sqlState, type Sql, type Write } from './db'
+import { databaseState, sqlState, type Sql, type Write } from './db'
 import type { Env } from './env'
 import { fail, gone } from './http'
 import { exploreRoutes } from './explore/routes'
@@ -58,23 +58,8 @@ type Server = {
 const RATE_LIMIT = 120
 const RATE_WINDOW_MS = 60_000
 const BODY_LIMIT_BYTES = 16 * 1024
-/** `/health` waits this long for the database, below the 5-second timeout of the image health check. */
+/** `/health` waits this long for the database, below the 4-second timeout of the image health check. */
 const HEALTH_DB_MS = 2_000
-
-/** True when the database answers `select 1` within `HEALTH_DB_MS`; a query that hangs or fails gives false. */
-async function databaseAnswers(db: Sql) {
-  let timer: Timer | undefined
-  const late = new Promise<false>((resolve) => (timer = setTimeout(resolve, HEALTH_DB_MS, false)))
-  const answered = await Promise.race([
-    db`select 1`.then(
-      () => true,
-      () => false,
-    ),
-    late,
-  ])
-  clearTimeout(timer)
-  return answered
-}
 
 /**
  * A fixed window shared by all keys: every count resets at the end of the window, so the Map never grows without
@@ -137,12 +122,14 @@ export function createApp(deps: Deps) {
 
   app.route('/', siteRoutes())
   /**
-   * 200 only while the database answers, else 503. The Dockerfile health check calls it, so the host restarts a server
-   * whose database pool is stuck.
+   * 503 only when this server is stuck: a write runs past 3 times its limit, or `select 1` does not answer in 2 s. The
+   * Dockerfile health check restarts the server then. A database that refuses at once gives 200 with `down`: a restart
+   * cannot fix it, and the pool connects again when the database is back.
    */
-  app.get('/health', async (c) =>
-    (await databaseAnswers(deps.db)) ? c.json({ ok: true }) : c.json({ ok: false }, 503),
-  )
+  app.get('/health', async (c) => {
+    const database = deps.write.stuck?.() ? 'stuck' : await databaseState(deps.db, HEALTH_DB_MS)
+    return database === 'stuck' ? c.json({ ok: false, database }, 503) : c.json({ ok: true, database })
+  })
   app.get('/config', (c) => c.json({ demoCrew: deps.env.demoCrew } satisfies ConfigResponse))
   app.route('/', authRoutes(deps))
   app.route('/', roomRoutes(deps))
