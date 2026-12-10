@@ -552,8 +552,8 @@ export type TopToken = { token: string; symbol: string; events: number; holders:
 /**
  * `GET /explore/top-tokens` (no session): the tokens of the Shared Bags that public rooms recorded in the last 7 days
  * (`since`). `events` counts the rooms with the token, `holders` sums their holders. Sorted by `events`, `holders`,
- * then symbol; at most 10. The answer is cached for 5 minutes. A CoinGecko failure gives null quotes. `demo` is set
- * when a demo room counted, which happens only while the server has `DEMO_CREW=1`.
+ * symbol, then mint; at most 10. The answer is cached for 5 minutes. A CoinGecko failure gives null quotes. `demo` is
+ * set when a demo room counted, which happens only while the server has `DEMO_CREW=1`.
  */
 export type TopTokensResponse = { tokens: TopToken[]; since: string; demo?: true }
 /**
@@ -582,7 +582,8 @@ export type TokenDetailResponse = {
   events: number
   holders: number
   rooms: TokenEventRoom[]
-  nextCursor: string | null
+  /** Absent from a server older than paging. */
+  nextCursor?: string | null
   since: string
   demo?: true
 }
@@ -595,10 +596,10 @@ export type TokenDetailResponse = {
 export type TokenRoomsResponse = { rooms: TokenEventRoom[]; nextCursor: string | null; demo?: true }
 
 /**
- * One token of the IRL Index, ranked as top tokens ranks (events, holders, then symbol). `sharePct` is `holders` as a
- * % of `totals.people`, with 1 decimal, at most 100 (a person in two rooms is two holders). `prevRank` is the rank in
- * the previous week's top 25, or null when it was not in it: then `movement` is `new` and `delta` is 0. Otherwise
- * `delta` is `prevRank - rank`, so `up` is positive.
+ * One token of the IRL Index, ranked as top tokens ranks (events, holders, symbol, then mint). `sharePct` is `holders`
+ * as a % of `totals.people`, with 1 decimal, at most 100 (a person in two rooms is two holders), and null when
+ * `totals.people` is. `prevRank` is the rank in the previous week's top 25, or null when it was not in it: then
+ * `movement` is `new` and `delta` is 0. Otherwise `delta` is `prevRank - rank`, so `up` is positive.
  */
 export type IndexToken = {
   rank: number
@@ -606,7 +607,7 @@ export type IndexToken = {
   symbol: string
   holders: number
   events: number
-  sharePct: number
+  sharePct: number | null
   quote: TokenQuote | null
   prevRank: number | null
   movement: 'up' | 'down' | 'same' | 'new'
@@ -617,14 +618,16 @@ export type IndexRoom = { id: string; name: string; holders: number; demo?: true
 /**
  * `GET /explore/index` (no session): the IRL Index, the top 25 Shared Bag tokens of the public rooms recorded in this
  * ISO week. The week runs Monday 00:00 to the next Monday 00:00 in Asia/Jakarta (UTC+7); `startsAt` and `endsAt` are
- * UTC. `totals.events` counts the rooms of the week, `totals.people` the distinct profiles that joined them (Ghosts
- * too). `newThisWeek` lists the mints with movement `new`, in rank order. `mostHeldAt` is the #1 token with its top 4
- * rooms by holders, or null when no token ranks. The answer is cached 5 minutes; a CoinGecko failure gives null
- * quotes. `demo` is set when a demo room counted this week or last, only with `DEMO_CREW=1`.
+ * UTC. `totals.events` counts the rooms of the week, `totals.people` the distinct profiles that joined them and were
+ * not a Ghost, or null below 10, so that a small week never shows one person's holdings as a share. `newThisWeek` lists
+ * the mints with movement `new`, in rank order. `mostHeldAt` is the #1 token with its top 4 rooms by holders, or null
+ * when no token ranks. The answer is cached 5 minutes; a CoinGecko failure gives null quotes. Last week's ranks are
+ * stored at the first request of the week and never change after. `demo` is set when a demo room counted this week or
+ * last, only with `DEMO_CREW=1`.
  */
 export type IndexResponse = {
   week: { number: number; year: number; startsAt: string; endsAt: string }
-  totals: { people: number; events: number }
+  totals: { people: number | null; events: number }
   tokens: IndexToken[]
   newThisWeek: string[]
   mostHeldAt: { token: string; rooms: IndexRoom[] } | null

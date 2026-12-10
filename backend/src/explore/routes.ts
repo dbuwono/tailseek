@@ -24,6 +24,8 @@ const MAX_TRENDING = 5
 const MAX_ROOMS = 20
 const INDEX_TOKENS = 25
 const MOST_HELD_ROOMS = 4
+/** Below this many non-Ghost people in a week, the Index hides `people` and every `sharePct`. */
+const MIN_PEOPLE = 10
 /** The IRL Index week runs in Asia/Jakarta (UTC+7, no daylight saving), because the events are in Indonesia. */
 export const INDEX_UTC_OFFSET_MS = 7 * 3_600_000
 
@@ -40,7 +42,9 @@ export function indexWeek(ms: number) {
 
 type Total = { token: string; symbol: string; events: number; holders: number }
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
-const byRank = (a: Total, b: Total) => b.events - a.events || b.holders - a.holders || compare(a.symbol, b.symbol)
+/** Events, holders, symbol, then the mint: the scan has no order, so the mint keeps equal tokens in one order. */
+const byRank = (a: Total, b: Total) =>
+  b.events - a.events || b.holders - a.holders || compare(a.symbol, b.symbol) || compare(a.token, b.token)
 
 type Held = { id: string; name: string; demo: boolean; recordedAt: string; holders: number }
 const newestFirst = (a: Held, b: Held) => compare(b.recordedAt, a.recordedAt) || compare(b.id, a.id)
@@ -250,30 +254,52 @@ export function exploreRoutes({ db, env, now, metrics }: Deps) {
   })
 
   let index: { until: number; body: IndexResponse } | undefined
-  let lastWeek: { start: number; ranks: Map<string, number>; demo: boolean } | undefined
+
+  /**
+   * The top 25 of the week before the one starting at `start`, ranked once at the first request after the rollover and
+   * kept in `index_weeks` from then on, so a restart or a room whose snapshot moved since cannot change it. The key
+   * carries the demo switch, which changes what counts. A row that exists is never written again.
+   */
+  function lastWeekRanks(start: number) {
+    const prevWeek = indexWeek(start - 1)
+    const key = `${prevWeek.year}-W${prevWeek.number}${env.demoCrew ? ':demo' : ''}`
+    const read = () =>
+      db.query('select tokens, demo from index_weeks where week = ?').get(key) as {
+        tokens: string
+        demo: number
+      } | null
+    let row = read()
+    if (!row) {
+      const prev = bagRooms(iso(prevWeek.start), iso(start))
+      db.run('insert into index_weeks (week, tokens, demo) values (?, ?, ?) on conflict (week) do nothing', [
+        key,
+        JSON.stringify(ranked(prev, INDEX_TOKENS).top.map((total) => total.token)),
+        prev.some((room) => room.demo) ? 1 : 0,
+      ])
+      row = read()!
+    }
+    const tokens = JSON.parse(row.tokens) as string[]
+    return { ranks: new Map(tokens.map((token, i) => [token, i + 1])), demo: row.demo === 1 }
+  }
 
   /**
    * `GET /explore/index` (no session): see `IndexResponse`. The answer is cached 5 minutes (never past the week's end);
-   * the previous week's ranks are kept until the current week ends, since that week can no longer change.
+   * the previous week's ranks are stored once per week (`lastWeekRanks`).
    */
   app.get('/explore/index', async (c) => {
     if (index && now() < index.until) return c.json(index.body)
     const week = indexWeek(now())
+    const lastWeek = lastWeekRanks(week.start)
     const rooms = bagRooms(iso(week.start), iso(week.end))
-    if (lastWeek?.start !== week.start) {
-      const prev = bagRooms(iso(week.start - WINDOW_MS), iso(week.start))
-      lastWeek = {
-        start: week.start,
-        ranks: new Map(ranked(prev, INDEX_TOKENS).top.map((row, i) => [row.token, i + 1])),
-        demo: prev.some((room) => room.demo),
-      }
-    }
     // ponytail: snapshots keep aggregates only, so `people` counts the profiles that joined the rooms (room_visits)
-    const { people } = db
+    // and were not a Ghost at their last join or privacy change
+    const { joined } = db
       .query(
-        'select count(distinct profile_id) as people from room_visits where room_id in (select value from json_each(?))',
+        `select count(distinct profile_id) as joined from room_visits
+         where last_preset != 'ghost' and room_id in (select value from json_each(?))`,
       )
-      .get(JSON.stringify(rooms.map((room) => room.id))) as { people: number }
+      .get(JSON.stringify(rooms.map((room) => room.id))) as { joined: number }
+    const people = joined >= MIN_PEOPLE ? joined : null
     const { top } = ranked(rooms, INDEX_TOKENS)
     const quotes = await metrics.quotes(top)
     const { ranks } = lastWeek
@@ -288,7 +314,7 @@ export function exploreRoutes({ db, env, now, metrics }: Deps) {
         holders,
         events,
         // a person in two rooms is two holders but one person, so the share is capped at 100
-        sharePct: people ? Math.min(100, Math.round((holders / people) * 1000) / 10) : 0,
+        sharePct: people && Math.min(100, Math.round((holders / people) * 1000) / 10),
         quote: quotes.find((q) => q.token === token) ?? null,
         prevRank,
         movement: prevRank === null ? 'new' : delta > 0 ? 'up' : delta < 0 ? 'down' : 'same',

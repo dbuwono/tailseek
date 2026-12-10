@@ -14,6 +14,8 @@ import { dirname } from 'node:path'
  * the lower profile ID first, with the read mark of each side. Each of the two profiles deletes the thread by cascade,
  * and the thread deletes its messages. A message is unique per thread, sender and the sender's client ID: the retry key.
  * Message IDs use `autoincrement`, so an ID freed by a delete is never given again.
+ * `index_weeks` keeps the top 25 mints of each past IRL Index week, written once at the first request after the
+ * week: one small row a week.
  */
 const SCHEMA = `
 create table if not exists profiles (
@@ -130,6 +132,11 @@ create table if not exists badges (
   badge_id text not null,
   earned_at text not null,
   primary key (profile_id, badge_id)
+);
+create table if not exists index_weeks (
+  week text primary key,
+  tokens text not null,
+  demo integer not null
 );
 create table if not exists dm_threads (
   id integer primary key,

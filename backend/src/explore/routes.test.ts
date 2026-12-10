@@ -8,6 +8,7 @@ import type {
 import { expect, test } from 'bun:test'
 
 import { createApp } from '../app'
+import type { Database } from 'bun:sqlite'
 import { loadEnv } from '../env'
 import { createCoinGecko } from '../metrics/coingecko'
 import { makeDeps } from '../test-deps'
@@ -57,14 +58,14 @@ const DAY = 86_400_000
 const bag = (...rows: [string, number][]) =>
   rows.map(([token, holders]) => ({ token, symbol: token.toUpperCase(), holders, avgHoldDays: null }))
 
-function setup(coingecko?: ReturnType<typeof pricing>['coingecko'], demoCrew = false) {
+function setup(coingecko?: ReturnType<typeof pricing>['coingecko'], demoCrew = false, db?: Database) {
   let clock = START
   const env = loadEnv({
     COINGECKO_API_KEY: 'k',
     PUBLIC_BASE_URL: 'https://api.tailseek.test',
     DEMO_CREW: demoCrew ? '1' : '0',
   })
-  const deps = makeDeps({ now: () => clock, coingecko, env })
+  const deps = makeDeps({ now: () => clock, coingecko, env, ...(db && { db }) })
   const app = createApp(deps)
   const snap = (
     sharedBag: object[],
@@ -82,16 +83,20 @@ function setup(coingecko?: ReturnType<typeof pricing>['coingecko'], demoCrew = f
     ])
     return id
   }
-  /** Records that the given profiles joined the room. */
-  const visit = (roomId: string, ...profiles: string[]) => {
-    for (const id of profiles) {
-      deps.db.run(`insert or ignore into profiles (id, address, created_at) values (?, ?, 'n')`, [id, `addr-${id}`])
-      deps.db.run(
-        `insert into room_visits (profile_id, room_id, first_joined_at, last_preset) values (?, ?, 'n', 'ghost')`,
-        [id, roomId],
-      )
+  /** Records that the given profiles joined the room with the preset. */
+  const joined =
+    (preset: 'ghost' | 'open') =>
+    (roomId: string, ...profiles: string[]) => {
+      for (const id of profiles) {
+        deps.db.run(`insert or ignore into profiles (id, address, created_at) values (?, ?, 'n')`, [id, `addr-${id}`])
+        deps.db.run(
+          `insert into room_visits (profile_id, room_id, first_joined_at, last_preset) values (?, ?, 'n', ?)`,
+          [id, roomId, preset],
+        )
+      }
     }
-  }
+  const visit = joined('open')
+  const ghostVisit = joined('ghost')
   const index = async () =>
     (
       await app.request('/explore/index', { headers: { 'x-forwarded-for': '3.3.3.3' } })
@@ -115,7 +120,18 @@ function setup(coingecko?: ReturnType<typeof pricing>['coingecko'], demoCrew = f
     const res = await app.request(`/explore/tokens/${mint}`, { headers: { 'x-forwarded-for': '3.3.3.3' } })
     return { status: res.status, body: (await res.json()) as TokenDetailResponse }
   }
-  return { snap, visit, get, trending, detail, index, page, db: deps.db, advance: (ms: number) => (clock += ms) }
+  return {
+    snap,
+    visit,
+    ghostVisit,
+    get,
+    trending,
+    detail,
+    index,
+    page,
+    db: deps.db,
+    advance: (ms: number) => (clock += ms),
+  }
 }
 
 test('counts the rooms and holders of the last 7 days of public rooms, with quotes', async () => {
@@ -173,7 +189,7 @@ test('no snapshot gives an empty list; a CoinGecko failure gives null quotes', a
   })
 })
 
-test('ties and the symbol of a token follow the snapshot order, not recordedAt', async () => {
+test('ties end on the mint, not the scan; the symbol of a token follows the snapshot order', async () => {
   const t = setup()
   const row = (token: string, symbol: string) => ({ token, symbol, holders: 1, avgHoldDays: null })
   // the first snapshot is the older one: it names `q` first and gives `a` its first symbol
@@ -182,9 +198,18 @@ test('ties and the symbol of a token follow the snapshot order, not recordedAt',
   const res = await t.get()
   expect(res.tokens.map((x) => [x.token, x.symbol])).toEqual([
     ['a', 'OLD'],
-    ['q', 'S'],
     ['p', 'S'],
+    ['q', 'S'],
   ])
+  // the same symbol and counts, scanned in either order: the mint decides
+  for (const order of [
+    ['zz', 'aa'],
+    ['aa', 'zz'],
+  ]) {
+    const ties = setup()
+    ties.snap(order.map((token) => row(token, 'SAME')))
+    expect((await ties.get()).tokens.map((x) => x.token)).toEqual(['aa', 'zz'])
+  }
 })
 
 test('the answer is cached for 5 minutes', async () => {
@@ -426,7 +451,7 @@ test('token rooms: a full walk from the detail gives every room once, newest (re
   expect(seen.map((room) => room.id)).toEqual(expected)
   expect(new Set(seen.map((room) => room.id)).size).toBe(45)
   // no cursor is the first page, the same as the detail
-  expect((await t.page(JUP)).body).toEqual({ rooms: first.rooms, nextCursor: first.nextCursor })
+  expect((await t.page(JUP)).body).toEqual({ rooms: first.rooms, nextCursor: first.nextCursor! })
   // a mint with no rooms gives an empty last page
   expect((await t.page('11111111111111111111111111111112')).body).toEqual({ rooms: [], nextCursor: null })
 })
@@ -485,8 +510,8 @@ test('index week: Sunday 23:59 and Monday 00:00 in UTC+7 fall in different ISO w
 })
 
 /** A setup whose clock is `ms` after Monday 00:00 (UTC+7) of week 51. */
-function weekSetup(ms: number, demoCrew = false) {
-  const t = setup(pricing().coingecko, demoCrew)
+function weekSetup(ms: number, demoCrew = false, db?: Database) {
+  const t = setup(pricing().coingecko, demoCrew, db)
   t.advance(MON_LOCAL + ms - START)
   return t
 }
@@ -521,6 +546,7 @@ test('index: ranks like top tokens, with movement up, down, same and new, people
   t.visit(one, ...Array.from({ length: 20 }, (_, i) => `p${i}`))
   t.visit(two, 'p0', 'p1', 'p2', 'q')
   t.visit(three, 'z')
+  t.ghostVisit(three, 'ghost')
   const res = await t.index()
   expect(res.totals).toEqual({ people: 22, events: 3 })
   expect(res.tokens.map((x) => [x.rank, x.token, x.events, x.holders, x.prevRank, x.movement, x.delta])).toEqual([
@@ -553,14 +579,14 @@ test('index: keeps 25 tokens, caps the share at 100 %, and an empty week has no 
   const room = t.snap(
     bag(...Array.from({ length: 30 }, (_, i): [string, number] => [`t${String(i).padStart(2, '0')}`, 3])),
   )
-  t.snap(bag(['t00', 3]))
-  t.visit(room, 'p')
+  t.snap(bag(['t00', 9]))
+  t.visit(room, ...Array.from({ length: 10 }, (_, i) => `p${i}`))
   const res = await t.index()
   expect(res.tokens).toHaveLength(25)
-  expect(res.tokens[0]!.sharePct).toBe(100)
+  expect(res.tokens.map((x) => x.sharePct).slice(0, 2)).toEqual([100, 30])
   const empty = await weekSetup(DAY).index()
   expect([empty.totals, empty.tokens, empty.newThisWeek, empty.mostHeldAt]).toEqual([
-    { people: 0, events: 0 },
+    { people: null, events: 0 },
     [],
     [],
     null,
@@ -569,21 +595,22 @@ test('index: keeps 25 tokens, caps the share at 100 %, and an empty week has no 
 
 test('index: a demo room counts only with the demo crew on, and then flags the answer', async () => {
   const off = weekSetup(DAY)
-  off.visit(off.snap(bag(['a', 3])), 'p')
-  off.visit(off.snap(bag(['a', 3], ['b', 3]), { demo: true }), 'p', 'd1', 'd2')
+  const ten = Array.from({ length: 10 }, (_, i) => `p${i}`)
+  off.visit(off.snap(bag(['a', 3])), ...ten)
+  off.visit(off.snap(bag(['a', 3], ['b', 3]), { demo: true }), 'p0', 'd1', 'd2')
   const plain = await off.index()
   expect([plain.totals, plain.tokens.map((x) => x.token), plain.mostHeldAt?.rooms.length, plain.demo]).toEqual([
-    { people: 1, events: 1 },
+    { people: 10, events: 1 },
     ['a'],
     1,
     undefined,
   ])
   const on = weekSetup(DAY, true)
-  on.visit(on.snap(bag(['a', 3]), { name: 'real' }), 'p')
-  on.visit(on.snap(bag(['a', 4], ['b', 3]), { demo: true, name: 'demo' }), 'p', 'd1', 'd2')
+  on.visit(on.snap(bag(['a', 3]), { name: 'real' }), ...ten)
+  on.visit(on.snap(bag(['a', 4], ['b', 3]), { demo: true, name: 'demo' }), 'p0', 'd1', 'd2')
   const demo = await on.index()
   expect([demo.totals, demo.tokens.map((x) => x.token), demo.demo]).toEqual([
-    { people: 3, events: 2 },
+    { people: 12, events: 2 },
     ['a', 'b'],
     true,
   ])
@@ -622,4 +649,53 @@ test('index: cached 5 minutes and never past the week; last week is kept until t
   expect(next.week.number).toBe(52)
   expect(next.tokens).toEqual([])
   expect(next.totals.events).toBe(0)
+})
+
+test('index: below 10 non-Ghost people, people and every share are null', async () => {
+  const t = weekSetup(DAY)
+  const room = t.snap(bag(['a', 3], ['b', 3]))
+  const other = t.snap(bag(['a', 3]))
+  // 9 people, one of them a Ghost in one room only, and 5 Ghosts who never count
+  t.visit(room, ...Array.from({ length: 8 }, (_, i) => `p${i}`))
+  t.ghostVisit(room, 'p8', 'g0', 'g1', 'g2', 'g3', 'g4')
+  t.visit(other, 'p8', 'p0')
+  const small = await t.index()
+  expect(small.totals).toEqual({ people: null, events: 2 })
+  expect(small.tokens.map((x) => [x.token, x.holders, x.sharePct])).toEqual([
+    ['a', 6, null],
+    ['b', 3, null],
+  ])
+  // the 10th person shows both, after the cache
+  t.visit(other, 'p9')
+  t.advance(5 * MINUTE + 1)
+  const ten = await t.index()
+  expect(ten.totals.people).toBe(10)
+  expect(ten.tokens.map((x) => x.sharePct)).toEqual([60, 30])
+})
+
+test('index: last week is stored once and survives a fresh app on the same database', async () => {
+  const t = weekSetup(DAY)
+  t.snap(bag(['a', 9]), { ageMs: 2 * DAY }) // last week: a #1
+  t.snap(bag(['b', 5]), { ageMs: 3 * DAY }) // last week: b #2
+  t.snap(bag(['b', 3], ['a', 3]))
+  const before = await t.index()
+  expect(before.tokens.map((x) => [x.token, x.prevRank])).toEqual([
+    ['a', 1],
+    ['b', 2],
+  ])
+  // a room that now lands in last week would make b #1 on a recompute
+  t.snap(bag(['b', 3]), { ageMs: 4 * DAY })
+  const restarted = weekSetup(DAY, false, t.db)
+  const after = await restarted.index()
+  expect(after.tokens.map((x) => [x.token, x.prevRank])).toEqual([
+    ['a', 1],
+    ['b', 2],
+  ])
+  expect(t.db.query('select week, tokens from index_weeks').all()).toEqual([{ week: '2026-W50', tokens: '["a","b"]' }])
+  // the demo switch keeps its own row
+  await weekSetup(DAY, true, t.db).index()
+  expect(t.db.query('select week, tokens from index_weeks order by week').all()).toEqual([
+    { week: '2026-W50', tokens: '["a","b"]' },
+    { week: '2026-W50:demo', tokens: '["b","a"]' },
+  ])
 })
