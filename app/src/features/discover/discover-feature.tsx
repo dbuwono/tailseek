@@ -9,7 +9,7 @@ import { useMapRooms, usePublishFix, useSharedFix } from '@/features/discover/da
 import { DiscoverMap } from '@/features/discover/ui/discover-map'
 import { NearestPeek } from '@/features/discover/ui/nearest-peek'
 import { PRESET_SHEET_HEIGHT, PresetSheet } from '@/features/discover/ui/preset-sheet'
-import { RoomSheet, SHEET_HEIGHT } from '@/features/discover/ui/room-sheet'
+import { RoomSheet, roomSheetHeight } from '@/features/discover/ui/room-sheet'
 import { UNKNOWN_ACCURACY_M } from '@/features/discover/util/fix-accuracy'
 import type { Bbox } from '@/features/discover/util/map-bbox'
 import { pickRoom } from '@/features/discover/util/pick-room'
@@ -130,7 +130,7 @@ export function DiscoverFeature() {
           recenter={recenter}
           rooms={list}
           selected={picked?.nearest ?? null}
-          sheetHeight={tabBarSpace + (joining ? PRESET_SHEET_HEIGHT : SHEET_HEIGHT)}
+          sheetHeight={tabBarSpace + (joining ? PRESET_SHEET_HEIGHT : roomSheetHeight(open))}
         />
       </View>
 

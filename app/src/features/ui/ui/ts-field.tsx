@@ -14,7 +14,7 @@ type TsFieldProps = TextInputProps & {
 
 /**
  * A text field: a small grey label, then a 52 dp white box with a hairline. Focus turns the hairline jade; an error
- * turns it red and shows the message below. It takes every TextInput prop.
+ * turns it red and shows the message below. It takes every TextInput prop; `multiline` grows the box from 104 dp.
  */
 export function TsField({ error, hint, label, onBlur, onFocus, ...input }: TsFieldProps) {
   const [focused, setFocused] = useState(false)
@@ -52,9 +52,11 @@ export function TsField({ error, hint, label, onBlur, onFocus, ...input }: TsFie
           borderRadius: 14,
           borderWidth: 1,
           boxShadow: TS_CARD_SHADOW,
-          height: 52,
+          height: input.multiline ? undefined : 52,
+          minHeight: input.multiline ? 104 : undefined,
           paddingHorizontal: 16,
-          paddingVertical: 0,
+          paddingVertical: input.multiline ? 14 : 0,
+          textAlignVertical: input.multiline ? 'top' : 'center',
         }}
         {...input}
       />
