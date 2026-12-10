@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { metLine, shortDate } from './met-line.ts'
+import { metLine, metShort, networkSections, shortDate } from './met-line.ts'
 
 const now = new Date(2026, 11, 20, 12)
 // Local noon, so the day is the same in every time zone the test runs in.
@@ -24,4 +24,64 @@ test('met line without a handshake or a date still reads', () => {
   assert.equal(metLine({ handshakes: [], metAt: at(2026, 5, 1) }, now), 'Met 1 Jun')
   assert.equal(metLine({ handshakes: [shake('Breakpoint', 'garbage')], metAt: 'garbage' }, now), 'Met at Breakpoint')
   assert.equal(metLine({ handshakes: [], metAt: 'garbage' }, now), 'Met')
+})
+
+test('short met line: the room and the date, the date alone, or "Met"', () => {
+  assert.equal(
+    metShort({ handshakes: [shake('Solana Jakarta', at(2026, 11, 12))], metAt: at(2026, 10, 1) }, now),
+    'Solana Jakarta · 12 Dec',
+  )
+  assert.equal(metShort({ handshakes: [], metAt: at(2026, 10, 1) }, now), '1 Nov')
+  assert.equal(metShort({ handshakes: [], metAt: 'nope' }, now), 'Met')
+})
+
+test('network sections: this week, this month, last month, earlier, in that order', () => {
+  const person = (id: string, when: string) => ({ handshakes: [], id, metAt: when })
+  const people = [
+    person('old', at(2026, 8, 14)),
+    person('week', at(2026, 11, 18)),
+    person('month', at(2026, 11, 2)),
+    person('last', at(2026, 10, 22)),
+    person('week2', at(2026, 11, 15)),
+    person('bad', 'nope'),
+  ]
+  assert.deepEqual(
+    networkSections(people, now).map((s) => [s.title, s.data.map((p) => p.id)]),
+    [
+      ['This week', ['week', 'week2']],
+      ['December', ['month']],
+      ['November', ['last']],
+      ['Earlier', ['old', 'bad']],
+    ],
+  )
+  assert.deepEqual(networkSections([], now), [])
+})
+
+test('network sections: the newest handshake decides, and January looks back to December', () => {
+  const jan = new Date(2027, 0, 20, 12)
+  const sections = networkSections(
+    [
+      { handshakes: [shake('A', at(2026, 11, 28))], metAt: at(2026, 5, 1) },
+      { handshakes: [], metAt: at(2026, 10, 30) },
+    ],
+    jan,
+  )
+  assert.deepEqual(
+    sections.map((s) => s.title),
+    ['December', 'Earlier'],
+  )
+})
+
+test('network sections: a time ahead of the clock is this week or this month, never before them', () => {
+  const sections = networkSections(
+    [
+      { handshakes: [], id: 'now', metAt: at(2026, 11, 19) },
+      { handshakes: [], id: 'next-month', metAt: at(2027, 0, 3) },
+    ],
+    now,
+  )
+  assert.deepEqual(
+    sections.map((s) => [s.title, s.data.map((p) => p.id)]),
+    [['This week', ['now', 'next-month']]],
+  )
 })

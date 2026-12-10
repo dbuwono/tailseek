@@ -1,50 +1,74 @@
-import type { TokenMetrics, TokenQuote } from '@tailseek/sdk'
-import { Image, View } from 'react-native'
+import type { Tier, TokenMetrics, TokenQuote } from '@tailseek/sdk'
+import { View } from 'react-native'
 
-import { PixelChip } from '@/features/pixel/ui/pixel-chip'
-import { quoteLabel, quoteTone } from '@/features/holdings/util/quote'
-import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { formatDrawdown } from '@/features/rooms/util/format-stat'
+import { holdingFacts, pnlLabel, pnlPct } from '@/features/holdings/util/holding-facts'
+import { TsChange } from '@/features/ui/ui/ts-change'
+import { TsPrice } from '@/features/ui/ui/ts-price'
+import { TsText } from '@/features/ui/ui/ts-text'
+import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
+import { TS } from '@/features/ui/util/ts-colors'
 
-type Fact = { label: string; tone?: 'gold' | 'green' | 'plain' }
+/** Diamond stands out in ice; the other tiers are quiet. */
+function TierTag({ tier }: { tier: Tier }) {
+  const diamond = tier === 'diamond'
+  return (
+    <View
+      style={{
+        backgroundColor: diamond ? TS.iceSoft : TS.fill,
+        borderRadius: 10,
+        height: 20,
+        justifyContent: 'center',
+        paddingHorizontal: 8,
+      }}
+    >
+      <TsText
+        className="font-inter-semibold"
+        style={{ color: diamond ? '#0B5E8A' : TS.text2, fontSize: 11, lineHeight: 14 }}
+      >
+        {tier[0].toUpperCase() + tier.slice(1)}
+      </TsText>
+    </View>
+  )
+}
 
 /**
- * One token of a card: its symbol, then its tier and the numbers behind it as chips. With a quote, the logo sits
- * before the symbol and the market price with its 24 h change after it.
+ * One token of a card as a list row: the logo, the symbol with its tier, and a grey line with the numbers behind it
+ * (days held, share of the bag, drawdown, dip buyer, never sold). At the right, the gain since entry as "PnL"; for a
+ * token with no entry price, the market price with its 24 h change. Never an amount. The parent gives the side
+ * padding and the hairlines.
  */
 export function Holding({ h, quote }: { h: Partial<TokenMetrics>; quote?: TokenQuote }) {
-  const price = quote ? quoteLabel(quote) : null
-  const facts = [
-    h.tier ? { label: h.tier.toUpperCase(), tone: 'gold' } : null,
-    h.holdDays != null ? { label: `${Math.round(h.holdDays)}d held` } : null,
-    h.portfolioPct != null ? { label: `${Math.round(h.portfolioPct)}% of bag` } : null,
-    h.drawdown != null ? { label: `${formatDrawdown(h.drawdown)} drawdown` } : null,
-    h.vsEntry != null ? { label: `${h.vsEntry.toFixed(1)}x entry` } : h.vsEntry === null ? { label: 'Airdrop' } : null,
-    h.dipBuyer ? { label: 'Dip buyer', tone: 'green' } : null,
-    h.neverSold ? { label: 'Never sold', tone: 'green' } : null,
-  ].filter((f): f is Fact => f !== null)
+  const facts = holdingFacts(h)
+  const pnl = pnlPct(h.vsEntry)
+  const named = !!(h.symbol || h.token)
+  if (!named && !h.tier && facts.length === 0) return null
   return (
-    <View className="gap-2">
-      {h.symbol || h.token ? (
-        <View className="flex-row items-center gap-2">
-          {quote?.imageUrl ? (
-            <Image
-              accessibilityIgnoresInvertColors
-              source={{ uri: quote.imageUrl }}
-              style={{ height: 16, width: 16 }}
-            />
+    <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 68, paddingVertical: 10 }}>
+      <TsTokenLogo size={40} uri={quote?.imageUrl} />
+      <View style={{ flex: 1 }}>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 5 }}>
+          {named ? (
+            <TsText numberOfLines={1} style={{ flexShrink: 1, fontSize: 17, lineHeight: 22 }} variant="rowTitle">
+              {h.symbol || 'Unknown token'}
+            </TsText>
           ) : null}
-          <PixelText numberOfLines={1} style={{ flex: 1 }}>
-            {h.symbol || 'Unknown token'}
-          </PixelText>
-          {quote && price ? <PixelChip label={price} tone={quoteTone(quote.change24hPct)} /> : null}
+          {h.tier ? <TierTag tier={h.tier} /> : null}
         </View>
-      ) : null}
-      {facts.length > 0 ? (
-        <View className="flex-row flex-wrap gap-2">
-          {facts.map((f) => (
-            <PixelChip key={f.label} label={f.label} tone={f.tone} />
-          ))}
+        {facts.length > 0 ? (
+          <TsText numberOfLines={2} style={{ marginTop: 2 }} variant="meta">
+            {facts.join(' · ')}
+          </TsText>
+        ) : null}
+      </View>
+      {pnl !== null ? (
+        <View accessibilityLabel={pnlLabel(pnl)} accessible style={{ alignItems: 'flex-end' }}>
+          <TsChange pct={pnl} />
+          <TsText variant="meta">PnL</TsText>
+        </View>
+      ) : quote?.priceUsd != null || quote?.change24hPct != null ? (
+        <View style={{ alignItems: 'flex-end' }}>
+          {quote.priceUsd != null ? <TsPrice usd={quote.priceUsd} /> : null}
+          {quote.change24hPct != null ? <TsChange pct={quote.change24hPct} /> : null}
         </View>
       ) : null}
     </View>

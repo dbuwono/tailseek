@@ -1,74 +1,104 @@
 import { useFocusEffect, useRouter } from 'expo-router'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { RefreshControl, SectionList, View } from 'react-native'
 
 import { useFeed } from '@/features/feed/data-access/use-feed'
-import { FeedCard } from '@/features/feed/ui/feed-card'
+import { FeedPost } from '@/features/feed/ui/feed-post'
 import { feedItems } from '@/features/feed/util/feed-line'
-import { feedSections } from '@/features/feed/util/feed-sections'
+import {
+  FEED_FILTERS,
+  type FeedFilter,
+  feedHeading,
+  feedSections,
+  filterFeed,
+  filterWantsMore,
+} from '@/features/feed/util/feed-sections'
 import { useNetwork } from '@/features/network/data-access/use-network'
-import { TaliIcon } from '@/features/pixel/ui/pixel-art'
-import { CoingeckoAttribution } from '@/features/pixel/ui/coingecko-attribution'
-import { NightSky } from '@/features/pixel/ui/night-sky'
-import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelHeader } from '@/features/pixel/ui/pixel-header'
-import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { PX } from '@/features/pixel/util/pixel-colors'
-import { GUTTER } from '@/features/pixel/util/pixel-layout'
-
-function Gap() {
-  return <View style={{ height: 8 }} />
-}
+import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
+import { TsChip } from '@/features/ui/ui/ts-chip'
+import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
+import { TsDivider } from '@/features/ui/ui/ts-divider'
+import { TsLargeTitle } from '@/features/ui/ui/ts-large-title'
+import { TsScreen } from '@/features/ui/ui/ts-screen'
+import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
+import { TsState } from '@/features/ui/ui/ts-state'
+import { TsText } from '@/features/ui/ui/ts-text'
+import { TS } from '@/features/ui/util/ts-colors'
 
 /**
- * The Feed tab: what the people in your network did, newest first, as cards under day labels. Pull down to refresh; it
- * loads more as you scroll.
+ * The Feed tab: what the people in your network did, newest first, as posts under day headings. The chips filter the
+ * posts by kind; the server has no filter, so a filter with few matches keeps loading pages until it has a screenful
+ * or the feed ends. Pull down to refresh; it loads more as you scroll.
  */
 export function FeedFeature() {
   const router = useRouter()
-  const { data, fetchNextPage, hasNextPage, isError, isFetching, isFetchingNextPage, refetch } = useFeed()
+  const tabBarSpace = useTabBarSpace()
+  const { data, fetchNextPage, hasNextPage, isError, isFetching, isFetchingNextPage, isFetchNextPageError, refetch } =
+    useFeed()
   const people = useNetwork().data?.people.length
   const [pulled, setPulled] = useState(false)
+  const [filter, setFilter] = useState<FeedFilter>(null)
   // A handshake or a closed room shows up when you come back to the tab. A load that already runs is left alone.
   useFocusEffect(
     useCallback(() => {
       void refetch({ cancelRefetch: false })
     }, [refetch]),
   )
-  const items = feedItems(data?.pages)
+  const all = feedItems(data?.pages)
+  const items = filterFeed(all, filter)
+  // A page that failed stops the chain, or it would retry without end; the Retry of the state starts it again.
+  const wantsMore = filterWantsMore(filter, items.length, hasNextPage) && !isFetchNextPageError
+  useEffect(() => {
+    if (wantsMore && !isFetching) void fetchNextPage()
+  }, [fetchNextPage, isFetching, wantsMore])
 
   return (
-    <NightSky>
-      <PixelHeader
-        subtitle={people === undefined ? undefined : `Your network · ${people} ${people === 1 ? 'person' : 'people'}`}
-        title="FEED"
-      />
-      <SectionList
-        ItemSeparatorComponent={Gap}
-        ListEmptyComponent={
-          <View accessibilityLiveRegion="polite" className="flex-1 items-center justify-center gap-4">
-            {data ? <TaliIcon size={96} /> : null}
-            <PixelText className="text-center" variant="small">
-              {data ? 'Meet people at a room. Their moves show up here.' : isError ? "Feed didn't load." : 'Loading…'}
-            </PixelText>
-            {data ? (
-              <PixelButton label="FIND A ROOM" onPress={() => router.navigate('/')} />
-            ) : isError ? (
-              <PixelButton label="RETRY" onPress={() => void refetch()} variant="secondary" />
-            ) : null}
+    <TsScreen bottom={false}>
+      <TsLargeTitle
+        style={{ paddingTop: 20 }}
+        subtitle={people === undefined ? null : `Your network · ${people} ${people === 1 ? 'person' : 'people'}`}
+        title="Feed"
+      >
+        {all.length > 0 ? (
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {FEED_FILTERS.map(({ kind, label }) => (
+              <TsChip active={filter === kind} key={label} label={label} onPress={() => setFilter(kind)} />
+            ))}
           </View>
+        ) : null}
+      </TsLargeTitle>
+      <SectionList
+        ItemSeparatorComponent={TsDivider}
+        ListEmptyComponent={
+          all.length > 0 ? (
+            wantsMore ? (
+              <TsState kind="loading" />
+            ) : hasNextPage ? (
+              <TsState kind="error" onRetry={() => void fetchNextPage()} text="Feed didn't load." />
+            ) : (
+              <TsState kind="empty" text="Nothing of this kind yet." />
+            )
+          ) : data ? (
+            <TsState
+              actionLabel="Find a room"
+              kind="empty"
+              onAction={() => router.navigate('/')}
+              text="Meet people at a room. Their moves show up here."
+              title="No moves yet"
+            />
+          ) : isError ? (
+            <TsState kind="error" onRetry={() => void refetch()} text="Feed didn't load." />
+          ) : (
+            <TsState kind="loading" />
+          )
         }
         ListFooterComponent={
-          <View className="items-center gap-3 pt-3">
-            {isFetchingNextPage ? (
-              <PixelText style={{ color: PX.dim }} variant="small">
-                Loading more…
-              </PixelText>
-            ) : null}
-            {items.some((item) => item.kind === 'holding') ? <CoingeckoAttribution /> : null}
+          <View style={{ alignItems: 'center', paddingTop: 8 }}>
+            {isFetchingNextPage ? <TsText variant="meta">Loading more…</TsText> : null}
+            {items.some((item) => item.kind === 'holding') ? <TsCoingeckoAttribution /> : null}
           </View>
         }
-        contentContainerStyle={{ flexGrow: 1, paddingBottom: 24, paddingHorizontal: GUTTER }}
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: tabBarSpace }}
         keyExtractor={(item) => item.id}
         onEndReached={() => {
           if (hasNextPage && !isFetching) void fetchNextPage()
@@ -76,28 +106,25 @@ export function FeedFeature() {
         onEndReachedThreshold={0.5}
         refreshControl={
           <RefreshControl
-            colors={[PX.amber, PX.magenta]}
+            colors={[TS.accent]}
             onRefresh={() => {
               setPulled(true)
               void refetch().finally(() => setPulled(false))
             }}
-            progressBackgroundColor={PX.panel}
+            progressBackgroundColor={TS.surface}
             refreshing={pulled}
-            tintColor={PX.amber}
+            tintColor={TS.accent}
           />
         }
-        renderItem={({ item }) => <FeedCard item={item} />}
-        renderSectionHeader={({ section }) => (
-          <View className="flex-row items-center gap-3" style={{ paddingBottom: 8, paddingTop: 16 }}>
-            <PixelText accessibilityRole="header" variant="label">
-              {section.title}
-            </PixelText>
-            <View style={{ backgroundColor: PX.edge, flex: 1, height: 2 }} />
-          </View>
-        )}
+        renderItem={({ item }) => <FeedPost item={item} />}
+        renderSectionFooter={() => <TsDivider />}
+        renderSectionHeader={({ section }) => {
+          const { primary, secondary } = feedHeading(section.title)
+          return <TsSectionHeader secondary={secondary} title={primary} />
+        }}
         sections={feedSections(items)}
         stickySectionHeadersEnabled={false}
       />
-    </NightSky>
+    </TsScreen>
   )
 }

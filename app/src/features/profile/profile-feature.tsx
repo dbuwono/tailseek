@@ -1,21 +1,33 @@
 import { useQuery } from '@tanstack/react-query'
-import { avatarSvg, type MeResponse, type Profile } from '@tailseek/sdk'
+import type { MeResponse, Profile } from '@tailseek/sdk'
 import { useRouter } from 'expo-router'
-import { useEffect } from 'react'
-import { Pressable, ScrollView, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { SvgXml } from 'react-native-svg'
+import { useEffect, useState } from 'react'
+import { ScrollView, View } from 'react-native'
+import Animated, { FadeIn } from 'react-native-reanimated'
 
 import { useSession } from '@/features/auth/data-access/session-provider'
+import { useMyCard } from '@/features/card/data-access/use-my-card'
+import { Badges } from '@/features/card/ui/card-details'
+import { MeShareCard, meLogoCount, meShareSummary } from '@/features/card/ui/me-share-card'
 import { MyCard } from '@/features/card/ui/my-card'
-import { NetworkPanel } from '@/features/network/ui/network-panel'
-import { NightSky } from '@/features/pixel/ui/night-sky'
-import { PixelIcon, VerifiedSeal } from '@/features/pixel/ui/pixel-art'
-import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
-import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { PX } from '@/features/pixel/util/pixel-colors'
+import { ShareSheet } from '@/features/card/ui/share-sheet'
+import { isEmptyCard } from '@/features/card/util/card-view'
+import { shareMessage } from '@/features/card/util/share-message'
+import { cardShareText } from '@/features/card/util/share-text'
 import { ellipsify } from '@/features/core/util/ellipsify'
+import { useNetwork } from '@/features/network/data-access/use-network'
+import { NetworkPanel } from '@/features/network/ui/network-panel'
+import { CoverButton, ProfileHeader } from '@/features/profile/ui/profile-header'
+import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
+import { TsButton } from '@/features/ui/ui/ts-button'
+import { TsCard } from '@/features/ui/ui/ts-card'
+import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
+import { TsIconExtra } from '@/features/ui/ui/ts-icon-extra'
+import { TsScreen } from '@/features/ui/ui/ts-screen'
+import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
+import { TsText } from '@/features/ui/ui/ts-text'
+import { tapLight } from '@/features/ui/util/haptics'
+import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 const PRESET_LINES: Record<Profile['preset'], string> = {
   ghost: 'Counted in totals only.',
@@ -23,11 +35,19 @@ const PRESET_LINES: Record<Profile['preset'], string> = {
   social: 'Tokens and tiers.',
 }
 
-/** The Me tab: who you are, what you share, your network and My card. Sign out and delete live in Settings, behind the gear. */
+const capital = (s: string) => s[0].toUpperCase() + s.slice(1)
+
+/**
+ * The Me tab: who you are, what you share, your card, your network and your badges. Share card sends the card as an
+ * image. Sign out and delete live in Settings, behind the gear.
+ */
 export function ProfileFeature() {
   const { authFetch, session, setSession } = useSession()
-  const insets = useSafeAreaInsets()
   const router = useRouter()
+  const tabBarSpace = useTabBarSpace()
+  const card = useMyCard()
+  const network = useNetwork().data
+  const [sharing, setSharing] = useState(false)
   // The server reads the Genesis Token and .skr name again on /me after an hour; this carries them into the session.
   const me = useQuery({
     enabled: !!session,
@@ -45,67 +65,105 @@ export function ProfileFeature() {
   if (!session) return null
   const { profile } = session
   const hidden = profile.hiddenTokens.length
+  const shown = card.data && !isEmptyCard(card.data) ? card.data : null
+  const people = network?.people
+  const handshakes = people?.reduce((n, p) => n + p.handshakes.length, 0) ?? 0
 
   return (
-    <NightSky>
-      <ScrollView
-        contentContainerClassName="gap-5 px-4"
-        contentContainerStyle={{ paddingBottom: 24, paddingTop: 24 }}
-        style={{ marginTop: insets.top }}
-      >
-        <View className="flex-row items-center gap-4">
-          <View
-            accessibilityLabel="Your avatar"
-            accessibilityRole="image"
-            accessible
-            style={{ filter: `drop-shadow(0 0 10px ${PX.orange}99)` }}
-          >
-            <SvgXml height={72} width={72} xml={avatarSvg(profile.address)} />
-          </View>
-          <View className="flex-1 gap-1">
-            <View className="flex-row items-center gap-2">
-              <PixelText numberOfLines={1} style={{ flexShrink: 1, fontSize: 20, lineHeight: 26 }}>
-                {profile.skrName ?? ellipsify(profile.address, 4)}
-              </PixelText>
-              {profile.verified ? <VerifiedSeal /> : null}
-            </View>
-            <PixelText variant="small">
-              {profile.skrName ? ellipsify(profile.address, 4) : profile.verified ? 'Seeker verified' : 'Not verified'}
-            </PixelText>
-          </View>
-          <Pressable
-            accessibilityLabel="Settings"
-            accessibilityRole="button"
-            hitSlop={12}
-            onPress={() => router.push('/me/settings')}
-            style={{ alignSelf: 'flex-start' }}
-          >
-            <PixelIcon color={PX.dim} name="gear" />
-          </Pressable>
-        </View>
+    <TsScreen bottom={false} top={false}>
+      <ScrollView contentContainerStyle={{ paddingBottom: tabBarSpace + 16 }}>
+        <ProfileHeader
+          address={profile.address}
+          aside={
+            shown && shown.holdings.length > 0 ? (
+              <TsButton
+                accessibilityLabel="Share my card"
+                label="Share card"
+                onPress={() => {
+                  tapLight()
+                  // The image shows the network size; until that has loaded, the share is the text.
+                  if (network) setSharing(true)
+                  else void shareMessage(cardShareText(shown))
+                }}
+                small
+              />
+            ) : null
+          }
+          avatarLabel="Your avatar"
+          name={profile.skrName ?? ellipsify(profile.address, 4)}
+          right={
+            <CoverButton accessibilityLabel="Settings" onPress={() => router.push('/me/settings')}>
+              <TsIconExtra name="gear" size={18} />
+            </CoverButton>
+          }
+          stats={
+            people
+              ? [
+                  { label: people.length === 1 ? 'Connection' : 'Connections', value: people.length },
+                  { label: handshakes === 1 ? 'Handshake' : 'Handshakes', value: handshakes },
+                ]
+              : []
+          }
+          subtitle={
+            profile.skrName ? ellipsify(profile.address, 4) : profile.verified ? 'Seeker verified' : 'Not verified'
+          }
+          verified={profile.verified}
+        />
 
-        <PixelPanel>
-          <View className="flex-row items-center gap-3 p-3">
-            <View className="flex-1 gap-1">
-              <PixelText variant="label">{`PRIVACY · ${profile.preset.toUpperCase()}`}</PixelText>
-              <PixelText variant="small">
-                {`${PRESET_LINES[profile.preset]} ${hidden === 0 ? 'No tokens hidden.' : `${hidden} ${hidden === 1 ? 'token' : 'tokens'} hidden.`}`}
-              </PixelText>
-            </View>
-            <PixelButton
-              accessibilityLabel="Edit privacy and tokens"
-              label="EDIT"
-              onPress={() => setSession({ ...session, pickerDone: false })}
-              size="sm"
-              variant="secondary"
-            />
+        <TsCard style={{ marginHorizontal: TS_GUTTER, marginTop: 20, paddingHorizontal: 14 }}>
+          <View
+            style={{
+              alignItems: 'center',
+              backgroundColor: TS.iceSoft,
+              borderRadius: 18,
+              height: 36,
+              justifyContent: 'center',
+              width: 36,
+            }}
+          >
+            <TsIconExtra color={TS.accent} name="eye" size={20} />
           </View>
-        </PixelPanel>
+          <View style={{ flex: 1 }}>
+            <TsText variant="rowTitle">{`Privacy · ${capital(profile.preset)}`}</TsText>
+            <TsText variant="meta">
+              {`${PRESET_LINES[profile.preset]} ${hidden === 0 ? 'No tokens hidden.' : `${hidden} ${hidden === 1 ? 'token' : 'tokens'} hidden.`}`}
+            </TsText>
+          </View>
+          <TsButton
+            accessibilityLabel="Edit privacy and tokens"
+            label="Edit"
+            onPress={() => setSession({ ...session, pickerDone: false })}
+            small
+            variant="secondary"
+          />
+        </TsCard>
+
+        <MyCard data={card.data} isError={card.isError} refetch={card.refetch} />
 
         <NetworkPanel />
 
-        <MyCard />
+        {shown && shown.badges.length > 0 ? (
+          <Animated.View entering={FadeIn.duration(220)}>
+            <TsSectionHeader title="Badges" />
+            <Badges badges={shown.badges} />
+          </Animated.View>
+        ) : null}
+
+        {shown ? (
+          <View style={{ paddingTop: 8 }}>
+            <TsCoingeckoAttribution />
+          </View>
+        ) : null}
       </ScrollView>
-    </NightSky>
+      {sharing && shown && people ? (
+        <ShareSheet
+          card={(onLogo) => <MeShareCard card={shown} connections={people.length} onLogo={onLogo} profile={profile} />}
+          fallbackText={cardShareText(shown)}
+          logoCount={meLogoCount(shown)}
+          onClose={() => setSharing(false)}
+          summary={meShareSummary(shown, profile, people.length)}
+        />
+      ) : null}
+    </TsScreen>
   )
 }

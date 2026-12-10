@@ -3,14 +3,15 @@ import { useWindowDimensions, View } from 'react-native'
 
 import { shareImage } from '@/features/card/data-access/share-image'
 import { SHARE_H, SHARE_W } from '@/features/card/ui/share-frame'
-import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelSheet } from '@/features/pixel/ui/pixel-sheet'
-import { GUTTER } from '@/features/pixel/util/pixel-layout'
+import { TsButton } from '@/features/ui/ui/ts-button'
+import { TsSheet } from '@/features/ui/ui/ts-sheet'
+import { tapLight } from '@/features/ui/util/haptics'
+import { TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 const LOGO_WAIT_MS = 3000
-/** What the sheet puts around the card: its edge and padding across, and its title, buttons and insets down. */
-const CHROME_W = 2 * GUTTER + 6 + 32
-const CHROME_H = 200
+/** What the sheet puts around the card: its padding across, and its grabber, title, buttons and insets down. */
+const CHROME_W = 2 * TS_GUTTER
+const CHROME_H = 220
 
 type ShareSheetProps = {
   /** The share card. It calls `onLogo` once for each of its `logoCount` remote logos, loaded or failed. */
@@ -24,8 +25,8 @@ type ShareSheetProps = {
 }
 
 /**
- * The share preview: the image as it will go out, scaled to fit, with SHARE and CANCEL. The card on screen is the view
- * that is captured. SHARE waits for the remote logos, at most 3 s.
+ * The share preview: the image as it will go out, scaled to fit, with Share and Cancel. The card on screen is the view
+ * that is captured. Share waits for the remote logos, at most 3 s.
  */
 export function ShareSheet({ card, fallbackText, logoCount, onClose, summary }: ShareSheetProps) {
   const ref = useRef<ComponentRef<typeof View>>(null)
@@ -42,31 +43,43 @@ export function ShareSheet({ card, fallbackText, logoCount, onClose, summary }: 
   const ready = timedOut || settled >= logoCount
 
   const share = async () => {
+    tapLight()
     setSharing(true)
     await shareImage(ref, fallbackText)
     onClose()
   }
 
   return (
-    <PixelSheet closeDisabled={sharing} modal onClose={onClose} title="SHARE">
-      <View style={{ alignSelf: 'center', height: SHARE_H * scale, width: SHARE_W * scale }}>
+    <TsSheet closeDisabled={sharing} modal onClose={onClose} title="Share">
+      {/* The round corners belong to the preview only: the captured view inside stays a plain 4:5 rectangle. */}
+      <View
+        style={{
+          alignSelf: 'center',
+          borderRadius: 20 * scale,
+          height: SHARE_H * scale,
+          overflow: 'hidden',
+          width: SHARE_W * scale,
+        }}
+      >
         <View style={{ height: SHARE_H, transform: [{ scale }], transformOrigin: 'top left', width: SHARE_W }}>
           <View accessibilityLabel={summary} accessibilityRole="image" accessible collapsable={false} ref={ref}>
             {card(onLogo)}
           </View>
         </View>
       </View>
-      <View className="flex-row gap-3">
-        <PixelButton disabled={sharing} fill label="CANCEL" onPress={onClose} variant="secondary" />
-        <PixelButton
-          accessibilityLabel={ready ? 'Share the image' : 'Preparing the image'}
-          disabled={!ready}
-          fill
-          label={ready ? 'SHARE' : 'PREPARING…'}
-          loading={sharing}
-          onPress={() => void share()}
-        />
+      <View style={{ flexDirection: 'row', gap: 12 }}>
+        <View style={{ flex: 1 }}>
+          <TsButton disabled={sharing} label="Cancel" onPress={onClose} variant="secondary" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <TsButton
+            accessibilityLabel={ready ? 'Share the image' : 'Preparing the image'}
+            disabled={!ready || sharing}
+            label={sharing ? 'Sharing…' : ready ? 'Share' : 'Preparing…'}
+            onPress={() => void share()}
+          />
+        </View>
       </View>
-    </PixelSheet>
+    </TsSheet>
   )
 }

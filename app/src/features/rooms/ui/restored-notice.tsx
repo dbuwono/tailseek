@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect } from 'react'
 
-import { PixelToastOverlay } from '@/features/pixel/ui/pixel-toast-overlay'
+import { TsToast } from '@/features/ui/ui/ts-toast'
 
 const SHOW_MS = 4000
 const TOP = 8
@@ -17,5 +17,5 @@ export function RestoredNotice() {
     return () => clearTimeout(timer)
   }, [router, shown])
   if (!shown) return null
-  return <PixelToastOverlay text="No longer in this room." title="ROOM" top={TOP} />
+  return <TsToast text="No longer in this room." title="Room" top={TOP} />
 }

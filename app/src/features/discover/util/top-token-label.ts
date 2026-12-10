@@ -8,11 +8,12 @@ export function eventsLabel(events: number): string {
 }
 
 /**
- * What a screen reader says for one row: "JUP, held at 5 events, $1.23, up 3.2% in 24 hours". A part CoinGecko does
- * not know is left out. The change follows the chip: one decimal, and "no change" when it rounds to zero.
+ * What a screen reader says for one row: "JUP, held at 5 events, $1.23, up 3.2% in 24 hours". Zero events (a trending token no
+ * room holds) and a part CoinGecko does not know are left out. The change follows the chip: one decimal, and "no change" when it rounds to zero.
  */
 export function topTokenLabel({ events, quote, symbol }: Pick<TopToken, 'events' | 'quote' | 'symbol'>): string {
-  const parts = [symbol || 'Unknown token', `held at ${eventsLabel(events)}`]
+  const parts = [symbol || 'Unknown token']
+  if (events > 0) parts.push(`held at ${eventsLabel(events)}`)
   if (quote?.priceUsd != null) parts.push(formatPrice(quote.priceUsd))
   if (quote?.change24hPct != null) {
     const r = Math.round(quote.change24hPct * 10) / 10

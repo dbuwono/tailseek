@@ -1,70 +1,84 @@
 import type { VisibleMember } from '@tailseek/sdk'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { View } from 'react-native'
+import { Pressable, View } from 'react-native'
 
-import { useSession } from '@/features/auth/data-access/session-provider'
 import { ApiError } from '@/features/auth/data-access/api-fetch'
+import { useSession } from '@/features/auth/data-access/session-provider'
 import { useMyHoldings } from '@/features/auth/data-access/use-my-holdings'
-import { PixelAvatar } from '@/features/pixel/ui/pixel-avatar'
-import { CoingeckoAttribution } from '@/features/pixel/ui/coingecko-attribution'
-import { VerifiedSeal } from '@/features/pixel/ui/pixel-art'
-import { PixelChip } from '@/features/pixel/ui/pixel-chip'
-import { PixelSheet } from '@/features/pixel/ui/pixel-sheet'
-import { PixelText } from '@/features/pixel/ui/pixel-text'
-import type { RoomWaves } from '@/features/rooms/data-access/use-room-waves'
-import { HandshakeAction } from '@/features/rooms/ui/handshake-action'
-import { MeetingDetails } from '@/features/rooms/ui/meeting-details'
-import { waveErrorMessage } from '@/features/rooms/util/waves'
-import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { memberName } from '@/features/rooms/util/member-name'
-import { sharedTokens } from '@/features/rooms/util/shared-tokens'
-import { SafetyActions } from '@/features/safety/ui/safety-actions'
 import { Holding } from '@/features/holdings/ui/holding'
 import { SharedTokens } from '@/features/holdings/ui/shared-tokens'
 import { useOpenProfile } from '@/features/network/data-access/use-open-profile'
-import { PixelLink } from '@/features/pixel/ui/pixel-link'
+import type { RoomWaves } from '@/features/rooms/data-access/use-room-waves'
+import { HandshakeAction } from '@/features/rooms/ui/handshake-action'
+import { MeetingDetails } from '@/features/rooms/ui/meeting-details'
+import { presetLine } from '@/features/rooms/util/member-line'
+import { memberName } from '@/features/rooms/util/member-name'
+import { sharedTokens } from '@/features/rooms/util/shared-tokens'
+import { waveErrorMessage } from '@/features/rooms/util/waves'
+import { SafetyActions } from '@/features/safety/ui/safety-actions'
+import { TsAvatar } from '@/features/ui/ui/ts-avatar'
+import { TsButton } from '@/features/ui/ui/ts-button'
+import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
+import { TsIcon } from '@/features/ui/ui/ts-icon'
+import { TsSeal } from '@/features/ui/ui/ts-seal'
+import { TsSheet } from '@/features/ui/ui/ts-sheet'
+import { TsTag } from '@/features/ui/ui/ts-tag'
+import { TsText } from '@/features/ui/ui/ts-text'
+import { tapLight } from '@/features/ui/util/haptics'
+import { TS } from '@/features/ui/util/ts-colors'
 
 type Props = {
+  address: string
   cached: VisibleMember | undefined
   onClose: () => void
   roomId: string
-  address: string
+  roomName: string
   waves: RoomWaves
 }
 
-/** The wave controls of one member: WAVE, waiting, WAVE BACK, or the meeting details once accepted. */
-function WaveSection({ address, waves }: { address: string; waves: RoomWaves }) {
+type WaveProps = { address: string; roomName: string; waves: RoomWaves }
+
+/** The wave controls of one member: Wave, waiting, Wave back, or the meeting details once accepted. */
+function WaveSection({ address, roomName, waves }: WaveProps) {
   const { preset } = useSession().session?.profile ?? {}
   const { wave } = waves
   const state = waves.stateOf(address)
-  if (preset === 'ghost') return <PixelText variant="small">Switch to Social to wave.</PixelText>
+  if (preset === 'ghost') return <TsText variant="meta">Switch to Social to wave.</TsText>
   const failed = wave.isError && wave.variables === address
+  const waving = wave.isPending && wave.variables === address
   const code = wave.error instanceof ApiError ? wave.error.code : undefined
   return (
-    <View className="gap-2">
+    <View style={{ gap: 8 }}>
       {state.kind === 'accepted' ? (
         <MeetingDetails contact={state.contact}>
-          <HandshakeAction name={memberName(state.contact)} waveId={state.waveId} />
+          <HandshakeAction name={memberName(state.contact)} roomName={roomName} waveId={state.waveId} />
         </MeetingDetails>
       ) : null}
-      {state.kind === 'waiting' ? <PixelButton disabled label="WAVED · WAITING" variant="secondary" /> : null}
+      {state.kind === 'waiting' ? <TsButton disabled label="Waved · waiting" variant="secondary" /> : null}
       {state.kind === 'none' || state.kind === 'incoming' ? (
-        <PixelButton
-          label={state.kind === 'incoming' ? 'WAVE BACK' : 'WAVE'}
-          loading={wave.isPending}
-          onPress={() => wave.mutate(address)}
+        <TsButton
+          disabled={waving}
+          label={waving ? 'Waving…' : state.kind === 'incoming' ? 'Wave back' : 'Wave'}
+          onPress={() => {
+            tapLight()
+            wave.mutate(address)
+          }}
         />
       ) : null}
       <View accessibilityLiveRegion="polite">
-        {failed ? <PixelText variant="small">{waveErrorMessage(code)}</PixelText> : null}
+        {failed ? (
+          <TsText className="text-center" style={{ color: TS.down }} variant="meta">
+            {waveErrorMessage(code)}
+          </TsText>
+        ) : null}
       </View>
     </View>
   )
 }
 
-/** The card of one member: the cached card first, then what the server answers. WAVE comes below the holdings. */
-export function MemberCard({ address, cached, onClose, roomId, waves }: Props) {
+/** The card of one member: the cached card first, then what the server answers. Wave comes below the holdings. */
+export function MemberCard({ address, cached, onClose, roomId, roomName, waves }: Props) {
   const { authFetch, session } = useSession()
   const openProfile = useOpenProfile()
   // Nothing shows while your tokens load, or with no match.
@@ -81,40 +95,75 @@ export function MemberCard({ address, cached, onClose, roomId, waves }: Props) {
   const [reporting, setReporting] = useState(false)
   const name = met.kind === 'accepted' ? memberName(met.contact) : m ? memberName(m) : 'Member'
   return (
-    <PixelSheet
-      leading={m ? <PixelAvatar seed={m.address} size={48} /> : undefined}
+    <TsSheet
+      leading={m ? <TsAvatar address={m.address} demo={m.demo} size={48} /> : undefined}
       modal
       onClose={onClose}
+      subtitle={m ? presetLine(m.preset) : undefined}
       title={name}
-      titleAfter={m?.verified ? <VerifiedSeal /> : undefined}
-      titleIsName
+      titleAfter={
+        m?.verified || m?.demo ? (
+          <>
+            {m.verified ? <TsSeal size={16} /> : null}
+            {m.demo ? <TsTag label="DEMO" tone="outline" /> : null}
+          </>
+        ) : undefined
+      }
     >
-      {gone ? <PixelText variant="small">Member no longer visible.</PixelText> : null}
+      {gone ? <TsText variant="meta">Member no longer visible.</TsText> : null}
       {m ? (
         <>
-          <View className="flex-row items-center justify-between gap-2">
-            <PixelChip label={m.preset.toUpperCase()} tone="violet" />
-            {address === session?.address ? null : (
-              <PixelLink
-                accessibilityRole="button"
-                label="View profile"
-                onPress={() => {
-                  onClose()
-                  openProfile(address)
-                }}
-              />
-            )}
-          </View>
+          {m.meetPoint || address !== session?.address ? (
+            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6, minHeight: 20 }}>
+              {m.meetPoint ? <TsIcon color={TS.text2} name="explore" size={16} /> : null}
+              <TsText className="text-ts-text-2" numberOfLines={2} style={{ flex: 1, fontSize: 14, lineHeight: 20 }}>
+                {m.meetPoint ? `Meet point: ${m.meetPoint}` : ''}
+              </TsText>
+              {address === session?.address ? null : (
+                <Pressable
+                  accessibilityLabel="View profile"
+                  accessibilityRole="button"
+                  hitSlop={12}
+                  onPress={() => {
+                    onClose()
+                    openProfile(address)
+                  }}
+                  style={({ pressed }) => ({ alignItems: 'center', flexDirection: 'row', opacity: pressed ? 0.6 : 1 })}
+                >
+                  <TsText className="font-inter-medium" style={{ color: TS.accent, fontSize: 14, lineHeight: 20 }}>
+                    View profile
+                  </TsText>
+                  <TsIcon color={TS.accent} name="chevron" size={14} strokeWidth={2} />
+                </Pressable>
+              )}
+            </View>
+          ) : null}
           <SharedTokens symbols={mine ? sharedTokens(mine, m.holdings) : []} />
-          {m.meetPoint ? <PixelText variant="small">{`Meet point: ${m.meetPoint}`}</PixelText> : null}
-          {m.holdings.map((h, i) => (
-            <Holding h={h} key={h.token ?? i} />
-          ))}
-          {m.holdings.length > 0 ? <CoingeckoAttribution /> : null}
-          {reporting ? null : <WaveSection address={address} waves={waves} />}
+          {m.holdings.length > 0 ? (
+            <View>
+              <TsText style={{ fontSize: 17, lineHeight: 22 }} variant="rowTitle">
+                Holdings
+              </TsText>
+              {/* `Holding` is a bare row: the hairline between rows comes from here, the side padding from the sheet. */}
+              {m.holdings.map((h, i) => (
+                <View
+                  key={h.token ?? i}
+                  style={{
+                    borderBottomColor: TS.line,
+                    borderBottomWidth: i === m.holdings.length - 1 ? 0 : 1,
+                    paddingVertical: 12,
+                  }}
+                >
+                  <Holding h={h} />
+                </View>
+              ))}
+              <TsCoingeckoAttribution />
+            </View>
+          ) : null}
+          {reporting ? null : <WaveSection address={address} roomName={roomName} waves={waves} />}
           <SafetyActions address={address} name={name} onBlocked={onClose} onOpen={setReporting} roomId={roomId} />
         </>
       ) : null}
-    </PixelSheet>
+    </TsSheet>
   )
 }

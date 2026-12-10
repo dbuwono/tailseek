@@ -1,117 +1,207 @@
-import { avatarSvg, type NetworkHandshake, type ProfileView } from '@tailseek/sdk'
+import type { NetworkHandshake, ProfileView } from '@tailseek/sdk'
 import * as Linking from 'expo-linking'
 import { useLocalSearchParams } from 'expo-router'
-import type { ReactNode } from 'react'
+import { useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
-import { SvgXml } from 'react-native-svg'
+import Animated, { FadeIn } from 'react-native-reanimated'
 
 import { ApiError } from '@/features/auth/data-access/api-fetch'
 import { Badges, NarrativeDna } from '@/features/card/ui/card-details'
 import { useBackOrHome } from '@/features/core/data-access/use-back-or-home'
 import { ellipsify } from '@/features/core/util/ellipsify'
 import { Holding } from '@/features/holdings/ui/holding'
-import { SharedTokens } from '@/features/holdings/ui/shared-tokens'
 import { symbolsOf } from '@/features/holdings/util/quote'
 import { useOpenRecap } from '@/features/network/data-access/use-open-profile'
 import { useProfile } from '@/features/network/data-access/use-profile'
 import { shortDate } from '@/features/network/util/met-line'
-import { CoingeckoAttribution } from '@/features/pixel/ui/coingecko-attribution'
-import { NightSky } from '@/features/pixel/ui/night-sky'
-import { VerifiedSeal } from '@/features/pixel/ui/pixel-art'
-import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelHeader } from '@/features/pixel/ui/pixel-header'
-import { PixelLink } from '@/features/pixel/ui/pixel-link'
-import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
-import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { PX } from '@/features/pixel/util/pixel-colors'
+import { CoverButton, ProfileHeader } from '@/features/profile/ui/profile-header'
+import { sharedTokensLabel } from '@/features/rooms/util/shared-tokens'
+import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
+import { TsCard } from '@/features/ui/ui/ts-card'
+import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
+import { TsDivider } from '@/features/ui/ui/ts-divider'
+import { TsHeader } from '@/features/ui/ui/ts-header'
+import { TsIcon } from '@/features/ui/ui/ts-icon'
+import { TsIconExtra } from '@/features/ui/ui/ts-icon-extra'
+import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
+import { TsRow } from '@/features/ui/ui/ts-row'
+import { TsScreen } from '@/features/ui/ui/ts-screen'
+import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
+import { TsState } from '@/features/ui/ui/ts-state'
+import { TsText } from '@/features/ui/ui/ts-text'
+import { TsTextTabs } from '@/features/ui/ui/ts-text-tabs'
+import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
+import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-/** "Solana Jakarta · 12 Dec"; the room name alone when the time does not parse. */
-const roomLine = (roomName: string, at: string) => [roomName, shortDate(at)].filter(Boolean).join(' · ')
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-function Section({ children }: { children: ReactNode }) {
+type Tab = 'card' | 'events' | 'handshakes'
+
+/** The width kept for the Explorer link at the right of a handshake row. */
+const EXPLORER_W = 64
+
+/** A grey line for a tab with nothing in it. */
+function Nothing({ text }: { text: string }) {
   return (
-    <PixelPanel>
-      <View className="gap-3 p-3">{children}</View>
-    </PixelPanel>
+    <TsText className="text-ts-text-2" style={{ paddingHorizontal: TS_GUTTER, paddingTop: 20 }}>
+      {text}
+    </TsText>
   )
 }
 
-/** The room and date of an event or a handshake, underlined like a link. A tap opens the recap of the room. */
-function RoomLink({ line, roomId }: { line: string; roomId: string }) {
+/** The tokens you both hold, as the one embedded card of the page: their logos, their symbols and the count. */
+function YouBothHold({ profile }: { profile: ProfileView }) {
+  const { card, quotes, sharedTokens } = profile
+  const symbols = symbolsOf(sharedTokens, card?.holdings ?? [], quotes)
+  if (symbols.length === 0) return null
+  const label = sharedTokensLabel(symbols)
+  const logos = sharedTokens.map((mint) => quotes.find((q) => q.token === mint)?.imageUrl).slice(0, 3)
+  return (
+    <TsCard
+      accessibilityLabel={label}
+      accessible
+      style={{ marginHorizontal: TS_GUTTER, marginTop: 16, paddingHorizontal: 14 }}
+    >
+      <View style={{ flexDirection: 'row' }}>
+        {logos.map((uri, i) => (
+          <View
+            key={i}
+            style={{ borderColor: TS.surface, borderRadius: 20, borderWidth: 2, marginLeft: i === 0 ? 0 : -10 }}
+          >
+            <TsTokenLogo size={32} uri={uri} />
+          </View>
+        ))}
+      </View>
+      <View style={{ flex: 1 }}>
+        <TsText variant="label">You both hold</TsText>
+        <TsText numberOfLines={1} style={{ marginTop: 2 }} variant="rowTitle">
+          {label.slice('You both hold '.length)}
+        </TsText>
+      </View>
+      <TsText variant="meta">{count(symbols.length, 'token', 'tokens')}</TsText>
+    </TsCard>
+  )
+}
+
+/** The card as the person shows it now: holdings, Narrative DNA and badges. */
+function CardTab({ profile }: { profile: ProfileView }) {
+  const { card, quotes } = profile
+  if (!card || card.holdings.length + card.narrativeDna.length + card.badges.length === 0)
+    return <Nothing text="Nothing on the card yet." />
+  return (
+    <>
+      <View style={{ paddingHorizontal: TS_GUTTER }}>
+        {card.holdings.map((h, i) => (
+          <View key={h.token ?? i}>
+            {i > 0 ? <TsDivider /> : null}
+            <Holding h={h} quote={h.token ? quotes.find((q) => q.token === h.token) : undefined} />
+          </View>
+        ))}
+      </View>
+      <NarrativeDna slices={card.narrativeDna} />
+      {card.badges.length > 0 ? (
+        <>
+          <TsSectionHeader title="Badges" />
+          <Badges badges={card.badges} />
+        </>
+      ) : null}
+      {card.holdings.length > 0 ? (
+        <View style={{ paddingTop: 8 }}>
+          <TsCoingeckoAttribution />
+        </View>
+      ) : null}
+    </>
+  )
+}
+
+/** One room of an event or a handshake: its poster, name and date. A tap opens the recap of the room. */
+function RoomRow({
+  explorer,
+  last,
+  room,
+}: {
+  explorer?: string | null
+  last: boolean
+  room: Pick<NetworkHandshake, 'at' | 'roomId' | 'roomName'>
+}) {
   const openRecap = useOpenRecap()
   return (
-    <Pressable
-      accessibilityHint="Opens the recap"
-      accessibilityLabel={line}
-      accessibilityRole="button"
-      onPress={() => openRecap(roomId)}
-      style={{ flex: 1, justifyContent: 'center', minHeight: 44 }}
-    >
-      <PixelText numberOfLines={1} style={{ textDecorationLine: 'underline' }} variant="small">
-        {line}
-      </PixelText>
-    </Pressable>
-  )
-}
-
-/** One handshake with you: where and when, opening the recap. With your memo signature, a link opens the transaction. */
-function HandshakeRow({ h }: { h: NetworkHandshake }) {
-  return (
-    <View className="flex-row items-center gap-3">
-      <RoomLink line={roomLine(h.roomName, h.at)} roomId={h.roomId} />
-      {h.signature ? (
-        <PixelLink
-          color={PX.gold}
-          label="View on explorer"
-          onPress={() => void Linking.openURL(`https://explorer.solana.com/tx/${h.signature}?cluster=devnet`)}
-        />
+    <View>
+      <TsRow
+        accessibilityHint="Opens the recap"
+        chevron={!explorer}
+        last={last}
+        leading={<TsRoomPoster name={room.roomName} roomId={room.roomId} size={44} />}
+        onPress={() => openRecap(room.roomId)}
+        subtitle={shortDate(room.at)}
+        title={room.roomName}
+        // Room for the link, which lies over the row as its sibling: inside the row a screen reader could not reach it.
+        trailing={explorer ? <View style={{ width: EXPLORER_W }} /> : null}
+      />
+      {explorer ? (
+        <Pressable
+          accessibilityLabel="View on explorer"
+          accessibilityRole="link"
+          onPress={() => void Linking.openURL(`https://explorer.solana.com/tx/${explorer}?cluster=devnet`)}
+          style={({ pressed }) => ({
+            alignItems: 'flex-end',
+            bottom: 0,
+            justifyContent: 'center',
+            minHeight: 44,
+            opacity: pressed ? 0.7 : 1,
+            position: 'absolute',
+            right: TS_GUTTER,
+            top: 0,
+            width: EXPLORER_W,
+          })}
+        >
+          <TsText className="font-inter-medium" style={{ color: TS.accent, fontSize: 14, lineHeight: 20 }}>
+            Explorer
+          </TsText>
+        </Pressable>
       ) : null}
     </View>
   )
 }
 
-/** What only your network sees: the tokens you both hold, the card, the events and your handshakes. */
+/** What only your network sees: the tokens you both hold, then the card, the events and your handshakes as tabs. */
 function NetworkSections({ profile }: { profile: ProfileView }) {
-  const { card, events, handshakes, quotes, sharedTokens } = profile
-  const shared = symbolsOf(sharedTokens, card?.holdings ?? [], quotes)
-  const quoteOf = new Map(quotes.map((q) => [q.token, q]))
-  const hasCard = !!card && card.holdings.length + card.narrativeDna.length + card.badges.length > 0
+  const { events, handshakes } = profile
+  const [tab, setTab] = useState<Tab>('card')
   return (
     <>
-      {shared.length > 0 ? (
-        <Section>
-          <SharedTokens symbols={shared} />
-        </Section>
-      ) : null}
-      {hasCard ? (
-        <Section>
-          <PixelText variant="label">CARD</PixelText>
-          {card.holdings.map((h, i) => (
-            <Holding h={h} key={h.token ?? i} quote={h.token ? quoteOf.get(h.token) : undefined} />
-          ))}
-          <NarrativeDna slices={card.narrativeDna} />
-          <Badges badges={card.badges} />
-          {card.holdings.length > 0 ? <CoingeckoAttribution /> : null}
-        </Section>
-      ) : null}
-      {events.length > 0 ? (
-        <Section>
-          <PixelText variant="label">EVENTS</PixelText>
-          {events.map((e) => (
-            <View className="flex-row" key={e.roomId}>
-              <RoomLink line={roomLine(e.roomName, e.at)} roomId={e.roomId} />
-            </View>
-          ))}
-        </Section>
-      ) : null}
-      {handshakes.length > 0 ? (
-        <Section>
-          <PixelText variant="label">YOUR HANDSHAKES</PixelText>
-          {handshakes.map((h, i) => (
-            <HandshakeRow h={h} key={i} />
-          ))}
-        </Section>
-      ) : null}
+      <YouBothHold profile={profile} />
+      <View style={{ marginTop: 12 }}>
+        <TsTextTabs
+          accessibilityLabel="Profile sections"
+          onChange={setTab}
+          options={[
+            { label: 'Card', value: 'card' },
+            { label: `Events ${events.length}`, value: 'events' },
+            { label: `Handshakes ${handshakes.length}`, value: 'handshakes' },
+          ]}
+          value={tab}
+        />
+      </View>
+      <Animated.View entering={FadeIn.duration(180)} key={tab}>
+        {tab === 'card' ? <CardTab profile={profile} /> : null}
+        {tab === 'events' ? (
+          events.length > 0 ? (
+            events.map((e, i) => <RoomRow key={e.roomId} last={i === events.length - 1} room={e} />)
+          ) : (
+            <Nothing text="No public events yet." />
+          )
+        ) : null}
+        {tab === 'handshakes' ? (
+          handshakes.length > 0 ? (
+            handshakes.map((h, i) => (
+              <RoomRow explorer={h.signature} key={i} last={i === handshakes.length - 1} room={h} />
+            ))
+          ) : (
+            <Nothing text="No handshakes with you yet." />
+          )
+        ) : null}
+      </Animated.View>
     </>
   )
 }
@@ -120,50 +210,92 @@ function NetworkSections({ profile }: { profile: ProfileView }) {
 export function PersonProfileFeature() {
   const { address } = useLocalSearchParams<{ address: string }>()
   const back = useBackOrHome()
+  const tabBarSpace = useTabBarSpace()
   const { data, error, refetch } = useProfile(address)
   const missing = error instanceof ApiError && error.code === 'not_found'
   const profile = missing ? undefined : data
-  const name = profile ? (profile.skrName ?? ellipsify(profile.address, 4)) : ''
 
-  return (
-    <NightSky>
-      <PixelHeader onBack={back} title="PROFILE" />
-      <ScrollView contentContainerClassName="gap-5 px-4" contentContainerStyle={{ paddingBottom: 24 }}>
-        {profile ? (
-          <>
-            <View className="flex-row items-center gap-4">
-              <View accessibilityLabel={`Avatar of ${name}`} accessibilityRole="image" accessible>
-                <SvgXml height={64} width={64} xml={avatarSvg(profile.address)} />
-              </View>
-              <View className="flex-1 gap-1">
-                <View className="flex-row items-center gap-2">
-                  <PixelText numberOfLines={1} style={{ flexShrink: 1, fontSize: 20, lineHeight: 26 }}>
-                    {name}
-                  </PixelText>
-                  {profile.verified ? <VerifiedSeal /> : null}
-                </View>
-                <PixelText variant="small">
-                  {`${profile.connections} ${profile.connections === 1 ? 'connection' : 'connections'}`}
-                </PixelText>
-              </View>
-            </View>
-            {profile.inNetwork ? (
-              <NetworkSections profile={profile} />
-            ) : (
-              <PixelText variant="small">Shake hands to see more.</PixelText>
-            )}
-          </>
+  if (!profile) {
+    return (
+      <TsScreen>
+        <TsHeader onBack={back} title="Profile" />
+        {missing ? (
+          <TsState kind="empty" text="Profile not found." />
+        ) : error ? (
+          <TsState kind="error" onRetry={() => void refetch()} text="Profile didn't load." />
         ) : (
-          <View accessibilityLiveRegion="polite" className="gap-3">
-            <PixelText variant="small">
-              {missing ? 'Profile not found.' : error ? "Profile didn't load." : 'Loading…'}
-            </PixelText>
-            {error && !missing ? (
-              <PixelButton label="RETRY" onPress={() => void refetch()} variant="secondary" />
-            ) : null}
-          </View>
+          <TsState kind="loading" />
         )}
+      </TsScreen>
+    )
+  }
+
+  const name = profile.skrName ?? ellipsify(profile.address, 4)
+  const { handshakes, inNetwork } = profile
+  const firstMet = shortDate(handshakes[handshakes.length - 1]?.at ?? '')
+  return (
+    <TsScreen bottom={false} top={false}>
+      <ScrollView contentContainerStyle={{ paddingBottom: tabBarSpace + 16 }}>
+        <ProfileHeader
+          address={profile.address}
+          aside={
+            inNetwork ? (
+              <View
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: TS.fill,
+                  borderRadius: 17,
+                  flexDirection: 'row',
+                  gap: 6,
+                  height: 34,
+                  paddingLeft: 10,
+                  paddingRight: 14,
+                }}
+              >
+                <TsIcon color={TS.accent} name="check" size={16} strokeWidth={2.25} />
+                <TsText className="font-inter-medium" style={{ fontSize: 14, lineHeight: 20 }}>
+                  In your network
+                </TsText>
+              </View>
+            ) : null
+          }
+          avatarLabel={`Avatar of ${name}`}
+          demo={profile.demo}
+          left={
+            <CoverButton accessibilityLabel="Back" onPress={back}>
+              <TsIcon name="back" size={18} strokeWidth={2} />
+            </CoverButton>
+          }
+          name={name}
+          stats={[
+            { label: profile.connections === 1 ? 'Connection' : 'Connections', value: profile.connections },
+            ...(inNetwork
+              ? [{ label: profile.events.length === 1 ? 'Event' : 'Events', value: profile.events.length }]
+              : []),
+          ]}
+          subtitle={profile.skrName ? ellipsify(profile.address, 4) : null}
+          verified={profile.verified}
+        >
+          {handshakes.length > 0 ? (
+            <View style={{ alignItems: 'center', columnGap: 6, flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 }}>
+              <TsIcon color={TS.text2} name="handshake" size={16} />
+              <TsText className="text-ts-text-2" style={{ fontSize: 14, lineHeight: 20 }}>
+                {`${count(handshakes.length, 'handshake', 'handshakes')} with you`}
+              </TsText>
+              {firstMet ? (
+                <>
+                  <View style={{ width: 8 }} />
+                  <TsIconExtra color={TS.text2} name="calendar" size={16} />
+                  <TsText className="text-ts-text-2" style={{ fontSize: 14, lineHeight: 20 }}>
+                    {`Met ${firstMet}`}
+                  </TsText>
+                </>
+              ) : null}
+            </View>
+          ) : null}
+        </ProfileHeader>
+        {inNetwork ? <NetworkSections profile={profile} /> : <Nothing text="Shake hands to see more." />}
       </ScrollView>
-    </NightSky>
+    </TsScreen>
   )
 }

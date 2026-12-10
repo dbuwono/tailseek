@@ -11,7 +11,7 @@ test('a closed wallet reads as cancelled', () => {
     { code: 'request-declined' },
     { code: 'cancelled' },
   ]) {
-    assert.deepEqual(describeConnectError(error), { text: 'Connect cancelled.', title: 'WALLET', tone: 'info' })
+    assert.deepEqual(describeConnectError(error), { text: 'Connect cancelled.', title: 'Wallet', tone: 'info' })
   }
 })
 
@@ -19,7 +19,7 @@ test('no wallet on either path says so', () => {
   for (const code of ['no-wallet-found', 'ERROR_WALLET_NOT_FOUND']) {
     assert.deepEqual(describeConnectError({ code }), {
       text: 'Install a Solana wallet first.',
-      title: 'NO WALLET',
+      title: 'No wallet',
       tone: 'danger',
     })
   }

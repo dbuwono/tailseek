@@ -39,18 +39,18 @@ export function isWalletCanceled(error: unknown): boolean {
 
 /** What a failed sign-in shows: fixed lines picked by cause, never the error's own text. */
 export function describeSignInError(error: unknown): { text: string; title: string } {
-  if (isWalletCanceled(error)) return { text: 'Sign when you are ready.', title: 'YOU CLOSED THE WALLET' }
+  if (isWalletCanceled(error)) return { text: 'Sign when you are ready.', title: 'You closed the wallet' }
   if (error instanceof WrongAccountError)
-    return { text: 'Wallet switched account. Switch back to sign in.', title: 'ANOTHER ACCOUNT SIGNED' }
+    return { text: 'Wallet switched account. Switch back to sign in.', title: 'Another account signed' }
   switch (errorCode(error)) {
     case 'network':
-      return { text: OFFLINE, title: 'OFFLINE' }
+      return { text: OFFLINE, title: 'Offline' }
     case 'nonce_expired':
     case 'nonce_used':
-      return { text: 'That took a while. Sign again.', title: 'REQUEST TIMED OUT' }
+      return { text: 'That took a while. Sign again.', title: 'Request timed out' }
     case 'bad_signature':
-      return { text: "Signature didn't match. Sign again.", title: "CAN'T VERIFY" }
+      return { text: "Signature didn't match. Sign again.", title: "Can't verify" }
     default:
-      return { text: GENERIC, title: "CAN'T SIGN IN" }
+      return { text: GENERIC, title: "Can't sign in" }
   }
 }

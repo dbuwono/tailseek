@@ -1,20 +1,19 @@
 import type { SignInInput, VerifyResponse } from '@tailseek/sdk'
 import { useMutation } from '@tanstack/react-query'
-import { View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { ScrollView, View } from 'react-native'
 
 import { apiFetch } from '@/features/auth/data-access/api-fetch'
-import { newSession, useSession } from '@/features/auth/data-access/session-provider'
+import { hasPicked, newSession, useSession } from '@/features/auth/data-access/session-provider'
 import { describeSignInError, WrongAccountError } from '@/features/auth/util/sign-in-error'
 import { serializeSignInOutput } from '@/features/auth/util/serialize-sign-in-output'
 import { useWallet } from '@/features/core/data-access/use-wallet'
-import { NightSky } from '@/features/pixel/ui/night-sky'
-import { TaliIcon } from '@/features/pixel/ui/pixel-art'
-import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { PixelToast } from '@/features/pixel/ui/pixel-toast'
-import { PX } from '@/features/pixel/util/pixel-colors'
 import { ellipsify } from '@/features/core/util/ellipsify'
+import { OnboardFooter, OnboardHeader, OnboardIcon, OnboardTitle } from '@/features/auth/ui/onboard-parts'
+import { TsAvatar } from '@/features/ui/ui/ts-avatar'
+import { TsNotice } from '@/features/ui/ui/ts-notice'
+import { TsScreen } from '@/features/ui/ui/ts-screen'
+import { TsText } from '@/features/ui/ui/ts-text'
+import { TS, TS_CARD_SHADOW, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 /**
  * Server-issued Sign-In With Solana: the backend writes the message (`/auth/nonce`), the wallet signs it, the backend
@@ -39,51 +38,106 @@ function useServerSignIn() {
   })
 }
 
+function Fact({ label, top, value }: { label: string; top?: boolean; value: string }) {
+  return (
+    <View
+      style={{
+        alignItems: 'center',
+        borderTopColor: TS.line,
+        borderTopWidth: top ? 0 : 1,
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        minHeight: 44,
+      }}
+    >
+      <TsText className="text-ts-text-2">{label}</TsText>
+      <TsText className="font-inter-semibold">{value}</TsText>
+    </View>
+  )
+}
+
 /** After connect: one signature proves the wallet is yours. It costs nothing and sends nothing. */
 export function AuthFeatureSignIn() {
   const { account } = useWallet()
   const { signOut } = useSession()
   const signIn = useServerSignIn()
-  const insets = useSafeAreaInsets()
   const problem = signIn.error ? describeSignInError(signIn.error) : null
+  // A wallet this device has onboarded goes straight in after the signature, so there are no further steps to show.
+  const first = !account || !hasPicked(account.address)
+  const useAnother = () => void signOut().catch(() => undefined)
 
   return (
-    <NightSky>
-      <View
-        className="flex-1 justify-between px-4"
-        style={{ paddingBottom: insets.bottom + 16, paddingTop: insets.top + 48 }}
+    <TsScreen>
+      <OnboardHeader step={1} total={first ? 4 : 1} />
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: 16, paddingHorizontal: TS_GUTTER, paddingTop: 24 }}
+        style={{ flex: 1 }}
       >
-        <View className="items-center gap-5">
-          <View style={{ filter: `drop-shadow(0 0 14px ${PX.orange}99)` }}>
-            <TaliIcon size={120} />
-          </View>
-          <PixelText className="text-center text-xl" variant="title">
-            {"PROVE IT'S YOU"}
-          </PixelText>
-          <PixelText className="text-center">Sign one free message. Nothing is sent.</PixelText>
-          {account ? (
-            <PixelText className="text-center" style={{ color: PX.lilac }} variant="small">
+        <OnboardTitle sub="Sign one free message. Nothing is sent." title="Prove it's you" />
+
+        {account ? (
+          <View
+            accessibilityLabel={`Connected wallet ${ellipsify(account.address, 4)}`}
+            accessible
+            style={{
+              alignItems: 'center',
+              alignSelf: 'flex-start',
+              backgroundColor: TS.fill,
+              borderRadius: 20,
+              flexDirection: 'row',
+              gap: 8,
+              height: 40,
+              marginTop: 20,
+              paddingLeft: 8,
+              paddingRight: 14,
+            }}
+          >
+            <TsAvatar address={account.address} size={24} />
+            <TsText className="font-inter-semibold" style={{ lineHeight: 20 }}>
               {ellipsify(account.address, 4)}
-            </PixelText>
-          ) : null}
+            </TsText>
+            <View style={{ backgroundColor: TS.up, borderRadius: 3, height: 6, width: 6 }} />
+            <TsText className="text-ts-text-2" style={{ fontSize: 14, lineHeight: 20 }}>
+              Connected
+            </TsText>
+          </View>
+        ) : null}
+
+        <View
+          style={{
+            backgroundColor: TS.surface,
+            borderColor: TS.line,
+            borderRadius: 16,
+            borderWidth: 1,
+            boxShadow: TS_CARD_SHADOW,
+            marginTop: 24,
+            paddingBottom: 4,
+            paddingHorizontal: 16,
+            paddingTop: 16,
+          }}
+        >
+          <TsText variant="meta">You sign</TsText>
+          <TsText style={{ marginBottom: 14, marginTop: 4 }}>A message that signs you in to Tailseek.</TsText>
+          <Fact label="Network fee" value="Free" />
+          <Fact label="Sends" value="Nothing" />
         </View>
 
-        <View className="gap-4">
-          {problem ? <PixelToast text={problem.text} title={problem.title} tone="danger" /> : null}
-          <PixelButton
-            label={signIn.isError ? 'TRY AGAIN' : 'SIGN IN'}
-            loading={signIn.isPending}
-            onPress={() => signIn.mutate()}
-            size="lg"
-          />
-          <PixelButton
-            disabled={signIn.isPending}
-            label="USE ANOTHER WALLET"
-            onPress={() => void signOut().catch(() => undefined)}
-            variant="ghost"
-          />
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8, marginTop: 14 }}>
+          <OnboardIcon color={TS.text2} name="shield" size={16} />
+          <TsText variant="meta">Signing can&apos;t move funds.</TsText>
         </View>
-      </View>
-    </NightSky>
+      </ScrollView>
+
+      <OnboardFooter
+        primary={{
+          disabled: signIn.isPending,
+          label: signIn.isPending ? 'Signing…' : signIn.isError ? 'Try again' : 'Sign in',
+          onPress: () => signIn.mutate(),
+        }}
+        secondary={{ disabled: signIn.isPending, label: 'Use another wallet', onPress: useAnother }}
+      >
+        {problem ? <TsNotice text={problem.text} title={problem.title} /> : null}
+      </OnboardFooter>
+    </TsScreen>
   )
 }

@@ -3,7 +3,7 @@ import test from 'node:test'
 
 import type { FeedItem } from '@tailseek/sdk'
 
-import { feedItems, feedSentence, timeAgo } from './feed-line.ts'
+import { eventLine, feedItems, feedPostLabel, feedSay, feedSentence, heldLine, timeAgo } from './feed-line.ts'
 
 const base = {
   actor: { address: 'a', skrName: null, verified: false, demo: false },
@@ -32,6 +32,61 @@ test('event sentence leaves out a zero met count', () => {
 
 test('badge sentence uses the badge name of the card', () => {
   assert.equal(feedSentence({ ...base, badge: 'diamond-hands', kind: 'badge' }), 'earned Diamond hands')
+})
+
+test('post line: short, the card below carries the object', () => {
+  assert.equal(feedSay(holding(3)), 'Started holding JUP')
+  assert.equal(feedSay(holding(3, '')), 'Started holding a token')
+  assert.equal(feedSay(event(4)), 'Was at this room')
+  assert.equal(feedSay({ ...base, badge: 'diamond-hands', kind: 'badge' }), 'Earned a badge')
+})
+
+test('held line: whole days, and under a day', () => {
+  assert.equal(heldLine(0.4), 'Held under a day')
+  assert.equal(heldLine(1), 'Held 1d')
+  assert.equal(heldLine(13.9), 'Held 13d')
+})
+
+test('event line: met count and when, each left out when empty', () => {
+  assert.equal(eventLine(4, '3h'), 'met 4 · 3h ago')
+  assert.equal(eventLine(0, '2d'), '2d ago')
+  assert.equal(eventLine(2, 'now'), 'met 2 · just now')
+  assert.equal(eventLine(1, '12 Dec'), 'met 1 · 12 Dec')
+  assert.equal(eventLine(0, ''), '')
+})
+
+test('post label: who, what, when, and the price of a token', () => {
+  const now = new Date('2026-12-10T03:00:00.000Z')
+  assert.equal(feedPostLabel(event(4), now), 'a was at Solana Jakarta · met 4. 3h')
+  const rina = { address: 'So1anaAddre55So1anaAddre55', demo: false, skrName: 'rina.skr', verified: true }
+  assert.equal(
+    feedPostLabel(
+      {
+        ...base,
+        actor: rina,
+        holdDays: 3,
+        kind: 'holding',
+        quote: { change24hPct: 3.2, imageUrl: null, priceUsd: 0.84, symbol: 'JUP', token: 'mint' },
+        symbol: 'JUP',
+        token: 'mint',
+      },
+      now,
+    ),
+    'rina.skr, verified Seeker, started holding JUP. 3h. $0.840 · +3.2%',
+  )
+  assert.equal(
+    feedPostLabel(
+      {
+        ...base,
+        actor: { ...rina, demo: true, skrName: null, verified: false },
+        badge: 'diamond-hands',
+        kind: 'badge',
+      },
+      now,
+    ),
+    'So1a…re55 (demo) earned Diamond hands. 3h',
+  )
+  assert.equal(feedPostLabel({ ...event(0), at: 'garbage' }, now), 'a was at Solana Jakarta')
 })
 
 test('time ago: now, minutes, hours, days, then the short date', () => {

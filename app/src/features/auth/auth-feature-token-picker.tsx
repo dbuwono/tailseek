@@ -1,30 +1,39 @@
-import { type MeResponse, PRESET_TOGGLES, type PrivacyUpdate, type Profile } from '@tailseek/sdk'
+import { type MeResponse, type Preset, PRESET_TOGGLES, type PrivacyUpdate, type Profile } from '@tailseek/sdk'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { ScrollView, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { BackHandler, ScrollView, View } from 'react-native'
+import Animated, { FadeIn } from 'react-native-reanimated'
 
-import { rememberPicked, useSession } from '@/features/auth/data-access/session-provider'
+import { hasPicked, rememberPicked, useSession } from '@/features/auth/data-access/session-provider'
 import { useMyHoldings } from '@/features/auth/data-access/use-my-holdings'
+import { OnboardFooter, OnboardHeader, OnboardIcon, OnboardLabel, OnboardTitle } from '@/features/auth/ui/onboard-parts'
+import { PRESET_NAMES, PrivacyStep } from '@/features/auth/ui/privacy-step'
+import { SeekerStep } from '@/features/auth/ui/seeker-step'
+import { privacyPayload } from '@/features/auth/util/privacy-payload'
 import { errorLine } from '@/features/auth/util/sign-in-error'
-import { ownToggles } from '@/features/auth/util/own-toggles'
-import { pickerHiddenTokens } from '@/features/auth/util/picker-hidden-tokens'
-import { NightSky } from '@/features/pixel/ui/night-sky'
-import { TaliIcon } from '@/features/pixel/ui/pixel-art'
-import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelChip } from '@/features/pixel/ui/pixel-chip'
-import { PixelToggle } from '@/features/pixel/ui/pixel-controls'
-import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
-import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { PixelToast } from '@/features/pixel/ui/pixel-toast'
+import { TsDivider } from '@/features/ui/ui/ts-divider'
+import { TsNotice } from '@/features/ui/ui/ts-notice'
+import { TsScreen } from '@/features/ui/ui/ts-screen'
+import { TsState } from '@/features/ui/ui/ts-state'
+import { TsSwitch } from '@/features/ui/ui/ts-switch'
+import { TsText } from '@/features/ui/ui/ts-text'
+import { tapSelection } from '@/features/ui/util/haptics'
+import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 const POLL_MS = 10_000
 
+type Step = 'bag' | 'privacy' | 'seeker'
+/** A wallet new to this device walks all three; "Edit" on Me reopens the two that hold a choice. */
+const FIRST_STEPS: Step[] = ['seeker', 'bag', 'privacy']
+const EDIT_STEPS: Step[] = ['bag', 'privacy']
+
 /**
- * After sign-in: one switch per token of the wallet. Switched-off tokens, and every stablecoin, go into `hiddenTokens`.
- * The trade scan fills the hold days in the background, so both reads repeat while `metricsStatus` is pending; a failed
- * poll keeps the list and the picks on screen. A save writes the session as it is when the save returns, not as it was
- * when Continue was pressed. A flipped token shows the opposite of what the profile says.
+ * After sign-in, and again from "Edit" on Me: the Seeker check (first time only), one switch per token of the wallet,
+ * then the privacy preset. Nothing is saved until the last Continue, which writes the preset and the hidden tokens in
+ * one request. Switched-off tokens, and every stablecoin, go into `hiddenTokens`. The trade scan fills the hold days in
+ * the background, so both reads repeat while `metricsStatus` is pending; a failed poll keeps the list and the picks on
+ * screen. A save writes the session as it is when the save returns, not as it was when Continue was pressed. A flipped
+ * token shows the opposite of what the profile says.
  */
 export function AuthFeatureTokenPicker() {
   const { authFetch, session, setSession } = useSession()
@@ -32,10 +41,13 @@ export function AuthFeatureTokenPicker() {
   useEffect(() => {
     latest.current = session
   }, [session])
-  const insets = useSafeAreaInsets()
   const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set())
+  const [preset, setPreset] = useState<Preset>(session?.profile.preset ?? 'social')
+  const [at, setAt] = useState(0)
 
   const address = session?.address
+  const [first] = useState(() => !address || !hasPicked(address))
+  const steps = first ? FIRST_STEPS : EDIT_STEPS
   const me = useQuery({
     queryFn: () => authFetch<MeResponse>('/me'),
     queryKey: ['me', address],
@@ -48,104 +60,190 @@ export function AuthFeatureTokenPicker() {
     mutationFn: (update: PrivacyUpdate) =>
       authFetch<{ profile: Profile }>('/me/privacy', { body: update, method: 'PUT' }),
   })
+  const saving = save.isPending
+
+  /** Every step change drops the result of an old save, so its notice and "Try again" do not come back. */
+  const go = (to: number) => {
+    save.reset()
+    setAt(to)
+  }
+  /** Leaves without saving: into the app after a failed wallet read, or back to Me from Edit. */
+  const skip = () => {
+    if (session) setSession({ ...session, pickerDone: true })
+  }
+  // Android back does what the header back does. On the first step of a first run there is none, so it leaves the app
+  // as it always did. Subscribed again on every render, so it never holds an old step or session.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (at === 0 && first) return false
+      if (saving) return true
+      if (at === 0) skip()
+      else go(at - 1)
+      return true
+    })
+    return () => sub.remove()
+  })
 
   if (!session) return null
 
+  const step = steps[at]
   const list = holdings.data?.holdings ?? []
   const previous = session.profile.hiddenTokens
   const isOff = (t: string) => previous.includes(t) !== flipped.has(t)
-  const flip = (t: string) =>
+  const flip = (t: string) => {
+    tapSelection()
     setFlipped((f) => {
       const next = new Set(f)
       if (!next.delete(t)) next.add(t)
       return next
     })
-
-  const onContinue = () => {
-    const { autoApprove, preset } = session.profile
-    const off = new Set(list.filter((h) => isOff(h.token)).map((h) => h.token))
-    const hiddenTokens = pickerHiddenTokens(list, off, previous)
-    save.mutate(
-      { autoApprove, hiddenTokens, preset, toggles: ownToggles(session.profile, PRESET_TOGGLES[preset]) },
-      {
-        onSuccess: ({ profile }) => {
-          rememberPicked(session.address, hiddenTokens)
-          if (latest.current) setSession({ ...latest.current, pickerDone: true, profile })
-        },
-      },
-    )
   }
-  const skip = () => setSession({ ...session, pickerDone: true })
+  const shown = list.filter((h) => !h.isStable && !isOff(h.token))
+
+  const onSave = () => {
+    const off = new Set(list.filter((h) => isOff(h.token)).map((h) => h.token))
+    const update = privacyPayload(session.profile, list, off, preset, PRESET_TOGGLES[session.profile.preset])
+    save.mutate(update, {
+      onSuccess: ({ profile }) => {
+        rememberPicked(session.address, update.hiddenTokens)
+        if (latest.current) setSession({ ...latest.current, pickerDone: true, profile })
+      },
+    })
+  }
+  const next = () => go(at + 1)
 
   const failed = holdings.isError && !holdings.data
 
   return (
-    <NightSky>
-      <View className="flex-1 px-4" style={{ paddingBottom: insets.bottom + 16, paddingTop: insets.top + 32 }}>
-        <View className="gap-3 pb-4">
-          <PixelText className="text-center text-xl" variant="title">
-            PICK YOUR BAG
-          </PixelText>
-          <PixelText className="text-center">Switched-off tokens stay hidden. Amounts never show.</PixelText>
-        </View>
+    <TsScreen>
+      <OnboardHeader
+        backDisabled={saving}
+        // Edit has somewhere to go back to from its first step: Me, with nothing changed.
+        onBack={at > 0 ? () => go(at - 1) : first ? undefined : skip}
+        step={at + 1 + (first ? 1 : 0)}
+        total={steps.length + (first ? 1 : 0)}
+      />
+      <ScrollView
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: 16, paddingHorizontal: TS_GUTTER, paddingTop: 24 }}
+        style={{ flex: 1 }}
+      >
+        <Animated.View entering={FadeIn.duration(220)} key={step} style={{ flexGrow: 1 }}>
+          {step === 'seeker' ? <SeekerStep profile={me.data?.profile ?? session.profile} /> : null}
 
-        <ScrollView className="flex-1" contentContainerClassName="gap-3 pb-4">
-          {holdings.isPending ? (
-            <PixelPanel>
-              <PixelText className="p-4 text-center" variant="label">
-                READING YOUR WALLET…
-              </PixelText>
-            </PixelPanel>
-          ) : null}
-          {failed ? <PixelToast text={errorLine(holdings.error)} title="CAN'T READ YOUR WALLET" tone="danger" /> : null}
-          {holdings.isSuccess && list.length === 0 ? (
-            <View className="items-center gap-3 py-6">
-              <TaliIcon size={80} />
-              <PixelText className="text-center">No tokens in this wallet yet. Nothing to hide.</PixelText>
-            </View>
-          ) : null}
-          {list.map((h) => (
-            <PixelPanel key={h.token}>
-              <View
-                accessibilityLabel={h.isStable ? `${h.symbol}, always hidden` : undefined}
-                accessible={h.isStable}
-                className="gap-1 px-3 py-2"
-              >
-                <PixelText variant="title">{h.symbol}</PixelText>
-                {h.holdDays !== null ? <PixelText variant="small">{`held ${h.holdDays} days`}</PixelText> : null}
-                {h.isStable ? (
-                  <PixelChip label="STABLE · ALWAYS HIDDEN" />
-                ) : (
-                  <PixelToggle label={h.symbol} onChange={() => flip(h.token)} value={!isOff(h.token)} />
-                )}
-              </View>
-            </PixelPanel>
-          ))}
-        </ScrollView>
-
-        <View className="gap-3">
-          {save.isError ? <PixelToast text={errorLine(save.error)} title="CAN'T SAVE" tone="danger" /> : null}
-          {failed ? (
+          {step === 'bag' ? (
             <>
-              <PixelButton
-                label="RETRY"
-                loading={holdings.isFetching}
-                onPress={() => void holdings.refetch()}
-                size="lg"
-              />
-              <PixelButton label="SKIP FOR NOW" onPress={skip} variant="ghost" />
+              <OnboardTitle sub={'Switched-off tokens stay hidden.\nAmounts never show.'} title="Pick your bag" />
+              {holdings.isPending ? <TsState kind="loading" text="Reading your wallet…" /> : null}
+              {failed ? (
+                <View style={{ marginTop: 24 }}>
+                  <TsNotice text={errorLine(holdings.error)} title="Can't read your wallet" />
+                </View>
+              ) : null}
+              {holdings.isSuccess && list.length === 0 ? (
+                <TsState kind="empty" text="No tokens in this wallet yet. Nothing to hide." />
+              ) : null}
+              {list.length > 0 ? (
+                <>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 24 }}>
+                    <OnboardLabel>In this wallet</OnboardLabel>
+                    <TsText variant="meta">{`${shown.length} of ${list.length} showing`}</TsText>
+                  </View>
+                  <View style={{ marginTop: 8 }}>
+                    {list.map((h, i) => (
+                      <View key={h.token}>
+                        {i > 0 ? <TsDivider /> : null}
+                        <View style={{ justifyContent: 'center', minHeight: 64 }}>
+                          {h.isStable ? (
+                            <View
+                              accessibilityLabel={`${h.symbol}, always hidden`}
+                              accessible
+                              style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}
+                            >
+                              <View style={{ flex: 1 }}>
+                                <TsText className="text-ts-text-2" variant="rowTitle">
+                                  {h.symbol}
+                                </TsText>
+                                <TsText variant="meta">Stablecoin</TsText>
+                              </View>
+                              <OnboardIcon color={TS.text3} name="lock" size={14} strokeWidth={2} />
+                              <TsText className="text-ts-text-3" variant="meta">
+                                Always hidden
+                              </TsText>
+                            </View>
+                          ) : (
+                            <TsSwitch
+                              label={h.symbol}
+                              onChange={() => flip(h.token)}
+                              subtitle={h.holdDays !== null ? `held ${h.holdDays} days` : undefined}
+                              value={!isOff(h.token)}
+                            />
+                          )}
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                  <View
+                    style={{
+                      backgroundColor: TS.fill,
+                      borderRadius: 16,
+                      flexDirection: 'row',
+                      gap: 10,
+                      marginTop: 16,
+                      paddingHorizontal: 14,
+                      paddingVertical: 12,
+                    }}
+                  >
+                    <OnboardIcon color={TS.text2} name="eyeOff" size={20} />
+                    <TsText style={{ flex: 1, fontSize: 14, lineHeight: 20 }}>
+                      Amounts never show. People see your tier and hold time only.
+                    </TsText>
+                  </View>
+                </>
+              ) : null}
             </>
-          ) : (
-            <PixelButton
-              disabled={holdings.isPending}
-              label={save.isError ? 'TRY AGAIN' : 'CONTINUE'}
-              loading={save.isPending}
-              onPress={onContinue}
-              size="lg"
+          ) : null}
+
+          {step === 'privacy' ? (
+            <PrivacyStep
+              disabled={saving}
+              onChange={(p) => {
+                save.reset()
+                setPreset(p)
+              }}
+              preset={preset}
+              profile={me.data?.profile ?? session.profile}
+              shown={shown.map((h) => h.symbol)}
             />
-          )}
-        </View>
-      </View>
-    </NightSky>
+          ) : null}
+        </Animated.View>
+      </ScrollView>
+
+      {step === 'seeker' ? <OnboardFooter primary={{ label: 'Continue', onPress: next }} /> : null}
+      {step === 'bag' ? (
+        failed ? (
+          <OnboardFooter
+            primary={{
+              disabled: holdings.isFetching,
+              label: holdings.isFetching ? 'Retrying…' : 'Retry',
+              onPress: () => void holdings.refetch(),
+            }}
+            secondary={{ label: 'Skip for now', onPress: skip }}
+          />
+        ) : (
+          <OnboardFooter primary={{ disabled: holdings.isPending, label: 'Continue', onPress: next }} />
+        )
+      ) : null}
+      {step === 'privacy' ? (
+        <OnboardFooter
+          primary={{
+            disabled: saving,
+            label: saving ? 'Saving…' : save.isError ? 'Try again' : `Continue as ${PRESET_NAMES[preset]}`,
+            onPress: onSave,
+          }}
+        >
+          {save.isError ? <TsNotice text={errorLine(save.error)} title="Can't save" /> : null}
+        </OnboardFooter>
+      ) : null}
+    </TsScreen>
   )
 }

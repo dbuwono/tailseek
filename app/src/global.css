@@ -46,6 +46,33 @@
   --font-led: 'VT323-Regular';
 }
 
+/* v3 light look (Snow light): the new kit in features/ui uses these while screens move over one by one. TS in
+   features/ui/util/ts-colors.ts holds the same values for inline styles. Each Inter weight is its own font file. */
+@theme {
+  --color-ts-bg: #f6f7f9;
+  --color-ts-surface: #ffffff;
+  --color-ts-fill: #eef0f3;
+  --color-ts-fill-2: #e4e7eb;
+  --color-ts-line: rgba(10, 11, 13, 0.08);
+  --color-ts-text: #0a0b0d;
+  --color-ts-text-2: #5c636e;
+  --color-ts-text-3: #8a919c;
+  --color-ts-primary: #0a0b0d;
+  --color-ts-accent: #2a9bd6;
+  --color-ts-ice: #8fd8ff;
+  --color-ts-ice-soft: #e3f5ff;
+  --color-ts-up: #0b7a3d;
+  --color-ts-down: #c8323a;
+  --color-ts-gold: #d4a017;
+  --color-ts-silver: #9aa1ac;
+  --color-ts-bronze: #b0703c;
+
+  --font-inter: 'Inter-Regular';
+  --font-inter-medium: 'Inter-Medium';
+  --font-inter-semibold: 'Inter-SemiBold';
+  --font-inter-bold: 'Inter-Bold';
+}
+
 /* heroui-native tokens mapped to the night palette, for light and dark alike: the app has one theme. Square corners
    and 2 dp edges keep heroui parts close to the pixel kit. */
 @theme {

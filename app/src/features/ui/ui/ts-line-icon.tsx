@@ -1,0 +1,39 @@
+import Svg, { Path } from 'react-native-svg'
+
+import { TS } from '@/features/ui/util/ts-colors'
+
+/** Line icons as one path on a 24 unit grid, for `TsLineIcon` and `TsRoundButton`. */
+export const TS_PATHS = {
+  back: 'M15 5l-7 7 7 7',
+  enter: 'M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M4 12h11M11 8l4 4-4 4',
+  eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6z',
+  locate: 'M20 4L4 10.5l7 2.5 2.5 7z',
+  lock: 'M7 11h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM8 11V8a4 4 0 0 1 8 0v3',
+  people:
+    'M9 4.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 1 0 0-7zM2.5 20c.9-3.4 3.4-5 6.5-5s5.6 1.6 6.5 5M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 15.5c1.5.7 2.5 2.2 3 4.5',
+  plus: 'M12 5v14M5 12h14',
+  share: 'M12 15V4M8 8l4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5',
+  torch: 'M13 3L5 13.5h6L10 21l8-10.5h-6z',
+} as const
+
+export type TsPathName = keyof typeof TS_PATHS
+
+type TsLineIconProps = { color?: string; name: TsPathName; size?: number; strokeWidth?: number }
+
+/** A line icon from `TS_PATHS` with a 1.75 stroke and round ends. It is decoration: the label next to it speaks. */
+export function TsLineIcon({ color = TS.text, name, size = 22, strokeWidth = 1.75 }: TsLineIconProps) {
+  return (
+    <Svg
+      fill="none"
+      height={size}
+      stroke={color}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth={strokeWidth}
+      viewBox="0 0 24 24"
+      width={size}
+    >
+      <Path d={TS_PATHS[name]} />
+    </Svg>
+  )
+}

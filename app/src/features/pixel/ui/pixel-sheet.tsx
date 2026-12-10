@@ -137,7 +137,7 @@ export function PixelSheet({
 }
 
 /** True while the software keyboard is up; it then covers the gesture bar, so the sheet drops that inset. */
-function useKeyboardOpen() {
+export function useKeyboardOpen() {
   const [open, setOpen] = useState(false)
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', () => setOpen(true))
@@ -150,14 +150,19 @@ function useKeyboardOpen() {
   return open
 }
 
-/** Slides up from the bottom of its screen and closes on a swipe down. Stands still with Reduce Motion. */
-function FloatingSheet({
+/**
+ * Slides up from the bottom of its screen and closes on a swipe down. Stands still with Reduce Motion. `inset` is its
+ * distance from the screen's sides and bottom. TsSheet uses it too: move it to features/ui when this file goes.
+ */
+export function FloatingSheet({
   children,
   closeDisabled,
+  inset = GUTTER,
   onClose,
 }: {
   children: ReactNode
   closeDisabled?: boolean
+  inset?: number
   onClose: () => void
 }) {
   const reduce = useReduceMotion()
@@ -178,11 +183,11 @@ function FloatingSheet({
   return (
     <Animated.View
       style={{
-        bottom: GUTTER,
-        left: GUTTER,
+        bottom: inset,
+        left: inset,
         maxHeight: height * 0.75,
         position: 'absolute',
-        right: GUTTER,
+        right: inset,
         transform: [{ translateY: y }],
       }}
       {...pan.panHandlers}

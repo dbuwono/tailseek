@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Tabs } from 'expo-router/js-tabs'
 import { useEffect } from 'react'
 import { View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { AuthFeatureSignIn } from '@/features/auth/auth-feature-sign-in'
 import { AuthFeatureTokenPicker } from '@/features/auth/auth-feature-token-picker'
@@ -13,9 +14,10 @@ import { AppProviders } from '@/features/core/data-access/app-providers'
 import { useWallet } from '@/features/core/data-access/use-wallet'
 import { clearFix } from '@/features/discover/data-access/use-public-rooms'
 import { NightSky } from '@/features/pixel/ui/night-sky'
-import { PixelTabBar } from '@/features/pixel/ui/pixel-tab-bar'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
+import { tabBarSpace, TabBarSpaceProvider } from '@/features/ui/data-access/use-tab-bar-space'
+import { TsTabBar } from '@/features/ui/ui/ts-tab-bar'
 
 export default function Layout() {
   return (
@@ -26,7 +28,7 @@ export default function Layout() {
 }
 
 /** Discover and Explore share one route folder; Discover's index owns "/", so the app opens on it. */
-const TAB_ICONS = { '(discover)': 'rooms', '(explore)': 'search', feed: 'feed', me: 'me' } as const
+const TAB_ICONS = { '(discover)': 'discover', '(explore)': 'explore', feed: 'feed', me: 'me' } as const
 
 /** Caches that belong to the signed-in account's room. */
 const ROOM_KEYS = new Set(['handshake', 'leaderboard', 'member', 'quests', 'room', 'waves'])
@@ -48,12 +50,16 @@ function DeletingScreen() {
  * No wallet, no tabs: a signed-out start shows the Connect and sign-in screens, so deep links into tabs do not survive
  * it (use Tabs.Protected if they must). Android detaches hidden tabs by default, which tears down the map's GL surface
  * and redraws it on return, so detachInactiveScreens stays off.
+ *
+ * The tab bar floats over the screens. Each screen leaves room for it through TabBarSpaceProvider: NightSky and
+ * TsScreen end above the bar, and a v3 list takes the space as bottom padding and scrolls under it.
  */
 function AppTabs() {
   const { account } = useWallet()
   const { deleting, session } = useSession()
   const client = useQueryClient()
   const signedIn = !!session
+  const insets = useSafeAreaInsets()
   useEffect(() => {
     if (signedIn) return
     client.removeQueries({ predicate: (q) => ROOM_KEYS.has(String(q.queryKey[0])) })
@@ -65,15 +71,20 @@ function AppTabs() {
   if (!session.pickerDone) return <AuthFeatureTokenPicker />
 
   return (
-    <Tabs
-      detachInactiveScreens={false}
-      screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: PX.night }, tabBarHideOnKeyboard: true }}
-      tabBar={(props) => <PixelTabBar {...props} icons={TAB_ICONS} />}
-    >
-      <Tabs.Screen name="(discover)" options={{ title: 'Discover' }} />
-      <Tabs.Screen name="feed" options={{ title: 'Feed' }} />
-      <Tabs.Screen name="(explore)" options={{ title: 'Explore' }} />
-      <Tabs.Screen name="me" options={{ title: 'Me' }} />
-    </Tabs>
+    <TabBarSpaceProvider value={tabBarSpace(insets.bottom)}>
+      <Tabs
+        detachInactiveScreens={false}
+        screenOptions={{
+          headerShown: false,
+          sceneStyle: { backgroundColor: PX.night },
+        }}
+        tabBar={(props) => <TsTabBar {...props} icons={TAB_ICONS} />}
+      >
+        <Tabs.Screen name="(discover)" options={{ title: 'Discover' }} />
+        <Tabs.Screen name="feed" options={{ title: 'Feed' }} />
+        <Tabs.Screen name="(explore)" options={{ title: 'Explore' }} />
+        <Tabs.Screen name="me" options={{ title: 'Me' }} />
+      </Tabs>
+    </TabBarSpaceProvider>
   )
 }

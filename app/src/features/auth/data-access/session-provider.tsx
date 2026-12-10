@@ -2,7 +2,7 @@ import type { Profile } from '@tailseek/sdk'
 import { createContext, type PropsWithChildren, use, useEffect, useState } from 'react'
 
 import { ApiError, apiFetch } from '@/features/auth/data-access/api-fetch'
-import { createSession, parsePicked, restoreSession, type Session } from '@/features/auth/util/session'
+import { createSession, hasPickedIn, parsePicked, restoreSession, type Session } from '@/features/auth/util/session'
 import { createJsonCache } from '@/features/core/data-access/storage'
 import { useWallet } from '@/features/core/data-access/use-wallet'
 import { clearHandshakes } from '@/features/rooms/data-access/handshake-store'
@@ -17,6 +17,9 @@ const sessionCache = createJsonCache<Session>('tailseek:session')
 const pickedCache = createJsonCache<Record<string, string[]>>('tailseek:picked')
 
 const picked = () => parsePicked(pickedCache.get())
+
+/** This device has saved a picker choice for the wallet: it has been through onboarding before. */
+export const hasPicked = (address: string) => hasPickedIn(picked(), address)
 
 /** Call after the picker's save succeeded. */
 export function rememberPicked(address: string, hiddenTokens: string[]) {

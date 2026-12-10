@@ -5,20 +5,67 @@ import { View } from 'react-native'
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { askLocationPermission } from '@/features/discover/data-access/use-location-fix'
 import { useJoinRoom } from '@/features/discover/data-access/use-join-room'
-import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelOption } from '@/features/pixel/ui/pixel-controls'
-import { PixelSheet } from '@/features/pixel/ui/pixel-sheet'
-import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { PX } from '@/features/pixel/util/pixel-colors'
+import { TsButton } from '@/features/ui/ui/ts-button'
+import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
+import { TsSheet } from '@/features/ui/ui/ts-sheet'
+import { TsText } from '@/features/ui/ui/ts-text'
+import { tapLight, tapSelection, tapSuccess } from '@/features/ui/util/haptics'
+import { TS } from '@/features/ui/util/ts-colors'
 
-/** About how tall the sheet is; the map centres the room in the space above it. */
-export const PRESET_SHEET_HEIGHT = 480
+/** About how tall the sheet is above the tab bar; the map centres the room in the space above it. */
+export const PRESET_SHEET_HEIGHT = 430
 
-const CHOICES: { line: string; preset: Preset }[] = [
-  { line: 'Counted only. Nobody sees you.', preset: 'ghost' },
-  { line: 'Tokens, hold time, conviction. Waves on.', preset: 'social' },
-  { line: 'Social plus .skr name and meet point.', preset: 'open' },
+const CHOICES: { label: string; line: string; preset: Preset }[] = [
+  { label: 'Ghost', line: 'Counted only. Nobody sees you.', preset: 'ghost' },
+  { label: 'Social', line: 'Tokens, hold time, conviction. Waves on.', preset: 'social' },
+  { label: 'Open', line: 'Social plus .skr name and meet point.', preset: 'open' },
 ]
+
+type OptionProps = { disabled: boolean; label: string; line: string; onPress: () => void; selected: boolean }
+
+/** One preset as a large selectable row: the picked one has an ice edge, an ice tint and a filled radio dot. */
+function Option({ disabled, label, line, onPress, selected }: OptionProps) {
+  return (
+    <TsPressScale
+      accessibilityLabel={`${label}. ${line}`}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={{
+        alignItems: 'center',
+        backgroundColor: selected ? TS.iceSoft : TS.surface,
+        borderColor: selected ? TS.accent : TS.line,
+        borderRadius: 16,
+        borderWidth: 1,
+        flexDirection: 'row',
+        gap: 12,
+        minHeight: 64,
+        opacity: disabled ? 0.4 : 1,
+        paddingHorizontal: 16,
+        paddingVertical: 10,
+      }}
+    >
+      <View style={{ flex: 1 }}>
+        <TsText variant="rowTitle">{label}</TsText>
+        <TsText variant="meta">{line}</TsText>
+      </View>
+      <View
+        style={{
+          alignItems: 'center',
+          borderColor: selected ? TS.accent : TS.fill2,
+          borderRadius: 11,
+          borderWidth: 2,
+          height: 22,
+          justifyContent: 'center',
+          width: 22,
+        }}
+      >
+        {selected ? <View style={{ backgroundColor: TS.accent, borderRadius: 5, height: 10, width: 10 }} /> : null}
+      </View>
+    </TsPressScale>
+  )
+}
 
 /**
  * Picks how you show up in this room, then joins. The preset you join with becomes your default.
@@ -36,49 +83,56 @@ type Props = {
 export function PresetSheet({ onBusy, onClose, onJoined, room }: Props) {
   const { profile } = useSession()
   const [preset, setPreset] = useState<Preset>(profile?.preset ?? 'ghost')
-  const join = useJoinRoom(room.id, onJoined)
+  const join = useJoinRoom(room.id, () => {
+    tapSuccess()
+    onJoined()
+  })
   const busy = join.isPending
   const sent = useRef(false)
   useEffect(() => {
     onBusy?.(busy)
     return () => onBusy?.(false)
   }, [busy, onBusy])
+  const picked = CHOICES.find((c) => c.preset === preset) ?? CHOICES[0]
 
   return (
-    <PixelSheet closeDisabled={busy} edge={PX.magenta} onClose={onClose} subtitle={room.name} title="JOIN AS…">
-      <View accessibilityRole="radiogroup" className="gap-2">
+    <TsSheet closeDisabled={busy} onClose={onClose} subtitle={room.name} title="Join as…">
+      <View accessibilityRole="radiogroup" style={{ gap: 8 }}>
         {CHOICES.map((c) => (
-          <PixelOption
-            accessibilityLabel={`${c.preset}. ${c.line}`}
+          <Option
             disabled={busy}
             key={c.preset}
-            label={c.preset.toUpperCase()}
+            label={c.label}
             line={c.line}
-            onPress={() => setPreset(c.preset)}
+            onPress={() => {
+              if (c.preset !== preset) tapSelection()
+              setPreset(c.preset)
+            }}
             selected={c.preset === preset}
           />
         ))}
       </View>
-      <PixelText variant="small">{"We'll remember this choice."}</PixelText>
+      <TsText variant="meta">{"We'll remember this choice."}</TsText>
       {join.errorMessage ? (
-        <PixelText accessibilityLiveRegion="polite" style={{ color: PX.coral }} variant="small">
+        <TsText accessibilityLiveRegion="polite" style={{ color: TS.down }} variant="meta">
           {join.errorMessage}
-        </PixelText>
+        </TsText>
       ) : null}
       {join.locationOff ? (
-        <PixelButton
-          label="ALLOW LOCATION"
+        <TsButton
+          label="Allow location"
           onPress={() => void askLocationPermission().then((ok) => ok && join.reset())}
           variant="secondary"
         />
       ) : (
-        <PixelButton
+        <TsButton
           disabled={join.isPending}
-          label={join.isPending ? 'CHECKING LOCATION…' : `JOIN AS ${preset.toUpperCase()}`}
+          label={join.isPending ? 'Checking location…' : `Join as ${picked.label}`}
           onPress={() => {
             // A second tap in the same frame would send a second join and open a second room screen.
             if (sent.current) return
             sent.current = true
+            tapLight()
             join.mutate(preset, {
               onSettled: () => {
                 sent.current = false
@@ -87,6 +141,6 @@ export function PresetSheet({ onBusy, onClose, onJoined, room }: Props) {
           }}
         />
       )}
-    </PixelSheet>
+    </TsSheet>
   )
 }
