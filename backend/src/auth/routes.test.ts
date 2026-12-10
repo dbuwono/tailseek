@@ -309,3 +309,19 @@ test('PUT /me/privacy with an unknown preset, toggle or token gets 400 bad_reque
     expect(await errorOf(await t.send('PUT', '/me/privacy', body, auth))).toEqual([400, 'bad_request'])
   expect((await (await t.me(token)).json()).profile.preset).toBe('ghost')
 })
+
+test('/me reads the chain again after an hour, so a failed read at sign-in heals without a new sign-in', async () => {
+  const t = setup()
+  const wallet = await makeWallet()
+  t.state.chainFails = true
+  const { token, profile } = await t.signIn(wallet)
+  expect(profile.verified).toBe(false)
+  t.state.chainFails = false
+  t.state.identities.set(wallet.address, { sgtMint: SGT_MINT, skrName: 'fox.skr' })
+
+  t.state.clock += 30 * 60_000
+  expect((await (await t.me(token)).json()).profile.verified).toBe(false)
+
+  t.state.clock += 31 * 60_000
+  expect((await (await t.me(token)).json()).profile).toMatchObject({ verified: true, skrName: 'fox.skr' })
+})
