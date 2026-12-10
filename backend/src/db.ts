@@ -3,8 +3,9 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 /**
- * The tables of the spec (v0.2 section 6.3) plus `badges`, `quest_credits` and the direct messages. Room centers are nullable because the
- * backend deletes them when a room closes. No table holds a member position, a photo or an exact balance.
+ * The tables of the spec (v0.2 section 6.3) plus `badges`, `quest_credits` and the direct messages. Room centers are
+ * nullable because the backend deletes them when a room closes. No table holds a member position, a photo or an exact
+ * balance.
  * `wallet_metrics_cache` holds per token only shares and metrics; its two USD sums (the value and the unrealized PnL
  * of the tokens with a PnL row) feed the room PnL. The two cache indexes serve the delete of old rows on each write.
  * The three handshake indexes serve the leaderboard of a room and the count of the completed handshakes of a profile,
@@ -12,6 +13,7 @@ import { dirname } from 'node:path'
  * change, for the network, the profile events and the recap. A direct message thread is one row per pair of profiles,
  * the lower profile ID first, with the read mark of each side. Each of the two profiles deletes the thread by cascade,
  * and the thread deletes its messages. A message is unique per thread, sender and the sender's client ID: the retry key.
+ * Message IDs use `autoincrement`, so an ID freed by a delete is never given again.
  */
 const SCHEMA = `
 create table if not exists profiles (
@@ -141,7 +143,7 @@ create table if not exists dm_threads (
 );
 create index if not exists dm_threads_by_high on dm_threads (profile_high);
 create table if not exists dm_messages (
-  id integer primary key,
+  id integer primary key autoincrement,
   thread_id integer not null references dm_threads (id) on delete cascade,
   sender_id text not null,
   client_id text not null,

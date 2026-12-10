@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os'
 
 import { openDb } from './db'
 
-test('openDb creates the 16 tables', () => {
+test('openDb creates the 17 tables', () => {
   const names = openDb(':memory:').query("select name from sqlite_master where type='table'").all()
-  expect(names.length).toBe(16)
+  expect(names.length).toBe(17)
 })
 
 test('a room radius outside 50 to 500 m is refused by the database', () => {

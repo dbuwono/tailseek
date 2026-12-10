@@ -38,7 +38,7 @@ export const PRIVACY_PAGE = page(
 <li>Waves and handshakes: who waved to whom in which room, the status and the time. For a handshake also the memo, a random salt and the devnet transaction signatures.</li>
 <li>The reports and blocks that you make, with the reason that you give, and the reports and blocks that other people make about your address.</li>
 <li>The badges that you earn, and your quest progress: per room, which quests a handshake counted for, and with which member.</li>
-<li>Direct messages with the people in your network: the text, the sender, the time, and how far each of you has read. They are not end-to-end encrypted: the server keeps the text as you wrote it.</li>
+<li>Direct messages with the people in your network: the text, the sender, the time, and how far each of you has read. They are not end-to-end encrypted: the server keeps the text as you wrote it. We keep a thread until one of the two people deletes the account, also when a block hides it.</li>
 </ul>
 
 <h2>What we do not keep</h2>
