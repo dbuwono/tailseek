@@ -46,6 +46,7 @@ export function SpectateFeature() {
       {data && !missing ? (
         <ScrollView contentContainerStyle={{ paddingBottom: tabBarSpace }}>
           <RoomIdentity
+            description={data.room.description}
             lines={
               data.recordedAt === null
                 ? [`Live · ${data.aggregates.memberCount} here`, 'Walk in to join.']

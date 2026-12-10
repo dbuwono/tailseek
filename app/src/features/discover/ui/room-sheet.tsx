@@ -13,7 +13,11 @@ import { TsText } from '@/features/ui/ui/ts-text'
 import { tapLight } from '@/features/ui/util/haptics'
 
 /** About how tall the sheet is above the tab bar; the map centres the room in the space above it. */
-export const SHEET_HEIGHT = 280
+const SHEET_HEIGHT = 280
+/** The most a description adds: 3 body lines and the gap above the next line. */
+const DESCRIPTION_HEIGHT = 3 * 22 + 16
+
+export const roomSheetHeight = (room: PublicRoom | null) => SHEET_HEIGHT + (room?.description ? DESCRIPTION_HEIGHT : 0)
 
 /** Two buttons side by side share the row equally; the wrapper takes the flex, so the button keeps its own shape. */
 const HALF = { flex: 1 } as const
@@ -30,7 +34,7 @@ type Props = {
 }
 
 /**
- * The preview of one room on the map: its poster, the name, a live line (with "DEMO" on a seeded room), then the actions as standard buttons: the
+ * The preview of one room on the map: its poster, the name, the description (3 lines at most), a live line (with "DEMO" on a seeded room), then the actions as standard buttons: the
  * primary one alone at full width, or beside Watch at equal widths. It slides up and
  * closes by the X, a swipe down, or a tap on the map.
  */
@@ -52,6 +56,11 @@ export function RoomSheet({ distanceM, inside, onAllowLocation, onClose, onJoin,
   )
   return (
     <TsSheet leading={<TsRoomPoster name={room.name} roomId={room.id} size={72} />} onClose={onClose} title={room.name}>
+      {room.description ? (
+        <TsText className="text-ts-text-2" numberOfLines={3}>
+          {room.description}
+        </TsText>
+      ) : null}
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
         <TsBlip />
         <TsText className="text-ts-text-2" numberOfLines={1} style={{ flexShrink: 1, lineHeight: 20 }}>

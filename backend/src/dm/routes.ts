@@ -15,6 +15,7 @@ import { requireSession, type AuthEnv } from '../auth/sessions'
 import { fail, gone, guarded, iso, readJson } from '../http'
 import { networkOf } from '../network/routes'
 import { isBlocked } from '../social/lookup'
+import { safeText } from '../text'
 
 const DEMO_ANSWER_MS = 2_000
 /** Flood limits per sender, over the last minute: to one person, and to everyone. Normal chat never meets them. */
@@ -28,15 +29,6 @@ const DEMO_ANSWERS = [
   'Ha, true. Talk soon.',
 ]
 const CLIENT_ID = new RegExp(`^[A-Za-z0-9_-]{1,${DM_LIMITS.maxClientIdLength}}$`)
-/**
- * C0 and C1 control characters except the tab, the line feed and the carriage return; the bidi embeddings, overrides
- * and isolates, which can make text show in another order; and a lone surrogate, which SQLite stores as other text.
- */
-const FORBIDDEN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\p{Cs}]/u
-/** One character that shows: not a space, not a format character, not a blank filler such as U+2800 or U+3164. */
-const VISIBLE = /[^\p{White_Space}\p{Cf}\u115f\u1160\u2800\u3164\uffa0]/u
-/** More than 10 combining marks in a row draw over the lines around them. */
-const MARK_RUN = /\p{M}{11}/u
 const WHOLE = /^\d+$/
 const MESSAGE =
   'select m.id, p.address, m.body, m.created_at, m.client_id from dm_messages m join profiles p on p.id = m.sender_id'
@@ -81,15 +73,6 @@ const refuse = (c: Context, reason: Refusal) =>
     : reason === 'not_found'
       ? fail(c, 404, 'not_found', 'There is no profile with this address.')
       : fail(c, 403, 'not_in_network', 'Shake hands with this person first.')
-
-/** The message text with its ends trimmed, or null when it breaks a `DM_LIMITS` rule or a character rule above. */
-function textOf(value: unknown): string | null {
-  if (typeof value !== 'string') return null
-  const text = value.trim()
-  return [...text].length <= DM_LIMITS.maxChars && VISIBLE.test(text) && !FORBIDDEN.test(text) && !MARK_RUN.test(text)
-    ? text
-    : null
-}
 
 /**
  * Stores one message from `sender` to `peer` and makes the thread on the first message. The same client ID from the
@@ -200,7 +183,7 @@ export function dmRoutes({ db, env, now, hub, later }: Deps) {
 
   app.post('/dm/:address', session, async (c) => {
     const body = await readJson(c)
-    const text = textOf(body?.text)
+    const text = safeText(body?.text, DM_LIMITS.maxChars)
     const clientId = body?.clientId
     if (text === null || typeof clientId !== 'string' || !CLIENT_ID.test(clientId))
       return fail(c, 400, 'bad_request', `Send text of 1 to ${DM_LIMITS.maxChars} characters and a clientId.`)

@@ -18,12 +18,14 @@ import type { Deps } from '../app'
 import { isPreset, type ProfileRow } from '../auth/profiles'
 import { requireSession, type AuthEnv } from '../auth/sessions'
 import { fail, gone, iso, readJson } from '../http'
+import { safeText } from '../text'
 import { checkJoin, type Fix } from './join'
 
 type RoomRow = {
   id: string
   host_profile_id: string
   name: string
+  description: string | null
   lat: number | null
   lng: number | null
   radius_m: number
@@ -76,15 +78,25 @@ function decodeCursor(raw: string): { createdAt: string; id: string } | null {
   return { createdAt, id }
 }
 
+/** The description of a create body: null when missing or blank, undefined when it breaks the `safeText` rule. */
+function descriptionOf(value: unknown): string | null | undefined {
+  if (value === undefined || value === null || (typeof value === 'string' && value.trim() === '')) return null
+  return safeText(value, ROOM_LIMITS.maxDescriptionLength) ?? undefined
+}
+
 /** Checks a create body at the trust boundary. A bad radius has its own error code, so the app can say why. */
-function parseCreate(body: Record<string, unknown> | null): CreateRoomRequest | 'bad_radius' | null {
+function parseCreate(
+  body: Record<string, unknown> | null,
+): (Omit<CreateRoomRequest, 'description'> & { description: string | null }) | 'bad_radius' | 'bad_description' | null {
   const name = typeof body?.name === 'string' ? body.name.trim() : ''
   if (!body || name.length === 0 || name.length > ROOM_LIMITS.maxNameLength) return null
+  const description = descriptionOf(body.description)
+  if (description === undefined) return 'bad_description'
   const { lat, lng, radiusM, isPublic } = body
   if (!isLat(lat) || !isLng(lng) || typeof isPublic !== 'boolean') return null
   if (typeof radiusM !== 'number' || !Number.isInteger(radiusM)) return 'bad_radius'
   if (radiusM < ROOM_LIMITS.minRadiusM || radiusM > ROOM_LIMITS.maxRadiusM) return 'bad_radius'
-  return { name, lat, lng, radiusM, isPublic }
+  return { name, description, lat, lng, radiusM, isPublic }
 }
 
 /** Checks a join body. The fix lives only in the request handler: it is never logged, stored or sent on. */
@@ -107,6 +119,7 @@ function toRoom(row: RoomRow): Room | null {
   return {
     id: row.id,
     name: row.name,
+    description: row.description,
     lat: row.lat,
     lng: row.lng,
     radiusM: row.radius_m,
@@ -132,7 +145,20 @@ export function roomRoutes({ db, env, now, live, metrics }: Deps) {
   app.post('/rooms', session, async (c) => {
     const room = parseCreate(await readJson(c))
     if (room === 'bad_radius') return fail(c, 400, 'bad_radius', 'radiusM must be a whole number from 50 to 500.')
-    if (!room) return fail(c, 400, 'bad_request', 'Send name (1 to 60 characters), lat, lng, radiusM and isPublic.')
+    if (room === 'bad_description')
+      return fail(
+        c,
+        400,
+        'bad_description',
+        `About must be plain text, up to ${ROOM_LIMITS.maxDescriptionLength} characters.`,
+      )
+    if (!room)
+      return fail(
+        c,
+        400,
+        'bad_request',
+        `Send name (1 to ${ROOM_LIMITS.maxNameLength} characters), lat, lng, radiusM, isPublic and an optional description (up to ${ROOM_LIMITS.maxDescriptionLength} characters of plain text).`,
+      )
     if (room.isPublic && c.var.profile.sgt_mint === null)
       return fail(c, 403, 'not_verified', 'A public room needs a Seeker Genesis Token. Create a private room.')
     const hostId = c.var.profile.id
@@ -142,12 +168,13 @@ export function roomRoutes({ db, env, now, live, metrics }: Deps) {
     if (open >= MAX_OPEN_ROOMS) return fail(c, 403, 'forbidden', 'Close one of your 3 open rooms first.')
     const id = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('hex')
     const { changes } = db.run(
-      `insert into rooms (id, host_profile_id, name, lat, lng, radius_m, is_public, created_at, closes_at)
-       select ?, ?, ?, ?, ?, ?, ?, ?, ? where exists (select 1 from profiles where id = ?)`,
+      `insert into rooms (id, host_profile_id, name, description, lat, lng, radius_m, is_public, created_at, closes_at)
+       select ?, ?, ?, ?, ?, ?, ?, ?, ?, ? where exists (select 1 from profiles where id = ?)`,
       [
         id,
         hostId,
         room.name,
+        room.description,
         room.lat,
         room.lng,
         room.radiusM,
@@ -169,6 +196,7 @@ export function roomRoutes({ db, env, now, live, metrics }: Deps) {
           {
             id: room.id,
             name: room.name,
+            description: room.description,
             lat: room.lat,
             lng: room.lng,
             radiusM: room.radiusM,
@@ -232,7 +260,13 @@ export function roomRoutes({ db, env, now, live, metrics }: Deps) {
     const past = row && live.past(row.id)
     if (!row || !past) return fail(c, 404, 'not_found', 'No public room with this ID.')
     return c.json({
-      room: { id: row.id, name: row.name, radiusM: row.radius_m, closedAt: row.closed_at ?? row.closes_at },
+      room: {
+        id: row.id,
+        name: row.name,
+        description: row.description,
+        radiusM: row.radius_m,
+        closedAt: row.closed_at ?? row.closes_at,
+      },
       ...past,
     } satisfies SpectateResponse)
   })

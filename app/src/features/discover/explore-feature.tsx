@@ -30,7 +30,8 @@ import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 /**
  * One live room as a row: the poster, the name with a tag at the right ("Joined", "Inside", or how far it is, after
- * "DEMO" on a seeded room), and the head count. The whole row is one button: it opens a room you are in, joins one you are inside, and watches any other.
+ * "DEMO" on a seeded room), one line of the description, and the head count. The 112 dp row holds a two-line name,
+ * the description and the count. The whole row is one button: it opens a room you are in, joins one you are inside, and watches any other.
  */
 function RoomRow({ last, onPress, row }: { last: boolean; onPress: () => void; row: ExploreRow }) {
   const { distanceM, inside, room } = row
@@ -73,6 +74,11 @@ function RoomRow({ last, onPress, row }: { last: boolean; onPress: () => void; r
               <TsTag label={formatDistance(distanceM).replace(' away', '')} tone="neutral" />
             ) : null}
           </View>
+          {room.description ? (
+            <TsText className="text-ts-text-2" numberOfLines={1} style={{ fontSize: 14, lineHeight: 20 }}>
+              {room.description}
+            </TsText>
+          ) : null}
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
             <TsLineIcon color={TS.text3} name="people" size={15} />
             <TsText className="text-ts-text-2" numberOfLines={1} style={{ fontSize: 14, lineHeight: 20 }}>

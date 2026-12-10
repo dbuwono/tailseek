@@ -21,6 +21,21 @@ test('a room radius outside 50 to 500 m is refused by the database', () => {
   expect(() => insert(50)).not.toThrow()
 })
 
+test('openDb adds rooms.description, null on the rooms made before it', () => {
+  const path = `${tmpdir()}/tailseek-${crypto.randomUUID()}.db`
+  const old = openDb(path)
+  old.run('alter table rooms drop column description')
+  old.run(
+    "insert into rooms (id, host_profile_id, name, radius_m, is_public, created_at, closes_at) values ('r', 'p', 'Old', 50, 1, 'now', 'later')",
+  )
+  old.close()
+  const db = openDb(path)
+  expect(db.query('select name, description from rooms').get()).toEqual({ name: 'Old', description: null })
+  db.close()
+  expect(openDb(path).query('select description from rooms').get()).toEqual({ description: null })
+  rmSync(path, { force: true })
+})
+
 test('openDb adds the demo columns to a database made before them', () => {
   const path = `${tmpdir()}/tailseek-${crypto.randomUUID()}.db`
   const old = openDb(path)

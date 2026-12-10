@@ -122,9 +122,11 @@ export type Card = {
   quotes: TokenQuote[]
 }
 
+/** `description` is the host's short note about the event (see `CreateRoomRequest`), or null when there is none. */
 export type Room = {
   id: string
   name: string
+  description: string | null
   lat: number
   lng: number
   radiusM: number
@@ -136,6 +138,7 @@ export type Room = {
 export type PublicRoom = {
   id: string
   name: string
+  description: string | null
   lat: number
   lng: number
   radiusM: number
@@ -338,7 +341,14 @@ export type LeaderboardEntry = { address: string; skrName?: string | null; hands
 export type LeaderboardResponse = { handshakes: LeaderboardEntry[]; sharedBag: SharedToken[] }
 
 /** The input limits the backend checks. The app checks the same values before it sends. */
-export const ROOM_LIMITS = { minRadiusM: 50, maxRadiusM: 500, maxNameLength: 60, maxMeetPointLength: 80 } as const
+export const ROOM_LIMITS = {
+  minRadiusM: 50,
+  maxRadiusM: 500,
+  maxNameLength: 60,
+  maxMeetPointLength: 80,
+  /** Counted in code points, as `DM_LIMITS.maxChars`. */
+  maxDescriptionLength: 280,
+} as const
 
 /**
  * The close codes of the `/ws` socket. `replaced`: the profile opened a fourth socket, so the oldest closed.
@@ -346,8 +356,21 @@ export const ROOM_LIMITS = { minRadiusM: 50, maxRadiusM: 500, maxNameLength: 60,
  */
 export const WS_CLOSE = { sessionExpired: 4001, replaced: 4002, rateLimited: 4008 } as const
 
-/** `isPublic: true` needs `Profile.verified`; else 403 `not_verified`. The app shows the switch only to a verified user. */
-export type CreateRoomRequest = { name: string; lat: number; lng: number; radiusM: number; isPublic: boolean }
+/**
+ * `isPublic: true` needs `Profile.verified`; else 403 `not_verified`. The app shows the switch only to a verified user.
+ * `description` is optional: trimmed, empty or missing is stored as null. It follows the direct message text rule:
+ * at most `ROOM_LIMITS.maxDescriptionLength` code points, something that shows, no control character other than a tab
+ * or a line break, no bidi embedding, override or isolate, no lone surrogate and at most 10 combining marks in a row;
+ * else 400 `bad_request`.
+ */
+export type CreateRoomRequest = {
+  name: string
+  description?: string
+  lat: number
+  lng: number
+  radiusM: number
+  isPublic: boolean
+}
 export type JoinRequest = {
   lat: number
   lng: number
@@ -367,7 +390,7 @@ export type PublicRoomsResponse = { rooms: PublicRoom[]; nextCursor: string | nu
 /** `GET /rooms/public?bbox=minLng,minLat,maxLng,maxLat`: the open public rooms in the map view (at most 200); `truncated` means more matched. */
 export type PublicRoomsMapResponse = { rooms: PublicRoom[]; truncated: boolean }
 /** A public room after it closed: its center is gone. */
-export type PastRoom = { id: string; name: string; radiusM: number; closedAt: string }
+export type PastRoom = { id: string; name: string; description: string | null; radiusM: number; closedAt: string }
 /**
  * `GET /rooms/:id/public`: spectate a public room without signing in. An open room gives its live numbers and
  * `recordedAt: null`. A closed room, or one past `closesAt` that the server did not close yet, gives the numbers it
@@ -387,6 +410,7 @@ export type ApiErrorCode =
   | JoinError
   | 'bad_request'
   | 'bad_radius'
+  | 'bad_description'
   | 'unauthorized'
   | 'session_expired'
   | 'nonce_used'
@@ -508,7 +532,14 @@ export type RecapPerson = FeedActor
  * 404 `not_found` (no such room, or the caller never joined it).
  */
 export type RecapResponse = {
-  room: { id: string; name: string; isPublic: boolean; createdAt: string; closedAt: string | null }
+  room: {
+    id: string
+    name: string
+    description: string | null
+    isPublic: boolean
+    createdAt: string
+    closedAt: string | null
+  }
   peakMembers: number
   handshakes: number
   topTokens: (SharedToken & { quote: TokenQuote | null })[]

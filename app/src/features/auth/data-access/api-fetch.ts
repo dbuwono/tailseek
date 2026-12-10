@@ -16,6 +16,7 @@ export const API_URL = resolveApiUrl(process.env.EXPO_PUBLIC_API_URL, typeof __D
 /** Every code the server can answer with, as a runtime set. */
 const API_ERROR_CODES: Record<ApiErrorCode, true> = {
   bad_radius: true,
+  bad_description: true,
   bad_request: true,
   bad_signature: true,
   coarse_location: true,

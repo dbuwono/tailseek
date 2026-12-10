@@ -11,7 +11,14 @@ import { seesOpenFields } from './view'
 
 const TOP_TOKENS = 3
 
-type RoomRow = { id: string; name: string; is_public: number; created_at: string; closed_at: string | null }
+type RoomRow = {
+  id: string
+  name: string
+  description: string | null
+  is_public: number
+  created_at: string
+  closed_at: string | null
+}
 
 /** `GET /rooms/:id/recap` (spec 4.3). Rules 3.3 (no amounts) and 3.5 (blocks win). */
 export function recapRoutes({ db, now, live, metrics }: Deps) {
@@ -63,6 +70,7 @@ export function recapRoutes({ db, now, live, metrics }: Deps) {
       room: {
         id: room.id,
         name: room.name,
+        description: room.description,
         isPublic: room.is_public === 1,
         createdAt: room.created_at,
         closedAt: room.closed_at,

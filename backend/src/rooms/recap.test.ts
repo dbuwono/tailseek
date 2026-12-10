@@ -155,13 +155,21 @@ test('a closed room gives the snapshot numbers, the first 3 tokens with quotes, 
   const bob = t.user({ skrName: 'bob.skr', verified: true })
   const eve = t.user()
   const r = t.room('Pitch', { isPublic: false })
+  t.deps.db.run("update rooms set description = 'Demo day' where id = ?", [r])
   for (const p of [me, bob, eve]) t.visit(p, r)
   t.shake(me, bob, r, 5)
   t.shake(bob, eve, r, 6)
   t.shake(me, eve, r, 7, 'waiting')
   t.snapshot(r, { sharedBag: bag, roomPnlPct: 4.5, pulsePct: -1.2 })
   const res = await t.view(r, me.token)
-  expect(res.room).toEqual({ id: r, name: 'Pitch', isPublic: false, createdAt: 'now', closedAt: at(60) })
+  expect(res.room).toEqual({
+    id: r,
+    name: 'Pitch',
+    description: 'Demo day',
+    isPublic: false,
+    createdAt: 'now',
+    closedAt: at(60),
+  })
   expect(res.peakMembers).toBe(3)
   expect(res.handshakes).toBe(2)
   expect(res.topTokens.map((x) => x.token)).toEqual(['a', 'b', 'c'])

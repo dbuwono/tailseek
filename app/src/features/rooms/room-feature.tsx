@@ -231,6 +231,7 @@ export function RoomFeature() {
         }
       />
       <RoomIdentity
+        description={room.description}
         lines={[
           `${open ? 'Live · ' : ''}${aggregates.memberCount} here · ${formatClosesIn(room.closesAt)}`,
           storyLine(aggregates),

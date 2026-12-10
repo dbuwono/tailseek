@@ -18,10 +18,38 @@ const METERS_PER_DEGREE = 111_320
  * Bag and top tokens fill.
  */
 const ROOMS = [
-  { name: 'DEMO · Solana Builders Breakfast', dxM: 0, dyM: 0, radiusM: 300, crew: ['kai', 'dewa', 'raka', 'mira'] },
-  { name: 'DEMO · Seeker Owners Meetup', dxM: 900, dyM: 600, radiusM: 150, crew: ['sari', 'ayu', 'budi', 'raka'] },
-  { name: 'DEMO · DeFi Night Market', dxM: -700, dyM: 1100, radiusM: 150, crew: ['nara', 'tara', 'kai', 'gilang'] },
-  { name: 'DEMO · Hacker House Mixer', dxM: 400, dyM: -1300, radiusM: 150, crew: ['dewa', 'gilang', 'nara', 'mira'] },
+  {
+    name: 'DEMO · Solana Builders Breakfast',
+    description: 'Coffee, nasi uduk and quick demos before the day starts. Bring what you shipped this week.',
+    dxM: 0,
+    dyM: 0,
+    radiusM: 300,
+    crew: ['kai', 'dewa', 'raka', 'mira'],
+  },
+  {
+    name: 'DEMO · Seeker Owners Meetup',
+    description: 'Seeker owners swap dApp Store finds, Genesis Token perks and setup tips. New owners welcome.',
+    dxM: 900,
+    dyM: 600,
+    radiusM: 150,
+    crew: ['sari', 'ayu', 'budi', 'raka'],
+  },
+  {
+    name: 'DEMO · DeFi Night Market',
+    description: 'Street food and LP talk. Compare yields, trade war stories, find a co-founder.',
+    dxM: -700,
+    dyM: 1100,
+    radiusM: 150,
+    crew: ['nara', 'tara', 'kai', 'gilang'],
+  },
+  {
+    name: 'DEMO · Hacker House Mixer',
+    description: 'Open house for builders in town for the hackathon. Pitch your idea, find a team, stay for the jam.',
+    dxM: 400,
+    dyM: -1300,
+    radiusM: 150,
+    crew: ['dewa', 'gilang', 'nara', 'mira'],
+  },
 ]
 
 /** The demo people `DEMO_SEED_FOR` has met, by room. None in the first room, so a live wave there still works. */
@@ -78,11 +106,11 @@ export function seedDemo(
       const { lat, lng } = offset(point, spec.dxM, spec.dyM)
       const room = { id: ROOM_IDS[i]!, lat, lng, radius_m: spec.radiusM }
       db.run(
-        `insert into rooms (id, host_profile_id, name, lat, lng, radius_m, is_public, created_at, closes_at, demo)
-         values (?, ?, ?, ?, ?, ?, 1, ?, ?, 1)
-         on conflict (id) do update set name = excluded.name, lat = excluded.lat, lng = excluded.lng,
-           radius_m = excluded.radius_m, closes_at = excluded.closes_at, closed_at = null`,
-        [room.id, crew[0]!.id, spec.name, lat, lng, spec.radiusM, at, iso(now() + OPEN_MS)],
+        `insert into rooms (id, host_profile_id, name, description, lat, lng, radius_m, is_public, created_at, closes_at, demo)
+         values (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 1)
+         on conflict (id) do update set name = excluded.name, description = excluded.description, lat = excluded.lat,
+           lng = excluded.lng, radius_m = excluded.radius_m, closes_at = excluded.closes_at, closed_at = null`,
+        [room.id, crew[0]!.id, spec.name, spec.description, lat, lng, spec.radiusM, at, iso(now() + OPEN_MS)],
       )
       for (const row of crew)
         db.run(

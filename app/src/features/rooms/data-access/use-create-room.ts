@@ -35,7 +35,7 @@ export function useCreateRoom() {
     }, []),
   )
   const create = useMutation({
-    mutationFn: async (input: Pick<CreateRoomRequest, 'isPublic' | 'name' | 'radiusM'>) => {
+    mutationFn: async (input: Pick<CreateRoomRequest, 'description' | 'isPublic' | 'name' | 'radiusM'>) => {
       const closesAt = Date.now() + ROOM_TTL_MS
       const { shared } = await takeFix(Location.Accuracy.High)
       publishFix(shared)

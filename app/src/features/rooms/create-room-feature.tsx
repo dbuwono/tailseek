@@ -80,10 +80,13 @@ function RadiusPicker({ disabled, onChange, value }: RadiusPickerProps) {
   )
 }
 
+/** Code points, as the backend counts `ROOM_LIMITS.maxDescriptionLength`; an emoji is one, not two. */
+const points = (text: string) => [...text].length
+
 /**
- * Name, radius and (for verified users) public or private; the circle is centred on where you stand, and the mini map
- * shows it. `sent` guards the submit: `isPending` flips only after a render, so a second tap in the same frame would
- * make a second room.
+ * Name, an optional about, radius and (for verified users) public or private; the circle is centred on where you
+ * stand, and the mini map shows it. `sent` guards the submit: `isPending` flips only after a render, so a second tap in
+ * the same frame would make a second room.
  */
 export function CreateRoomFeature() {
   const router = useRouter()
@@ -93,6 +96,7 @@ export function CreateRoomFeature() {
   usePublishFix(loc.fix, loc.accuracyM, loc.at)
   const create = useCreateRoom()
   const [name, setName] = useState('')
+  const [about, setAbout] = useState('')
   const [radiusM, setRadiusM] = useState(100)
   const [isPublic, setPublic] = useState(false)
   const verified = profile?.verified === true
@@ -105,7 +109,7 @@ export function CreateRoomFeature() {
     sent.current = true
     tapLight()
     create.mutate(
-      { isPublic: verified && isPublic, name: name.trim(), radiusM },
+      { description: about.trim() || undefined, isPublic: verified && isPublic, name: name.trim(), radiusM },
       {
         onSettled: () => {
           sent.current = false
@@ -129,6 +133,21 @@ export function CreateRoomFeature() {
             onChangeText={setName}
             placeholder="Friday meetup"
             value={name}
+          />
+          <TsField
+            editable={!pending}
+            hint={`${points(about)} / ${ROOM_LIMITS.maxDescriptionLength}`}
+            label="About"
+            multiline
+            onChangeText={(text) =>
+              setAbout(
+                points(text) > ROOM_LIMITS.maxDescriptionLength
+                  ? [...text].slice(0, ROOM_LIMITS.maxDescriptionLength).join('')
+                  : text,
+              )
+            }
+            placeholder="What's happening, who should come"
+            value={about}
           />
           <View style={{ gap: 8 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
