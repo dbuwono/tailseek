@@ -8,6 +8,7 @@
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
+      "googleServicesFile": "./google-services.json",
       "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
       "package": "io.monklabs.tailseek",
       "predictiveBackGestureEnabled": false
@@ -68,7 +69,8 @@
           ]
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      "expo-notifications"
     ],
     "scheme": "tailseek",
     "slug": "tailseek",
