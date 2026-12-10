@@ -1,7 +1,10 @@
 import type { LeaderboardEntry, Quest } from '@tailseek/sdk'
 import { View } from 'react-native'
 
+import { shareMessage } from '@/features/card/util/share-message'
+import { leaderboardShareText } from '@/features/card/util/share-text'
 import { PixelAvatar } from '@/features/pixel/ui/pixel-avatar'
+import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { PixelChip } from '@/features/pixel/ui/pixel-chip'
 import { PixelIcon } from '@/features/pixel/ui/pixel-art'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
@@ -40,10 +43,12 @@ export function RoomQuests({
   leaders,
   me,
   quests,
+  roomName,
 }: {
   leaders: LeaderboardEntry[] | undefined
   me: string
   quests: Quest[] | undefined
+  roomName: string
 }) {
   return (
     <View style={{ gap: 12 }}>
@@ -86,6 +91,12 @@ export function RoomQuests({
                 </View>
               ))
             )}
+            <PixelButton
+              accessibilityLabel="Share my rank"
+              label="SHARE"
+              onPress={() => void shareMessage(leaderboardShareText(roomName, leaders, me))}
+              variant="secondary"
+            />
           </View>
         </PixelPanel>
       ) : null}

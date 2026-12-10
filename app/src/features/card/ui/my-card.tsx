@@ -5,6 +5,8 @@ import { View } from 'react-native'
 
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { badgeLabel, isEmptyCard } from '@/features/card/util/card-view'
+import { shareMessage } from '@/features/card/util/share-message'
+import { cardShareText } from '@/features/card/util/share-text'
 import { CoingeckoAttribution } from '@/features/pixel/ui/coingecko-attribution'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { PixelChip } from '@/features/pixel/ui/pixel-chip'
@@ -94,6 +96,12 @@ export function MyCard() {
             {data.metricsStatus === 'partial' ? (
               <PixelText variant="small">Some numbers still loading.</PixelText>
             ) : null}
+            <PixelButton
+              accessibilityLabel="Share my card"
+              label="SHARE"
+              onPress={() => void shareMessage(cardShareText(data))}
+              variant="secondary"
+            />
             <CoingeckoAttribution />
           </>
         ) : null}
