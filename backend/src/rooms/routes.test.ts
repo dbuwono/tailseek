@@ -114,6 +114,7 @@ test('a description is trimmed and shows on the list, the map, spectate, a join 
   expect((await (await t.join(roomId, host.token)).json()).room).toMatchObject({ description })
   for (let i = 0; i < 2; i++) await t.join(roomId, (await t.user()).token)
   await t.sweep()
+  await t.deps.tasks.settle()
   await t.send('POST', `/rooms/${roomId}/close`, undefined, host.token)
   const past = await (await t.send('GET', `/rooms/${roomId}/public`)).json()
   expect(past.recordedAt).not.toBeNull()
@@ -727,12 +728,14 @@ test('My card after the metrics expire updates the holdings that the room sees',
   await t.join(roomId, host.token)
   await t.join(roomId, guest.token)
   await t.deps.metrics.load(host.address)
+  await t.deps.tasks.settle()
   const seen = () => t.deps.live.view(roomId, guest.id, host.address).member?.holdings.map((holding) => holding.token)
   expect(seen()).toEqual(['bonkmint'])
   Object.assign(held, { address: 'wifmint', symbol: 'WIF' })
   t.state.clock += 61_000
   expect((await (await t.send('GET', '/me/card', undefined, host.token)).json()).metricsStatus).toBe('pending')
   await t.deps.metrics.load(host.address)
+  await t.deps.tasks.settle()
   expect(seen()).toEqual(['wifmint'])
 })
 
