@@ -39,8 +39,10 @@ export function recapRoutes({ db, now, live, metrics }: Deps) {
     for (const top of rows) {
       if (await isBlocked(db, viewer.id, top.id)) continue
       const { preset, toggles } = toProfile(top)
+      // Your own name always shows to you.
       const shown =
-        seesOpenFields({ preset: top.last_preset }, viewer.sgt_mint !== null) && preset === 'open' && toggles.skrName
+        top.id === viewer.id ||
+        (seesOpenFields({ preset: top.last_preset }, viewer.sgt_mint !== null) && preset === 'open' && toggles.skrName)
       return { address: top.address, skrName: shown ? top.skr_name : null, handshakes: top.n, demo: top.demo }
     }
     return null

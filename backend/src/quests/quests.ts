@@ -129,6 +129,33 @@ export function createQuests({ db, write, live, now }: Pick<Deps, 'db' | 'write'
       const forB = await earned(tx, handshake.room_id, b, a)
       return [...(await credit(tx, handshake, a, forA)), ...(await credit(tx, handshake, b, forB))]
     },
+    /**
+     * Counts the complete handshakes of the profile in the room that never counted for it, because one of the two was
+     * out of the room when it completed (a restart, a heartbeat gap): from the card the profile sees now, once both
+     * are back. Every handshake that counted has its `five-hands` credit, so a missing one marks a handshake that never
+     * counted. Takes the write lock only when one can count now. Its `quest` messages are not sent: the caller reads
+     * the progress next.
+     */
+    async catchUp(roomId: string, profileId: string): Promise<void> {
+      const missed = await db<Handshake[]>`
+        select h.id, h.room_id, h.profile_a, h.profile_b from handshakes h
+        where h.room_id = ${roomId} and h.status = 'complete' and ${profileId} in (h.profile_a, h.profile_b)
+          and h.profile_a is not null and h.profile_b is not null
+          and not exists (select 1 from quest_credits c
+            where c.profile_id = ${profileId} and c.room_id = h.room_id and c.quest_id = 'five-hands'
+              and c.other_profile_id = case when h.profile_a = ${profileId} then h.profile_b else h.profile_a end)`
+      const otherOf = (handshake: Handshake) =>
+        (handshake.profile_a === profileId ? handshake.profile_b : handshake.profile_a)!
+      const due: Handshake[] = []
+      for (const handshake of missed)
+        if ((await earned(db, roomId, profileId, otherOf(handshake))).size > 0) due.push(handshake)
+      if (due.length === 0) return
+      // Checked again under the lock: a card can change between the read and the write.
+      await write(async (tx) => {
+        for (const handshake of due)
+          await credit(tx, handshake, profileId, await earned(tx, roomId, profileId, otherOf(handshake)))
+      })
+    },
     /** The four quests of a profile in a room, with progress at most the target. */
     async progress(q: Sql, roomId: string, profileId: string): Promise<Quest[]> {
       const done = await credits(q, profileId, roomId)
@@ -143,7 +170,7 @@ export function createQuests({ db, write, live, now }: Pick<Deps, 'db' | 'write'
       if (!board) return null
       const counts = new Map(handshakes.map((row) => [row.address, row.n]))
       const rows: Omit<LeaderboardEntry, 'handshakes'>[] = [
-        ...(board.ghost ? [] : [{ address: board.address, demo: board.demo }]),
+        ...(board.ghost ? [] : [{ address: board.address, skrName: board.skrName, demo: board.demo }]),
         ...board.members.map(({ address, skrName, demo }) => ({ address, skrName, demo })),
       ]
       return {

@@ -17,6 +17,7 @@ export function questRoutes(deps: Deps) {
     const roomId = c.req.param('id')
     if ((await db`select 1 from rooms where id = ${roomId}`).length === 0)
       return fail(c, 404, 'not_found', 'No room with this ID.')
+    await quests.catchUp(roomId, c.var.profile.id)
     return c.json({ quests: await quests.progress(db, roomId, c.var.profile.id) } satisfies QuestsResponse)
   })
 
