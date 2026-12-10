@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { View } from 'react-native'
 import Svg, { Circle, Defs, LinearGradient, RadialGradient, Stop } from 'react-native-svg'
 
@@ -9,6 +10,8 @@ const reach = (x: number, y: number, pct: number) => pct * Math.hypot(Math.max(x
 
 type TsAvatarProps = {
   address: string
+  /** A demo person: the grey marble, whatever the address. */
+  demo?: boolean
   /** A 2 dp ring in this colour inside `size`, e.g. the card colour in a stack. */
   ring?: string
   size?: number
@@ -18,8 +21,10 @@ type TsAvatarProps = {
  * A person as a marble orb: a diagonal blend with a cloud and a highlight, always the same for the same address.
  * Nothing is ever written inside it. It is decoration: the name next to it speaks for screen readers.
  */
-export function TsAvatar({ address, ring, size = 40 }: TsAvatarProps) {
-  const { from, glow, spot, to, tone } = avatarLook(address)
+export function TsAvatar({ address, demo, ring, size = 40 }: TsAvatarProps) {
+  const { from, glow, spot, to, tone } = avatarLook(address, demo)
+  // One set of gradient ids per avatar, so no orb can pick up the gradient of another. useId gives ":r1:"; SVG ids take no colon.
+  const id = useId().replace(/:/g, '')
   const d = ring ? size - 4 : size
   const orb = { cx: d / 2, cy: d / 2, r: d / 2 }
   return (
@@ -30,7 +35,7 @@ export function TsAvatar({ address, ring, size = 40 }: TsAvatarProps) {
     >
       <Svg height={d} width={d}>
         <Defs>
-          <LinearGradient id="base" x1="0" x2="1" y1="0" y2="1">
+          <LinearGradient id={`${id}base`} x1="0" x2="1" y1="0" y2="1">
             <Stop offset="0" stopColor={from} />
             <Stop offset="1" stopColor={to} />
           </LinearGradient>
@@ -38,7 +43,7 @@ export function TsAvatar({ address, ring, size = 40 }: TsAvatarProps) {
             cx={tone[0] * d}
             cy={tone[1] * d}
             gradientUnits="userSpaceOnUse"
-            id="tone"
+            id={`${id}tone`}
             r={reach(tone[0], tone[1], 0.55) * d}
           >
             <Stop offset="0" stopColor={to} stopOpacity="1" />
@@ -48,16 +53,16 @@ export function TsAvatar({ address, ring, size = 40 }: TsAvatarProps) {
             cx={spot[0] * d}
             cy={spot[1] * d}
             gradientUnits="userSpaceOnUse"
-            id="glow"
+            id={`${id}glow`}
             r={reach(spot[0], spot[1], 0.45) * d}
           >
             <Stop offset="0" stopColor={glow} stopOpacity="1" />
             <Stop offset="1" stopColor={glow} stopOpacity="0" />
           </RadialGradient>
         </Defs>
-        <Circle {...orb} fill="url(#base)" />
-        <Circle {...orb} fill="url(#tone)" />
-        <Circle {...orb} fill="url(#glow)" />
+        <Circle {...orb} fill={`url(#${id}base)`} />
+        <Circle {...orb} fill={`url(#${id}tone)`} />
+        <Circle {...orb} fill={`url(#${id}glow)`} />
       </Svg>
     </View>
   )

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { AVATAR_HUES, AVATAR_SPOTS, avatarLook } from './avatar-look.ts'
+import { AVATAR_DEMO_HUE, AVATAR_HUES, AVATAR_SPOTS, avatarLook } from './avatar-look.ts'
 import { POSTER_MOTIFS, POSTER_WAYS, posterLines, posterLook } from './poster-look.ts'
 import { tsHash } from './ts-hash.ts'
 
@@ -25,6 +25,18 @@ test('avatar look: the same address gives the same marble, from the palette', ()
 test('avatar look: every hue and every layout is reachable', () => {
   assert.equal(new Set(ids.map((id) => avatarLook(id).from)).size, AVATAR_HUES.length)
   assert.equal(new Set(ids.map((id) => avatarLook(id).spot)).size, AVATAR_SPOTS.length)
+})
+
+test('avatar look: grey is for demo people only', () => {
+  assert.ok(!AVATAR_HUES.map((hue): string => hue.from).includes(AVATAR_DEMO_HUE.from))
+  for (const id of ids) {
+    const look = avatarLook(id, true)
+    assert.equal(look.from, AVATAR_DEMO_HUE.from)
+    assert.equal(look.to, AVATAR_DEMO_HUE.to)
+    assert.equal(look.glow, AVATAR_DEMO_HUE.glow)
+    assert.equal(look.spot, avatarLook(id).spot)
+    assert.notEqual(avatarLook(id).from, AVATAR_DEMO_HUE.from)
+  }
 })
 
 test('poster look: the same room gives the same poster, from the palette', () => {

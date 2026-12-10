@@ -125,7 +125,7 @@ export function FeedPost({ item }: { item: FeedItem }) {
         paddingTop: 14,
       })}
     >
-      <TsAvatar address={actor.address} />
+      <TsAvatar address={actor.address} demo={actor.demo} />
       <View style={{ flex: 1 }}>
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4, height: 20 }}>
           <TsText numberOfLines={1} style={{ flexShrink: 1, fontSize: 15 }} variant="rowTitle">

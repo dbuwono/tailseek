@@ -5,14 +5,16 @@ type Spot = readonly [x: number, y: number]
 /** The marble of one avatar: a diagonal blend `from` → `to`, a `to` cloud at `tone`, and a `glow` highlight at `spot`. */
 export type AvatarLook = { from: string; glow: string; spot: Spot; to: string; tone: Spot }
 
-/** Hue triples that blend well. The first six are the cast of the brief (coral, amber, violet, teal, ice, slate). */
+/** The grey marble of a demo person. It is not in the hashed pool, so grey always reads as demo. */
+export const AVATAR_DEMO_HUE = { from: '#5C6470', glow: '#D5D9DF', to: '#8A919C' } as const
+
+/** Hue triples that blend well. The first five are the cast of the brief (coral, amber, violet, teal, ice). */
 export const AVATAR_HUES = [
   { from: '#F2634F', glow: '#FFD3B5', to: '#FF9E7A' },
   { from: '#DE8500', glow: '#FFE7A3', to: '#F5B82E' },
   { from: '#7C4DDB', glow: '#F0B6E8', to: '#B79CF2' },
   { from: '#0E9C8F', glow: '#C9F2E1', to: '#5FD4B0' },
   { from: '#2F6FE0', glow: '#C8EEFF', to: '#5CC4F5' },
-  { from: '#5C6470', glow: '#D5D9DF', to: '#8A919C' },
   { from: '#D6336C', glow: '#FFD6E5', to: '#F783AC' },
   { from: '#3B5BDB', glow: '#D0DAFF', to: '#748FFC' },
   { from: '#2F9E44', glow: '#D3F9D8', to: '#69DB7C' },
@@ -31,8 +33,11 @@ export const AVATAR_SPOTS: readonly { spot: Spot; tone: Spot }[] = [
   { spot: [0.7, 0.3], tone: [0.3, 0.8] },
 ]
 
-/** The marble of an address: always the same for the same address. */
-export function avatarLook(address: string): AvatarLook {
+/** The marble of an address: always the same for the same address. A demo person is grey, in the layout of the address. */
+export function avatarLook(address: string, demo = false): AvatarLook {
   const h = tsHash(address)
-  return { ...AVATAR_HUES[h % AVATAR_HUES.length], ...AVATAR_SPOTS[(h >>> 8) % AVATAR_SPOTS.length] }
+  return {
+    ...(demo ? AVATAR_DEMO_HUE : AVATAR_HUES[h % AVATAR_HUES.length]),
+    ...AVATAR_SPOTS[(h >>> 8) % AVATAR_SPOTS.length],
+  }
 }
