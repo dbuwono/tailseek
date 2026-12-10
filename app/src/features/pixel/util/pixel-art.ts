@@ -269,6 +269,17 @@ export const PIXEL_ICONS = {
     '.#.###.#.',
     '....#....',
   ],
+  coin: [
+    '..#####..',
+    '.##...##.',
+    '##..#..##',
+    '#...#...#',
+    '#...#...#',
+    '#...#...#',
+    '##..#..##',
+    '.##...##.',
+    '..#####..',
+  ],
 } as const
 
 export type PixelIconName = keyof typeof PIXEL_ICONS
