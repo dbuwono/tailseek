@@ -4,15 +4,14 @@ import { useRouter } from 'expo-router'
 import { View } from 'react-native'
 
 import { useSession } from '@/features/auth/data-access/session-provider'
-import { badgeLabel, isEmptyCard } from '@/features/card/util/card-view'
+import { Badges, NarrativeDna } from '@/features/card/ui/card-details'
+import { isEmptyCard } from '@/features/card/util/card-view'
 import { shareMessage } from '@/features/card/util/share-message'
 import { cardShareText } from '@/features/card/util/share-text'
 import { CoingeckoAttribution } from '@/features/pixel/ui/coingecko-attribution'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelChip } from '@/features/pixel/ui/pixel-chip'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { PX } from '@/features/pixel/util/pixel-colors'
 import { Holding } from '@/features/holdings/ui/holding'
 
 const POLL_MS = 10_000
@@ -71,46 +70,8 @@ export function MyCard() {
             {data.holdings.map((h) => (
               <Holding h={h} key={h.token} />
             ))}
-            {data.narrativeDna.length > 0 ? (
-              <View accessibilityLabel="Narrative DNA" className="gap-2" style={{ marginTop: 4 }}>
-                <PixelText variant="label">NARRATIVE DNA</PixelText>
-                {data.narrativeDna.map((s) => (
-                  <View
-                    accessibilityLabel={`${s.category} ${Math.round(s.pct)} percent`}
-                    accessible
-                    className="gap-1"
-                    key={s.category}
-                  >
-                    <View className="flex-row justify-between">
-                      <PixelText variant="small">{s.category}</PixelText>
-                      <PixelText variant="small">{`${Math.round(s.pct)}%`}</PixelText>
-                    </View>
-                    <View style={{ backgroundColor: PX.edge, height: 8 }}>
-                      <View
-                        style={{
-                          backgroundColor: PX.amber,
-                          height: 8,
-                          width: `${Math.max(0, Math.min(100, s.pct))}%`,
-                        }}
-                      />
-                    </View>
-                  </View>
-                ))}
-              </View>
-            ) : null}
-            {data.badges.length > 0 ? (
-              <View className="gap-2" style={{ marginTop: 4 }}>
-                <PixelText variant="label">BADGES</PixelText>
-                {data.badges.map((b) => (
-                  <View className="flex-row items-center gap-2" key={b.id}>
-                    <PixelChip label={badgeLabel(b.id).toUpperCase()} tone="violet" />
-                    <PixelText variant="small">
-                      {new Date(b.earnedAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}
-                    </PixelText>
-                  </View>
-                ))}
-              </View>
-            ) : null}
+            <NarrativeDna slices={data.narrativeDna} />
+            <Badges badges={data.badges} />
             {data.metricsStatus === 'partial' ? (
               <PixelText variant="small">Some numbers still loading.</PixelText>
             ) : null}

@@ -13,6 +13,7 @@ export default function DiscoverLayout() {
       <Stack.Screen name="room-qr/[id]" />
       <Stack.Screen name="watch/[id]" />
       <Stack.Screen name="scan" />
+      <Stack.Screen name="profile/[address]" />
     </Stack>
   )
 }
