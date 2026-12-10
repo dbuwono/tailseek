@@ -69,8 +69,8 @@ export function safetyRoutes({ db, now, live, hub }: Deps) {
   })
 
   /**
-   * Deletes the account in one transaction: the profile with its sessions, waves, reports, blocks, badges, room visits and
-   * quest progress (by cascade), its handshake rows, the cached metrics and picker list of its wallet, its sign-in nonces,
+   * Deletes the account in one transaction: the profile with its sessions, waves, reports, blocks, badges, room visits,
+   * quest progress and direct message threads of both sides (by cascade), its handshake rows, the cached metrics and picker list of its wallet, its sign-in nonces,
    * and the centers of its open rooms, which close. The quest progress of other people stays, but their rows get a
    * random ID in place of the profile ID. It keeps what other people made about the address (their reports and
    * blocks), so a new sign-in with the same wallet stays blocked. After the commit the user leaves its room, the

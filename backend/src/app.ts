@@ -7,6 +7,7 @@ import { routePath } from 'hono/route'
 import { authRoutes } from './auth/routes'
 import { readSession, sessionToken } from './auth/sessions'
 import type { Chain } from './chain'
+import { dmRoutes } from './dm/routes'
 import type { Env } from './env'
 import { fail, gone } from './http'
 import { exploreRoutes } from './explore/routes'
@@ -118,6 +119,7 @@ export function createApp(deps: Deps) {
   app.route('/', feedRoutes(deps))
   app.route('/', safetyRoutes(deps))
   app.route('/', questRoutes(deps))
+  app.route('/', dmRoutes(deps))
 
   app.get('/ws', (c) => {
     const token = sessionToken(c)
