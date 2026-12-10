@@ -19,7 +19,13 @@ const ago = (days: number) => new Date(START - days * DAY).toISOString()
 type Wallet = {
   balances: { address: string; symbol: string; value_usd: string; price_usd: string; coingecko_coin_id?: string }[]
   pnl: Record<string, unknown>[]
-  trades: { block_timestamp: string; from_token_address: string; to_token_address: string }[]
+  trades: {
+    block_timestamp: string
+    from_token_address: string
+    to_token_address: string
+    to_token_amount?: string
+    price_to_in_usd?: string
+  }[]
 }
 
 /** 365 daily closes ending today: `close(daysAgo)` gives each one. */
@@ -389,6 +395,27 @@ test('the scan ends by the CoinGecko clock: a host 90 seconds ahead gets every w
   const card = await t.get('/me/card')
   expect(card.metricsStatus).toBe('ready')
   expect(card.holdings[0]).toMatchObject({ token: BONK, holdDays: 0 })
+})
+
+test('a BONK buy with USDC 40 minutes ago shows -2%, not -90%, and no airdrop while PnL has not indexed it', async () => {
+  const buy = {
+    block_timestamp: new Date(START - 40 * 60_000).toISOString(),
+    from_token_address: USDC,
+    to_token_address: BONK,
+    to_token_amount: '1280000',
+    price_to_in_usd: '0.0000018668',
+  }
+  const wallet: Wallet = {
+    balances: [{ address: BONK, symbol: 'BONK', value_usd: '2.34176', price_usd: '0.0000018295' }],
+    pnl: [{ address: BONK, total_buy_count: 1, total_sell_count: 0, average_buy_price_usd: '0.000018668' }],
+    trades: [buy],
+  }
+  const t = await setup(wallet)
+  await t.deps.metrics.load(OWNER)
+  expect((await t.get('/me/card')).holdings[0]).toMatchObject({ token: BONK, holdDays: 0, vsEntry: 0.98 })
+  wallet.pnl = []
+  await t.deps.metrics.load(OWNER, true)
+  expect((await t.get('/me/card')).holdings[0]).toMatchObject({ token: BONK, vsEntry: 0.98 })
 })
 
 test('start gives old metrics first, then the new build, and asks no retry after a ready build', async () => {

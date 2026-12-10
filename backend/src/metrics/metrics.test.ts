@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 
 import {
   dipBuyer,
+  entryUsd,
   heldDays,
   drawdownSurvived,
   holdDays,
@@ -75,6 +76,34 @@ test('vs_entry is null without buys', () => {
   expect(vsEntry(2, null)).toBeNull()
   expect(vsEntry(2, 0)).toBeNull()
   expect(vsEntry(3, 1.5)).toBe(2)
+})
+
+test('a fresh buy of a 5-decimal token prices from the trade rows: PnL near the price change, never an airdrop', () => {
+  // 1,280,000 BONK (raw 128,000,000,000 at 5 decimals) for 2.389504 USDC: 0.0000018668 USD per BONK. The PnL row
+  // says 10x that, the raw amount read at 6 decimals. Today's price is 2% under the buy.
+  const usdcBuy = [{ toAmount: 1_280_000, toPriceUsd: 0.0000018668 }]
+  const solSplit = [
+    { toAmount: 800_000, toPriceUsd: 0.000001867 },
+    { toAmount: 480_000, toPriceUsd: 0.0000018665 },
+  ]
+  const pnl = { buyCount: 1, avgBuyUsd: 0.000018668 }
+  const price = 0.0000018295
+  expect(vsEntry(price, pnl.avgBuyUsd)).toBe(0.098)
+  expect(vsEntry(price, entryUsd(usdcBuy, pnl, true))).toBe(0.98)
+  expect(entryUsd(solSplit, pnl, true)).toBeCloseTo((800_000 * 0.000001867 + 480_000 * 0.0000018665) / 1_280_000, 15)
+  expect(vsEntry(price, entryUsd(solSplit, pnl, true))).toBe(0.98)
+  expect(vsEntry(price, entryUsd(usdcBuy, undefined, true))).toBe(0.98)
+  expect(vsEntry(price, entryUsd(usdcBuy, { buyCount: 0, avgBuyUsd: null }, true))).toBe(0.98)
+})
+
+test('the entry price falls back to PnL for buys before the scan, a cut scan or unpriced rows; null without buys', () => {
+  const buy = [{ toAmount: 10, toPriceUsd: 2 }]
+  const pnl = { buyCount: 2, avgBuyUsd: 1.5 }
+  expect(entryUsd(buy, pnl, true)).toBe(1.5)
+  expect(entryUsd(buy, { buyCount: 1, avgBuyUsd: 1.5 }, false)).toBe(1.5)
+  expect(entryUsd([{ toAmount: 10, toPriceUsd: 0 }], { buyCount: 1, avgBuyUsd: 1.5 }, true)).toBe(1.5)
+  expect(entryUsd([], undefined, true)).toBeNull()
+  expect(entryUsd([], { buyCount: 0, avgBuyUsd: null }, true)).toBeNull()
 })
 
 test('portfolio_pct is a percent with one decimal; an empty wallet gives 0', () => {
