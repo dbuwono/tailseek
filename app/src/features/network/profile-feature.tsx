@@ -11,12 +11,13 @@ import { useBackOrHome } from '@/features/core/data-access/use-back-or-home'
 import { ellipsify } from '@/features/core/util/ellipsify'
 import { Holding } from '@/features/holdings/ui/holding'
 import { symbolsOf } from '@/features/holdings/util/quote'
-import { useOpenRecap } from '@/features/network/data-access/use-open-profile'
+import { useOpenChat, useOpenRecap } from '@/features/network/data-access/use-open-profile'
 import { useProfile } from '@/features/network/data-access/use-profile'
 import { shortDate } from '@/features/network/util/met-line'
 import { CoverButton, ProfileHeader } from '@/features/profile/ui/profile-header'
 import { sharedTokensLabel } from '@/features/rooms/util/shared-tokens'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
+import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsCard } from '@/features/ui/ui/ts-card'
 import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
 import { TsDivider } from '@/features/ui/ui/ts-divider'
@@ -31,6 +32,7 @@ import { TsState } from '@/features/ui/ui/ts-state'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TsTextTabs } from '@/features/ui/ui/ts-text-tabs'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
+import { tapLight } from '@/features/ui/util/haptics'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
@@ -210,6 +212,7 @@ function NetworkSections({ profile }: { profile: ProfileView }) {
 export function PersonProfileFeature() {
   const { address } = useLocalSearchParams<{ address: string }>()
   const back = useBackOrHome()
+  const openChat = useOpenChat()
   const tabBarSpace = useTabBarSpace()
   const { data, error, refetch } = useProfile(address)
   const missing = error instanceof ApiError && error.code === 'not_found'
@@ -294,6 +297,18 @@ export function PersonProfileFeature() {
             </View>
           ) : null}
         </ProfileHeader>
+        {inNetwork ? (
+          <View style={{ paddingHorizontal: TS_GUTTER, paddingTop: 16 }}>
+            <TsButton
+              icon="chat"
+              label="Message"
+              onPress={() => {
+                tapLight()
+                openChat(profile.address)
+              }}
+            />
+          </View>
+        ) : null}
         {inNetwork ? <NetworkSections profile={profile} /> : <Nothing text="Shake hands to see more." />}
       </ScrollView>
     </TsScreen>

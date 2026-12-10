@@ -5,6 +5,7 @@ import { TS } from '@/features/ui/util/ts-colors'
 /** Line icons as one path on a 24 unit grid, for `TsLineIcon` and `TsRoundButton`. */
 export const TS_PATHS = {
   back: 'M15 5l-7 7 7 7',
+  chat: 'M20 11.5a8 8 0 0 1-11.7 7.1L4 20l1.3-4A8 8 0 1 1 20 11.5z',
   enter: 'M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M4 12h11M11 8l4 4-4 4',
   eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6z',
   locate: 'M20 4L4 10.5l7 2.5 2.5 7z',
@@ -12,6 +13,7 @@ export const TS_PATHS = {
   people:
     'M9 4.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 1 0 0-7zM2.5 20c.9-3.4 3.4-5 6.5-5s5.6 1.6 6.5 5M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 15.5c1.5.7 2.5 2.2 3 4.5',
   plus: 'M12 5v14M5 12h14',
+  send: 'M12 19V5M6 11l6-6 6 6',
   share: 'M12 15V4M8 8l4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5',
   torch: 'M13 3L5 13.5h6L10 21l8-10.5h-6z',
 } as const

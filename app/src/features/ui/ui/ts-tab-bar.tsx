@@ -27,6 +27,8 @@ const ICON = 22
 const TAB_HEIGHT = TS_TAB_BAR_HEIGHT - 8
 const LABEL = { className: 'font-inter-semibold', maxFontSizeMultiplier: TS_TAB_LABEL_SCALE, numberOfLines: 1 } as const
 const LABEL_STYLE = { fontSize: 14, lineHeight: 20 } as const
+/** The route of a chat thread in any tab's stack. */
+const CHAT = /\/dm\/[^/]+$/
 const CAPSULE = { backgroundColor: TS.primary, borderRadius: TAB_HEIGHT / 2 } as const
 
 /**
@@ -132,7 +134,7 @@ function Tab({ focused, icon, label, onPress, onWidth, reduce, width }: TabProps
  * its width on a spring, a tab shrinks a little while pressed, and a tab change ticks (a tap on the active tab does
  * not; it still sends `tabPress`, which pops that tab's stack). With Reduce Motion everything changes at once and the
  * haptics stay. The bar floats over the screen and takes no room in the layout; screens leave `useTabBarSpace()` free
- * at the bottom. `icons` maps route names to icons.
+ * at the bottom; on a chat thread it slides down out of the way. `icons` maps route names to icons.
  */
 export function TsTabBar({
   descriptors,
@@ -145,6 +147,14 @@ export function TsTabBar({
   const router = useRouter()
   const pathname = usePathname()
   const reduce = useReducedMotion()
+  // A chat (`…/dm/<address>`) keeps its composer at the bottom, so the bar slides away there.
+  const hidden = CHAT.test(pathname)
+  const away = useSharedValue(hidden ? 1 : 0)
+  useEffect(() => {
+    away.set(reduce ? Number(hidden) : withTiming(Number(hidden), { duration: 200 }))
+  }, [away, hidden, reduce])
+  const drop = TS_TAB_BAR_HEIGHT + TS_TAB_BAR_GAP + insets.bottom
+  const slid = useAnimatedStyle(() => ({ opacity: 1 - away.get(), transform: [{ translateY: away.get() * drop }] }))
   const [barWidth, setBarWidth] = useState(0)
   const [labelWidths, setLabelWidths] = useState<Record<string, number>>({})
   const tabs = state.routes.map((route) => {
@@ -158,16 +168,21 @@ export function TsTabBar({
   )
 
   return (
-    <View
-      pointerEvents="box-none"
-      style={{
-        bottom: insets.bottom + TS_TAB_BAR_GAP,
-        flexDirection: 'row',
-        gap: 8,
-        left: 16,
-        position: 'absolute',
-        right: 16,
-      }}
+    <Animated.View
+      accessibilityElementsHidden={hidden}
+      importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
+      pointerEvents={hidden ? 'none' : 'box-none'}
+      style={[
+        {
+          bottom: insets.bottom + TS_TAB_BAR_GAP,
+          flexDirection: 'row',
+          gap: 8,
+          left: 16,
+          position: 'absolute',
+          right: 16,
+        },
+        slid,
+      ]}
     >
       <View style={{ ...GLASS, borderRadius: TS_TAB_BAR_HEIGHT / 2, flex: 1, height: TS_TAB_BAR_HEIGHT, padding: 3 }}>
         {/* The labels at their natural width, unseen, in a row wide enough that none is cut: only to be measured. */}
@@ -239,6 +254,6 @@ export function TsTabBar({
       >
         <TsIcon name="scan" size={ICON} />
       </TsPressScale>
-    </View>
+    </Animated.View>
   )
 }

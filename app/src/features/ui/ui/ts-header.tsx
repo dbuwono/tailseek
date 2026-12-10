@@ -14,8 +14,11 @@ type TsHeaderProps = {
   onBack?: () => void
   /** One action at the right edge, e.g. a round icon button. Keep it 40 dp wide or less with a centred title. */
   right?: ReactNode
-  /** Leave out when a `TsLargeTitle` follows: the bar then holds only the buttons. */
-  title?: string
+  /**
+   * Leave out when a `TsLargeTitle` follows: the bar then holds only the buttons. A node in place of text (a chat's
+   * person) fills the bar after the back button, whatever `align` says.
+   */
+  title?: ReactNode
 }
 
 /**
@@ -47,7 +50,8 @@ export function TsHeader({ align = 'center', backDisabled, onBack, right, title 
           <TsIcon name="back" size={20} strokeWidth={2} />
         </Pressable>
       ) : null}
-      {title ? (
+      {title && typeof title !== 'string' ? <View style={{ flex: 1 }}>{title}</View> : null}
+      {typeof title === 'string' && title ? (
         <TsText
           accessibilityRole="header"
           numberOfLines={1}

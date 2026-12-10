@@ -52,7 +52,12 @@ function WaveSection({ address, roomName, waves }: WaveProps) {
     <View style={{ gap: 8 }}>
       {state.kind === 'accepted' ? (
         <MeetingDetails contact={state.contact}>
-          <HandshakeAction name={memberName(state.contact)} roomName={roomName} waveId={state.waveId} />
+          <HandshakeAction
+            address={state.contact.address}
+            name={memberName(state.contact)}
+            roomName={roomName}
+            waveId={state.waveId}
+          />
         </MeetingDetails>
       ) : null}
       {state.kind === 'waiting' ? <TsButton disabled label="Waved · waiting" variant="secondary" /> : null}

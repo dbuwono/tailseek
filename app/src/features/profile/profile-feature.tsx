@@ -15,6 +15,7 @@ import { isEmptyCard } from '@/features/card/util/card-view'
 import { shareMessage } from '@/features/card/util/share-message'
 import { cardShareText } from '@/features/card/util/share-text'
 import { ellipsify } from '@/features/core/util/ellipsify'
+import { DmMessagesCard } from '@/features/dm/ui/dm-messages-card'
 import { useNetwork } from '@/features/network/data-access/use-network'
 import { NetworkPanel } from '@/features/network/ui/network-panel'
 import { CoverButton, ProfileHeader } from '@/features/profile/ui/profile-header'
@@ -38,7 +39,7 @@ const PRESET_LINES: Record<Profile['preset'], string> = {
 const capital = (s: string) => s[0].toUpperCase() + s.slice(1)
 
 /**
- * The Me tab: who you are, what you share, your card, your network and your badges. Share card sends the card as an
+ * The Me tab: who you are, your messages, what you share, your card, your network and your badges. Share card sends the card as an
  * image. Sign out and delete live in Settings, behind the gear.
  */
 export function ProfileFeature() {
@@ -110,7 +111,9 @@ export function ProfileFeature() {
           verified={profile.verified}
         />
 
-        <TsCard style={{ marginHorizontal: TS_GUTTER, marginTop: 20, paddingHorizontal: 14 }}>
+        <DmMessagesCard />
+
+        <TsCard style={{ marginHorizontal: TS_GUTTER, marginTop: 12, paddingHorizontal: 14 }}>
           <View
             style={{
               alignItems: 'center',
