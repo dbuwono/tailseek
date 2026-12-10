@@ -13,12 +13,14 @@ import { NearestPeek } from '@/features/discover/ui/nearest-peek'
 import { PRESET_SHEET_HEIGHT, PresetSheet } from '@/features/discover/ui/preset-sheet'
 import { RoomSheet, roomSheetHeight } from '@/features/discover/ui/room-sheet'
 import { UNKNOWN_ACCURACY_M } from '@/features/discover/util/fix-accuracy'
+import { MAP } from '@/features/discover/util/light-style'
 import { indexPill } from '@/features/discover/util/irl-index'
 import type { Bbox } from '@/features/discover/util/map-bbox'
 import { pickRoom } from '@/features/discover/util/pick-room'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsBlip } from '@/features/ui/ui/ts-blip'
 import { TsButton } from '@/features/ui/ui/ts-button'
+import { TsIcon } from '@/features/ui/ui/ts-icon'
 import { useTsConfirm } from '@/features/ui/ui/ts-confirm'
 import { TsLineIcon } from '@/features/ui/ui/ts-line-icon'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
@@ -112,6 +114,7 @@ export function DiscoverFeature() {
   // The room the panel offers: the closest one you are inside, else the closest one.
   const nearest = picked?.ranked.find((r) => insideIds.has(r.room.id)) ?? picked?.ranked[0] ?? null
   const truncated = rooms.data?.truncated === true
+  const liveLabel = `${list.length} ${list.length === 1 ? 'room' : 'rooms'} live`
 
   const select = (id: string) => {
     if (joinBusy) return
@@ -145,9 +148,21 @@ export function DiscoverFeature() {
           rooms={list}
           selected={picked?.nearest ?? null}
           sheetHeight={tabBarSpace + (joining ? PRESET_SHEET_HEIGHT : roomSheetHeight(open))}
+          waitForFix={loc.status === 'asking' && !fix}
         />
       </View>
 
+      <View
+        pointerEvents="none"
+        style={{
+          backgroundImage: `linear-gradient(180deg, ${MAP.ground} 0%, ${MAP.ground}CC 40%, ${MAP.ground}00 100%)`,
+          height: insets.top + HEADER + 24,
+          left: 0,
+          position: 'absolute',
+          right: 0,
+          top: 0,
+        }}
+      />
       <View
         pointerEvents="box-none"
         style={{ gap: 8, left: TS_GUTTER, position: 'absolute', right: 16, top: insets.top + 12 }}
@@ -157,14 +172,28 @@ export function DiscoverFeature() {
           style={{ alignItems: 'flex-start', flexDirection: 'row', justifyContent: 'space-between' }}
         >
           <View pointerEvents="box-none" style={{ gap: 8 }}>
-            <View pointerEvents="none" style={{ gap: 12 }}>
-              <TsText accessibilityRole="header" variant="title">
-                Discover
-              </TsText>
+            <View pointerEvents="box-none" style={{ gap: 12 }}>
+              <View pointerEvents="none">
+                <TsText accessibilityRole="header" variant="title">
+                  Discover
+                </TsText>
+              </View>
               {rooms.isSuccess ? (
-                <Pill dot>
-                  <PillText>{`${list.length} ${list.length === 1 ? 'room' : 'rooms'} live`}</PillText>
-                </Pill>
+                <TsPressScale
+                  accessibilityHint="Opens the live rooms"
+                  accessibilityLabel={liveLabel}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    tapSelection()
+                    router.push('/rooms')
+                  }}
+                  style={{ alignSelf: 'flex-start' }}
+                >
+                  <Pill dot>
+                    <PillText>{liveLabel}</PillText>
+                    <TsIcon color={TS.text3} name="chevron" size={16} strokeWidth={2} />
+                  </Pill>
+                </TsPressScale>
               ) : null}
             </View>
             {topToken?.symbol ? (
@@ -302,9 +331,7 @@ export function DiscoverFeature() {
                 paddingBottom: tabBarSpace,
               }}
             >
-              <View style={{ alignItems: 'center', height: 25, justifyContent: 'center' }}>
-                <View style={{ backgroundColor: TS.fill2, borderRadius: 3, height: 5, width: 36 }} />
-              </View>
+              <View style={{ height: 20 }} />
               {nearest && !noPermission ? (
                 <NearestPeek
                   distanceM={nearest.distanceM}
@@ -343,7 +370,7 @@ export function DiscoverFeature() {
                 }}
               >
                 <TsLineIcon color={TS.text3} name="lock" size={14} />
-                <TsText variant="meta">Shared only when you join or create.</TsText>
+                <TsText variant="meta">Your location is shared only when you join or create.</TsText>
               </View>
             </Animated.View>
           ) : (

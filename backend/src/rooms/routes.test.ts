@@ -408,6 +408,27 @@ test('silence for 5 minutes removes a member with reason timeout', async () => {
   expect(await socket.until((m) => m.t === 'removed')).toEqual({ t: 'removed', roomId, reason: 'timeout' })
 })
 
+test('an HTTP heartbeat keeps a member in, says when it is out, and removes it on inside:false', async () => {
+  const t = setup()
+  const { token } = await t.user()
+  const roomId = await t.createRoom(token)
+  const beat = async (inside: unknown) => {
+    const response = await t.send('POST', `/rooms/${roomId}/heartbeat`, { inside }, token)
+    return [response.status, await response.json()]
+  }
+  expect(await beat(true)).toEqual([200, { removed: 'timeout' }])
+  await t.join(roomId, token)
+  t.state.clock += 240_000
+  expect(await beat(true)).toEqual([200, { removed: null }])
+  t.state.clock += 240_000
+  await t.sweep()
+  expect(t.deps.live.count(roomId)).toBe(1)
+  expect(await beat(false)).toEqual([200, { removed: 'outside' }])
+  expect(t.deps.live.count(roomId)).toBe(0)
+  expect(await beat('yes')).toEqual([400, expect.objectContaining({ error: 'bad_request' })])
+  expect((await t.send('POST', `/rooms/${roomId}/heartbeat`, { inside: true })).status).toBe(401)
+})
+
 test('closing a room sends removed closed to every member', async () => {
   const t = setup()
   const server = t.serve()

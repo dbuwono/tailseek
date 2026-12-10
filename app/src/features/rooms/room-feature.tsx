@@ -40,6 +40,7 @@ import { TsIcon } from '@/features/ui/ui/ts-icon'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsRow } from '@/features/ui/ui/ts-row'
 import { TsScreen } from '@/features/ui/ui/ts-screen'
+import { TsBone, TsSkeleton, TsSkeletonRows } from '@/features/ui/ui/ts-skeleton'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TsToast } from '@/features/ui/ui/ts-toast'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
@@ -54,6 +55,31 @@ const TABS = [
 const STALL_MS = 10_000
 /** The room the incoming-wave card takes over the bottom of the list. */
 const WAVE_CARD = 148
+
+/** The room while the server confirms it: the shape of the identity, the tabs and the people. */
+function RoomSkeleton() {
+  return (
+    <TsSkeleton label="Loading room">
+      <View
+        style={{
+          alignItems: 'center',
+          flexDirection: 'row',
+          gap: 14,
+          paddingHorizontal: TS_GUTTER,
+          paddingVertical: 8,
+        }}
+      >
+        <TsBone radius={14} size={64} />
+        <View style={{ flex: 1 }}>
+          <TsBone line={28} width="62%" />
+          <TsBone line={20} width="48%" />
+        </View>
+      </View>
+      <TsBone height={40} radius={12} style={{ marginHorizontal: TS_GUTTER, marginVertical: 12 }} />
+      <TsSkeletonRows count={4} leading={44} />
+    </TsSkeleton>
+  )
+}
 
 type TopButtonProps = { disabled?: boolean; icon?: 'scan'; label: string; onPress: () => void }
 
@@ -163,6 +189,15 @@ export function RoomFeature() {
     incomingError = 'Could not decline. Try again.'
   }
 
+  if (waiting && !stuck) {
+    return (
+      <TsScreen>
+        <TsHeader onBack={backOrHome} />
+        <RoomSkeleton />
+      </TsScreen>
+    )
+  }
+
   if (waiting) {
     return (
       <TsScreen>
@@ -172,21 +207,17 @@ export function RoomFeature() {
           style={{ alignItems: 'center', flex: 1, gap: 12, justifyContent: 'center', padding: 32 }}
         >
           <TsText className="text-center text-ts-text-2">
-            {state.replaced ? 'Room opened elsewhere.' : stalled ? "Can't reach the room." : 'Loading room…'}
+            {state.replaced ? 'Room opened elsewhere.' : "Can't reach the room."}
           </TsText>
-          {stuck ? (
-            <>
-              <TsButton
-                label="Retry"
-                onPress={() => {
-                  setStalled(false)
-                  setAttempt((n) => n + 1)
-                }}
-                small
-              />
-              <TsButton label="Back to map" onPress={() => router.replace('/')} small variant="secondary" />
-            </>
-          ) : null}
+          <TsButton
+            label="Retry"
+            onPress={() => {
+              setStalled(false)
+              setAttempt((n) => n + 1)
+            }}
+            small
+          />
+          <TsButton label="Back to map" onPress={() => router.replace('/')} small variant="secondary" />
         </View>
       </TsScreen>
     )

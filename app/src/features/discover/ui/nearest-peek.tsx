@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router'
 import { Pressable, View } from 'react-native'
 
 import { formatDistance } from '@/features/discover/util/format-distance'
-import { useJoinedRoom } from '@/features/rooms/data-access/use-joined-room'
+import { useInRoom } from '@/features/rooms/data-access/use-joined-room'
 import { TsBlip } from '@/features/ui/ui/ts-blip'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
@@ -28,7 +28,7 @@ type Props = {
  */
 export function NearestPeek({ distanceM, inside, onJoin, onOpen, room }: Props) {
   const router = useRouter()
-  const member = useJoinedRoom(room.id).data !== undefined
+  const member = useInRoom(room.id)
   const here = room.memberCount > 0 ? `${room.memberCount} here` : 'Be the first here'
   const line = member ? `You're in · ${here}` : inside ? `You're inside · ${here}` : here
   const action = member ? 'Open' : inside ? 'Join' : 'View'
