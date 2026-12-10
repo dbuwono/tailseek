@@ -814,3 +814,29 @@ test('a cursor from a room that has since closed still pages correctly', async (
   expect(idsOf(second)).toEqual([ids[1], ids[0]])
   expect(second.nextCursor).toBeNull()
 })
+
+test('a private room records a snapshot too, and spectate still answers 404 for it', async () => {
+  const t = setup()
+  const host = t.user(true)
+  const roomId = await t.createRoom(host.token)
+  for (const who of [host, t.user(), t.user()]) await t.join(roomId, who.token)
+  t.deps.live.sweep()
+  expect(t.deps.db.query('select count(*) as n from room_snapshots where room_id = ?').get(roomId)).toEqual({ n: 1 })
+  expect(await errorOf(await t.send('GET', `/rooms/${roomId}/public`))).toEqual([404, 'not_found'])
+})
+
+test('a join keeps one visit per room, with the first join time and the last preset; a privacy change sets the preset', async () => {
+  const t = setup()
+  const a = t.user()
+  const roomId = await t.createRoom(a.token)
+  const visit = () => t.deps.db.query('select * from room_visits where profile_id = ?').all(a.id)
+  await t.join(roomId, a.token, { preset: 'social' })
+  t.state.clock += 60_000
+  await t.join(roomId, a.token, { preset: 'open' })
+  expect(visit()).toEqual([
+    { profile_id: a.id, room_id: roomId, first_joined_at: '2026-12-09T10:00:00.000Z', last_preset: 'open' },
+  ])
+  const body = { preset: 'ghost', toggles: {}, autoApprove: false, hiddenTokens: [] }
+  expect((await t.send('PUT', '/me/privacy', body, a.token)).status).toBe(200)
+  expect(visit()).toMatchObject([{ last_preset: 'ghost' }])
+})

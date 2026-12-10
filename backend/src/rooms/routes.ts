@@ -247,6 +247,11 @@ export function roomRoutes({ db, env, now, live, metrics }: Deps) {
       .query('update profiles set preset = ? where id = ? returning *')
       .get(body.preset, c.var.profile.id) as ProfileRow | null
     if (!profile) return gone(c)
+    db.run(
+      `insert into room_visits (profile_id, room_id, first_joined_at, last_preset) values (?, ?, ?, ?)
+       on conflict (profile_id, room_id) do update set last_preset = excluded.last_preset`,
+      [profile.id, room.id, iso(now()), body.preset],
+    )
     const view = live.join(room.id, { center, radiusM: room.radiusM }, profile, body.meetPoint)
     metrics.start(profile.address, (wallet) => live.setMetrics(profile.id, wallet))
     return c.json({ room, ...view } satisfies JoinResponse)

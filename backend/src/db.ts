@@ -8,7 +8,8 @@ import { dirname } from 'node:path'
  * `wallet_metrics_cache` holds per token only shares and metrics; its two USD sums (the value and the unrealized PnL
  * of the tokens with a PnL row) feed the room PnL. The two cache indexes serve the delete of old rows on each write.
  * The three handshake indexes serve the leaderboard of a room and the count of the completed handshakes of a profile,
- * which grow with every room.
+ * which grow with every room. `room_visits` keeps who joined which room, with the preset of the last join or privacy
+ * change, for the network, the profile events and the recap.
  */
 const SCHEMA = `
 create table if not exists profiles (
@@ -112,6 +113,14 @@ create table if not exists quest_credits (
   created_at text not null,
   primary key (profile_id, room_id, quest_id, other_profile_id)
 );
+create table if not exists room_visits (
+  profile_id text not null references profiles (id) on delete cascade,
+  room_id text not null references rooms (id),
+  first_joined_at text not null,
+  last_preset text not null check (last_preset in ('ghost', 'social', 'open')),
+  primary key (profile_id, room_id)
+);
+create index if not exists room_visits_by_room on room_visits (room_id);
 create table if not exists badges (
   profile_id text not null references profiles (id) on delete cascade,
   badge_id text not null,

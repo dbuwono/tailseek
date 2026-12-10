@@ -67,7 +67,7 @@ export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; no
   })
 
   /**
-   * Keeps the numbers that an open public room shows with the most members in `room_snapshots`, for spectate after the
+   * Keeps the numbers that an open room, public or private, shows with the most members in `room_snapshots`, for spectate after the
    * room closes. On the same member count, numbers with a Shared Bag or a room PnL beat numbers without, and else the
    * later ones win. They are the numbers every viewer got, so the record names nobody and tells no more than the room
    * did. It is written while the room is open, so a restart or a room that ends empty at its time keeps it. A failed
@@ -77,7 +77,7 @@ export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; no
     try {
       db.run(
         `insert into room_snapshots (room_id, recorded_at, data)
-         select id, ?, ? from rooms where id = ? and is_public = 1 and closed_at is null
+         select id, ?, ? from rooms where id = ? and closed_at is null
          on conflict (room_id) do update set recorded_at = excluded.recorded_at, data = excluded.data
          where ${RANK('excluded.data')} >= ${RANK('room_snapshots.data')}`,
         [iso(now()), JSON.stringify(aggregates), roomId],
@@ -279,6 +279,11 @@ export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; no
       const row = db.query('select * from profiles where id = ?').get(profileId) as ProfileRow | null
       if (!roomId || !member || !row) return
       const fresh = toMember(row, member.meetPoint)
+      db.run('update room_visits set last_preset = ? where profile_id = ? and room_id = ?', [
+        row.preset,
+        profileId,
+        roomId,
+      ])
       Object.assign(member, {
         ...fresh,
         metrics: member.metrics,

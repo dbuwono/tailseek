@@ -169,6 +169,22 @@ export type VisibleMember = {
 }
 
 export type Contact = { address: string; skrName: string | null; meetPoint: string | null }
+/** One complete handshake with a person of the network. `signature` is the caller's own memo signature, or null. */
+export type NetworkHandshake = { roomId: string; roomName: string; at: string; signature: string | null }
+/** A person of the caller's network. `skrName` follows the rule of `Contact`. `metAt` is the first complete handshake. */
+export type NetworkPerson = {
+  address: string
+  skrName: string | null
+  verified: boolean
+  metAt: string
+  handshakes: NetworkHandshake[]
+}
+/**
+ * `GET /me/network`: the people with whom the caller has at least one complete handshake, newest `metAt` first, at
+ * most 500. A waiting handshake does not count. A person with a block in either direction, or a deleted profile, is
+ * not in it. `handshakes` run newest first.
+ */
+export type NetworkResponse = { people: NetworkPerson[] }
 export type QuestId = 'top-token' | 'diamond-hand' | 'other-dna' | 'five-hands'
 /**
  * One room quest of the caller. `progress` counts different people met by a completed handshake in this room, at most
