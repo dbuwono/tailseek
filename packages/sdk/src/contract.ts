@@ -410,6 +410,7 @@ export type ApiErrorCode =
   | JoinError
   | 'bad_request'
   | 'bad_radius'
+  | 'bad_description'
   | 'unauthorized'
   | 'session_expired'
   | 'nonce_used'

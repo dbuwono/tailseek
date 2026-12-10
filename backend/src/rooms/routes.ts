@@ -87,11 +87,11 @@ function descriptionOf(value: unknown): string | null | undefined {
 /** Checks a create body at the trust boundary. A bad radius has its own error code, so the app can say why. */
 function parseCreate(
   body: Record<string, unknown> | null,
-): (Omit<CreateRoomRequest, 'description'> & { description: string | null }) | 'bad_radius' | null {
+): (Omit<CreateRoomRequest, 'description'> & { description: string | null }) | 'bad_radius' | 'bad_description' | null {
   const name = typeof body?.name === 'string' ? body.name.trim() : ''
   if (!body || name.length === 0 || name.length > ROOM_LIMITS.maxNameLength) return null
   const description = descriptionOf(body.description)
-  if (description === undefined) return null
+  if (description === undefined) return 'bad_description'
   const { lat, lng, radiusM, isPublic } = body
   if (!isLat(lat) || !isLng(lng) || typeof isPublic !== 'boolean') return null
   if (typeof radiusM !== 'number' || !Number.isInteger(radiusM)) return 'bad_radius'
@@ -145,6 +145,13 @@ export function roomRoutes({ db, env, now, live, metrics }: Deps) {
   app.post('/rooms', session, async (c) => {
     const room = parseCreate(await readJson(c))
     if (room === 'bad_radius') return fail(c, 400, 'bad_radius', 'radiusM must be a whole number from 50 to 500.')
+    if (room === 'bad_description')
+      return fail(
+        c,
+        400,
+        'bad_description',
+        `About must be plain text, up to ${ROOM_LIMITS.maxDescriptionLength} characters.`,
+      )
     if (!room)
       return fail(
         c,

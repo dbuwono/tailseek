@@ -123,7 +123,7 @@ test('a description is trimmed and shows on the list, the map, spectate, a join 
   expect(past.room).toMatchObject({ description })
 })
 
-test('a description is optional; blank is null; too long or hidden text gets 400 bad_request', async () => {
+test('a description is optional; blank is null; too long or hidden text gets 400 bad_description', async () => {
   const t = setup()
   const { token } = t.user(true)
   const read = (id: string) =>
@@ -143,7 +143,10 @@ test('a description is optional; blank is null; too long or hidden text gets 400
     'e' + '\u0301'.repeat(11),
     42,
   ])
-    expect(await errorOf(await t.send('POST', '/rooms', { ...room, description }, token))).toEqual([400, 'bad_request'])
+    expect(await errorOf(await t.send('POST', '/rooms', { ...room, description }, token))).toEqual([
+      400,
+      'bad_description',
+    ])
 })
 
 test('a public room needs a Genesis Token; a private room does not', async () => {

@@ -7,7 +7,7 @@ import { createRoomErrorMessage } from './create-room-error.ts'
 const apiError = (code: string, message: string) => Object.assign(new Error(message), { code })
 
 test('forbidden, not_verified and bad_radius use the server message', () => {
-  for (const code of ['forbidden', 'not_verified', 'bad_radius'])
+  for (const code of ['forbidden', 'not_verified', 'bad_radius', 'bad_description'])
     assert.equal(createRoomErrorMessage(apiError(code, `server says ${code}`)), `server says ${code}`)
 })
 
