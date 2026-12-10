@@ -17,7 +17,7 @@ import { Holding } from '@/features/holdings/ui/holding'
 
 const POLL_MS = 10_000
 
-/** The My card panel of the Me tab: holdings with tiers, Narrative DNA bars and badges. */
+/** The Your card panel of the Me tab: holdings with tiers, Narrative DNA bars and badges. */
 export function MyCard() {
   const { authFetch, session } = useSession()
   const router = useRouter()
@@ -34,7 +34,21 @@ export function MyCard() {
   return (
     <PixelPanel>
       <View className="gap-3 p-3">
-        <PixelText variant="label">MY CARD</PixelText>
+        <View className="flex-row items-center gap-3">
+          <View className="flex-1 gap-1">
+            <PixelText variant="label">YOUR CARD</PixelText>
+            <PixelText variant="small">What people in your room see.</PixelText>
+          </View>
+          {shown && data.holdings.length > 0 ? (
+            <PixelButton
+              accessibilityLabel="Share my card"
+              label="SHARE"
+              onPress={() => void shareMessage(cardShareText(data))}
+              size="sm"
+              variant="secondary"
+            />
+          ) : null}
+        </View>
         {pending ? <PixelText>Reading wallet…</PixelText> : null}
         {isError && !data ? (
           <>
@@ -99,14 +113,6 @@ export function MyCard() {
             ) : null}
             {data.metricsStatus === 'partial' ? (
               <PixelText variant="small">Some numbers still loading.</PixelText>
-            ) : null}
-            {data.holdings.length > 0 ? (
-              <PixelButton
-                accessibilityLabel="Share my card"
-                label="SHARE"
-                onPress={() => void shareMessage(cardShareText(data))}
-                variant="secondary"
-              />
             ) : null}
             <CoingeckoAttribution />
           </>

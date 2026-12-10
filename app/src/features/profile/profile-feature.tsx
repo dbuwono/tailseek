@@ -11,11 +11,23 @@ import { MyCard } from '@/features/card/ui/my-card'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelIcon } from '@/features/pixel/ui/pixel-art'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelChip } from '@/features/pixel/ui/pixel-chip'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
 import { ellipsify } from '@/features/core/util/ellipsify'
+
+/** The Genesis Token mark beside the name: a white check on a blue pixel square. */
+function VerifiedMark() {
+  return (
+    <View
+      accessibilityLabel="Verified Seeker"
+      accessible
+      style={{ alignItems: 'center', backgroundColor: PX.blue, height: 22, justifyContent: 'center', width: 22 }}
+    >
+      <PixelIcon color={PX.white} name="check" />
+    </View>
+  )
+}
 
 const PRESET_LINES: Record<Profile['preset'], string> = {
   ghost: 'Counted in totals only.',
@@ -50,51 +62,53 @@ export function ProfileFeature() {
     <NightSky>
       <ScrollView
         contentContainerClassName="gap-5 px-4"
-        contentContainerStyle={{ paddingBottom: 24, paddingTop: 32 }}
+        contentContainerStyle={{ paddingBottom: 24, paddingTop: 24 }}
         style={{ marginTop: insets.top }}
       >
-        <View className="items-center gap-3">
+        <View className="flex-row items-center gap-4">
+          <View
+            accessibilityLabel="Your avatar"
+            accessibilityRole="image"
+            accessible
+            style={{ filter: `drop-shadow(0 0 10px ${PX.orange}99)` }}
+          >
+            <SvgXml height={72} width={72} xml={avatarSvg(profile.address)} />
+          </View>
+          <View className="flex-1 gap-1">
+            <View className="flex-row items-center gap-2">
+              <PixelText numberOfLines={1} style={{ flexShrink: 1 }} variant="title">
+                {profile.skrName ?? ellipsify(profile.address, 4)}
+              </PixelText>
+              {profile.verified ? <VerifiedMark /> : null}
+            </View>
+            <PixelText variant="small">
+              {profile.skrName ? ellipsify(profile.address, 4) : profile.verified ? 'Seeker verified' : 'Not verified'}
+            </PixelText>
+          </View>
           <Pressable
             accessibilityLabel="Settings"
             accessibilityRole="button"
             hitSlop={12}
             onPress={() => router.push('/me/settings')}
-            style={{ position: 'absolute', right: 0, top: -16 }}
+            style={{ alignSelf: 'flex-start' }}
           >
             <PixelIcon color={PX.dim} name="gear" />
           </Pressable>
-          <View
-            accessibilityLabel="Your avatar"
-            accessibilityRole="image"
-            accessible
-            style={{ filter: `drop-shadow(0 0 14px ${PX.orange}99)` }}
-          >
-            <SvgXml height={112} width={112} xml={avatarSvg(profile.address)} />
-          </View>
-          <PixelText className="text-center text-xl" variant="title">
-            {profile.skrName ?? ellipsify(profile.address, 4)}
-          </PixelText>
-          <View className="flex-row gap-2">
-            {profile.verified ? (
-              <View accessibilityLabel="Verified" accessible>
-                <PixelChip label="✓ VERIFIED" tone="check" />
-              </View>
-            ) : null}
-            <PixelChip label={profile.preset.toUpperCase()} tone="violet" />
-          </View>
-          {profile.skrName ? <PixelText variant="small">{ellipsify(profile.address, 4)}</PixelText> : null}
         </View>
 
         <PixelPanel>
-          <View className="gap-3 p-3">
-            <PixelText variant="label">PRIVACY</PixelText>
-            <PixelText>{PRESET_LINES[profile.preset]}</PixelText>
-            <PixelText>
-              {hidden === 0 ? 'No tokens hidden.' : `${hidden} ${hidden === 1 ? 'token' : 'tokens'} hidden.`}
-            </PixelText>
+          <View className="flex-row items-center gap-3 p-3">
+            <View className="flex-1 gap-1">
+              <PixelText variant="label">{`PRIVACY · ${profile.preset.toUpperCase()}`}</PixelText>
+              <PixelText variant="small">
+                {`${PRESET_LINES[profile.preset]} ${hidden === 0 ? 'No tokens hidden.' : `${hidden} ${hidden === 1 ? 'token' : 'tokens'} hidden.`}`}
+              </PixelText>
+            </View>
             <PixelButton
-              label="EDIT TOKENS"
+              accessibilityLabel="Edit privacy and tokens"
+              label="EDIT"
               onPress={() => setSession({ ...session, pickerDone: false })}
+              size="sm"
               variant="secondary"
             />
           </View>
