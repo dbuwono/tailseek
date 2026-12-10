@@ -45,7 +45,9 @@ const CANDLES: Record<string, ReturnType<typeof ohlcv>> = {
 }
 const NEW = 'NewTokenWithNoPoo1111111111111111111111111'
 const SOL_CHART = Array.from({ length: 366 }, (_, i) => [START - (365 - i) * DAY, 365 - i > 100 ? 200 : 80])
-const CATEGORIES: Record<string, string[]> = { [BONK]: ['Meme'], [WSOL]: ['Layer 1'], [JUP]: ['DeFi'] }
+// CoinGecko lists no narrative on the onchain page of wrapped SOL; it sits on the `solana` coin.
+const CATEGORIES: Record<string, string[]> = { [BONK]: ['Meme'], [JUP]: ['DeFi'] }
+const SOL_COIN_CATEGORIES = ['Layer 1 (L1)', 'Smart Contract Platform']
 
 /**
  * BONK: held 200 days through -60%, never sold, one dip buy. SOL: its earliest row is a swap out 300 days ago, so held
@@ -132,6 +134,7 @@ async function setup(
     }
     if (path.endsWith('/transfers')) return Response.json({ data: [], meta: {} })
     if (path === '/coins/solana/market_chart') return Response.json({ prices: SOL_CHART })
+    if (path === '/coins/solana') return Response.json({ categories: SOL_COIN_CATEGORIES })
     const token = path.split('/')[5]!
     if (path.includes('/ohlcv/'))
       return CANDLES[token]
@@ -302,7 +305,8 @@ test('one build per wallet when many reads come at once', async () => {
   const t = await setup(FULL)
   await Promise.all([t.deps.metrics.load(OWNER), t.deps.metrics.load(OWNER), t.get('/me/card')])
   expect(t.count(/\/balances$/)).toBe(1)
-  expect(t.count(/\/info$/)).toBe(4)
+  expect(t.count(/\/info$/)).toBe(3)
+  expect(t.count(/^\/coins\/solana$/)).toBe(1)
 })
 
 test('a partial build after ready metrics keeps them, and the next build waits 1 minute', async () => {

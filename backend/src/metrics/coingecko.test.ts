@@ -245,6 +245,12 @@ test('transfers, daily candles oldest first, token categories', async () => {
   expect(await coingecko.tokenInfo('bonkmint')).toEqual({ categories: ['Meme', 'Dog'] })
 })
 
+test('wrapped SOL takes its categories from the solana coin', async () => {
+  const { coingecko, urls } = client(() => ({ categories: ['Layer 1 (L1)', 'Smart Contract Platform', 3] }))
+  expect(await coingecko.tokenInfo(WSOL)).toEqual({ categories: ['Layer 1 (L1)', 'Smart Contract Platform'] })
+  expect(urls[0]!.pathname).toBe('/api/v3/coins/solana')
+})
+
 test('a 429 or a body of another shape is an UpstreamError that names neither key nor wallet', async () => {
   const limited = client(() => new Response('slow down', { status: 429 })).coingecko
   const error = await limited.walletPnl(OWNER).catch((caught: unknown) => caught)

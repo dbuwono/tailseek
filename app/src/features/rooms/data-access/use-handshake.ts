@@ -13,10 +13,12 @@ import { findMemoSignature } from '@/features/rooms/util/find-memo-signature'
 import { confirmWithRetry, type HandshakeData, keepComplete } from '@/features/rooms/util/handshake-confirm'
 import {
   DROP_SIGNATURE_CODES,
+  endedByUser,
   handshakeErrorMessage,
   isTransientError,
   mayHaveSent,
   memoStep,
+  SIGNING_CANCELLED,
   STILL_CHECKING,
 } from '@/features/rooms/util/handshake-error'
 import { executeWalletSignAndSendTransaction } from '@/features/rooms/data-access/handshake-tx'
@@ -114,7 +116,8 @@ export function useHandshake(waveId: string) {
         if (found) return found
         if (step === 'sign') throw error
       }
-      throw new Error(STILL_CHECKING)
+      // Nothing landed and the wallet was closed or declined: the person cancelled, so say that (the memo stays guarded).
+      throw endedByUser(error) ? new Error(SIGNING_CANCELLED) : new Error(STILL_CHECKING)
     }
   }
 

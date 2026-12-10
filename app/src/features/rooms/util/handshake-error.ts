@@ -7,6 +7,7 @@ export const NOT_ON_DEVNET = 'The transaction is not on devnet yet. Try again in
 
 export const WALLET_TIMED_OUT = 'Wallet timed out. Try again.'
 export const WALLET_NOT_SENT = 'Wallet did not send it. Try again.'
+export const SIGNING_CANCELLED = 'Signing cancelled.'
 export const STILL_CHECKING = 'Still checking. Try again in a minute.'
 
 const NOT_SIGNED = -3
@@ -67,6 +68,15 @@ const CANCELLED: unknown[] = [
   'cancelled',
 ]
 
+/**
+ * Whether the wallet ended the request the way a user does (cancel, decline, closing the wallet): when the lookup
+ * then finds no transaction, the person backed out and nothing is "still checking".
+ */
+export const endedByUser = (error: unknown): boolean => {
+  const code = walletCode(error)
+  return CANCELLED.includes(code) || code === 'session-closed'
+}
+
 /** Codes after which the cached signature is useless: the next tap signs a fresh transaction. */
 export const DROP_SIGNATURE_CODES = ['wrong_signer', 'tx_used', 'bad_request']
 
@@ -115,10 +125,10 @@ export function memoStep({
 /** What to tell the user when the handshake fails; matches on `code` only, so it needs no wallet imports. */
 export function handshakeErrorMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : undefined
-  if (message === NOT_ON_DEVNET || message === STILL_CHECKING) return message
+  if (message === NOT_ON_DEVNET || message === STILL_CHECKING || message === SIGNING_CANCELLED) return message
   const code = walletCode(error)
   if (code === 'insufficient_sol') return 'Your wallet needs devnet SOL.'
-  if (CANCELLED.includes(code)) return 'Signing cancelled.'
+  if (CANCELLED.includes(code)) return SIGNING_CANCELLED
   if (code === 'wrong_signer') return 'Sign with your sign-in wallet.'
   if (code === 'tx_used') return 'That transaction was already used.'
   if (code === 'upstream_error') return 'Devnet did not answer. Try again.'

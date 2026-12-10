@@ -70,8 +70,9 @@ export function Holding({ h, onOpen, quote }: { h: Partial<TokenMetrics>; onOpen
           {h.tier ? <TierTag tier={h.tier} /> : null}
         </View>
         {facts.length > 0 || pnl !== null ? (
-          <TsText numberOfLines={2} style={{ marginTop: 2 }} variant="meta">
-            {(pnl === null ? facts : [...facts, pnlLabel(pnl)]).join(' · ')}
+          <TsText style={{ marginTop: 2 }} variant="meta">
+            {/* No line cap, so the PnL is never cut; the no-break space keeps "PnL" with its value. */}
+            {(pnl === null ? facts : [...facts, pnlLabel(pnl).replace(' ', '\u00A0')]).join(' · ')}
           </TsText>
         ) : null}
       </View>

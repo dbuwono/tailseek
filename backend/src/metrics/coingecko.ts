@@ -260,9 +260,24 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
         .sort((a, b) => a.at - b.at)
     },
 
-    /** The categories of a token. A 404 gives none; a 200 of another shape is an error, so it is not cached a day. */
+    /** The categories of a token (SOL: of the `solana` coin). A 404 gives none; a 200 of another shape is an error, so it is not cached a day. */
     async tokenInfo(token: string): Promise<{ categories: string[] }> {
       const what = 'token info'
+      // The onchain info of wrapped SOL has no narrative: SOL is a coin, so its categories come from the coin page.
+      if (token === WSOL) {
+        const coin = await get(what, '/coins/solana', {
+          query: {
+            community_data: 'false',
+            developer_data: 'false',
+            localization: 'false',
+            market_data: 'false',
+            tickers: 'false',
+          },
+          optional: true,
+        })
+        const names = (coin as { categories?: unknown } | null)?.categories
+        return { categories: Array.isArray(names) ? names.filter((item) => typeof item === 'string') : [] }
+      }
       const found = await get(what, `/onchain/networks/solana/tokens/${token}/info`, { optional: true })
       if (found === null) return { categories: [] }
       const body = attributes(what, found)
