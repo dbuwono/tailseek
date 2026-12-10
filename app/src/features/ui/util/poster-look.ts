@@ -19,7 +19,7 @@ export const POSTER_CAST: readonly (PosterLook & { name: string })[] = [
  * accent, and no two neighbours in the list are close in hue.
  */
 export const POSTER_WAYS = [
-  { bg: '#2B8A1E', ink: '#FFFFFF', mark: '#C9F5B8' },
+  { bg: '#27801B', ink: '#FFFFFF', mark: '#C9F5B8' },
   { bg: '#D6246E', ink: '#FFFFFF', mark: '#FFD6E5' },
   { bg: '#2F6FE0', ink: '#FFFFFF', mark: '#FFD60A' },
   { bg: '#F76707', ink: '#FFFFFF', mark: '#0A0B0D' },

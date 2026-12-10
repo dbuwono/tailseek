@@ -1,6 +1,6 @@
 import { usePathname, useRouter } from 'expo-router'
 import type { BottomTabBarProps } from 'expo-router/js-tabs'
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import Animated, {
   useAnimatedStyle,
@@ -17,21 +17,47 @@ import { TsIcon, type TsIconName } from '@/features/ui/ui/ts-icon'
 import { TS_SPRING, TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { tapLight, tapSelection } from '@/features/ui/util/haptics'
-import { tabOnWidth, tabSlots } from '@/features/ui/util/tab-slots'
+import { tabLayout, type TabSlot, TS_TAB_LABEL_SCALE } from '@/features/ui/util/tab-slots'
 import { TS, TS_GLASS_SHADOW } from '@/features/ui/util/ts-colors'
 
 // ponytail: no blur library in the app, so the bar is solid white (0.98). Go back to glass if a blur view is added.
 const GLASS = { backgroundColor: TS.glass, borderColor: TS.line, borderWidth: 1, boxShadow: TS_GLASS_SHADOW } as const
 const ICON = 22
-/** The label of the active tab. It grows with the phone's font size only a little: the bar has a fixed height. */
-const LABEL = { className: 'font-inter-semibold', maxFontSizeMultiplier: 1.3, numberOfLines: 1 } as const
+/** The tabs and the capsule: the bar less its 1 dp edge and 3 dp padding on each side. */
+const TAB_HEIGHT = TS_TAB_BAR_HEIGHT - 8
+const LABEL = { className: 'font-inter-semibold', maxFontSizeMultiplier: TS_TAB_LABEL_SCALE, numberOfLines: 1 } as const
 const LABEL_STYLE = { fontSize: 14, lineHeight: 20 } as const
+const CAPSULE = { backgroundColor: TS.primary, borderRadius: TAB_HEIGHT / 2 } as const
+
+/**
+ * The black capsule behind the active tab. It mounts once the bar is measured, already in place, and from then on
+ * slides to the active slot and takes its width on the one spring; with Reduce Motion it jumps.
+ */
+function Capsule({ reduce, slot }: { reduce: boolean; slot: TabSlot }) {
+  const x = useSharedValue(slot.x)
+  const width = useSharedValue(slot.width)
+  useEffect(() => {
+    x.set(reduce ? slot.x : withSpring(slot.x, TS_SPRING))
+    width.set(reduce ? slot.width : withSpring(slot.width, TS_SPRING))
+  }, [reduce, slot.width, slot.x, width, x])
+  const moved = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }], width: width.get() }))
+  return <Animated.View style={[{ ...CAPSULE, bottom: 0, left: 0, position: 'absolute', top: 0 }, moved]} />
+}
+
+/** A tab's box at a width that follows `width` on the one spring. It mounts at that width: there is no frame at 0. */
+function Sized({ children, reduce, width }: { children: ReactNode; reduce: boolean; width: number }) {
+  const size = useSharedValue(width)
+  useEffect(() => {
+    size.set(reduce ? width : withSpring(width, TS_SPRING))
+  }, [reduce, size, width])
+  return <Animated.View style={useAnimatedStyle(() => ({ width: size.get() }))}>{children}</Animated.View>
+}
 
 type TabProps = {
   focused: boolean
   icon: TsIconName
   label: string
-  /** The width of this tab's capsule when it is the active one. */
+  /** The width of this tab's capsule when it is the active one; 0 until the bar is measured. */
   onWidth: number
   onPress: () => void
   reduce: boolean
@@ -42,61 +68,60 @@ type TabProps = {
 /**
  * One tab: only its icon in grey, or the white icon and label of the active tab with the blip on the icon's corner.
  * Its width, the label and the colours move on the one spring, in step with the capsule behind it, and the icon bumps
- * up once when its tab is picked. The first placement, and every change with Reduce Motion, is instant.
+ * up once when its tab is picked; every change with Reduce Motion is instant. Until the bar is measured the active
+ * tab is already black and white, at an even share of the bar and without its label.
  */
 function Tab({ focused, icon, label, onPress, onWidth, reduce, width }: TabProps) {
-  const target = focused && width !== undefined ? 1 : 0
+  const target = focused ? 1 : 0
   const on = useSharedValue(target)
-  const size = useSharedValue(width ?? 0)
   const bump = useSharedValue(1)
-  const placed = useRef(false)
   const was = useRef(focused)
   useEffect(() => {
-    const jump = reduce || !placed.current
-    placed.current = width !== undefined
-    on.set(jump ? target : withSpring(target, TS_SPRING))
-    if (width !== undefined) size.set(jump ? width : withSpring(width, TS_SPRING))
+    on.set(reduce ? target : withSpring(target, TS_SPRING))
     if (was.current === focused) return
     was.current = focused
     if (focused && !reduce) bump.set(withSequence(withTiming(1.12, { duration: 110 }), withSpring(1, TS_SPRING)))
-  }, [bump, focused, on, reduce, size, target, width])
+  }, [bump, focused, on, reduce, target])
   // The icon and the label's box stand centred, 14 dp from each end of the capsule. The box is the 6 dp gap, the label
   // and 2 dp, so the label ends 16 dp from the right end.
   const room = Math.max(0, onWidth - ICON - 28)
-  const sized = useAnimatedStyle(() => ({ width: size.get() }))
   const active = useAnimatedStyle(() => ({ opacity: on.get() }))
   const idle = useAnimatedStyle(() => ({ opacity: 1 - on.get() }))
   const bumped = useAnimatedStyle(() => ({ transform: [{ scale: bump.get() }] }))
   const labelled = useAnimatedStyle(() => ({ opacity: on.get(), width: on.get() * room }))
+  const tab = (
+    <TsPressScale
+      accessibilityLabel={label}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: focused }}
+      onPress={onPress}
+      scale={0.94}
+      style={{ alignItems: 'center', flex: 1, flexDirection: 'row', justifyContent: 'center', overflow: 'hidden' }}
+    >
+      <Animated.View style={[{ height: ICON, width: ICON }, bumped]}>
+        <Animated.View style={[{ position: 'absolute' }, idle]}>
+          <TsIcon color={TS.text2} name={icon} size={ICON} />
+        </Animated.View>
+        <Animated.View style={active}>
+          <TsIcon color={TS.surface} name={icon} size={ICON} />
+        </Animated.View>
+        <Animated.View style={[{ left: 14, position: 'absolute', top: -5 }, active]}>
+          <TsBlip color={TS.accentOn} ring={TS.primary} />
+        </Animated.View>
+      </Animated.View>
+      <Animated.View style={[{ overflow: 'hidden' }, labelled]}>
+        {/* A fixed width: the text must not reflow while its box opens. */}
+        <TsText {...LABEL} style={[LABEL_STYLE, { color: TS.surface, marginLeft: 6, width: Math.max(0, room - 8) }]}>
+          {label}
+        </TsText>
+      </Animated.View>
+    </TsPressScale>
+  )
+  if (width === undefined) return <View style={[{ flex: 1 }, focused ? CAPSULE : null]}>{tab}</View>
   return (
-    <Animated.View style={width === undefined ? { flex: 1 } : sized}>
-      <TsPressScale
-        accessibilityLabel={label}
-        accessibilityRole="tab"
-        accessibilityState={{ selected: focused }}
-        onPress={onPress}
-        scale={0.94}
-        style={{ alignItems: 'center', flex: 1, flexDirection: 'row', justifyContent: 'center', overflow: 'hidden' }}
-      >
-        <Animated.View style={[{ height: ICON, width: ICON }, bumped]}>
-          <Animated.View style={[{ position: 'absolute' }, idle]}>
-            <TsIcon color={TS.text2} name={icon} size={ICON} />
-          </Animated.View>
-          <Animated.View style={active}>
-            <TsIcon color={TS.surface} name={icon} size={ICON} />
-          </Animated.View>
-          <Animated.View style={[{ left: 14, position: 'absolute', top: -5 }, active]}>
-            <TsBlip color={TS.accentOn} ring={TS.primary} />
-          </Animated.View>
-        </Animated.View>
-        <Animated.View style={[{ overflow: 'hidden' }, labelled]}>
-          {/* A fixed width: the text must not reflow while its box opens. */}
-          <TsText {...LABEL} style={[LABEL_STYLE, { color: TS.surface, marginLeft: 6, width: Math.max(0, room - 8) }]}>
-            {label}
-          </TsText>
-        </Animated.View>
-      </TsPressScale>
-    </Animated.View>
+    <Sized reduce={reduce} width={width}>
+      {tab}
+    </Sized>
   )
 }
 
@@ -122,32 +147,15 @@ export function TsTabBar({
   const reduce = useReducedMotion()
   const [barWidth, setBarWidth] = useState(0)
   const [labelWidths, setLabelWidths] = useState<Record<string, number>>({})
-  const x = useSharedValue(0)
-  const width = useSharedValue(0)
-  const placed = useSharedValue(0)
   const tabs = state.routes.map((route) => {
     const { title } = descriptors[route.key].options
     return { key: route.key, label: typeof title === 'string' ? title : route.name, name: route.name }
   })
-  // The capsule needs the width of the bar and of every label: until both are measured the tabs are plain icons.
-  const measured = barWidth > 0 && tabs.every((tab) => labelWidths[tab.key] !== undefined)
-  const slots = measured ? tabSlots(barWidth, tabs.length, state.index, labelWidths[tabs[state.index].key]) : null
-  const slot = slots?.[state.index]
-  const slotX = slot?.x
-  const slotWidth = slot?.width
-  useEffect(() => {
-    if (slotX === undefined || slotWidth === undefined) return
-    // The first placement, and every one with Reduce Motion, is a jump: the capsule must not fly in from the left edge.
-    const jump = reduce || placed.get() === 0
-    x.set(jump ? slotX : withSpring(slotX, TS_SPRING))
-    width.set(jump ? slotWidth : withSpring(slotWidth, TS_SPRING))
-    placed.set(1)
-  }, [placed, reduce, slotWidth, slotX, width, x])
-  const capsule = useAnimatedStyle(() => ({
-    opacity: placed.get(),
-    transform: [{ translateX: x.get() }],
-    width: width.get(),
-  }))
+  const layout = tabLayout(
+    barWidth,
+    tabs.map((tab) => labelWidths[tab.key]),
+    state.index,
+  )
 
   return (
     <View
@@ -189,12 +197,7 @@ export function TsTabBar({
           onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
           style={{ flex: 1, flexDirection: 'row' }}
         >
-          <Animated.View
-            style={[
-              { backgroundColor: TS.primary, borderRadius: 24, bottom: 0, left: 0, position: 'absolute', top: 0 },
-              capsule,
-            ]}
-          />
+          {layout ? <Capsule reduce={reduce} slot={layout.slots[state.index]} /> : null}
           {tabs.map((tab, index) => {
             const focused = state.index === index
             return (
@@ -209,9 +212,9 @@ export function TsTabBar({
                   tapSelection()
                   navigateToTab(tab.key)
                 }}
-                onWidth={measured ? tabOnWidth(barWidth, tabs.length, labelWidths[tab.key]) : 0}
+                onWidth={layout?.onWidths[index] ?? 0}
                 reduce={reduce}
-                width={slots?.[index].width}
+                width={layout?.slots[index].width}
               />
             )
           })}
