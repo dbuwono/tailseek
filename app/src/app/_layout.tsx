@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Tabs } from 'expo-router/js-tabs'
 import { useEffect } from 'react'
 import { View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { AuthFeatureSignIn } from '@/features/auth/auth-feature-sign-in'
 import { AuthFeatureTokenPicker } from '@/features/auth/auth-feature-token-picker'
@@ -15,7 +16,7 @@ import { clearFix } from '@/features/discover/data-access/use-public-rooms'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
-import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
+import { tabBarSpace, TabBarSpaceProvider } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsTabBar } from '@/features/ui/ui/ts-tab-bar'
 
 export default function Layout() {
@@ -50,15 +51,15 @@ function DeletingScreen() {
  * it (use Tabs.Protected if they must). Android detaches hidden tabs by default, which tears down the map's GL surface
  * and redraws it on return, so detachInactiveScreens stays off.
  *
- * The tab bar floats over the screens. A night screen ends above it (the scene's bottom padding); the Feed tab has no
- * padding, because its v3 list scrolls under the bar, and its stack pads the night screens it pushes.
+ * The tab bar floats over the screens. Each screen leaves room for it through TabBarSpaceProvider: NightSky and
+ * TsScreen end above the bar, and a v3 list takes the space as bottom padding and scrolls under it.
  */
 function AppTabs() {
   const { account } = useWallet()
   const { deleting, session } = useSession()
   const client = useQueryClient()
   const signedIn = !!session
-  const tabBarSpace = useTabBarSpace()
+  const insets = useSafeAreaInsets()
   useEffect(() => {
     if (signedIn) return
     client.removeQueries({ predicate: (q) => ROOM_KEYS.has(String(q.queryKey[0])) })
@@ -70,19 +71,21 @@ function AppTabs() {
   if (!session.pickerDone) return <AuthFeatureTokenPicker />
 
   return (
-    <Tabs
-      detachInactiveScreens={false}
-      screenOptions={{
-        headerShown: false,
-        sceneStyle: { backgroundColor: PX.night, paddingBottom: tabBarSpace },
-        tabBarHideOnKeyboard: true,
-      }}
-      tabBar={(props) => <TsTabBar {...props} icons={TAB_ICONS} />}
-    >
-      <Tabs.Screen name="(discover)" options={{ title: 'Discover' }} />
-      <Tabs.Screen name="feed" options={{ sceneStyle: { backgroundColor: PX.night }, title: 'Feed' }} />
-      <Tabs.Screen name="(explore)" options={{ title: 'Explore' }} />
-      <Tabs.Screen name="me" options={{ title: 'Me' }} />
-    </Tabs>
+    <TabBarSpaceProvider value={tabBarSpace(insets.bottom)}>
+      <Tabs
+        detachInactiveScreens={false}
+        screenOptions={{
+          headerShown: false,
+          sceneStyle: { backgroundColor: PX.night },
+          tabBarHideOnKeyboard: true,
+        }}
+        tabBar={(props) => <TsTabBar {...props} icons={TAB_ICONS} />}
+      >
+        <Tabs.Screen name="(discover)" options={{ title: 'Discover' }} />
+        <Tabs.Screen name="feed" options={{ title: 'Feed' }} />
+        <Tabs.Screen name="(explore)" options={{ title: 'Explore' }} />
+        <Tabs.Screen name="me" options={{ title: 'Me' }} />
+      </Tabs>
+    </TabBarSpaceProvider>
   )
 }

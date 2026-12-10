@@ -4,7 +4,10 @@ import { TS } from '@/features/ui/util/ts-colors'
 
 /** Line icons on a 24 unit grid. They take their stroke from the `Svg` around them. */
 const ICONS = {
+  back: <Path d="M15 5l-7 7 7 7" />,
+  check: <Path d="M5 12.5l4.5 4.5L19 7.5" />,
   chevron: <Path d="M9 6l6 6-6 6" />,
+  close: <Path d="M6 6l12 12M18 6L6 18" />,
   diamond: <Path d="M6.5 3.5h11L21.5 9 12 20.5 2.5 9zM2.5 9h19M9 9l3 11.5L15 9" />,
   dip: <Path d="M7 7l10 10M17 9v8H9" />,
   discover: (

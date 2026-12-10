@@ -20,13 +20,3 @@ const BASE = { fontVariant: ['tabular-nums'], includeFontPadding: false } as con
 export function TsText({ className, style, variant = 'body', ...props }: TextProps & { variant?: TsTextVariant }) {
   return <Text className={cn(variants[variant], className)} style={[BASE, style]} {...props} />
 }
-
-/** A section heading in two tones: "Yesterday" in the text colour, then " / Wed" in grey. */
-export function TsHeading({ primary, secondary, ...props }: TextProps & { primary: string; secondary?: string }) {
-  return (
-    <TsText accessibilityRole="header" variant="heading" {...props}>
-      {primary}
-      {secondary ? <TsText className="text-ts-text-2" variant="heading">{` / ${secondary}`}</TsText> : null}
-    </TsText>
-  )
-}
