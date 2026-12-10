@@ -238,7 +238,8 @@ export function TsTabBar({
         accessibilityRole="button"
         onPress={() => {
           tapLight()
-          if (pathname !== '/scan') router.push('/scan')
+          // The scanner opens in the stack of the tab you are in, so Back returns there and the tab stays lit.
+          if (pathname !== '/scan') router.push(`/${state.routes[state.index].name}/scan`)
         }}
         scale={0.94}
         style={{

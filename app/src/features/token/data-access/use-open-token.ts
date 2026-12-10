@@ -1,5 +1,6 @@
-import { useRouter, useSegments } from 'expo-router'
+import { useRouter } from 'expo-router'
 
+import { useTabPath } from '@/features/core/data-access/use-tab-path'
 import { tapSelection } from '@/features/ui/util/haptics'
 
 /**
@@ -8,9 +9,9 @@ import { tapSelection } from '@/features/ui/util/haptics'
  */
 export function useOpenToken() {
   const router = useRouter()
-  const [tab] = useSegments()
+  const tabPath = useTabPath()
   return (mint: string) => {
     tapSelection()
-    router.push(`/${tab}/token/${encodeURIComponent(mint)}`)
+    router.push(tabPath(`/token/${encodeURIComponent(mint)}`))
   }
 }

@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 
+import { useTabPath } from '@/features/core/data-access/use-tab-path'
 import { useCachedMapRooms, useExploreRooms, useSharedFix } from '@/features/discover/data-access/use-public-rooms'
 import { PresetSheet } from '@/features/discover/ui/preset-sheet'
 import { exploreRows, type ExploreRow } from '@/features/discover/util/explore-rows'
@@ -25,6 +26,7 @@ import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 export function RoomRow({ last, onPress, row }: { last: boolean; onPress: () => void; row: ExploreRow }) {
   const { distanceM, inside, room } = row
   const router = useRouter()
+  const tabPath = useTabPath()
   const member = useJoinedRoom(room.id).data !== undefined
   return (
     <Pressable
@@ -32,7 +34,7 @@ export function RoomRow({ last, onPress, row }: { last: boolean; onPress: () => 
       accessibilityRole="button"
       onPress={() => {
         tapLight()
-        if (member) router.push({ params: { id: room.id }, pathname: '/(explore)/room/[id]' })
+        if (member) router.push(tabPath(`/room/${room.id}`))
         else onPress()
       }}
       style={({ pressed }) => ({ backgroundColor: pressed ? TS.tabOn : undefined })}
@@ -127,12 +129,13 @@ export function useExploreRows() {
  */
 export function useRoomOpen() {
   const router = useRouter()
+  const tabPath = useTabPath()
   const [joining, setJoining] = useState<PublicRoom | null>(null)
   const [busy, setBusy] = useState(false)
   const open = (row: ExploreRow) => {
     if (busy) return
     if (row.inside) setJoining(row.room)
-    else router.push(`/(explore)/watch/${row.room.id}`)
+    else router.push(tabPath(`/watch/${row.room.id}`))
   }
   const sheet = joining ? (
     <PresetSheet
