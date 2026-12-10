@@ -2,7 +2,16 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { AVATAR_DEMO_HUE, AVATAR_HUES, AVATAR_SPOTS, avatarLook } from './avatar-look.ts'
-import { POSTER_CAST, POSTER_MOTIFS, POSTER_WAYS, posterLines, posterLook } from './poster-look.ts'
+import {
+  POSTER_CAST,
+  POSTER_MOTIFS,
+  POSTER_PAD,
+  POSTER_WAYS,
+  posterFontSize,
+  posterLines,
+  posterLook,
+  posterWordEm,
+} from './poster-look.ts'
 import { tsHash } from './ts-hash.ts'
 
 const ids = Array.from({ length: 500 }, (_, i) => `So1anaAddre55${i * 7919}`)
@@ -81,4 +90,39 @@ test('poster lines: the short name, one word a line', () => {
   assert.deepEqual(posterLines('Superteam ID Demo Day'), ['Superteam', 'ID', 'Demo'])
   assert.deepEqual(posterLines('Seeker Night - Senopati'), ['Seeker', 'Night'])
   assert.deepEqual(posterLines('  '), [])
+})
+
+test('poster look: eight grounds, and eight sample rooms land on at least six of them', () => {
+  assert.equal(new Set(POSTER_WAYS.map((w) => w.bg)).size, 8)
+  const rooms = [
+    'DeFi Coffee',
+    'Memecoin Meetup Blok M',
+    'Superteam Kuningan',
+    'Validators PIK',
+    'Builders Brunch',
+    'NFT Night Kemang',
+    'Jupiter Catdet',
+    'Bonk Bandung',
+  ]
+  assert.ok(new Set(rooms.map((room) => posterLook(room).bg)).size >= 6)
+})
+
+test('poster text: the size steps down until the widest word fits, and never grows past a quarter', () => {
+  for (const size of [64, 72, 88, 350]) {
+    const inner = size * (1 - 2 * POSTER_PAD)
+    for (const name of ['Memecoin Meetup Blok M', 'Superteam Kuningan', 'Solana Jakarta: SCBD', 'WWWWWWWWWWWW mm']) {
+      const lines = posterLines(name)
+      const fontSize = posterFontSize(lines, size)
+      assert.ok(lines.length <= 3)
+      assert.ok(fontSize <= size * 0.24)
+      for (const line of lines) assert.ok(fontSize === 6 || fontSize * posterWordEm(line) <= inner, `${line} @${size}`)
+    }
+  }
+  assert.equal(posterFontSize(['ID'], 88), 21)
+  assert.ok(posterFontSize(['Memecoin'], 88) < posterFontSize(['Blok'], 88))
+})
+
+test('avatar look: ten hues, with no orange next to coral and amber', () => {
+  assert.equal(AVATAR_HUES.length, 10)
+  assert.ok(!AVATAR_HUES.map((hue): string => hue.from).includes('#D9480F'))
 })

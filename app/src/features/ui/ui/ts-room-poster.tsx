@@ -1,7 +1,7 @@
 import { Text, View } from 'react-native'
 import Svg, { Circle, Path } from 'react-native-svg'
 
-import { posterLines, posterLook, type PosterMotif } from '@/features/ui/util/poster-look'
+import { POSTER_PAD, posterFontSize, posterLines, posterLook, type PosterMotif } from '@/features/ui/util/poster-look'
 
 /** The motifs sit in the top right corner of a 56 unit square, clear of the name at the bottom left. */
 function Motif({ color, motif }: { color: string; motif: PosterMotif }) {
@@ -30,9 +30,8 @@ type TsRoomPosterProps = {
 export function TsRoomPoster({ name, radius = 12, roomId, size }: TsRoomPosterProps) {
   const { bg, ink, mark, motif } = posterLook(roomId, name)
   const lines = size > 56 && name ? posterLines(name) : []
-  const pad = size * 0.11
-  // Inter Bold runs about 0.6 em a letter: the longest word sets the size, capped at a quarter of the poster.
-  const fontSize = Math.min(size * 0.24, (size - 2 * pad) / (0.6 * Math.max(1, ...lines.map((l) => l.length))))
+  const pad = size * POSTER_PAD
+  const fontSize = posterFontSize(lines, size)
   return (
     <View
       accessibilityElementsHidden
@@ -44,6 +43,10 @@ export function TsRoomPoster({ name, radius = 12, roomId, size }: TsRoomPosterPr
       </Svg>
       {lines.length > 0 ? (
         <Text
+          // The size is an estimate of the word widths; the system shrinks it further if a word would still wrap.
+          adjustsFontSizeToFit
+          minimumFontScale={0.6}
+          numberOfLines={lines.length}
           style={{
             bottom: pad,
             color: ink,
@@ -54,6 +57,7 @@ export function TsRoomPoster({ name, radius = 12, roomId, size }: TsRoomPosterPr
             letterSpacing: -0.03 * fontSize,
             lineHeight: fontSize,
             position: 'absolute',
+            width: size - 2 * pad,
           }}
         >
           {lines.join('\n')}
