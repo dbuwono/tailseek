@@ -261,3 +261,25 @@ export const PIXEL_ICONS = {
 } as const
 
 export type PixelIconName = keyof typeof PIXEL_ICONS
+
+/** The verified seal beside a Genesis Token holder's name: a blue pixel octagon with a white check. 11 cells across. */
+export const VERIFIED_SEAL = [
+  '...kkkkk...',
+  '.kklllbbkk.',
+  '.klbbbbbbk.',
+  'klbbbbbbwbk',
+  'kbbbbbbwwbk',
+  'kbwbbbwwbbk',
+  'kbwwbwwbbbk',
+  'kbbwwwbbbbk',
+  '.kbbwbbbbk.',
+  '.kkbbbbbkk.',
+  '...kkkkk...',
+]
+
+export const VERIFIED_SEAL_PALETTE: Record<string, string> = {
+  b: '#1D9BF0',
+  k: '#0B0518',
+  l: '#7CC8FF',
+  w: '#FFFFFF',
+}

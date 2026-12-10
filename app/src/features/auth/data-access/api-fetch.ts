@@ -53,12 +53,18 @@ export class ApiError extends Error {
   }
 }
 
+/** A request that has not answered by then is dropped as a network error, so no screen waits on it forever. */
+export const API_TIMEOUT_MS = 20_000
+
 /** Calls the backend: JSON in, JSON out. A body makes it a POST unless `method` says otherwise. */
 export async function apiFetch<T>(
   path: string,
   { body, method, token }: { body?: unknown; method?: string; token?: string } = {},
 ): Promise<T> {
+  const abort = new AbortController()
+  const timer = setTimeout(() => abort.abort(), API_TIMEOUT_MS)
   let res: Response
+  let data: unknown
   try {
     res = await fetch(`${API_URL}${path}`, {
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -67,11 +73,14 @@ export async function apiFetch<T>(
         ...(token ? { authorization: `Bearer ${token}` } : {}),
       },
       method: method ?? (body === undefined ? 'GET' : 'POST'),
+      signal: abort.signal,
     })
+    data = await res.json().catch(() => null)
   } catch {
     throw new ApiError('network', "Can't reach the server. Check your connection.")
+  } finally {
+    clearTimeout(timer)
   }
-  const data: unknown = await res.json().catch(() => null)
   if (!res.ok) {
     const { error, message } = errorBody(data)
     throw new ApiError(isApiErrorCode(error) ? error : 'internal', message ?? `The server answered ${res.status}.`)

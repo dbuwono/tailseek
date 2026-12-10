@@ -142,7 +142,9 @@ export function ExploreFeature() {
               <PixelButton label="START ONE" onPress={create} />
             </View>
           ) : (
-            <View />
+            <PixelText className="py-3 text-center" style={{ color: PX.dim }} variant="small">
+              Loading rooms…
+            </PixelText>
           )
         }
         contentContainerStyle={{ paddingBottom: 24, paddingHorizontal: GUTTER }}
