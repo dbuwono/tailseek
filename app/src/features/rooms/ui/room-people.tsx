@@ -7,6 +7,7 @@ import { useSession } from '@/features/auth/data-access/session-provider'
 import { useMyHoldings } from '@/features/auth/data-access/use-my-holdings'
 import type { RoomWaves } from '@/features/rooms/data-access/use-room-waves'
 import { RoomIcon } from '@/features/rooms/ui/room-icon'
+import { RoomRadar } from '@/features/rooms/ui/room-radar'
 import { memberLine, presetLine } from '@/features/rooms/util/member-line'
 import { memberName } from '@/features/rooms/util/member-name'
 import { sharedTokens } from '@/features/rooms/util/shared-tokens'
@@ -16,9 +17,10 @@ import { TsIcon } from '@/features/ui/ui/ts-icon'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsSeal } from '@/features/ui/ui/ts-seal'
 import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
+import { TsSegmented } from '@/features/ui/ui/ts-segmented'
 import { TsTag } from '@/features/ui/ui/ts-tag'
 import { TsText } from '@/features/ui/ui/ts-text'
-import { tapLight } from '@/features/ui/util/haptics'
+import { tapLight, tapSelection } from '@/features/ui/util/haptics'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 const FILTERS = [
@@ -28,6 +30,12 @@ const FILTERS = [
   { label: 'Met', value: 'met' },
 ] as const
 type Filter = (typeof FILTERS)[number]['value']
+
+const VIEWS = [
+  { label: 'Radar', value: 'radar' },
+  { label: 'List', value: 'list' },
+] as const
+type PeopleView = (typeof VIEWS)[number]['value']
 
 const ROW = {
   alignItems: 'center',
@@ -150,15 +158,19 @@ type Props = {
 }
 
 /**
- * The People tab: you first, then everyone you can see, one row each with what you have in common and a wave pill. A
- * tap on a person opens their card. The chips narrow the list. Ghosts are a count; no one's spot is shown. One wave runs
+ * The People tab, as a radar or a list. The radar comes first: who is worth a handshake, around you. The list is you
+ * first, then everyone you can see, one row each with what you have in common and a wave pill. A tap on a person opens
+ * their card. The chips narrow the list. Ghosts are a count; no one's spot is shown. One wave runs
  * at a time: every pill waits for it. A wave from a row that fails opens that person's card, where the reason is told.
  */
 export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onSelect, waves }: Props) {
   const { profile } = useSession().session ?? {}
   // The same cache entry as the member card: the list only says how many tokens match.
-  const mine = useMyHoldings({ staleTime: 60_000 }).data?.holdings
+  const holdings = useMyHoldings({ staleTime: 60_000 })
+  const mine = holdings.data?.holdings
   const [filter, setFilter] = useState<Filter>('all')
+  const [view, setView] = useState<PeopleView>('radar')
+  const list = view === 'list'
   const ghost = profile?.preset === 'ghost'
   const { wave } = waves
   // The row a wave was sent from. The failure is read from the mutation itself, not from a callback given to `mutate`,
@@ -179,8 +191,31 @@ export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onS
 
   return (
     <View>
-      <TsSectionHeader secondary={String(memberCount)} title="Here now" />
-      {members.length > 0 ? (
+      <View style={{ paddingHorizontal: TS_GUTTER, paddingTop: 16, width: 168 + TS_GUTTER * 2 }}>
+        <TsSegmented
+          accessibilityLabel="People as"
+          onChange={(v) => {
+            tapSelection()
+            setView(v)
+          }}
+          options={VIEWS}
+          value={view}
+        />
+      </View>
+      {list ? (
+        <TsSectionHeader secondary={String(memberCount)} title="Here now" />
+      ) : (
+        <RoomRadar
+          me={profile?.address}
+          members={members}
+          // The radar waits for your tokens; when they cannot load it shows people without them.
+          mine={mine ?? (holdings.isError ? [] : undefined)}
+          onMore={() => setView('list')}
+          onSelect={onSelect}
+          waves={waves}
+        />
+      )}
+      {list && members.length > 0 ? (
         <View style={{ flexDirection: 'row', gap: 8, paddingBottom: 8, paddingHorizontal: TS_GUTTER }}>
           {FILTERS.map((f) => (
             <TsChip active={filter === f.value} key={f.value} label={f.label} onPress={() => setFilter(f.value)} />
@@ -207,7 +242,7 @@ export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onS
           </TsText>
         </View>
       ) : null}
-      {profile && filter === 'all' ? (
+      {list && profile && filter === 'all' ? (
         <PersonRow
           label={`${memberName(profile)}, you`}
           leading={<TsAvatar address={profile.address} size={44} />}
@@ -222,7 +257,7 @@ export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onS
           }
         />
       ) : null}
-      {shown.map((m, i) => {
+      {(list ? shown : []).map((m, i) => {
         const state = waves.stateOf(m.address)
         return (
           // Fades in when the person first shows, a little later down the list; not again on an update.
@@ -280,7 +315,7 @@ export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onS
           </Animated.View>
         )
       })}
-      {shown.length === 0 ? (
+      {list && shown.length === 0 ? (
         <TsText style={{ paddingHorizontal: TS_GUTTER, paddingVertical: 16 }} variant="meta">
           {members.length === 0 ? 'Nobody visible yet.' : 'Nobody matches.'}
         </TsText>
