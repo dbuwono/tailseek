@@ -9,39 +9,24 @@ import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attributio
 import { TsPrice } from '@/features/ui/ui/ts-price'
 import { TsRow } from '@/features/ui/ui/ts-row'
 import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
-import { TsText } from '@/features/ui/ui/ts-text'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
-import { TS_GUTTER } from '@/features/ui/util/ts-colors'
-
-const MAX_TOP = 5
 
 type TokenRowProps = {
   events: number
   last: boolean
   line: string | null
   quote: TokenQuote | null
-  /** The place in a ranked list, shown left of the logo. */
-  rank?: number
   symbol: string
 }
 
 /** One token: the logo, the symbol over a grey line, and the price over the 24 h change at the right. Read as one line by screen readers. */
-function TokenRow({ events, last, line, quote, rank, symbol }: TokenRowProps) {
+function TokenRow({ events, last, line, quote, symbol }: TokenRowProps) {
   const { change24hPct = null, imageUrl, priceUsd = null } = quote ?? {}
   return (
     <View accessibilityLabel={topTokenLabel({ events, quote, symbol })} accessible>
       <TsRow
         last={last}
-        leading={
-          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-            {rank ? (
-              <TsText className="font-inter-medium text-center text-ts-text-2" style={{ minWidth: 14 }}>
-                {rank}
-              </TsText>
-            ) : null}
-            <TsTokenLogo uri={imageUrl} />
-          </View>
-        }
+        leading={<TsTokenLogo uri={imageUrl} />}
         subtitle={line}
         title={symbol || 'Unknown token'}
         trailing={
@@ -58,15 +43,14 @@ function TokenRow({ events, last, line, quote, rank, symbol }: TokenRowProps) {
 }
 
 /**
- * The token lists under the rooms on Explore: CoinGecko's trending Solana tokens, then the tokens held at the most
- * events, ranked, with a note when demo rooms count. A list shows nothing while it loads, on an error, or with no tokens, so it never holds the rooms
- * back. "Data by CoinGecko" shows once, under whatever is listed.
+ * Under the rooms on Explore: CoinGecko's trending Solana tokens, then "Data by CoinGecko" once, for these prices and
+ * for the ones in the "Top at events" hero above the rooms. The list shows nothing while it loads, on an error, or with
+ * no tokens, so it never holds the rooms back.
  */
 export function ExploreTokens() {
   const trending = useTrending().data?.tokens ?? []
-  const topTokens = useTopTokens().data
-  const top = topTokens?.tokens.slice(0, MAX_TOP) ?? []
-  if (trending.length + top.length === 0) return null
+  const quoted = useTopTokens().data?.tokens.some((t) => t.quote) ?? false
+  if (trending.length === 0 && !quoted) return null
   return (
     <View>
       {trending.length > 0 ? <TsSectionHeader title="Trending now" /> : null}
@@ -77,23 +61,6 @@ export function ExploreTokens() {
           last={i === trending.length - 1}
           line={t.heldAtEvents > 0 ? `Held at ${eventsLabel(t.heldAtEvents)}` : null}
           quote={t}
-          symbol={t.symbol}
-        />
-      ))}
-      {top.length > 0 ? <TsSectionHeader title="Top at events" /> : null}
-      {top.length > 0 && topTokens?.demo ? (
-        <TsText style={{ paddingBottom: 8, paddingHorizontal: TS_GUTTER }} variant="meta">
-          Includes demo data
-        </TsText>
-      ) : null}
-      {top.map((t, i) => (
-        <TokenRow
-          events={t.events}
-          key={t.token}
-          last={i === top.length - 1}
-          line={eventsLabel(t.events)}
-          quote={t.quote}
-          rank={i + 1}
           symbol={t.symbol}
         />
       ))}

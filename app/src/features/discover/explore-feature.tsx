@@ -12,6 +12,7 @@ import {
 } from '@/features/discover/data-access/use-public-rooms'
 import { ExploreTokens } from '@/features/discover/ui/explore-tokens'
 import { PresetSheet } from '@/features/discover/ui/preset-sheet'
+import { TopAtEvents } from '@/features/discover/ui/top-at-events'
 import { exploreRows, type ExploreRow } from '@/features/discover/util/explore-rows'
 import { UNKNOWN_ACCURACY_M } from '@/features/discover/util/fix-accuracy'
 import { formatDistance } from '@/features/discover/util/format-distance'
@@ -92,8 +93,9 @@ function RoomRow({ last, onPress, row }: { last: boolean; onPress: () => void; r
 }
 
 /**
- * The Explore tab: the live public rooms as rows with their posters, newest first and 20 at a time, with the rooms you
- * are inside on top; under the last room, the trending tokens and the tokens of recent events. Pull down to refresh.
+ * The Explore tab: first the hero, the tokens people hold at the most events; then the live public rooms as rows with
+ * their posters, newest first and 20 at a time, with the rooms you are inside on top; under the last room, the trending
+ * tokens. Pull down to refresh.
  */
 export function ExploreFeature() {
   const router = useRouter()
@@ -163,10 +165,13 @@ export function ExploreFeature() {
             </View>
           }
           ListHeaderComponent={
-            <TsSectionHeader
-              secondary={rooms.isSuccess ? `${rows.length}${rooms.hasNextPage ? '+' : ''}` : undefined}
-              title="Live rooms"
-            />
+            <View>
+              <TopAtEvents />
+              <TsSectionHeader
+                secondary={rooms.isSuccess ? `${rows.length}${rooms.hasNextPage ? '+' : ''}` : undefined}
+                title="Live rooms"
+              />
+            </View>
           }
           contentContainerStyle={{ flexGrow: 1, paddingBottom: tabBarSpace }}
           data={rows}
