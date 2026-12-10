@@ -162,7 +162,13 @@ async function until(done: () => boolean) {
 
 test('My card: every metric and tier from one scan; no stablecoin; a second read costs no call', async () => {
   const t = setup(FULL)
-  expect(await t.get('/me/card')).toEqual({ holdings: [], narrativeDna: [], badges: [], metricsStatus: 'pending' })
+  expect(await t.get('/me/card')).toEqual({
+    holdings: [],
+    narrativeDna: [],
+    badges: [],
+    metricsStatus: 'pending',
+    quotes: [],
+  })
   await t.deps.metrics.load(OWNER)
   const card = await t.get('/me/card')
   expect(card.metricsStatus).toBe('ready')
@@ -223,7 +229,8 @@ test('My card: every metric and tier from one scan; no stablecoin; a second read
   const calls = t.paths.length
   expect((await t.get('/me')).metricsStatus).toBe('ready')
   await t.get('/me/card')
-  expect(t.paths).toHaveLength(calls)
+  // a read with holdings asks for their quotes (the test server has none, so nothing is cached); the scan is not run again
+  expect(t.paths.slice(calls).every((path) => /token_price|tokens\/multi/.test(path))).toBe(true)
   t.state.clock += 15 * 60_000
   expect((await t.get('/me/card')).metricsStatus).toBe('pending')
   await t.deps.metrics.load(OWNER)
@@ -271,7 +278,13 @@ test('a wallet with no holdings gives an empty card with metricsStatus ready and
   const t = setup({ balances: [], pnl: [], trades: [] })
   expect((await t.get('/me/card')).metricsStatus).toBe('pending')
   await until(() => t.deps.metrics.read(OWNER).status !== 'pending')
-  expect(await t.get('/me/card')).toEqual({ holdings: [], narrativeDna: [], badges: [], metricsStatus: 'ready' })
+  expect(await t.get('/me/card')).toEqual({
+    holdings: [],
+    narrativeDna: [],
+    badges: [],
+    metricsStatus: 'ready',
+    quotes: [],
+  })
   expect(t.paths.toSorted()).toEqual([`/onchain/wallets/${OWNER}/balances`, `/onchain/wallets/${OWNER}/pnl`])
 })
 

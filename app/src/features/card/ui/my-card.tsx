@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { View } from 'react-native'
 
 import { useSession } from '@/features/auth/data-access/session-provider'
-import { MeShareCard, meShareSummary } from '@/features/card/ui/me-share-card'
+import { MeShareCard, meLogoCount, meShareSummary } from '@/features/card/ui/me-share-card'
 import { ShareSheet } from '@/features/card/ui/share-sheet'
 import { Badges, NarrativeDna } from '@/features/card/ui/card-details'
 import { isEmptyCard } from '@/features/card/util/card-view'
@@ -75,7 +75,7 @@ export function MyCard() {
         {shown ? (
           <>
             {data.holdings.map((h) => (
-              <Holding h={h} key={h.token} />
+              <Holding h={h} key={h.token} quote={data.quotes.find((q) => q.token === h.token)} />
             ))}
             <NarrativeDna slices={data.narrativeDna} />
             <Badges badges={data.badges} />
@@ -88,9 +88,11 @@ export function MyCard() {
       </View>
       {sharing && data && session && network ? (
         <ShareSheet
-          card={() => <MeShareCard card={data} connections={network.people.length} profile={session.profile} />}
+          card={(onLogo) => (
+            <MeShareCard card={data} connections={network.people.length} onLogo={onLogo} profile={session.profile} />
+          )}
           fallbackText={cardShareText(data)}
-          logoCount={0}
+          logoCount={meLogoCount(data)}
           onClose={() => setSharing(false)}
           summary={meShareSummary(data, session.profile, network.people.length)}
         />
