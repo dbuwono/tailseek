@@ -14,6 +14,7 @@ import { atom } from 'nanostores'
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 
 import { apiFetch } from '@/features/auth/data-access/api-fetch'
+import { IRL_INDEX_KEY } from '@/features/discover/data-access/use-irl-index'
 import { UNKNOWN_ACCURACY_M } from '@/features/discover/util/fix-accuracy'
 import { newestFix } from '@/features/discover/util/newest-fix'
 import type { Bbox } from '@/features/discover/util/map-bbox'
@@ -69,7 +70,7 @@ export function useCachedMapRooms(): PublicRoom[] {
   return useSyncExternalStore(subscribe, () => latestMapRooms(cache))?.rooms ?? []
 }
 
-/** Pull-to-refresh on Explore: back to page one; the pinned map rooms and the top tokens are read again too. */
+/** Pull-to-refresh on Explore: back to page one; the pinned map rooms, the index and the top tokens are read again too. */
 export function useRefreshExplore(refetch: () => unknown) {
   const client = useQueryClient()
   return () => {
@@ -78,6 +79,7 @@ export function useRefreshExplore(refetch: () => unknown) {
       (data) => data && { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) },
     )
     void client.invalidateQueries({ queryKey: ['rooms', 'map'] })
+    void client.invalidateQueries({ queryKey: IRL_INDEX_KEY })
     void client.invalidateQueries({ queryKey: ['top-tokens'] })
     void refetch()
   }

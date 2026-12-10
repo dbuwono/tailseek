@@ -1,18 +1,30 @@
 import type { TokenDetailResponse } from '@tailseek/sdk'
 import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useState } from 'react'
 import { Linking, ScrollView, Text, View } from 'react-native'
+import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated'
 
 import { ApiError } from '@/features/auth/data-access/api-fetch'
 import { formatPrice } from '@/features/holdings/util/quote'
 import { shortDate } from '@/features/network/util/met-line'
-import { useJoinedRoom } from '@/features/rooms/data-access/use-joined-room'
+import { useOpenEventRoom } from '@/features/token/data-access/use-open-event-room'
 import { useTokenDetail } from '@/features/token/data-access/use-token-detail'
-import { canBuy, jupiterSwapUrl, tokenRoomLine, tokenStatLine } from '@/features/token/util/token-view'
+import { useTokenRooms } from '@/features/token/data-access/use-token-rooms'
+import {
+  canBuy,
+  eventRows,
+  EVENTS_SHOWN,
+  jupiterSwapUrl,
+  seeAllEventsLabel,
+  tokenRoomLine,
+  tokenStatLine,
+} from '@/features/token/util/token-view'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsChange } from '@/features/ui/ui/ts-change'
 import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
 import { TsHeader } from '@/features/ui/ui/ts-header'
+import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
 import { TsRow } from '@/features/ui/ui/ts-row'
 import { TsScreen } from '@/features/ui/ui/ts-screen'
@@ -22,30 +34,30 @@ import { TsState } from '@/features/ui/ui/ts-state'
 import { TsTag } from '@/features/ui/ui/ts-tag'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
-import { tapLight } from '@/features/ui/util/haptics'
+import { tapLight, tapSelection } from '@/features/ui/util/haptics'
+import { withoutDemoPrefix } from '@/features/ui/util/poster-look'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 /**
- * One event the token was held at, as a row: the poster, the name, and how many held it and when. It opens the room if
- * you are in it, and its numbers if not, as an Explore row does.
+ * One event the token was held at, as a row: the poster, the name, and how many held it and when. It shrinks a little
+ * while pressed and opens the room if you are in it, and its numbers if not. A demo room has the DEMO tag, so its name
+ * drops the "DEMO ·" in front.
  */
 function EventRow({ last, room }: { last: boolean; room: TokenDetailResponse['rooms'][number] }) {
-  const router = useRouter()
-  const member = useJoinedRoom(room.id).data !== undefined
+  const open = useOpenEventRoom(room.id)
+  const title = room.demo ? withoutDemoPrefix(room.name) : room.name
+  const subtitle = tokenRoomLine(room.holders, shortDate(room.recordedAt))
   return (
-    <TsRow
-      chevron
-      last={last}
-      leading={<TsRoomPoster name={room.name} roomId={room.id} size={48} />}
-      onPress={() => {
-        tapLight()
-        // ponytail: the room and watch screens live in the Explore stack only, so this lands there from any tab.
-        router.push(`/(explore)/${member ? 'room' : 'watch'}/${room.id}`)
-      }}
-      subtitle={tokenRoomLine(room.holders, shortDate(room.recordedAt))}
-      title={room.name}
-      trailing={room.demo ? <TsTag label="DEMO" tone="outline" /> : null}
-    />
+    <TsPressScale accessibilityLabel={`${title}. ${subtitle}`} accessibilityRole="button" onPress={open} scale={0.98}>
+      <TsRow
+        chevron
+        last={last}
+        leading={<TsRoomPoster name={room.name} roomId={room.id} size={48} />}
+        subtitle={subtitle}
+        title={title}
+        trailing={room.demo ? <TsTag label="DEMO" tone="outline" /> : null}
+      />
+    </TsPressScale>
   )
 }
 
@@ -72,7 +84,8 @@ function TokenSkeleton() {
 
 /**
  * A token at events: the logo, the symbol, the price and its 24 h change; how many people hold it at how many events;
- * and those events, each opening its room. For a token you can swap into, a Buy button stays at the bottom above the
+ * and those events, each opening its room: 5 of them, then "See all" opens the list in place and "Load more" brings the
+ * next 20. For a token you can swap into, a Buy button stays at the bottom above the
  * tab bar and opens Jupiter in the browser, which signs through the phone's wallet.
  */
 export function TokenFeature() {
@@ -80,6 +93,8 @@ export function TokenFeature() {
   const router = useRouter()
   const tabBarSpace = useTabBarSpace()
   const { data, error, isPending, refetch } = useTokenDetail(mint)
+  const [open, setOpen] = useState(false)
+  const more = useTokenRooms(mint, data?.nextCursor ?? null, open)
   const back = () => router.back()
 
   if (!data) {
@@ -102,6 +117,10 @@ export function TokenFeature() {
   const symbol = data.symbol || 'Unknown token'
   const [whole, decimals] = priceUsd != null ? formatPrice(priceUsd).split('.') : []
   const buy = canBuy(data.token, data.symbol)
+  const rooms = eventRows(data.rooms, more.data?.pages.map((page) => page.rooms) ?? [], open)
+  const seeAll = !open && data.rooms.length > EVENTS_SHOWN
+  // Until its first page is in, the paged list still has more to bring.
+  const loadMore = open && !!data.nextCursor && (more.hasNextPage || !more.data)
   return (
     <TsScreen>
       <TsHeader onBack={back} />
@@ -140,8 +159,47 @@ export function TokenFeature() {
             No public event to show.
           </TsText>
         ) : (
-          data.rooms.map((room, i) => <EventRow key={room.id} last={i === data.rooms.length - 1} room={room} />)
+          rooms.map((room, i) => (
+            // The rows "See all" and "Load more" add rise in; the first 5 are there from the start.
+            <Animated.View
+              entering={i < EVENTS_SHOWN ? undefined : FadeInDown.duration(220).reduceMotion(ReduceMotion.System)}
+              key={room.id}
+            >
+              <EventRow last={i === rooms.length - 1 && !seeAll && !loadMore} room={room} />
+            </Animated.View>
+          ))
         )}
+        {seeAll ? (
+          <TsPressScale
+            accessibilityRole="button"
+            onPress={() => {
+              tapSelection()
+              setOpen(true)
+            }}
+            scale={0.98}
+          >
+            <TsRow chevron last title={seeAllEventsLabel(Math.max(data.events, data.rooms.length))} />
+          </TsPressScale>
+        ) : null}
+        {loadMore ? (
+          <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: 68 }}>
+            {more.isFetching ? (
+              <TsText accessibilityLiveRegion="polite" variant="meta">
+                Loading events…
+              </TsText>
+            ) : (
+              <TsButton
+                label={more.isError ? 'Retry' : 'Load more'}
+                onPress={() => {
+                  tapLight()
+                  void (more.data ? more.fetchNextPage() : more.refetch())
+                }}
+                small
+                variant="secondary"
+              />
+            )}
+          </View>
+        ) : null}
         {data.quote ? <TsCoingeckoAttribution /> : null}
       </ScrollView>
       {buy ? (

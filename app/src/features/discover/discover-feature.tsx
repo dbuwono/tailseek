@@ -6,12 +6,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useLocationFix } from '@/features/discover/data-access/use-location-fix'
 import { useMapRooms, usePublishFix, useSharedFix } from '@/features/discover/data-access/use-public-rooms'
+import { useIrlIndex } from '@/features/discover/data-access/use-irl-index'
 import { useTopTokens } from '@/features/discover/data-access/use-top-tokens'
 import { DiscoverMap } from '@/features/discover/ui/discover-map'
 import { NearestPeek } from '@/features/discover/ui/nearest-peek'
 import { PRESET_SHEET_HEIGHT, PresetSheet } from '@/features/discover/ui/preset-sheet'
 import { RoomSheet, roomSheetHeight } from '@/features/discover/ui/room-sheet'
 import { UNKNOWN_ACCURACY_M } from '@/features/discover/util/fix-accuracy'
+import { indexPill } from '@/features/discover/util/irl-index'
 import type { Bbox } from '@/features/discover/util/map-bbox'
 import { pickRoom } from '@/features/discover/util/pick-room'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
@@ -76,7 +78,10 @@ export function DiscoverFeature() {
   const loc = useLocationFix()
   const [bbox, setBbox] = useState<Bbox | null>(null)
   const rooms = useMapRooms(bbox)
-  const topToken = useTopTokens().data?.tokens.find((t) => t.symbol)
+  const index = useIrlIndex()
+  // Like the hero: fall back to the 7-day top tokens when the index is empty (Monday morning) or missing (an older server).
+  const top = useTopTokens(index.isError || (index.isSuccess && index.data.tokens.length === 0))
+  const topToken = index.data?.tokens[0] ?? top.data?.tokens[0]
   const [openId, setOpenId] = useState<string | null>(null)
   const [joining, setJoining] = useState(false)
   const [joinBusy, setJoinBusy] = useState(false)
@@ -162,20 +167,20 @@ export function DiscoverFeature() {
                 </Pill>
               ) : null}
             </View>
-            {topToken ? (
+            {topToken?.symbol ? (
               <TsPressScale
-                accessibilityHint="Opens Explore"
-                accessibilityLabel={`Top at events: ${topToken.symbol}`}
+                accessibilityHint="Opens the IRL Index"
+                accessibilityLabel={indexPill(topToken.symbol)}
                 accessibilityRole="button"
                 onPress={() => {
                   tapSelection()
-                  router.navigate('/(explore)/explore')
+                  router.push('/index-week')
                 }}
                 style={{ alignSelf: 'flex-start' }}
               >
                 <Pill>
                   <TsTokenLogo size={20} uri={topToken.quote?.imageUrl} />
-                  <PillText>{`Top at events · ${topToken.symbol}`}</PillText>
+                  <PillText>{indexPill(topToken.symbol)}</PillText>
                 </Pill>
               </TsPressScale>
             ) : null}

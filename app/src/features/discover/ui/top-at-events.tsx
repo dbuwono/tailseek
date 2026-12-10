@@ -1,9 +1,13 @@
-import type { TopToken } from '@tailseek/sdk'
+import type { IndexToken, TopToken } from '@tailseek/sdk'
+import { useRouter } from 'expo-router'
 import { useRef } from 'react'
 import { ScrollView, View } from 'react-native'
 import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated'
 
+import { useIrlIndex } from '@/features/discover/data-access/use-irl-index'
 import { useTopTokens } from '@/features/discover/data-access/use-top-tokens'
+import { MovementBadge } from '@/features/discover/ui/movement-badge'
+import { movementSpoken } from '@/features/discover/util/irl-index'
 import { heldLine, topCardLabel } from '@/features/discover/util/top-token-label'
 import { useOpenToken } from '@/features/token/data-access/use-open-token'
 import { TsBlip } from '@/features/ui/ui/ts-blip'
@@ -24,29 +28,36 @@ const CARD_HEIGHT = 172
 const GAP = 12
 const CARD = { alignItems: 'stretch', flexDirection: 'column', gap: 0, height: CARD_HEIGHT, padding: 14 } as const
 
+/** A token of the index, or one of the last 7 days, which has no movement. */
+type HeroToken = TopToken & Partial<Pick<IndexToken, 'delta' | 'movement'>>
+
 /**
- * One token of the hero: its rank as a big numeral with the logo across from it, the symbol, how many people hold it at
+ * One token of the hero: its rank as a big numeral, how it moved since last week next to it, and the logo across from them, the symbol, how many people hold it at
  * how many events, the 24 h change across from the symbol and the price under them, when CoinGecko knows them. The whole card is one button that
  * opens the token; a screen reader hears it as one line.
  */
-function TokenCard({ rank, token }: { rank: number; token: TopToken }) {
+function TokenCard({ rank, token }: { rank: number; token: HeroToken }) {
   const { change24hPct = null, imageUrl, priceUsd = null } = token.quote ?? {}
   const openToken = useOpenToken()
+  const moved = token.movement ? { delta: token.delta ?? 0, movement: token.movement } : null
   return (
     <TsPressScale
       scale={0.98}
-      accessibilityLabel={topCardLabel(rank, token)}
+      accessibilityLabel={[topCardLabel(rank, token), ...(moved ? [movementSpoken(moved)] : [])].join(', ')}
       accessibilityRole="button"
       onPress={() => openToken(token.token)}
     >
       <TsCard style={[CARD, { width: CARD_WIDTH }]}>
         <View style={{ alignItems: 'flex-start', flexDirection: 'row', justifyContent: 'space-between' }}>
-          <TsText
-            className="font-display-extrabold"
-            style={{ color: rank === 1 ? TS.accent : TS.text, fontSize: 40, letterSpacing: -1.4, lineHeight: 44 }}
-          >
-            {rank}
-          </TsText>
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+            <TsText
+              className="font-display-extrabold"
+              style={{ color: rank === 1 ? TS.accent : TS.text, fontSize: 40, letterSpacing: -1.4, lineHeight: 44 }}
+            >
+              {rank}
+            </TsText>
+            {moved ? <MovementBadge delay={rank * 50 + 200} token={moved} /> : null}
+          </View>
           <TsTokenLogo size={44} uri={imageUrl} />
         </View>
         <View style={{ flex: 1 }} />
@@ -91,26 +102,48 @@ function Skeleton() {
 }
 
 /**
- * The hero of Explore: the tokens people hold at the most events of the last 7 days, as a row of large cards that
- * snaps card by card and ticks when it lands on another one. The cards rise in when they load. While it loads it is a
+ * The hero of Explore: the first 10 of this week's IRL Index, as a row of large cards that snaps card by card and
+ * ticks when it lands on another one. "Full index" opens the whole ranking. Before the week has a token (Monday
+ * morning), or if the index does not answer, the cards are the tokens of the last 7 days, without movement. The cards rise in when they load. While it loads it is a
  * skeleton; with no token, or on an error, it is one quiet line, so it never holds the rooms back. "Data provided by
  * CoinGecko" stands under the cards when any of them shows a price.
  */
 export function TopAtEvents() {
-  const { data, isPending } = useTopTokens()
-  const tokens = data?.tokens.slice(0, MAX_TOP) ?? []
+  const router = useRouter()
+  const index = useIrlIndex()
+  const ranked = index.data?.tokens ?? []
+  const fallback = useTopTokens(!index.isPending && ranked.length === 0)
+  const data = ranked.length > 0 ? index.data : fallback.data
+  const tokens: HeroToken[] = data?.tokens.slice(0, MAX_TOP) ?? []
+  const isPending = index.isPending || (ranked.length === 0 && fallback.isPending)
   const at = useRef(0)
   return (
     <View style={{ paddingBottom: 4, paddingTop: 16 }}>
       <View style={{ gap: 2, paddingBottom: 12, paddingHorizontal: TS_GUTTER }}>
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
           <TsText accessibilityRole="header" variant="heading">
-            Top at events
+            IRL Index
           </TsText>
           <TsBlip />
+          <View style={{ flex: 1 }} />
+          {index.isSuccess ? (
+            <TsPressScale
+              accessibilityLabel="Full index"
+              accessibilityRole="link"
+              hitSlop={12}
+              onPress={() => {
+                tapSelection()
+                router.push('/index-week')
+              }}
+            >
+              <TsText className="font-inter-semibold" style={{ color: TS.accent, fontSize: 14, lineHeight: 20 }}>
+                Full index ›
+              </TsText>
+            </TsPressScale>
+          ) : null}
         </View>
         <TsText variant="meta">
-          {`Held by people at events this week${data?.demo && tokens.length > 0 ? ' · Includes demo data' : ''}`}
+          {`This week at Solana events${data?.demo && tokens.length > 0 ? ' · Includes demo data' : ''}`}
         </TsText>
       </View>
       {isPending ? (
