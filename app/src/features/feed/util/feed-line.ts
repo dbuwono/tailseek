@@ -7,12 +7,9 @@ const MIN = 60_000
 const HOUR = 60 * MIN
 const DAY = 24 * HOUR
 
-/** What the actor of a feed item did: "started holding JUP · 3d", "was at Solana Jakarta · met 4", "earned Diamond hands". */
+/** What the actor of a feed item did: "started holding JUP", "was at Solana Jakarta · met 4", "earned Diamond hands". */
 export function feedSentence(item: FeedItem): string {
-  if (item.kind === 'holding') {
-    const days = Math.max(0, Math.round(item.holdDays))
-    return `started holding ${item.symbol || 'a token'} · ${days === 0 ? 'today' : `${days}d`}`
-  }
+  if (item.kind === 'holding') return `started holding ${item.symbol || 'a token'}`
   if (item.kind === 'event') return `was at ${item.roomName}${item.met > 0 ? ` · met ${item.met}` : ''}`
   return `earned ${badgeLabel(item.badge)}`
 }

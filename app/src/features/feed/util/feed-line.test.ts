@@ -16,10 +16,9 @@ const holding = (holdDays: number, symbol = 'JUP'): FeedItem => ({
 })
 const event = (met: number): FeedItem => ({ ...base, kind: 'event', met, roomId: 'r', roomName: 'Solana Jakarta' })
 
-test('holding sentence: the symbol and the days, today on day zero', () => {
-  assert.equal(feedSentence(holding(3)), 'started holding JUP · 3d')
-  assert.equal(feedSentence(holding(0)), 'started holding JUP · today')
-  assert.equal(feedSentence(holding(2, '')), 'started holding a token · 2d')
+test('holding sentence: the symbol, and no hold time (the row shows when)', () => {
+  assert.equal(feedSentence(holding(3)), 'started holding JUP')
+  assert.equal(feedSentence(holding(2, '')), 'started holding a token')
 })
 
 test('event sentence leaves out a zero met count', () => {
