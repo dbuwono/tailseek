@@ -532,6 +532,24 @@ export type TopTokensResponse = { tokens: TopToken[]; since: string; demo?: true
  */
 export type TrendingToken = TokenQuote & { heldAtEvents: number }
 export type TrendingResponse = { tokens: TrendingToken[] }
+/**
+ * `GET /explore/tokens/:mint` (no session): one token at events — the same window and rules as top tokens. `events`
+ * counts the public rooms whose Shared Bag had the token, `holders` sums their holders, and `rooms` lists them newest
+ * `recordedAt` first, at most 20. A stablecoin is answered too. `symbol` is the recorded one, else CoinGecko's. `quote`
+ * is null when CoinGecko does not know the token or did not answer. A mint with no events gives `events: 0` and no
+ * rooms. `demo` marks a demo room, and the answer when one counted (only with `DEMO_CREW=1`). Cached 5 minutes per
+ * mint. Errors: 400 `bad_request` (not a Solana address).
+ */
+export type TokenDetailResponse = {
+  token: string
+  symbol: string | null
+  quote: TokenQuote | null
+  events: number
+  holders: number
+  rooms: { id: string; name: string; holders: number; recordedAt: string; demo?: true }[]
+  since: string
+  demo?: true
+}
 
 /** `GET /config` (no session): the switches of this server. `demoCrew` is true when `POST /rooms/:id/demo-crew` is on. */
 export type ConfigResponse = { demoCrew: boolean }
