@@ -16,7 +16,7 @@ type TsScreenProps = ViewProps & {
 }
 
 /**
- * The root of every light v3 screen: the `#F6F7F9` ground, the safe area at the top, room for the floating tab bar at
+ * The root of every light v3 screen: the `#F6F7F6` ground, the safe area at the top, room for the floating tab bar at
  * the bottom, and dark status bar icons while the screen shows. Put a floating `TsSheet` directly inside it.
  */
 export function TsScreen({ bottom = true, style, top = true, ...props }: TsScreenProps) {

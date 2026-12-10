@@ -4,8 +4,8 @@ import { TsText } from '@/features/ui/ui/ts-text'
 import { TS } from '@/features/ui/util/ts-colors'
 
 const TONES = {
+  accent: { bg: TS.accentSoft, text: TS.accentInk },
   down: { bg: TS.downSoft, text: TS.down },
-  ice: { bg: TS.iceSoft, text: TS.accent },
   neutral: { bg: TS.fill, text: TS.text2 },
   up: { bg: TS.upSoft, text: TS.up },
 } as const

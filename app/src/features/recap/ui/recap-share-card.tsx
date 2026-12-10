@@ -42,7 +42,12 @@ export function recapShareSummary(recap: RecapResponse) {
 function Stat({ first, label, value }: { first?: boolean; label: string; value: string }) {
   return (
     <View style={{ borderLeftColor: SHARE.line, borderLeftWidth: first ? 0 : 1, flex: 1, paddingLeft: first ? 0 : 16 }}>
-      <ShareText adjustsFontSizeToFit numberOfLines={1} style={{ fontSize: 20, lineHeight: 26 }} weight="semibold">
+      <ShareText
+        adjustsFontSizeToFit
+        numberOfLines={1}
+        style={{ fontSize: 20, letterSpacing: -0.7, lineHeight: 26 }}
+        weight="display"
+      >
         {value}
       </ShareText>
       <ShareText numberOfLines={1} style={{ color: SHARE.text2, fontSize: 13, lineHeight: 18 }}>
@@ -80,8 +85,8 @@ export function RecapShareCard({ onLogo, recap }: { onLogo: () => void; recap: R
             adjustsFontSizeToFit
             minimumFontScale={0.6}
             numberOfLines={1}
-            style={{ fontSize: 22, letterSpacing: -0.22, lineHeight: 28 }}
-            weight="semibold"
+            style={{ fontSize: 22, letterSpacing: -0.77, lineHeight: 28 }}
+            weight="display"
           >
             {room.name}
           </ShareText>

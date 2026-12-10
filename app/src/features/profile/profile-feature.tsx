@@ -114,7 +114,7 @@ export function ProfileFeature() {
           <View
             style={{
               alignItems: 'center',
-              backgroundColor: TS.iceSoft,
+              backgroundColor: TS.accentSoft,
               borderRadius: 18,
               height: 36,
               justifyContent: 'center',

@@ -20,8 +20,8 @@ function Signed({ digits, size, value }: { digits: number; size: number; value: 
   const color = shown > 0 ? TS.up : shown < 0 ? TS.down : TS.text
   return (
     <TsText
-      className="font-inter-semibold"
-      style={{ color, fontSize: size, letterSpacing: -0.02 * size, lineHeight: size + 4 }}
+      className="font-display-extrabold"
+      style={{ color, fontSize: size, letterSpacing: -0.035 * size, lineHeight: size + 4 }}
     >
       {cut < 0 ? text : text.slice(0, cut)}
       {/* A plain nested Text keeps the size and weight; "8C" is the same colour at 55 %. */}

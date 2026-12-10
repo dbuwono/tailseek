@@ -92,7 +92,7 @@ export function SafetyActions({ address, name, onBlocked, onOpen, roomId }: Prop
             onChangeText={setReason}
             placeholder="What happened?"
             placeholderTextColor={TS.text3}
-            selectionColor={TS.ice}
+            selectionColor={TS.accentSoft}
             style={{
               backgroundColor: TS.surface,
               borderColor: over ? TS.down : TS.line,

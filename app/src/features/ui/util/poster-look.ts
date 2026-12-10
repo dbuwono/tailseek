@@ -10,7 +10,7 @@ export type PosterLook = { bg: string; ink: string; mark: string; motif: PosterM
 export const POSTER_CAST: readonly (PosterLook & { name: string })[] = [
   { bg: '#2B1463', ink: '#FFFFFF', mark: '#19D3A2', motif: 'circle', name: 'solana jakarta' },
   { bg: '#FFD60A', ink: '#0A0B0D', mark: '#0A0B0D', motif: 'stripes', name: 'superteam id demo day' },
-  { bg: '#0A0B0D', ink: '#FFFFFF', mark: '#8FD8FF', motif: 'arcs', name: 'seeker night senopati' },
+  { bg: '#0A0B0D', ink: '#FFFFFF', mark: '#5FE0C2', motif: 'arcs', name: 'seeker night senopati' },
 ]
 
 /**
@@ -61,7 +61,7 @@ export function posterLines(roomName: string): string[] {
 /** The poster's inner margin, as a part of its side. */
 export const POSTER_PAD = 0.11
 
-/** About how wide a word sets in Inter Bold with the poster's tight tracking, in em: m and w are wide, i and l narrow. */
+/** About how wide a word sets in the display face with the poster's tight tracking, in em: m and w are wide, i and l narrow. */
 export function posterWordEm(word: string): number {
   let em = 0
   for (const c of word) {

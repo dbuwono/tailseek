@@ -79,7 +79,7 @@ function viewBounds(fix: LatLng | null, selected: PublicRoom | null, rooms: Publ
   ]
 }
 
-/** Where you are: an ice blue dot on a white ring, with a soft halo that pulses slowly. The halo stands still when Reduce Motion is on. */
+/** Where you are: a jade dot on a white ring, with a soft halo that pulses slowly. The halo stands still when Reduce Motion is on. */
 function MeMarker() {
   const reduce = useReduceMotion()
   const t = useLoop(2400)
@@ -87,7 +87,7 @@ function MeMarker() {
     <View style={{ alignItems: 'center', height: HALO * 2, justifyContent: 'center', width: HALO * 2 }}>
       <Animated.View
         style={{
-          backgroundColor: TS.ice,
+          backgroundColor: TS.accent,
           borderRadius: HALO / 2,
           height: HALO,
           opacity: reduce ? 0.35 : t.interpolate({ inputRange: [0, 1], outputRange: [0.55, 0] }),
@@ -113,7 +113,7 @@ function MeMarker() {
   )
 }
 
-/** A room on the map: its poster as a small thumbnail with a white edge (ice when you are inside), and the head count under it. */
+/** A room on the map: its poster as a small thumbnail with a white edge (jade when you are inside), and the head count under it. */
 function RoomPin({ inside, room }: { inside: boolean; room: PublicRoom }) {
   return (
     <View style={{ alignItems: 'center', gap: 4, width: 52 }}>

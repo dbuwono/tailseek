@@ -73,7 +73,7 @@ export function RadiusMap({ fix, radiusM }: { fix: LatLng | null; radiusM: numbe
         <View
           style={{
             alignItems: 'center',
-            backgroundColor: 'rgba(42,155,214,0.14)',
+            backgroundColor: 'rgba(11,122,101,0.14)',
             borderColor: TS.accent,
             borderRadius: CIRCLE / 2,
             borderWidth: 1.5,

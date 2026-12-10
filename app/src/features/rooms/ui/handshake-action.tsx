@@ -59,7 +59,7 @@ export function HandshakeAction({ name, onClose, roomName, waveId }: Props) {
             entering={sealedBefore ? undefined : ZoomIn.springify().damping(11).stiffness(170)}
             style={{
               alignItems: 'center',
-              backgroundColor: TS.iceSoft,
+              backgroundColor: TS.accentSoft,
               borderRadius: 40,
               height: 80,
               justifyContent: 'center',

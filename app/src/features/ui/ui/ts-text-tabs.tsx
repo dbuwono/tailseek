@@ -13,7 +13,7 @@ type TsTextTabsProps<T extends string> = {
 }
 
 /**
- * Text tabs over a hairline, at the page gutter: the picked one is in the text colour with a 2 dp ice underline, the
+ * Text tabs over a hairline, at the page gutter: the picked one is in the text colour with a 2 dp jade underline, the
  * others are grey. 44 dp tall. For the sections of one page (Card / Events / Handshakes); `TsSegmented` is for a
  * setting.
  */

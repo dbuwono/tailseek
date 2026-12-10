@@ -122,7 +122,7 @@ export function RoomQrFeature() {
               </TsText>
             </View>
           </View>
-          <TsTag label="Host" tone="ice" />
+          <TsTag label="Host" tone="accent" />
         </View>
         <View
           style={{

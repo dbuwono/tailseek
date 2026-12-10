@@ -74,7 +74,7 @@ test('poster look: a cast room has its own poster, by name in any case, whatever
   assert.deepEqual(posterLook('x', 'seeker night senopati'), {
     bg: '#0A0B0D',
     ink: '#FFFFFF',
-    mark: '#8FD8FF',
+    mark: '#5FE0C2',
     motif: 'arcs',
   })
   assert.deepEqual(posterLook('x', 'Jakarta Solana'), posterLook('x'))

@@ -8,13 +8,13 @@ import { TsText } from '@/features/ui/ui/ts-text'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
 import { TS } from '@/features/ui/util/ts-colors'
 
-/** Diamond stands out in ice; the other tiers are quiet. */
+/** Diamond stands out in jade; the other tiers are quiet. */
 function TierTag({ tier }: { tier: Tier }) {
   const diamond = tier === 'diamond'
   return (
     <View
       style={{
-        backgroundColor: diamond ? TS.iceSoft : TS.fill,
+        backgroundColor: diamond ? TS.accentSoft : TS.fill,
         borderRadius: 10,
         height: 20,
         justifyContent: 'center',
@@ -23,7 +23,7 @@ function TierTag({ tier }: { tier: Tier }) {
     >
       <TsText
         className="font-inter-semibold"
-        style={{ color: diamond ? '#0B5E8A' : TS.text2, fontSize: 11, lineHeight: 14 }}
+        style={{ color: diamond ? TS.accentInk : TS.text2, fontSize: 11, lineHeight: 14 }}
       >
         {tier[0].toUpperCase() + tier.slice(1)}
       </TsText>

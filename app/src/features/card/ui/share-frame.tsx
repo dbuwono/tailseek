@@ -8,22 +8,28 @@ import { ShareMark } from '@/features/card/ui/share-mark'
 export const SHARE_W = 432
 export const SHARE_H = 540
 
-/** The Snow dark tokens. The share images are the only dark surfaces of the app: a posted image reads better dark. */
+/** The Jade Eye dark tokens. The share images are the only dark surfaces of the app: a posted image reads better dark. */
 export const SHARE = {
-  accent: '#8FD8FF',
-  bg: '#0E1014',
+  accent: '#5FE0C2',
+  bg: '#0A0F0D',
   down: '#FF5A4A',
-  fill: '#1E232B',
+  fill: '#151C19',
   line: 'rgba(255,255,255,0.08)',
   text: '#FFFFFF',
-  text2: '#9AA1AC',
+  text2: '#9AA8A2',
   text3: '#6B727D',
   up: '#2FD66B',
 } as const
 
-const FONT = { bold: 'Inter-Bold', medium: 'Inter-Medium', regular: 'Inter-Regular', semibold: 'Inter-SemiBold' }
+const FONT = {
+  bold: 'Inter-Bold',
+  display: 'PlusJakartaSans-ExtraBold',
+  medium: 'Inter-Medium',
+  regular: 'Inter-Regular',
+  semibold: 'Inter-SemiBold',
+}
 
-/** Text of a share image, in Inter and white: it ignores the phone's font size, so nothing clips in the fixed box. */
+/** Text of a share image, in Inter (or the display face) and white: it ignores the phone's font size, so nothing clips in the fixed box. */
 export function ShareText({ style, weight = 'regular', ...props }: TextProps & { weight?: keyof typeof FONT }) {
   return (
     <Text
@@ -117,10 +123,10 @@ export function ShareBigNumber({ label, tone, value }: { label: string; tone?: '
             color: tone ? SHARE[tone] : SHARE.text,
             flexShrink: 1,
             fontSize: 88,
-            letterSpacing: -3.5,
+            letterSpacing: -3.08,
             lineHeight: 88,
           }}
-          weight="bold"
+          weight="display"
         >
           {tone ? value.replace(/^[+-]/, '') : value}
         </ShareText>
@@ -130,7 +136,7 @@ export function ShareBigNumber({ label, tone, value }: { label: string; tone?: '
 }
 
 /**
- * The frame of every share image: a flat near-black ground with three faint ice arcs from the top right corner, the
+ * The frame of every share image: a flat near-black ground with three faint jade arcs from the top right corner, the
  * Seek mark and the wordmark on top with what the image is ("My card"), and the tagline and the CoinGecko line at the
  * bottom. A fixed 432×540 box with 28 dp of padding; the children stack between the two bars.
  */
@@ -153,7 +159,7 @@ export function ShareFrame({ children, label }: { children: ReactNode; label: st
       </Svg>
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8, height: 28 }}>
         <ShareMark size={28} />
-        <ShareText style={{ flex: 1, fontSize: 24, letterSpacing: -0.96, lineHeight: 28 }} weight="bold">
+        <ShareText style={{ flex: 1, fontSize: 24, letterSpacing: -0.84, lineHeight: 28 }} weight="display">
           tailseek
         </ShareText>
         <ShareText style={{ color: SHARE.text2, fontSize: 14, lineHeight: 20 }} weight="medium">

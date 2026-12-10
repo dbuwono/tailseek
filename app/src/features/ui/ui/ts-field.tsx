@@ -13,7 +13,7 @@ type TsFieldProps = TextInputProps & {
 }
 
 /**
- * A text field: a small grey label, then a 52 dp white box with a hairline. Focus turns the hairline ice; an error
+ * A text field: a small grey label, then a 52 dp white box with a hairline. Focus turns the hairline jade; an error
  * turns it red and shows the message below. It takes every TextInput prop.
  */
 export function TsField({ error, hint, label, onBlur, onFocus, ...input }: TsFieldProps) {
@@ -45,7 +45,7 @@ export function TsField({ error, hint, label, onBlur, onFocus, ...input }: TsFie
           onFocus?.(e)
         }}
         placeholderTextColor={TS.text3}
-        selectionColor={TS.ice}
+        selectionColor={TS.accentSoft}
         style={{
           backgroundColor: TS.surface,
           borderColor: error ? TS.down : focused ? TS.accent : TS.line,
