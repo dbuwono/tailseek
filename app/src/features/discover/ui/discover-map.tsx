@@ -234,7 +234,10 @@ export function DiscoverMap({
 
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flex: 1 }}>
+      {/* A SurfaceView makes Android cut a transparent-region hint out of the whole window. React Native lays views
+          out without refreshing it, so the other tabs went black under the gesture bar. A TextureView sets no hint. */}
       <MapView
+        androidView="texture"
         attribution={false}
         compass={false}
         logo={false}

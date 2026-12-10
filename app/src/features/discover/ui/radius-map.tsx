@@ -52,6 +52,7 @@ export function RadiusMap({ fix, radiusM }: { fix: LatLng | null; radiusM: numbe
     >
       {style.data && fix && !failed ? (
         <MapView
+          androidView="texture" // see DiscoverMap: a SurfaceView leaves a stale transparent hole in the window
           attribution={false}
           compass={false}
           doubleTapHoldZoom={false}
