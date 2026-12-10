@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { feedDay, feedSections } from './feed-sections.ts'
+import { feedDay, feedHeading, feedSections } from './feed-sections.ts'
 
 const now = new Date(2026, 11, 10, 9, 30)
 const at = (...local: [number, number, number, number?, number?]) => new Date(...local).toISOString()
@@ -35,4 +35,12 @@ test('sections keep the order and leave out empty days', () => {
     { data: [d], title: 'EARLIER' },
   ])
   assert.deepEqual(feedSections([], now), [])
+})
+
+test('heading: sentence case, and the weekday of yesterday', () => {
+  assert.deepEqual(feedHeading('TODAY', now), { primary: 'Today' })
+  assert.deepEqual(feedHeading('THIS WEEK', now), { primary: 'This week' })
+  assert.deepEqual(feedHeading('EARLIER', now), { primary: 'Earlier' })
+  assert.deepEqual(feedHeading('YESTERDAY', now), { primary: 'Yesterday', secondary: 'Wed' })
+  assert.deepEqual(feedHeading('YESTERDAY', new Date(2026, 11, 1, 8)), { primary: 'Yesterday', secondary: 'Mon' })
 })

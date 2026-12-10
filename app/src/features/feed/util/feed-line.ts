@@ -14,6 +14,24 @@ export function feedSentence(item: FeedItem): string {
   return `earned ${badgeLabel(item.badge)}`
 }
 
+/** The line of a post above its card: "Started holding JUP", "Was at this room", "Earned a badge". */
+export function feedSay(item: FeedItem): string {
+  if (item.kind === 'holding') return `Started holding ${item.symbol || 'a token'}`
+  return item.kind === 'event' ? 'Was at this room' : 'Earned a badge'
+}
+
+/** How long a token is held, for the token card: "Held 3d"; under a day, "Held under a day". */
+export function heldLine(holdDays: number): string {
+  const days = Math.floor(holdDays)
+  return days < 1 ? 'Held under a day' : `Held ${days}d`
+}
+
+/** The line under a room name: "met 4 · 3h ago". A zero met count is left out; a short date stands without "ago". */
+export function eventLine(met: number, ago: string): string {
+  const when = ago === 'now' ? 'just now' : /^\d+[mhd]$/.test(ago) ? `${ago} ago` : ago
+  return [met > 0 ? `met ${met}` : null, when].filter(Boolean).join(' · ')
+}
+
 /** "now", "5m", "3h", "2d", then the short date from a week on; empty for a time that does not parse. */
 export function timeAgo(iso: string, now = new Date()): string {
   const ms = now.getTime() - new Date(iso).getTime()
