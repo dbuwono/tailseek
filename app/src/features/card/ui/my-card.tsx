@@ -84,7 +84,7 @@ export function MyCard({ data, isError, onRefresh, refetch, refreshing }: MyCard
         <RefreshButton onPress={onRefresh} refreshing={refreshing} />
       </View>
       <View accessibilityLiveRegion="polite" style={{ gap: 12, paddingHorizontal: TS_GUTTER }}>
-        {pending ? <TsText className="text-ts-text-2">Reading wallet…</TsText> : null}
+        {pending && !data?.holdings.length ? <TsText className="text-ts-text-2">Reading wallet…</TsText> : null}
         {isError && !data ? (
           <>
             <TsText className="text-ts-text-2">{"Couldn't load your card."}</TsText>
