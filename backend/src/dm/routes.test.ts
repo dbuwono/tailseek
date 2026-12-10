@@ -319,7 +319,7 @@ test('history pages run newest first, DM_LIMITS.page per page, and a bad before 
   t.shake(a, b)
   const all: DmMessage[] = []
   for (let i = 0; i < DM_LIMITS.page + 5; i++) {
-    t.state.clock += 6_000 // under the flood limit
+    t.state.clock += 7_000 // under the flood limit
     all.push(await t.sendOk(i % 2 ? b : a, i % 2 ? a : b, `m${i}`))
   }
   const newest = all.toReversed()
@@ -331,7 +331,7 @@ test('history pages run newest first, DM_LIMITS.page per page, and a bad before 
   expect(second).toEqual({ peer: b.actor, messages: newest.slice(DM_LIMITS.page), nextBefore: null })
 
   for (let i = all.length; i < DM_LIMITS.page * 2; i++) {
-    t.state.clock += 6_000
+    t.state.clock += 7_000
     all.push(await t.sendOk(a, b, `m${i}`))
   }
   const full = await t.history(a, b, (await t.history(a, b)).nextBefore!)
