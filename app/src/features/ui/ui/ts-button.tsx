@@ -1,5 +1,6 @@
 import type { PressableProps } from 'react-native'
 
+import { TsLineIcon, type TsPathName } from '@/features/ui/ui/ts-line-icon'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TS } from '@/features/ui/util/ts-colors'
@@ -7,6 +8,8 @@ import { TS } from '@/features/ui/util/ts-colors'
 const FILL = { primary: TS.primary, secondary: TS.fill, white: TS.surface } as const
 
 type TsButtonProps = Omit<PressableProps, 'children' | 'style'> & {
+  /** A line icon left of the label, in the label's colour. */
+  icon?: TsPathName
   label: string
   /** 44 dp tall with 14 dp text, for a row or a state; the default is 52 dp. */
   small?: boolean
@@ -17,7 +20,7 @@ type TsButtonProps = Omit<PressableProps, 'children' | 'style'> & {
  * A pill button: `primary` is black with white text (one a screen), `secondary` a soft fill tile, `white` a white tile
  * with a hairline. Never under 44 dp tall. It shrinks a little while pressed.
  */
-export function TsButton({ disabled, label, small, variant = 'primary', ...props }: TsButtonProps) {
+export function TsButton({ disabled, icon, label, small, variant = 'primary', ...props }: TsButtonProps) {
   return (
     <TsPressScale
       accessibilityLabel={label}
@@ -30,6 +33,8 @@ export function TsButton({ disabled, label, small, variant = 'primary', ...props
         borderColor: TS.line,
         borderRadius: 26,
         borderWidth: variant === 'white' ? 1 : 0,
+        flexDirection: 'row',
+        gap: 8,
         height: small ? 44 : 52,
         justifyContent: 'center',
         opacity: disabled ? 0.4 : 1,
@@ -37,6 +42,9 @@ export function TsButton({ disabled, label, small, variant = 'primary', ...props
       }}
       {...props}
     >
+      {icon ? (
+        <TsLineIcon color={variant === 'primary' ? TS.surface : TS.text} name={icon} size={small ? 16 : 18} />
+      ) : null}
       <TsText
         className={variant === 'primary' ? 'text-ts-surface' : undefined}
         numberOfLines={1}
