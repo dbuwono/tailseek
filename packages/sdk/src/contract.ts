@@ -552,8 +552,8 @@ export type TopToken = { token: string; symbol: string; events: number; holders:
 /**
  * `GET /explore/top-tokens` (no session): the tokens of the Shared Bags that public rooms recorded in the last 7 days
  * (`since`). `events` counts the rooms with the token, `holders` sums their holders. Sorted by `events`, `holders`,
- * then symbol; at most 10. The answer is cached for 5 minutes. A CoinGecko failure gives null quotes. `demo` is set
- * when a demo room counted, which happens only while the server has `DEMO_CREW=1`.
+ * symbol, then mint; at most 10. The answer is cached for 5 minutes. A CoinGecko failure gives null quotes. `demo` is
+ * set when a demo room counted, which happens only while the server has `DEMO_CREW=1`.
  */
 export type TopTokensResponse = { tokens: TopToken[]; since: string; demo?: true }
 /**
@@ -563,10 +563,13 @@ export type TopTokensResponse = { tokens: TopToken[]; since: string; demo?: true
  */
 export type TrendingToken = TokenQuote & { heldAtEvents: number }
 export type TrendingResponse = { tokens: TrendingToken[] }
+/** One public room whose Shared Bag had a token. `demo` marks a demo room (only with `DEMO_CREW=1`). */
+export type TokenEventRoom = { id: string; name: string; holders: number; recordedAt: string; demo?: true }
 /**
  * `GET /explore/tokens/:mint` (no session): one token at events — the same window and rules as top tokens. `events`
- * counts the public rooms whose Shared Bag had the token, `holders` sums their holders, and `rooms` lists them newest
- * `recordedAt` first, at most 20. A stablecoin is answered too. `symbol` is the recorded one (the same as top tokens),
+ * counts the public rooms whose Shared Bag had the token (all of them, not only the listed ones), `holders` sums their
+ * holders, and `rooms` lists them newest `(recordedAt, id)` first, at most 20. `nextCursor` asks
+ * `GET /explore/tokens/:mint/rooms` for the rest, and is null when there is none. A stablecoin is answered too. `symbol` is the recorded one (the same as top tokens),
  * else CoinGecko's. `quote` is null when CoinGecko does not know the token or did not answer, and for a mint that has
  * no events and is not trending. A mint with no events gives `events: 0` and no rooms. `demo` marks a demo room, and
  * the answer when one counted (only with `DEMO_CREW=1`). The rooms come from one scan of the window cached 5 minutes,
@@ -578,8 +581,56 @@ export type TokenDetailResponse = {
   quote: TokenQuote | null
   events: number
   holders: number
-  rooms: { id: string; name: string; holders: number; recordedAt: string; demo?: true }[]
+  rooms: TokenEventRoom[]
+  /** Absent from a server older than paging. */
+  nextCursor?: string | null
   since: string
+  demo?: true
+}
+/**
+ * `GET /explore/tokens/:mint/rooms?cursor=` (no session): the next 20 rooms of a token detail after `cursor`, newest
+ * `(recordedAt, id)` first; no cursor gives the first 20. `nextCursor` is opaque and null on the last page. The rooms
+ * come from the same cached scan as the detail, so a room recorded since the scan shows after at most 5 minutes. `demo`
+ * is set when a listed room is a demo room. Errors: 400 `bad_request` (not a Solana address, or a bad cursor).
+ */
+export type TokenRoomsResponse = { rooms: TokenEventRoom[]; nextCursor: string | null; demo?: true }
+
+/**
+ * One token of the IRL Index, ranked as top tokens ranks (events, holders, symbol, then mint). `sharePct` is `holders`
+ * as a % of `totals.people`, with 1 decimal, at most 100 (a person in two rooms is two holders), and null when
+ * `totals.people` is. `prevRank` is the rank in the previous week's top 25, or null when it was not in it: then
+ * `movement` is `new` and `delta` is 0. Otherwise `delta` is `prevRank - rank`, so `up` is positive.
+ */
+export type IndexToken = {
+  rank: number
+  token: string
+  symbol: string
+  holders: number
+  events: number
+  sharePct: number | null
+  quote: TokenQuote | null
+  prevRank: number | null
+  movement: 'up' | 'down' | 'same' | 'new'
+  delta: number
+}
+/** A room of `IndexResponse.mostHeldAt`, with the holders of the token in it. */
+export type IndexRoom = { id: string; name: string; holders: number; demo?: true }
+/**
+ * `GET /explore/index` (no session): the IRL Index, the top 25 Shared Bag tokens of the public rooms recorded in this
+ * ISO week. The week runs Monday 00:00 to the next Monday 00:00 in Asia/Jakarta (UTC+7); `startsAt` and `endsAt` are
+ * UTC. `totals.events` counts the rooms of the week, `totals.people` the distinct profiles that joined them and were
+ * not a Ghost, or null below 10, so that a small week never shows one person's holdings as a share. `newThisWeek` lists
+ * the mints with movement `new`, in rank order. `mostHeldAt` is the #1 token with its top 4 rooms by holders, or null
+ * when no token ranks. The answer is cached 5 minutes; a CoinGecko failure gives null quotes. Last week's ranks are
+ * stored at the first request of the week and never change after. `demo` is set when a demo room counted this week or
+ * last, only with `DEMO_CREW=1`.
+ */
+export type IndexResponse = {
+  week: { number: number; year: number; startsAt: string; endsAt: string }
+  totals: { people: number | null; events: number }
+  tokens: IndexToken[]
+  newThisWeek: string[]
+  mostHeldAt: { token: string; rooms: IndexRoom[] } | null
   demo?: true
 }
 

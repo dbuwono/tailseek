@@ -1,16 +1,90 @@
 import { isAddress } from '@solana/kit'
-import type { Aggregates, TokenDetailResponse, TopToken, TopTokensResponse, TrendingResponse } from '@tailseek/sdk'
+import type {
+  Aggregates,
+  IndexResponse,
+  IndexToken,
+  TokenDetailResponse,
+  TokenEventRoom,
+  TokenRoomsResponse,
+  TopToken,
+  TopTokensResponse,
+  TrendingResponse,
+} from '@tailseek/sdk'
 import { Hono } from 'hono'
 
 import type { Deps } from '../app'
 import { fail, iso } from '../http'
 import { STABLE_MINTS } from '../metrics/holdings'
 
-const WINDOW_MS = 7 * 86_400_000
+const DAY_MS = 86_400_000
+const WINDOW_MS = 7 * DAY_MS
 const CACHE_MS = 5 * 60_000
 const MAX_TOKENS = 10
 const MAX_TRENDING = 5
 const MAX_ROOMS = 20
+const INDEX_TOKENS = 25
+const MOST_HELD_ROOMS = 4
+/** Below this many non-Ghost people in a week, the Index hides `people` and every `sharePct`. */
+const MIN_PEOPLE = 10
+/** The IRL Index week runs in Asia/Jakarta (UTC+7, no daylight saving), because the events are in Indonesia. */
+export const INDEX_UTC_OFFSET_MS = 7 * 3_600_000
+
+/** The ISO week that holds `ms` in the Index time zone: Monday 00:00 local to the next Monday 00:00, as UTC ms. */
+export function indexWeek(ms: number) {
+  const day = Math.floor((ms + INDEX_UTC_OFFSET_MS) / DAY_MS)
+  const monday = day - ((day + 3) % 7) // day 0, 1970-01-01, was a Thursday
+  const start = monday * DAY_MS - INDEX_UTC_OFFSET_MS
+  // the ISO year and week are those of the week's Thursday
+  const thursday = (monday + 3) * DAY_MS
+  const year = new Date(thursday).getUTCFullYear()
+  return { number: Math.floor((thursday - Date.UTC(year, 0, 1)) / WINDOW_MS) + 1, year, start, end: start + WINDOW_MS }
+}
+
+type Total = { token: string; symbol: string; events: number; holders: number }
+const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+/** Events, holders, symbol, then the mint: the scan has no order, so the mint keeps equal tokens in one order. */
+const byRank = (a: Total, b: Total) =>
+  b.events - a.events || b.holders - a.holders || compare(a.symbol, b.symbol) || compare(a.token, b.token)
+
+type Held = { id: string; name: string; demo: boolean; recordedAt: string; holders: number }
+const newestFirst = (a: Held, b: Held) => compare(b.recordedAt, a.recordedAt) || compare(b.id, a.id)
+const eventRoom = ({ id, name, holders, recordedAt, demo }: Held): TokenEventRoom => ({
+  id,
+  name,
+  holders,
+  recordedAt,
+  ...(demo && { demo: true as const }),
+})
+const encodeCursor = (room: Held) => Buffer.from(JSON.stringify([room.recordedAt, room.id])).toString('base64url')
+
+/** The `(recordedAt, id)` of a cursor, or null when it is not one this server gave. */
+function decodeCursor(raw: string): [string, string] | null {
+  if (raw.length > 200) return null
+  try {
+    const value: unknown = JSON.parse(Buffer.from(raw, 'base64url').toString())
+    if (
+      Array.isArray(value) &&
+      value.length === 2 &&
+      typeof value[0] === 'string' &&
+      typeof value[1] === 'string' &&
+      /^[\w-]{1,64}$/.test(value[1]) &&
+      new Date(value[0]).toISOString() === value[0]
+    )
+      return [value[0], value[1]]
+  } catch {}
+  return null
+}
+
+/** Up to 20 rooms, newest first, after the `(recordedAt, id)` key when one is given, and the cursor of the next page. */
+function roomsPage(rooms: Held[], after?: [string, string]) {
+  // ponytail: a linear seek in memory; a binary search if a token ever has thousands of rooms in a week
+  const from = after
+    ? rooms.findIndex(({ recordedAt, id }) => (compare(after[0], recordedAt) || compare(after[1], id)) > 0)
+    : 0
+  const page = from === -1 ? [] : rooms.slice(from, from + MAX_ROOMS)
+  const more = from !== -1 && from + MAX_ROOMS < rooms.length
+  return { page, nextCursor: more ? encodeCursor(page.at(-1)!) : null }
+}
 
 /**
  * `GET /explore/top-tokens` (spec 4.3, no session): the Shared Bag tokens of public rooms recorded in the last 7 days.
@@ -21,17 +95,17 @@ export function exploreRoutes({ db, env, now, metrics }: Deps) {
   let cached: { until: number; body: TopTokensResponse } | undefined
 
   /**
-   * The snapshots of the public rooms recorded since `since`, in scan order, with the Shared Bag of each. A demo room
-   * is in only with `DEMO_CREW=1`. Ceiling: it reads every snapshot of the window; add an index on `recorded_at` if
-   * the table grows large.
+   * The snapshots of the public rooms recorded from `since` to before `until`, in scan order, with the Shared Bag of
+   * each. A room has one snapshot, so each room is in once. A demo room is in only with `DEMO_CREW=1`. Ceiling: it
+   * reads every snapshot of the window; add an index on `recorded_at` if the table grows large.
    */
-  function bagRooms(since: string) {
+  function bagRooms(since: string, until = '9999') {
     const rows = db
       .query(
         `select r.id, r.name, r.demo, s.recorded_at, s.data from room_snapshots s join rooms r on r.id = s.room_id
-         where r.is_public = 1 and r.demo <= ? and s.recorded_at >= ?`,
+         where r.is_public = 1 and r.demo <= ? and s.recorded_at >= ? and s.recorded_at < ?`,
       )
-      .all(env.demoCrew ? 1 : 0, since) as {
+      .all(env.demoCrew ? 1 : 0, since, until) as {
       id: string
       name: string
       demo: number
@@ -47,14 +121,11 @@ export function exploreRoutes({ db, env, now, metrics }: Deps) {
     }))
   }
 
-  /**
-   * The Shared Bag tokens of public rooms recorded since `since`, with the rooms and holders of each, and whether a
-   * demo room counted.
-   */
-  function bagTotals(since: string) {
-    const totals = new Map<string, { token: string; symbol: string; events: number; holders: number }>()
+  /** The Shared Bag tokens of `rooms`, with the rooms and holders of each, and whether a demo room counted. */
+  function bagTotals(rooms: ReturnType<typeof bagRooms>) {
+    const totals = new Map<string, Total>()
     let demo = false
-    for (const room of bagRooms(since))
+    for (const room of rooms)
       for (const { token, symbol, holders } of room.sharedBag) {
         const total = totals.get(token) ?? { token, symbol, events: 0, holders: 0 }
         total.events++
@@ -65,16 +136,16 @@ export function exploreRoutes({ db, env, now, metrics }: Deps) {
     return { totals, demo }
   }
 
+  /** The top `limit` Shared Bag tokens of `rooms` by events, holders, then symbol: top tokens and the IRL Index. */
+  function ranked(rooms: ReturnType<typeof bagRooms>, limit: number) {
+    const { totals, demo } = bagTotals(rooms)
+    return { top: [...totals.values()].sort(byRank).slice(0, limit), demo }
+  }
+
   app.get('/explore/top-tokens', async (c) => {
     if (cached && now() < cached.until) return c.json(cached.body)
     const since = iso(now() - WINDOW_MS)
-    const { totals, demo } = bagTotals(since)
-    const top = [...totals.values()]
-      .sort(
-        (a, b) =>
-          b.events - a.events || b.holders - a.holders || (a.symbol < b.symbol ? -1 : a.symbol > b.symbol ? 1 : 0),
-      )
-      .slice(0, MAX_TOKENS)
+    const { top, demo } = ranked(bagRooms(since), MAX_TOKENS)
     const quotes = await metrics.quotes(top)
     const tokens: TopToken[] = top.map((row) => ({ ...row, quote: quotes.find((q) => q.token === row.token) ?? null }))
     const body: TopTokensResponse = { tokens, since, ...(demo && { demo: true as const }) }
@@ -90,7 +161,7 @@ export function exploreRoutes({ db, env, now, metrics }: Deps) {
     const mints = [...new Set(await metrics.trendingTokens())]
       .filter((m) => !STABLE_MINTS.has(m))
       .slice(0, MAX_TRENDING)
-    const held = bagTotals(iso(now() - WINDOW_MS)).totals
+    const held = bagTotals(bagRooms(iso(now() - WINDOW_MS))).totals
     const quotes = await metrics.quotes(mints.map((token) => ({ token, symbol: held.get(token)?.symbol ?? '' })))
     const body: TrendingResponse = {
       tokens: quotes.map((q) => ({ ...q, heldAtEvents: held.get(q.token)?.events ?? 0 })),
@@ -109,23 +180,24 @@ export function exploreRoutes({ db, env, now, metrics }: Deps) {
     }
   })
 
-  type Held = { id: string; name: string; demo: boolean; recordedAt: string; symbol: string; holders: number }
-  let scan: { until: number; since: string; byToken: Map<string, Held[]> } | undefined
+  let scan: { until: number; since: string; byToken: Map<string, { symbol: string; rooms: Held[] }> } | undefined
 
   /**
-   * The rooms of each Shared Bag token of the window, from one scan cached 5 minutes for every mint, so a detail costs
-   * a lookup and not a scan. The rooms of a token keep the scan order: the first names its symbol, as in top tokens.
+   * The rooms of each Shared Bag token of the window, newest `(recordedAt, id)` first, from one scan cached 5 minutes
+   * for every mint, so a detail or a page costs a lookup and not a scan. The symbol is the one of the first room in
+   * scan order, as in top tokens.
    */
   function heldByToken() {
     if (scan && now() < scan.until) return scan
     const since = iso(now() - WINDOW_MS)
-    const byToken = new Map<string, Held[]>()
+    const byToken = new Map<string, { symbol: string; rooms: Held[] }>()
     for (const { sharedBag, ...room } of bagRooms(since))
       for (const { token, symbol, holders } of sharedBag) {
-        const rows = byToken.get(token) ?? []
-        rows.push({ ...room, symbol, holders })
-        byToken.set(token, rows)
+        const held = byToken.get(token) ?? { symbol, rooms: [] }
+        held.rooms.push({ ...room, holders })
+        byToken.set(token, held)
       }
+    for (const held of byToken.values()) held.rooms.sort(newestFirst)
     scan = { until: now() + CACHE_MS, since, byToken }
     return scan
   }
@@ -139,35 +211,137 @@ export function exploreRoutes({ db, env, now, metrics }: Deps) {
     const mint = c.req.param('mint')
     if (!isAddress(mint)) return fail(c, 400, 'bad_request', 'mint must be a Solana address.')
     const { since, byToken } = heldByToken()
-    const held = byToken.get(mint) ?? []
+    const { symbol, rooms: held } = byToken.get(mint) ?? { symbol: '', rooms: [] }
     const known =
       held.length > 0 ||
       (await loadTrending().then(
         (body) => body.tokens.some((row) => row.token === mint),
         () => false,
       ))
-    const [found] = known ? await metrics.quotes([{ token: mint, symbol: held[0]?.symbol ?? '' }]) : []
+    const [found] = known ? await metrics.quotes([{ token: mint, symbol }]) : []
     // CoinGecko answers every asked token; one it does not know (or a failed call) has neither price nor logo
     const quote = found && (found.priceUsd !== null || found.imageUrl !== null) ? found : null
+    const { page, nextCursor } = roomsPage(held)
     return c.json<TokenDetailResponse>({
       token: mint,
-      symbol: held[0]?.symbol || quote?.symbol || null,
+      symbol: symbol || quote?.symbol || null,
       quote,
       events: held.length,
       holders: held.reduce((sum, row) => sum + row.holders, 0),
-      rooms: held
-        .toSorted((a, b) => (a.recordedAt < b.recordedAt ? 1 : a.recordedAt > b.recordedAt ? -1 : 0))
-        .slice(0, MAX_ROOMS)
-        .map(({ id, name, holders, recordedAt, demo }) => ({
-          id,
-          name,
-          holders,
-          recordedAt,
-          ...(demo && { demo: true as const }),
-        })),
+      rooms: page.map(eventRoom),
+      nextCursor,
       since,
       ...(held.some((row) => row.demo) && { demo: true as const }),
     })
+  })
+
+  /**
+   * `GET /explore/tokens/:mint/rooms?cursor=` (no session): see `TokenRoomsResponse`. A lookup into the same cached
+   * scan as the detail, with no quote and no cache row of its own.
+   */
+  app.get('/explore/tokens/:mint/rooms', (c) => {
+    const mint = c.req.param('mint')
+    if (!isAddress(mint)) return fail(c, 400, 'bad_request', 'mint must be a Solana address.')
+    const raw = c.req.query('cursor')
+    const after = raw ? decodeCursor(raw) : undefined
+    if (after === null) return fail(c, 400, 'bad_request', 'cursor is not valid.')
+    const { page, nextCursor } = roomsPage(heldByToken().byToken.get(mint)?.rooms ?? [], after)
+    return c.json<TokenRoomsResponse>({
+      rooms: page.map(eventRoom),
+      nextCursor,
+      ...(page.some((room) => room.demo) && { demo: true as const }),
+    })
+  })
+
+  let index: { until: number; body: IndexResponse } | undefined
+
+  /**
+   * The top 25 of the week before the one starting at `start`, ranked once at the first request after the rollover and
+   * kept in `index_weeks` from then on, so a restart or a room whose snapshot moved since cannot change it. The key
+   * carries the demo switch, which changes what counts. A row that exists is never written again.
+   */
+  function lastWeekRanks(start: number) {
+    const prevWeek = indexWeek(start - 1)
+    const key = `${prevWeek.year}-W${prevWeek.number}${env.demoCrew ? ':demo' : ''}`
+    const read = () =>
+      db.query('select tokens, demo from index_weeks where week = ?').get(key) as {
+        tokens: string
+        demo: number
+      } | null
+    let row = read()
+    if (!row) {
+      const prev = bagRooms(iso(prevWeek.start), iso(start))
+      db.run('insert into index_weeks (week, tokens, demo) values (?, ?, ?) on conflict (week) do nothing', [
+        key,
+        JSON.stringify(ranked(prev, INDEX_TOKENS).top.map((total) => total.token)),
+        prev.some((room) => room.demo) ? 1 : 0,
+      ])
+      row = read()!
+    }
+    const tokens = JSON.parse(row.tokens) as string[]
+    return { ranks: new Map(tokens.map((token, i) => [token, i + 1])), demo: row.demo === 1 }
+  }
+
+  /**
+   * `GET /explore/index` (no session): see `IndexResponse`. The answer is cached 5 minutes (never past the week's end);
+   * the previous week's ranks are stored once per week (`lastWeekRanks`).
+   */
+  app.get('/explore/index', async (c) => {
+    if (index && now() < index.until) return c.json(index.body)
+    const week = indexWeek(now())
+    const lastWeek = lastWeekRanks(week.start)
+    const rooms = bagRooms(iso(week.start), iso(week.end))
+    // ponytail: snapshots keep aggregates only, so `people` counts the profiles that joined the rooms (room_visits)
+    // and were not a Ghost at their last join or privacy change
+    const { joined } = db
+      .query(
+        `select count(distinct profile_id) as joined from room_visits
+         where last_preset != 'ghost' and room_id in (select value from json_each(?))`,
+      )
+      .get(JSON.stringify(rooms.map((room) => room.id))) as { joined: number }
+    const people = joined >= MIN_PEOPLE ? joined : null
+    const { top } = ranked(rooms, INDEX_TOKENS)
+    const quotes = await metrics.quotes(top)
+    const { ranks } = lastWeek
+    const tokens = top.map(({ token, symbol, holders, events }, i): IndexToken => {
+      const rank = i + 1
+      const prevRank = ranks.get(token) ?? null
+      const delta = prevRank === null ? 0 : prevRank - rank
+      return {
+        rank,
+        token,
+        symbol,
+        holders,
+        events,
+        // a person in two rooms is two holders but one person, so the share is capped at 100
+        sharePct: people && Math.min(100, Math.round((holders / people) * 1000) / 10),
+        quote: quotes.find((q) => q.token === token) ?? null,
+        prevRank,
+        movement: prevRank === null ? 'new' : delta > 0 ? 'up' : delta < 0 ? 'down' : 'same',
+        delta,
+      }
+    })
+    const first = top[0]
+    const mostHeldAt = first && {
+      token: first.token,
+      rooms: rooms
+        .flatMap(({ id, name, demo, sharedBag }) => {
+          const row = sharedBag.find((bag) => bag.token === first.token)
+          return row ? [{ id, name, holders: row.holders, ...(demo && { demo: true as const }) }] : []
+        })
+        .sort((a, b) => b.holders - a.holders || compare(a.id, b.id))
+        .slice(0, MOST_HELD_ROOMS),
+    }
+    const body: IndexResponse = {
+      week: { number: week.number, year: week.year, startsAt: iso(week.start), endsAt: iso(week.end) },
+      totals: { people, events: rooms.length },
+      tokens,
+      newThisWeek: tokens.filter((row) => row.movement === 'new').map((row) => row.token),
+      mostHeldAt: mostHeldAt ?? null,
+      ...((rooms.some((room) => room.demo) || lastWeek.demo) && { demo: true as const }),
+    }
+    index = { until: Math.min(now() + CACHE_MS, week.end), body }
+    return c.json(body)
   })
 
   return app
