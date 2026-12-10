@@ -3,7 +3,7 @@ import test from 'node:test'
 
 import type { Profile } from '@tailseek/sdk'
 
-import { createSession, isSession, parsePicked, restoreSession } from './session.ts'
+import { createSession, hasPickedIn, isSession, parsePicked, restoreSession } from './session.ts'
 
 const profile = {
   address: 'a',
@@ -59,4 +59,10 @@ test('the picker is skipped only when the saved tokens match the profile', () =>
   assert.equal(createSession('a', 't', profile, ['x'], 1).pickerDone, false)
   assert.equal(createSession('a', 't', profile, undefined, 1).pickerDone, false)
   assert.equal(createSession('a', 't', profile, ['x', 'z'], 1).pickerDone, false)
+})
+
+test('a wallet has picked once this device holds a choice for it, even an empty one', () => {
+  assert.equal(hasPickedIn({ a: [] }, 'a'), true)
+  assert.equal(hasPickedIn({ a: ['x'] }, 'b'), false)
+  assert.equal(hasPickedIn({}, 'constructor'), false)
 })

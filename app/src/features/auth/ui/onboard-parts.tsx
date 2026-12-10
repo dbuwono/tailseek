@@ -110,14 +110,16 @@ export function OnboardHeader({
           top: 0,
         }}
       >
-        <View accessibilityLabel={`Step ${step} of ${total}`} accessible style={{ flexDirection: 'row', gap: 6 }}>
-          {Array.from({ length: total > 1 ? total : 0 }, (_, i) => (
-            <View
-              key={i}
-              style={{ backgroundColor: i < step ? TS.text : TS.fill2, borderRadius: 2, height: 4, width: 32 }}
-            />
-          ))}
-        </View>
+        {total > 1 ? (
+          <View accessibilityLabel={`Step ${step} of ${total}`} accessible style={{ flexDirection: 'row', gap: 6 }}>
+            {Array.from({ length: total }, (_, i) => (
+              <View
+                key={i}
+                style={{ backgroundColor: i < step ? TS.text : TS.fill2, borderRadius: 2, height: 4, width: 32 }}
+              />
+            ))}
+          </View>
+        ) : null}
       </View>
     </View>
   )
