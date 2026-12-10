@@ -9,6 +9,7 @@ export default function DiscoverLayout() {
       <Stack.Screen name="index" />
       <Stack.Screen name="explore" />
       <Stack.Screen name="rooms" />
+      <Stack.Screen name="index-week" />
       <Stack.Screen name="room/[id]" />
       <Stack.Screen name="create" />
       <Stack.Screen name="room-qr/[id]" />

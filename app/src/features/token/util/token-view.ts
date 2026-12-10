@@ -40,3 +40,25 @@ export function tokenStatLine({ events, holders }: { events: number; holders: nu
 export function tokenRoomLine(holders: number, when: string): string {
   return `${count(holders, 'holder', 'holders')} · ${when}`
 }
+
+/** How many events the list shows before "See all". */
+export const EVENTS_SHOWN = 5
+
+/** The row that opens the whole list: "See all 12 events". */
+export function seeAllEventsLabel(events: number): string {
+  return `See all ${count(events, 'event', 'events')}`
+}
+
+/**
+ * The events to show: the first 5 while the list is closed; open, the detail's own and then every loaded page. A room
+ * that two pages both bring shows once.
+ */
+export function eventRows<T extends { id: string }>(
+  first: readonly T[],
+  pages: readonly (readonly T[])[],
+  open: boolean,
+): T[] {
+  if (!open) return first.slice(0, EVENTS_SHOWN)
+  const seen = new Set<string>()
+  return [first, ...pages].flat().filter((room) => !seen.has(room.id) && seen.add(room.id))
+}
