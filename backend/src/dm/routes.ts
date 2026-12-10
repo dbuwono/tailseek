@@ -17,6 +17,9 @@ import { networkOf } from '../network/routes'
 import { isBlocked } from '../social/lookup'
 
 const DEMO_ANSWER_MS = 2_000
+/** Flood limits per sender, over the last minute: to one person, and to everyone. Normal chat never meets them. */
+const PER_PEER_PER_MINUTE = 10
+const PER_SENDER_PER_MINUTE = 30
 /** What a demo person answers, in turn. Canned on purpose: the crew only shows the flow to a judge who is alone. */
 const DEMO_ANSWERS = [
   'gm! Good to meet you.',
@@ -204,6 +207,16 @@ export function dmRoutes({ db, env, now, hub, later }: Deps) {
     const me = c.var.profile
     const peer = peerOf(db, me.id, c.req.param('address'))
     if (typeof peer === 'string') return refuse(c, peer)
+    const since = iso(now() - 60_000)
+    const sent = db
+      .query(
+        `select count(*) as total,
+                count(*) filter (where thread_id = (select id from dm_threads where profile_low = ?2 and profile_high = ?3)) as peer
+         from dm_messages where sender_id = ?1 and created_at >= ?4`,
+      )
+      .get(me.id, ...pairOf(me.id, peer.id), since) as { total: number; peer: number }
+    if (sent.peer >= PER_PEER_PER_MINUTE || sent.total >= PER_SENDER_PER_MINUTE)
+      return fail(c, 429, 'rate_limited', 'Too many messages. Wait a minute.')
     const stored = db.transaction(() => store(db, me.id, peer.id, text, clientId, iso(now())))()
     if (!stored) return fail(c, 400, 'bad_request', 'This clientId was used for another message.')
     const { message, created } = stored
