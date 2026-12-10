@@ -1,10 +1,10 @@
 import { avatarSvg } from '@tailseek/sdk'
-import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { Animated, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SvgXml } from 'react-native-svg'
 
 import { useWalletConnect } from '@/features/connect/data-access/use-wallet-connect'
+import { useWallet } from '@/features/core/data-access/use-wallet'
 import { useLoop } from '@/features/pixel/data-access/use-loop'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelWordmark } from '@/features/pixel/ui/pixel-art'
@@ -117,7 +117,7 @@ function RadarHero({ size }: { size: number }) {
 
 /** The first screen: what the app is, and one way in. Shown until a wallet is connected. */
 export function ConnectFeature() {
-  const { connect } = useMobileWallet()
+  const { connect } = useWallet()
   const { connecting, handleConnect, problem } = useWalletConnect(connect)
   const insets = useSafeAreaInsets()
   const { width } = useWindowDimensions()

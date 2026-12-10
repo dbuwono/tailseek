@@ -1,10 +1,10 @@
 import type { Profile } from '@tailseek/sdk'
-import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { createContext, type PropsWithChildren, use, useEffect, useState } from 'react'
 
 import { ApiError, apiFetch } from '@/features/auth/data-access/api-fetch'
 import { createSession, parsePicked, restoreSession, type Session } from '@/features/auth/util/session'
 import { createJsonCache } from '@/features/core/data-access/storage'
+import { useWallet } from '@/features/core/data-access/use-wallet'
 import { clearHandshakes } from '@/features/rooms/data-access/handshake-store'
 import { clearJoined } from '@/features/rooms/data-access/joined-store'
 
@@ -74,7 +74,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
 export function useSession() {
   const context = use(SessionContext)
   if (!context) throw new Error('useSession needs SessionProvider')
-  const { account, disconnect } = useMobileWallet()
+  const { account, disconnect } = useWallet()
   const { deleting, session, setDeleting, setSession } = context
   const live = session && session.address === account?.address ? session : null
 

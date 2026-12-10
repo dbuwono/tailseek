@@ -24,6 +24,21 @@ const ASSOCIATION_TIMEOUT = 'Timed out waiting for local association to be ready
 const ASSOCIATION_CANCELLED = 'Session not established: Local association cancelled by user'
 const END_SESSION_FAILED = 'Failed to end session'
 
+/*
+ * Seeker Connect codes (SeekerConnectError.code) that are thrown before the sign-and-send request reaches the wallet:
+ * no wallet, no association, authorization refused in the same session, no native module or activity, a bad argument.
+ * `request-declined` is left out because the SDK folds MWA NOT_SUBMITTED (-4) into it, and `cancelled` because a
+ * user cancel or a disconnect can land after the wallet sent.
+ */
+const SEEKER_NOT_SENT = [
+  'no-wallet-found',
+  'association-failed',
+  'authorization-declined',
+  'not-configured',
+  'no-activity',
+  'invalid-argument',
+]
+
 /** Wallet failures that prove nothing was sent: refused, unsigned, bad payloads, or no session at all. */
 const NOT_SENT: unknown[] = [
   AUTHORIZATION_FAILED,
@@ -33,10 +48,24 @@ const NOT_SENT: unknown[] = [
   ASSOCIATION_CANCELLED,
   ASSOCIATION_TIMEOUT,
   'ERROR_WALLET_NOT_FOUND',
+  ...SEEKER_NOT_SENT,
 ]
 /** The wallet or the session close did not answer in time; a failed close comes after the send, so it never says "did not send". */
-const TIMED_OUT: unknown[] = [ANSWER_TIMEOUT, ASSOCIATION_TIMEOUT, END_SESSION_FAILED]
-const CANCELLED: unknown[] = [NOT_SIGNED, AUTHORIZATION_FAILED, ASSOCIATION_CANCELLED]
+const TIMED_OUT: unknown[] = [
+  ANSWER_TIMEOUT,
+  ASSOCIATION_TIMEOUT,
+  END_SESSION_FAILED,
+  'association-failed',
+  'session-closed',
+]
+const CANCELLED: unknown[] = [
+  NOT_SIGNED,
+  AUTHORIZATION_FAILED,
+  ASSOCIATION_CANCELLED,
+  'authorization-declined',
+  'request-declined',
+  'cancelled',
+]
 
 /** Codes after which the cached signature is useless: the next tap signs a fresh transaction. */
 export const DROP_SIGNATURE_CODES = ['wrong_signer', 'tx_used', 'bad_request']

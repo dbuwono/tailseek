@@ -23,3 +23,11 @@ test('base64 text bytes (what wallet-ui hands over for MWA) are decoded to the r
   assert.deepEqual(body.signature, Array.from(signature))
   assert.equal(Buffer.from(body.signedMessage).toString(), message)
 })
+
+test('Seeker Connect hands over decoded bytes with its address: they pass through as they are', () => {
+  const output = { address: '7xKp', publicKey: new Uint8Array(32), signature, signedMessage: enc(message) }
+  assert.deepEqual(serializeSignInOutput(output), {
+    signature: Array.from(signature),
+    signedMessage: Array.from(enc(message)),
+  })
+})

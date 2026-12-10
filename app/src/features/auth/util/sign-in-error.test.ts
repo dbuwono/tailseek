@@ -12,6 +12,9 @@ test('a closed wallet is not an error to scold', () => {
     Object.assign(new Error('x'), { code: 'ERROR_ASSOCIATION_CANCELLED' }),
     { message: 'Local association cancelled by user' },
     { code: 'Session not established: Local association cancelled by user' },
+    { code: 'authorization-declined' },
+    { code: 'request-declined' },
+    { code: 'cancelled' },
   ]) {
     assert.equal(isWalletCanceled(error), true)
     assert.equal(describeSignInError(error).title, 'YOU CLOSED THE WALLET')

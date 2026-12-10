@@ -1,7 +1,6 @@
 import '../global.css'
 
 import { useQueryClient } from '@tanstack/react-query'
-import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { Tabs } from 'expo-router/js-tabs'
 import { useEffect } from 'react'
 import { View } from 'react-native'
@@ -11,6 +10,7 @@ import { AuthFeatureTokenPicker } from '@/features/auth/auth-feature-token-picke
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { ConnectFeature } from '@/features/connect/connect-feature'
 import { AppProviders } from '@/features/core/data-access/app-providers'
+import { useWallet } from '@/features/core/data-access/use-wallet'
 import { clearFix } from '@/features/discover/data-access/use-public-rooms'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelTabBar } from '@/features/pixel/ui/pixel-tab-bar'
@@ -50,7 +50,7 @@ function DeletingScreen() {
  * and redraws it on return, so detachInactiveScreens stays off.
  */
 function AppTabs() {
-  const { account } = useMobileWallet()
+  const { account } = useWallet()
   const { deleting, session } = useSession()
   const client = useQueryClient()
   const signedIn = !!session
