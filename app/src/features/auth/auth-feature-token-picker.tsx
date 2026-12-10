@@ -9,8 +9,7 @@ import { useMyHoldings } from '@/features/auth/data-access/use-my-holdings'
 import { OnboardFooter, OnboardHeader, OnboardIcon, OnboardLabel, OnboardTitle } from '@/features/auth/ui/onboard-parts'
 import { PRESET_NAMES, PrivacyStep } from '@/features/auth/ui/privacy-step'
 import { SeekerStep } from '@/features/auth/ui/seeker-step'
-import { ownToggles } from '@/features/auth/util/own-toggles'
-import { pickerHiddenTokens } from '@/features/auth/util/picker-hidden-tokens'
+import { privacyPayload } from '@/features/auth/util/privacy-payload'
 import { errorLine } from '@/features/auth/util/sign-in-error'
 import { TsDivider } from '@/features/ui/ui/ts-divider'
 import { TsNotice } from '@/features/ui/ui/ts-notice'
@@ -63,15 +62,27 @@ export function AuthFeatureTokenPicker() {
   })
   const saving = save.isPending
 
-  // Android back steps back through the flow instead of leaving the app; on the first step it does what it always did.
+  /** Every step change drops the result of an old save, so its notice and "Try again" do not come back. */
+  const go = (to: number) => {
+    save.reset()
+    setAt(to)
+  }
+  /** Leaves without saving: into the app after a failed wallet read, or back to Me from Edit. */
+  const skip = () => {
+    if (session) setSession({ ...session, pickerDone: true })
+  }
+  // Android back does what the header back does. On the first step of a first run there is none, so it leaves the app
+  // as it always did. Subscribed again on every render, so it never holds an old step or session.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (at === 0) return false
-      if (!saving) setAt(at - 1)
+      if (at === 0 && first) return false
+      if (saving) return true
+      if (at === 0) skip()
+      else go(at - 1)
       return true
     })
     return () => sub.remove()
-  }, [at, saving])
+  })
 
   if (!session) return null
 
@@ -90,23 +101,16 @@ export function AuthFeatureTokenPicker() {
   const shown = list.filter((h) => !h.isStable && !isOff(h.token))
 
   const onSave = () => {
-    const { autoApprove } = session.profile
     const off = new Set(list.filter((h) => isOff(h.token)).map((h) => h.token))
-    const hiddenTokens = pickerHiddenTokens(list, off, previous)
-    // ponytail: a new preset starts from its own defaults; the switches of the old one do not carry over.
-    const toggles = preset === session.profile.preset ? ownToggles(session.profile, PRESET_TOGGLES[preset]) : {}
-    save.mutate(
-      { autoApprove, hiddenTokens, preset, toggles },
-      {
-        onSuccess: ({ profile }) => {
-          rememberPicked(session.address, hiddenTokens)
-          if (latest.current) setSession({ ...latest.current, pickerDone: true, profile })
-        },
+    const update = privacyPayload(session.profile, list, off, preset, PRESET_TOGGLES[session.profile.preset])
+    save.mutate(update, {
+      onSuccess: ({ profile }) => {
+        rememberPicked(session.address, update.hiddenTokens)
+        if (latest.current) setSession({ ...latest.current, pickerDone: true, profile })
       },
-    )
+    })
   }
-  const skip = () => setSession({ ...session, pickerDone: true })
-  const next = () => setAt(at + 1)
+  const next = () => go(at + 1)
 
   const failed = holdings.isError && !holdings.data
 
@@ -115,7 +119,7 @@ export function AuthFeatureTokenPicker() {
       <OnboardHeader
         backDisabled={saving}
         // Edit has somewhere to go back to from its first step: Me, with nothing changed.
-        onBack={at > 0 ? () => setAt(at - 1) : first ? undefined : skip}
+        onBack={at > 0 ? () => go(at - 1) : first ? undefined : skip}
         step={at + 1 + (first ? 1 : 0)}
         total={steps.length + (first ? 1 : 0)}
       />
@@ -202,7 +206,10 @@ export function AuthFeatureTokenPicker() {
           {step === 'privacy' ? (
             <PrivacyStep
               disabled={saving}
-              onChange={setPreset}
+              onChange={(p) => {
+                save.reset()
+                setPreset(p)
+              }}
               preset={preset}
               profile={me.data?.profile ?? session.profile}
               shown={shown.map((h) => h.symbol)}

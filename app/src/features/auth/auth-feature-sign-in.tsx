@@ -68,7 +68,7 @@ export function AuthFeatureSignIn() {
 
   return (
     <TsScreen>
-      <OnboardHeader backDisabled={signIn.isPending} onBack={useAnother} step={1} total={first ? 4 : 1} />
+      <OnboardHeader step={1} total={first ? 4 : 1} />
       <ScrollView
         contentContainerStyle={{ paddingBottom: 16, paddingHorizontal: TS_GUTTER, paddingTop: 24 }}
         style={{ flex: 1 }}

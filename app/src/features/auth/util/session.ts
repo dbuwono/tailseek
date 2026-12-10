@@ -37,6 +37,11 @@ export function parsePicked(stored: unknown): Record<string, string[]> {
   return Object.fromEntries(Object.entries(stored).filter((entry): entry is [string, string[]] => isStrings(entry[1])))
 }
 
+/** This device has saved a picker choice for the wallet, even an empty one: it has been through onboarding before. */
+export function hasPickedIn(picked: Record<string, string[]>, address: string): boolean {
+  return Object.hasOwn(picked, address)
+}
+
 /** A fresh session after `/auth/verify`. The picker is skipped only when the server still holds what this device saved. */
 export function createSession(
   address: string,
