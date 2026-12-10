@@ -23,6 +23,7 @@ import { networkRoutes } from './network/routes'
 import type { MemoCheck } from './social/memo'
 import type { Tasks } from './tasks'
 import { feedRoutes } from './social/feed'
+import { siteRoutes } from './site/routes'
 import { profileRoutes } from './social/profile'
 import { socialRoutes } from './social/routes'
 import type { Hub, SocketData } from './ws/hub'
@@ -113,6 +114,7 @@ export function createApp(deps: Deps) {
     }),
   )
 
+  app.route('/', siteRoutes())
   app.get('/health', (c) => c.json({ ok: true }))
   app.get('/config', (c) => c.json({ demoCrew: deps.env.demoCrew } satisfies ConfigResponse))
   app.route('/', authRoutes(deps))
