@@ -1,13 +1,17 @@
 import type { Card } from '@tailseek/sdk'
 import { useQuery } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
+import { useState } from 'react'
 import { View } from 'react-native'
 
 import { useSession } from '@/features/auth/data-access/session-provider'
+import { MeShareCard, meShareSummary } from '@/features/card/ui/me-share-card'
+import { ShareSheet } from '@/features/card/ui/share-sheet'
 import { Badges, NarrativeDna } from '@/features/card/ui/card-details'
 import { isEmptyCard } from '@/features/card/util/card-view'
 import { shareMessage } from '@/features/card/util/share-message'
 import { cardShareText } from '@/features/card/util/share-text'
+import { useNetwork } from '@/features/network/data-access/use-network'
 import { CoingeckoAttribution } from '@/features/pixel/ui/coingecko-attribution'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
@@ -20,6 +24,8 @@ const POLL_MS = 10_000
 export function MyCard() {
   const { authFetch, session } = useSession()
   const router = useRouter()
+  const network = useNetwork().data
+  const [sharing, setSharing] = useState(false)
   const { data, isError, refetch } = useQuery({
     enabled: !!session,
     queryFn: () => authFetch<Card>('/me/card'),
@@ -42,7 +48,8 @@ export function MyCard() {
             <PixelButton
               accessibilityLabel="Share my card"
               label="SHARE"
-              onPress={() => void shareMessage(cardShareText(data))}
+              // The image shows the network size; until that has loaded, the share is the text.
+              onPress={() => (network ? setSharing(true) : void shareMessage(cardShareText(data)))}
               size="sm"
               variant="secondary"
             />
@@ -79,6 +86,15 @@ export function MyCard() {
           </>
         ) : null}
       </View>
+      {sharing && data && session && network ? (
+        <ShareSheet
+          card={() => <MeShareCard card={data} connections={network.people.length} profile={session.profile} />}
+          fallbackText={cardShareText(data)}
+          logoCount={0}
+          onClose={() => setSharing(false)}
+          summary={meShareSummary(data, session.profile, network.people.length)}
+        />
+      ) : null}
     </PixelPanel>
   )
 }

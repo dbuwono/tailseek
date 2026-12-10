@@ -58,7 +58,8 @@
             "./assets/fonts/VT323-Regular.ttf"
           ]
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "scheme": "tailseek",
     "slug": "tailseek",

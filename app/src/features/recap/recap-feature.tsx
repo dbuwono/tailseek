@@ -1,12 +1,12 @@
 import { avatarSvg, type RecapResponse } from '@tailseek/sdk'
 import { useLocalSearchParams } from 'expo-router'
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Image, Pressable, ScrollView, View } from 'react-native'
 import { SvgXml } from 'react-native-svg'
 
 import { ApiError } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
-import { shareMessage } from '@/features/card/util/share-message'
+import { ShareSheet } from '@/features/card/ui/share-sheet'
 import { recapShareText } from '@/features/card/util/share-text'
 import { useBackOrHome } from '@/features/core/data-access/use-back-or-home'
 import { ellipsify } from '@/features/core/util/ellipsify'
@@ -22,12 +22,10 @@ import { PixelHeader } from '@/features/pixel/ui/pixel-header'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
+import { RecapShareCard, recapLogoCount, recapShareSummary } from '@/features/recap/ui/recap-share-card'
 import { useRecap } from '@/features/recap/data-access/use-recap'
 import { formatDuration } from '@/features/recap/util/format-duration'
 import { formatSignedPct } from '@/features/rooms/util/format-stat'
-
-/** Shares the recap. The one place that does, so the share image can replace the text here. */
-const shareRecap = (recap: RecapResponse) => shareMessage(recapShareText(recap))
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
@@ -131,6 +129,7 @@ function Recap({ recap }: { recap: RecapResponse }) {
   const { handshakes, peakMembers, room, roomPnlPct, topHandshaker, topTokens, you } = recap
   const date = [shortDate(room.createdAt), room.closedAt ? null : 'Open now'].filter(Boolean).join(' · ')
   const pnl = formatSignedPct(roomPnlPct, 1)
+  const [sharing, setSharing] = useState(false)
   return (
     <>
       <View className="gap-1">
@@ -174,7 +173,16 @@ function Recap({ recap }: { recap: RecapResponse }) {
           <PixelText variant="small">You didn&apos;t shake hands here.</PixelText>
         )}
       </Section>
-      <PixelButton label="SHARE" onPress={() => void shareRecap(recap)} />
+      <PixelButton accessibilityLabel="Share the recap" label="SHARE" onPress={() => setSharing(true)} />
+      {sharing ? (
+        <ShareSheet
+          card={(onLogo) => <RecapShareCard onLogo={onLogo} recap={recap} />}
+          fallbackText={recapShareText(recap)}
+          logoCount={recapLogoCount(recap)}
+          onClose={() => setSharing(false)}
+          summary={recapShareSummary(recap)}
+        />
+      ) : null}
     </>
   )
 }
