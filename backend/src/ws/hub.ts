@@ -83,11 +83,18 @@ export function createHub({ now = Date.now }: { now?: () => number } = {}) {
     drop(profileId: string) {
       for (const ws of sockets.get(profileId) ?? []) ws.close(WS_CLOSE.sessionExpired, 'session_expired')
     },
+    /**
+     * Sends to every socket of the profile whose session is still on. A socket whose session ended gets nothing and
+     * closes with `sessionExpired`, so an idle socket never receives a direct message after its session.
+     */
     send(profileId: string, message: WsServerMessage) {
       const own = sockets.get(profileId)
       if (!own) return
       const text = JSON.stringify(message)
-      for (const ws of own) ws.send(text)
+      const at = now()
+      for (const ws of own)
+        if (at >= ws.data.expiresAt) ws.close(WS_CLOSE.sessionExpired, 'session_expired')
+        else ws.send(text)
     },
   }
 }
