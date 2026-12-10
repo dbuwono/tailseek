@@ -79,7 +79,7 @@ export function MyCard({ data, isError, onRefresh, refetch, refreshing }: MyCard
     <View>
       <View style={{ alignItems: 'center', flexDirection: 'row' }}>
         <View style={{ flex: 1 }}>
-          <TsSectionHeader secondary="what your room sees" title="Your card" />
+          <TsSectionHeader secondary="room view" title="Your card" />
         </View>
         <RefreshButton onPress={onRefresh} refreshing={refreshing} />
       </View>

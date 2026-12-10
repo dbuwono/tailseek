@@ -1,4 +1,4 @@
-import type { VisibleMember } from '@tailseek/sdk'
+import type { MemberView, VisibleMember } from '@tailseek/sdk'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Pressable, View } from 'react-native'
@@ -88,9 +88,10 @@ export function MemberCard({ address, cached, onClose, roomId, roomName, waves }
   const openProfile = useOpenProfile()
   // Nothing shows while your tokens load, or with no match.
   const mine = useMyHoldings({ staleTime: 60_000 }).data?.holdings
-  const { data, error } = useQuery<VisibleMember>({
-    placeholderData: cached,
-    queryFn: () => authFetch<VisibleMember>(`/rooms/${roomId}/members/${address}`),
+  const { data, error } = useQuery<MemberView>({
+    // The cached card has no quotes yet: the logos fill in when the answer comes.
+    placeholderData: cached && { ...cached, quotes: [] },
+    queryFn: () => authFetch<MemberView>(`/rooms/${roomId}/members/${address}`),
     queryKey: ['member', roomId, address],
     retry: false,
   })
@@ -159,7 +160,7 @@ export function MemberCard({ address, cached, onClose, roomId, roomName, waves }
                     paddingVertical: 12,
                   }}
                 >
-                  <Holding h={h} onOpen={onClose} />
+                  <Holding h={h} onOpen={onClose} quote={m.quotes.find((q) => q.token === h.token)} />
                 </View>
               ))}
               <TsCoingeckoAttribution />
