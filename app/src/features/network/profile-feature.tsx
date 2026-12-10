@@ -15,7 +15,7 @@ import { symbolsOf } from '@/features/holdings/util/quote'
 import { useOpenChat, useOpenRecap } from '@/features/network/data-access/use-open-profile'
 import { useProfile } from '@/features/network/data-access/use-profile'
 import { shortDate } from '@/features/network/util/met-line'
-import { CoverButton, ProfileHeader } from '@/features/profile/ui/profile-header'
+import { CoverButton, ProfileHeader, useStatusScrim } from '@/features/profile/ui/profile-header'
 import { sharedTokensLabel } from '@/features/rooms/util/shared-tokens'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsButton } from '@/features/ui/ui/ts-button'
@@ -36,6 +36,7 @@ import { TsTextTabs } from '@/features/ui/ui/ts-text-tabs'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
 import { tapLight } from '@/features/ui/util/haptics'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
+import { withoutDemoPrefix } from '@/features/ui/util/poster-look'
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
@@ -138,7 +139,7 @@ function RoomRow({
         leading={<TsRoomPoster name={room.roomName} roomId={room.roomId} size={44} />}
         onPress={() => openRecap(room.roomId)}
         subtitle={shortDate(room.at)}
-        title={room.roomName}
+        title={withoutDemoPrefix(room.roomName)}
         // Room for the link, which lies over the row as its sibling: inside the row a screen reader could not reach it.
         trailing={explorer ? <View style={{ width: EXPLORER_W }} /> : null}
       />
@@ -258,6 +259,7 @@ export function PersonProfileFeature() {
   const openChat = useOpenChat()
   const tabBarSpace = useTabBarSpace()
   const { data, error, refetch } = useProfile(address)
+  const { scrim, ...scroll } = useStatusScrim()
   const missing = error instanceof ApiError && error.code === 'not_found'
   const profile = missing ? undefined : data
 
@@ -286,7 +288,7 @@ export function PersonProfileFeature() {
   const firstMet = shortDate(handshakes[handshakes.length - 1]?.at ?? '')
   return (
     <TsScreen bottom={false} top={false}>
-      <ScrollView contentContainerStyle={{ paddingBottom: tabBarSpace }}>
+      <ScrollView {...scroll} contentContainerStyle={{ paddingBottom: tabBarSpace }}>
         <ProfileHeader
           address={profile.address}
           aside={
@@ -319,9 +321,9 @@ export function PersonProfileFeature() {
           }
           name={name}
           stats={[
-            { label: profile.connections === 1 ? 'Connection' : 'Connections', value: profile.connections },
+            { label: profile.connections === 1 ? 'connection' : 'connections', value: profile.connections },
             ...(inNetwork
-              ? [{ label: profile.events.length === 1 ? 'Event' : 'Events', value: profile.events.length }]
+              ? [{ label: profile.events.length === 1 ? 'event' : 'events', value: profile.events.length }]
               : []),
           ]}
           subtitle={profile.skrName ? ellipsify(profile.address, 4) : null}
@@ -359,6 +361,7 @@ export function PersonProfileFeature() {
         ) : null}
         {inNetwork ? <NetworkSections profile={profile} /> : <Nothing text="Shake hands to see more." />}
       </ScrollView>
+      {scrim}
     </TsScreen>
   )
 }

@@ -9,7 +9,7 @@ const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
 
 const metrics = (tokens: string[], valueUsd = 1000, unrealizedPnlUsd = 100) => ({
   holdings: tokens.map((token) => holding(token)),
-  dna: tokens.map((token) => ({ token, categories: [token === 'wif' ? 'Dog' : 'Meme'], weight: 25 })),
+  dna: tokens.map((token) => ({ token, categories: [token === 'wif' ? 'Gaming' : 'Meme'], weight: 25 })),
   valueUsd,
   unrealizedPnlUsd,
 })
@@ -134,11 +134,11 @@ test('visibility: a switched-off metric is absent, and the token switch hides ev
 test('narrative DNA comes only from the holdings that are not hidden', () => {
   const viewer = member('v')
   expect(visibleMember(viewer, member('a', { metrics: metrics(['bonk', 'wif']) }))?.narrativeDna).toEqual([
-    { category: 'Dog', pct: 50 },
+    { category: 'Gaming', pct: 50 },
     { category: 'Meme', pct: 50 },
   ])
   const hider = member('h', { hiddenTokens: ['bonk'], metrics: metrics(['bonk', 'wif']) })
-  expect(visibleMember(viewer, hider)?.narrativeDna).toEqual([{ category: 'Dog', pct: 100 }])
+  expect(visibleMember(viewer, hider)?.narrativeDna).toEqual([{ category: 'Gaming', pct: 100 }])
 })
 
 test('visibility: a blocked pair sees nothing of each other, in both directions, and nobody sees themselves', () => {

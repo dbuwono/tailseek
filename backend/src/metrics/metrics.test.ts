@@ -162,9 +162,29 @@ test('drawdown: the largest peak-to-trough drop of the daily close since the fir
 
 test('dip buyer: a buy on a day that closed at least 30% under the high of the 30 days before', () => {
   const closes = candles([10, 9, 7, 8])
-  expect(dipBuyer([daysAgo(1) + 3_600_000], closes)).toBe(true)
-  expect(dipBuyer([daysAgo(2)], closes)).toBe(false)
-  expect(dipBuyer([daysAgo(3)], closes)).toBe(false)
+  expect(dipBuyer([daysAgo(1) + 3_600_000], closes, now)).toBe(true)
+  expect(dipBuyer([daysAgo(2)], closes, now)).toBe(false)
+  expect(dipBuyer([daysAgo(3)], closes, now)).toBe(false)
+})
+
+test('dip buyer: a buy today never counts, the day has no close yet', () => {
+  const closes = candles([10, 10, 10, 6])
+  expect(dipBuyer([now - 3_600_000], closes, now)).toBe(false)
+  expect(dipBuyer([daysAgo(0.2)], closes, now)).toBe(false)
+})
+
+test('narrative DNA maps raw categories to a short list and sums to 100 with Other', () => {
+  const dna = narrativeDna([
+    { token: 'a', categories: ['Donald Trump', 'Charms Character', 'Solana Ecosystem'], weight: 40 },
+    { token: 'b', categories: ['Smart Contract Platform', 'Layer 1 (L1)'], weight: 30 },
+    { token: 'c', categories: ['Zebra Things'], weight: 20 },
+    { token: 'd', categories: ['Gaming'], weight: 5 },
+    { token: 'e', categories: ['Stablecoins'], weight: 3 },
+    { token: 'f', categories: ['NFT'], weight: 2 },
+  ])
+  expect(dna.map((s) => s.category)).toEqual(['Meme', 'Layer 1', 'Gaming', 'Other'])
+  expect(dna[0]).toEqual({ category: 'Meme', pct: 40 })
+  expect(dna.reduce((sum, s) => sum + s.pct, 0)).toBe(100)
 })
 
 test('panic sell: a sell within 7 days after a close 20% or more under the 30-day high', () => {

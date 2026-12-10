@@ -5,6 +5,7 @@ import { TsBlip } from '@/features/ui/ui/ts-blip'
 import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
+import { withoutDemoPrefix } from '@/features/ui/util/poster-look'
 
 type RoomIdentityProps = {
   /** The host's description, under the row; left out when there is none. */
@@ -34,7 +35,7 @@ export function RoomIdentity({ description, lines, live, name, roomId }: RoomIde
         <TsRoomPoster name={name} radius={14} roomId={roomId} size={64} />
         <View style={{ flex: 1 }}>
           <TsText accessibilityRole="header" numberOfLines={1} variant="heading">
-            {name}
+            {withoutDemoPrefix(name)}
           </TsText>
           {shown.map((line, i) => (
             <View key={i} style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>

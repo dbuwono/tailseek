@@ -16,6 +16,7 @@ import { TsBone, TsSkeleton, TsSkeletonHeading, TsSkeletonRows } from '@/feature
 import { TsState } from '@/features/ui/ui/ts-state'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TS_GUTTER } from '@/features/ui/util/ts-colors'
+import { withoutDemoPrefix } from '@/features/ui/util/poster-look'
 
 const POLL_MS = 15_000
 
@@ -90,7 +91,7 @@ export function SpectateFeature() {
             lines={
               data.recordedAt === null
                 ? [`Live · ${data.aggregates.memberCount} here`, 'Walk in to join.']
-                : [recordedLine(data.room.name, data.recordedAt)]
+                : [recordedLine(withoutDemoPrefix(data.room.name), data.recordedAt)]
             }
             live={live ? true : undefined}
             name={data.room.name}

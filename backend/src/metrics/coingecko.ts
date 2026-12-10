@@ -174,7 +174,7 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
         return [
           {
             address: sol ? WSOL : row.address,
-            symbol: sol ? 'SOL' : str(row.symbol),
+            symbol: sol ? 'SOL' : str(row.symbol).toUpperCase(),
             valueUsd: num(row.value_usd),
             priceUsd: num(row.price_usd),
             coinId: sol ? 'solana' : coinId,
@@ -352,7 +352,7 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
           const { address, symbol, image_url } = (row.attributes ?? {}) as Row
           const quote = typeof address === 'string' ? quotes.get(address) : undefined
           if (!quote) continue
-          quote.symbol = str(symbol)
+          quote.symbol = str(symbol).toUpperCase()
           quote.imageUrl = typeof image_url === 'string' && image_url ? image_url : null
         }
       }

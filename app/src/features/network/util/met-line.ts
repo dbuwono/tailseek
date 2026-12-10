@@ -1,5 +1,7 @@
 import type { NetworkPerson } from '@tailseek/sdk'
 
+import { withoutDemoPrefix } from '../../ui/util/poster-look.ts'
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 /** "12 Dec" in the phone's time zone; with the year when it is not this year; empty for a time that does not parse. */
@@ -15,13 +17,19 @@ export function metLine(person: Pick<NetworkPerson, 'handshakes' | 'metAt'>, now
   const newest = person.handshakes[0]
   const date = shortDate(newest?.at ?? person.metAt, now)
   if (!newest) return date ? `Met ${date}` : 'Met'
-  return date ? `Met at ${newest.roomName} · ${date}` : `Met at ${newest.roomName}`
+  return date
+    ? `Met at ${withoutDemoPrefix(newest.roomName)} · ${date}`
+    : `Met at ${withoutDemoPrefix(newest.roomName)}`
 }
 
 /** The short form under a name, beside the room's poster: "Solana Jakarta · 12 Dec"; "Met" with nothing to say. */
 export function metShort(person: Pick<NetworkPerson, 'handshakes' | 'metAt'>, now = new Date()) {
   const newest = person.handshakes[0]
-  return [newest?.roomName, shortDate(newest?.at ?? person.metAt, now)].filter(Boolean).join(' · ') || 'Met'
+  return (
+    [newest && withoutDemoPrefix(newest.roomName), shortDate(newest?.at ?? person.metAt, now)]
+      .filter(Boolean)
+      .join(' · ') || 'Met'
+  )
 }
 
 const MONTH_NAMES = [

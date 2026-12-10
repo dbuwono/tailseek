@@ -25,7 +25,7 @@ type ShareSheetProps = {
 }
 
 /**
- * The share preview: the image as it will go out, scaled to fit, with Share and Cancel. The card on screen is the view
+ * The share preview: the image as it will go out, scaled to fit, with Share; the X closes it. The card on screen is the view
  * that is captured. Share waits for the remote logos, at most 3 s.
  */
 export function ShareSheet({ card, fallbackText, logoCount, onClose, summary }: ShareSheetProps) {
@@ -67,19 +67,12 @@ export function ShareSheet({ card, fallbackText, logoCount, onClose, summary }: 
           </View>
         </View>
       </View>
-      <View style={{ flexDirection: 'row', gap: 12 }}>
-        <View style={{ flex: 1 }}>
-          <TsButton disabled={sharing} label="Cancel" onPress={onClose} variant="secondary" />
-        </View>
-        <View style={{ flex: 1 }}>
-          <TsButton
-            accessibilityLabel={ready ? 'Share the image' : 'Preparing the image'}
-            disabled={!ready || sharing}
-            label={sharing ? 'Sharing…' : ready ? 'Share' : 'Preparing…'}
-            onPress={() => void share()}
-          />
-        </View>
-      </View>
+      <TsButton
+        accessibilityLabel={ready ? 'Share the image' : 'Preparing the image'}
+        disabled={!ready || sharing}
+        label={sharing ? 'Sharing…' : ready ? 'Share' : 'Preparing…'}
+        onPress={() => void share()}
+      />
     </TsSheet>
   )
 }

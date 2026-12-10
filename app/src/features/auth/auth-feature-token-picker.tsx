@@ -133,7 +133,7 @@ export function AuthFeatureTokenPicker() {
 
           {step === 'bag' ? (
             <>
-              <OnboardTitle sub={'Switched-off tokens stay hidden.\nAmounts never show.'} title="Pick your bag" />
+              <OnboardTitle sub="Switched-off tokens stay hidden." title="Pick your bag" />
               {holdings.isPending ? (
                 <TsSkeleton label="Reading your wallet">
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 24 }}>
@@ -190,7 +190,11 @@ export function AuthFeatureTokenPicker() {
                             <TsSwitch
                               label={h.symbol}
                               onChange={() => flip(h.token)}
-                              subtitle={h.holdDays !== null ? `held ${h.holdDays} days` : undefined}
+                              subtitle={
+                                h.holdDays !== null
+                                  ? `Held ${h.holdDays} ${h.holdDays === 1 ? 'day' : 'days'}`
+                                  : undefined
+                              }
                               value={!isOff(h.token)}
                             />
                           )}
@@ -211,7 +215,7 @@ export function AuthFeatureTokenPicker() {
                   >
                     <OnboardIcon color={TS.text2} name="eyeOff" size={20} />
                     <TsText style={{ flex: 1, fontSize: 14, lineHeight: 20 }}>
-                      Amounts never show. People see your tier and hold time only.
+                      Amounts never show. Cards show tier, hold time and percentages.
                     </TsText>
                   </View>
                 </>

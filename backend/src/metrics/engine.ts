@@ -205,7 +205,7 @@ export function createMetrics({
         holdDays: days,
         drawdown,
         vsEntry: vsEntry(balance.priceUsd, entry),
-        dipBuyer: dipBuyer(buys, candles),
+        dipBuyer: dipBuyer(buys, candles, at),
         neverSold: kept,
         tier: tier({ holdDays: days, drawdown, neverSold: kept, paper, buyCount: row?.buyCount ?? 0 }),
       }

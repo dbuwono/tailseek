@@ -39,7 +39,7 @@ import { TsTag } from '@/features/ui/ui/ts-tag'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
 import { tapLight } from '@/features/ui/util/haptics'
-import { posterLook } from '@/features/ui/util/poster-look'
+import { posterLook, withoutDemoPrefix } from '@/features/ui/util/poster-look'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
@@ -232,7 +232,7 @@ function Recap({ onBack, recap }: { onBack: () => void; recap: RecapResponse }) 
           </View>
           <View style={{ paddingHorizontal: TS_GUTTER, paddingTop: 20 }}>
             <TsText accessibilityRole="header" numberOfLines={2} variant="title">
-              {room.name}
+              {withoutDemoPrefix(room.name)}
             </TsText>
             <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6, marginTop: 10 }}>
               {date ? (

@@ -35,8 +35,8 @@ function TierTag({ tier }: { tier: Tier }) {
 
 /**
  * One token of a card as a list row: the logo, the symbol with its tier, and a grey line with the numbers behind it
- * (days held, share of the bag, drawdown, dip buyer, never sold). At the right, the gain since entry as "PnL"; for a
- * token with no entry price, the market price with its 24 h change. Never an amount. A row with a mint is a
+ * (days held, share of the bag, drawdown, dip buyer, never sold, then the PnL). At the right, always the market price with its 24 h
+ * change, the same for every row. Never an amount. A row with a mint is a
  * button that opens the token; `onOpen` runs just before, e.g. to close the sheet the row is in. The parent gives the side padding and the hairlines.
  */
 export function Holding({ h, onOpen, quote }: { h: Partial<TokenMetrics>; onOpen?: () => void; quote?: TokenQuote }) {
@@ -69,18 +69,13 @@ export function Holding({ h, onOpen, quote }: { h: Partial<TokenMetrics>; onOpen
           ) : null}
           {h.tier ? <TierTag tier={h.tier} /> : null}
         </View>
-        {facts.length > 0 ? (
+        {facts.length > 0 || pnl !== null ? (
           <TsText numberOfLines={2} style={{ marginTop: 2 }} variant="meta">
-            {facts.join(' · ')}
+            {(pnl === null ? facts : [...facts, pnlLabel(pnl)]).join(' · ')}
           </TsText>
         ) : null}
       </View>
-      {pnl !== null ? (
-        <View accessibilityLabel={pnlLabel(pnl)} accessible style={{ alignItems: 'flex-end' }}>
-          <TsChange pct={pnl} />
-          <TsText variant="meta">PnL</TsText>
-        </View>
-      ) : quote?.priceUsd != null || quote?.change24hPct != null ? (
+      {quote?.priceUsd != null || quote?.change24hPct != null ? (
         <View style={{ alignItems: 'flex-end' }}>
           {quote.priceUsd != null ? <TsPrice usd={quote.priceUsd} /> : null}
           {quote.change24hPct != null ? <TsChange pct={quote.change24hPct} /> : null}

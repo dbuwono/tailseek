@@ -17,6 +17,7 @@ import { TsTag } from '@/features/ui/ui/ts-tag'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
+import { withoutDemoPrefix } from '@/features/ui/util/poster-look'
 
 const BADGE_ICONS: Record<BadgeId, TsIconName> = {
   'different-dna': 'star',
@@ -67,7 +68,7 @@ function Embed({ ago, item }: { ago: string; item: FeedItem }) {
         <TsRoomPoster name={item.roomName} roomId={item.roomId} size={56} />
         <View style={{ flex: 1, gap: 6 }}>
           <TsText numberOfLines={1} variant="rowTitle">
-            {item.roomName}
+            {withoutDemoPrefix(item.roomName)}
           </TsText>
           <TsText numberOfLines={1} variant="meta">
             {eventLine(item.met, ago)}
