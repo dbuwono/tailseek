@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { AVATAR_DEMO_HUE, AVATAR_HUES, AVATAR_SPOTS, avatarLook } from './avatar-look.ts'
+import { AVATAR_DEMO_HUE, AVATAR_EYES, AVATAR_HUES, AVATAR_MOUTHS, AVATAR_SPOTS, avatarLook } from './avatar-look.ts'
 import {
   POSTER_CAST,
   POSTER_MOTIFS,
@@ -35,6 +35,13 @@ test('avatar look: the same address gives the same marble, from the palette', ()
 test('avatar look: every hue and every layout is reachable', () => {
   assert.equal(new Set(ids.map((id) => avatarLook(id).from)).size, AVATAR_HUES.length)
   assert.equal(new Set(ids.map((id) => avatarLook(id).spot)).size, AVATAR_SPOTS.length)
+})
+
+test('avatar look: every face is reachable, and a demo person keeps the face of the address', () => {
+  assert.equal(new Set(ids.map((id) => avatarLook(id).face.eyes)).size, new Set(AVATAR_EYES).size)
+  assert.equal(new Set(ids.map((id) => avatarLook(id).face.mouth)).size, AVATAR_MOUTHS.length)
+  assert.equal(new Set(ids.map((id) => avatarLook(id).face.cheeks)).size, 2)
+  for (const id of ids.slice(0, 20)) assert.deepEqual(avatarLook(id, true).face, avatarLook(id).face)
 })
 
 test('avatar look: grey is for demo people only', () => {

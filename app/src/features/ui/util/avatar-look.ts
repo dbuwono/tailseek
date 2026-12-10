@@ -2,8 +2,29 @@ import { tsHash } from './ts-hash.ts'
 
 type Spot = readonly [x: number, y: number]
 
-/** The marble of one avatar: a diagonal blend `from` → `to`, a `to` cloud at `tone`, and a `glow` highlight at `spot`. */
-export type AvatarLook = { from: string; glow: string; spot: Spot; to: string; tone: Spot }
+/** The face drawn on the orb: which eyes, where they look (in a 100-unit box), which mouth, and whether it blushes. */
+export type AvatarFace = {
+  cheeks: boolean
+  eyes: (typeof AVATAR_EYES)[number]
+  look: Spot
+  mouth: (typeof AVATAR_MOUTHS)[number]
+}
+
+/**
+ * The marble of one avatar: a diagonal blend `from` → `to`, a `to` cloud at `tone`, and a `glow` highlight at `spot`,
+ * with a `face` on top.
+ */
+export type AvatarLook = { face: AvatarFace; from: string; glow: string; spot: Spot; to: string; tone: Spot }
+
+export const AVATAR_EYES = ['dots', 'dots', 'dots', 'happy', 'wink'] as const
+export const AVATAR_MOUTHS = ['smile', 'o', 'flat', 'grin'] as const
+const LOOKS: readonly Spot[] = [
+  [0, 0],
+  [-2.5, 0],
+  [2.5, 0],
+  [-1.5, -1.5],
+  [1.5, 1.5],
+]
 
 /** The grey marble of a demo person. It is not in the hashed pool, so grey always reads as demo. */
 export const AVATAR_DEMO_HUE = { from: '#5C6470', glow: '#D5D9DF', to: '#8A919C' } as const
@@ -38,10 +59,18 @@ export const AVATAR_SPOTS: readonly { spot: Spot; tone: Spot }[] = [
   { spot: [0.18, 0.5], tone: [0.88, 0.5] },
 ]
 
-/** The marble of an address: always the same for the same address. A demo person is grey, in the layout of the address. */
+/** The marble and face of an address: always the same for the same address. A demo person is grey, in the layout of the address. */
 export function avatarLook(address: string, demo = false): AvatarLook {
   const h = tsHash(address)
+  // A second hash, so the face never moves with the hue or the layout.
+  const f = tsHash(`${address}|face`)
   return {
+    face: {
+      cheeks: (f >>> 12) % 2 === 0,
+      eyes: AVATAR_EYES[f % AVATAR_EYES.length]!,
+      look: LOOKS[(f >>> 4) % LOOKS.length]!,
+      mouth: AVATAR_MOUTHS[(f >>> 8) % AVATAR_MOUTHS.length]!,
+    },
     ...(demo ? AVATAR_DEMO_HUE : AVATAR_HUES[h % AVATAR_HUES.length]),
     ...AVATAR_SPOTS[(h >>> 8) % AVATAR_SPOTS.length],
   }
