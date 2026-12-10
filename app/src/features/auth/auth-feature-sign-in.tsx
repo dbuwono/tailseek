@@ -1,6 +1,5 @@
 import type { SignInInput, VerifyResponse } from '@tailseek/sdk'
 import { useMutation } from '@tanstack/react-query'
-import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
@@ -8,6 +7,7 @@ import { apiFetch } from '@/features/auth/data-access/api-fetch'
 import { newSession, useSession } from '@/features/auth/data-access/session-provider'
 import { describeSignInError, WrongAccountError } from '@/features/auth/util/sign-in-error'
 import { serializeSignInOutput } from '@/features/auth/util/serialize-sign-in-output'
+import { useWallet } from '@/features/core/data-access/use-wallet'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { TaliIcon } from '@/features/pixel/ui/pixel-art'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
@@ -22,7 +22,7 @@ import { ellipsify } from '@/features/core/util/ellipsify'
  * checks it (`/auth/verify`) and returns a session token.
  */
 function useServerSignIn() {
-  const { account, signIn } = useMobileWallet()
+  const { account, signIn } = useWallet()
   const { setSession } = useSession()
   return useMutation({
     mutationFn: async () => {
@@ -31,7 +31,7 @@ function useServerSignIn() {
         body: { address: account.address },
       })
       const output = await signIn(signInInput)
-      if (output.account.address !== account.address) throw new WrongAccountError()
+      if (output.address !== account.address) throw new WrongAccountError()
       const { profile, token } = await apiFetch<VerifyResponse>('/auth/verify', {
         body: { signInInput, signInOutput: serializeSignInOutput(output) },
       })
@@ -42,7 +42,7 @@ function useServerSignIn() {
 
 /** After connect: one signature proves the wallet is yours. It costs nothing and sends nothing. */
 export function AuthFeatureSignIn() {
-  const { account } = useMobileWallet()
+  const { account } = useWallet()
   const { signOut } = useSession()
   const signIn = useServerSignIn()
   const insets = useSafeAreaInsets()

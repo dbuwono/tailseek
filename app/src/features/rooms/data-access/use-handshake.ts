@@ -2,12 +2,12 @@ import type { ConfirmHandshakeResponse, HandshakeResponse } from '@tailseek/sdk'
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as Haptics from 'expo-haptics'
 import { useEffect, useRef } from 'react'
-import { useMobileWallet } from '@wallet-ui/react-native-kit'
 
 import { ApiError } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { APP_CLUSTER } from '@/features/cluster/data-access/cluster-store'
 import { createSolanaClient, type SolanaClient } from '@/features/cluster/data-access/create-solana-client'
+import { useWallet } from '@/features/core/data-access/use-wallet'
 import { readHandshake, refreshed, saveHandshake } from '@/features/rooms/data-access/handshake-store'
 import { findMemoSignature } from '@/features/rooms/util/find-memo-signature'
 import { confirmWithRetry, type HandshakeData, keepComplete } from '@/features/rooms/util/handshake-confirm'
@@ -65,7 +65,7 @@ export function useHandshake(waveId: string) {
   const client = useQueryClient()
   const { authFetch, session } = useSession()
   const address = session?.address
-  const wallet = useMobileWallet()
+  const wallet = useWallet()
   const key = handshakeKey(waveId)
   const authFetchRef = useRef(authFetch)
   useEffect(() => {

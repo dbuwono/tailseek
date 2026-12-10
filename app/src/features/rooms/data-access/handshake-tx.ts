@@ -1,4 +1,4 @@
-import { Account } from '@wallet-ui/react-native-kit'
+import type { WalletAccount } from '@/features/core/data-access/use-wallet'
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 import {
   Address,
@@ -26,7 +26,7 @@ export async function executeWalletSignAndSendTransaction({
   getTransactionSigner,
   onSign,
 }: {
-  account: Account
+  account: WalletAccount
   client: SolanaClient
   text: string
   getTransactionSigner: (address: Address, minContextSlot: bigint) => TransactionSendingSigner
