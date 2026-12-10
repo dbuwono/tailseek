@@ -10,6 +10,7 @@ import {
   useSharedFix,
 } from '@/features/discover/data-access/use-public-rooms'
 import { PresetSheet } from '@/features/discover/ui/preset-sheet'
+import { TopAtEvents } from '@/features/discover/ui/top-at-events'
 import { exploreRows, type ExploreRow } from '@/features/discover/util/explore-rows'
 import { UNKNOWN_ACCURACY_M } from '@/features/discover/util/fix-accuracy'
 import { formatDistance } from '@/features/discover/util/format-distance'
@@ -133,6 +134,7 @@ export function ExploreFeature() {
       {rooms.isRefetching && !rooms.isFetchingNextPage ? <Scanning /> : null}
       <FlatList
         ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
+        ListHeaderComponent={TopAtEvents}
         ListEmptyComponent={
           rooms.isError ? (
             <PixelToast text="Pull down to retry." title="CAN'T LOAD ROOMS" tone="danger" />
