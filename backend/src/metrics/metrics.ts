@@ -210,7 +210,8 @@ export function narrativeDna(items: DnaInput[]): NarrativeSlice[] {
     const names = [...new Set(categories.map(curated))]
     // a token whose categories are all unmapped counts as Other, never under its raw CoinGecko names
     const own = names.filter((name) => name !== OTHER)
-    for (const name of own.length > 0 ? own : names) weights.set(name, (weights.get(name) ?? 0) + weight / (own.length || 1))
+    for (const name of own.length > 0 ? own : names)
+      weights.set(name, (weights.get(name) ?? 0) + weight / (own.length || 1))
   }
   const total = [...weights.values()].reduce((sum, weight) => sum + weight, 0)
   if (total <= 0) return []
