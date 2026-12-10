@@ -5,9 +5,11 @@ import Animated, { ZoomIn } from 'react-native-reanimated'
 
 import { useOpenChat } from '@/features/network/data-access/use-open-profile'
 import { useHandshake } from '@/features/rooms/data-access/use-handshake'
+import { SIGNING_CANCELLED } from '@/features/rooms/util/handshake-error'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsIcon } from '@/features/ui/ui/ts-icon'
 import { TsText } from '@/features/ui/ui/ts-text'
+import { withoutDemoPrefix } from '@/features/ui/util/poster-look'
 import { tapLight } from '@/features/ui/util/haptics'
 import { TS } from '@/features/ui/util/ts-colors'
 
@@ -88,7 +90,7 @@ export function HandshakeAction({ address, name, onClose, roomName, waveId }: Pr
             {sealedBefore ? 'Handshake sealed' : '+1 handshake'}
           </TsText>
           <TsText className="text-center text-ts-text-2" style={{ marginTop: 4 }}>
-            {`You and ${name} shook hands${roomName ? ` at ${roomName}` : ''}.`}
+            {`You and ${name} shook hands${roomName ? ` at ${withoutDemoPrefix(roomName)}` : ''}.`}
           </TsText>
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
             <TsText className="text-ts-text-2" style={{ fontSize: 14 }}>
@@ -123,7 +125,11 @@ export function HandshakeAction({ address, name, onClose, roomName, waveId }: Pr
       ) : null}
       <View accessibilityLiveRegion="polite">
         {error ? (
-          <TsText className="text-center" style={{ color: TS.down }} variant="meta">
+          <TsText
+            className="text-center"
+            style={{ color: error === SIGNING_CANCELLED ? TS.text2 : TS.down }}
+            variant="meta"
+          >
             {error}
           </TsText>
         ) : null}

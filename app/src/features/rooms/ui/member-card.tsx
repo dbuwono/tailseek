@@ -1,18 +1,19 @@
 import type { MemberView, VisibleMember } from '@tailseek/sdk'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { useEffect, useState } from 'react'
+import { Animated, Pressable, View } from 'react-native'
 
 import { ApiError } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { useMyHoldings } from '@/features/auth/data-access/use-my-holdings'
 import { Holding } from '@/features/holdings/ui/holding'
 import { SharedTokens } from '@/features/holdings/ui/shared-tokens'
+import { useLoop } from '@/features/pixel/data-access/use-loop'
 import { useOpenProfile } from '@/features/network/data-access/use-open-profile'
 import type { RoomWaves } from '@/features/rooms/data-access/use-room-waves'
 import { HandshakeAction } from '@/features/rooms/ui/handshake-action'
 import { MeetingDetails } from '@/features/rooms/ui/meeting-details'
-import { presetLine } from '@/features/rooms/util/member-line'
+import { memberLine, presetLine } from '@/features/rooms/util/member-line'
 import { memberName } from '@/features/rooms/util/member-name'
 import { sharedTokens } from '@/features/rooms/util/shared-tokens'
 import { waveErrorMessage } from '@/features/rooms/util/waves'
@@ -37,6 +38,23 @@ type Props = {
   waves: RoomWaves
 }
 
+/** The disabled "waiting" button breathes on the native thread, so it reads as pending and not as broken. */
+function WavePending() {
+  const turn = useLoop(1800)
+  const opacity = turn.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.55, 1, 0.55] })
+  return (
+    <Animated.View style={{ opacity }}>
+      <TsButton disabled label="Waiting for a wave back" variant="secondary" />
+    </Animated.View>
+  )
+}
+
+/** Tier or common tokens under the name; a card with neither says nothing, not "Open card". */
+function cardLine(m: VisibleMember, mine: Parameters<typeof memberLine>[1]) {
+  const line = memberLine(m, mine)
+  return line === presetLine(m.preset) ? undefined : line
+}
+
 type WaveProps = { address: string; roomName: string; waves: RoomWaves }
 
 /** The wave controls of one member: Wave, waiting, Wave back, or the meeting details once accepted. */
@@ -51,7 +69,7 @@ function WaveSection({ address, roomName, waves }: WaveProps) {
   return (
     <View style={{ gap: 8 }}>
       {state.kind === 'accepted' ? (
-        <MeetingDetails contact={state.contact}>
+        <MeetingDetails contact={state.contact} waveId={state.waveId}>
           <HandshakeAction
             address={state.contact.address}
             name={memberName(state.contact)}
@@ -60,7 +78,7 @@ function WaveSection({ address, roomName, waves }: WaveProps) {
           />
         </MeetingDetails>
       ) : null}
-      {state.kind === 'waiting' ? <TsButton disabled label="Waved · waiting" variant="secondary" /> : null}
+      {state.kind === 'waiting' ? <WavePending /> : null}
       {state.kind === 'none' || state.kind === 'incoming' ? (
         <TsButton
           disabled={waving}
@@ -82,7 +100,7 @@ function WaveSection({ address, roomName, waves }: WaveProps) {
   )
 }
 
-/** The card of one member: the cached card first, then what the server answers. Wave comes below the holdings. */
+/** The card of one member: the cached card first, then what the server answers. The wave action sits above the holdings, so the primary button is in view without scrolling a tall card. */
 export function MemberCard({ address, cached, onClose, roomId, roomName, waves }: Props) {
   const { authFetch, session } = useSession()
   const openProfile = useOpenProfile()
@@ -99,13 +117,18 @@ export function MemberCard({ address, cached, onClose, roomId, roomName, waves }
   const m = gone ? undefined : data
   const met = waves.stateOf(address)
   const [reporting, setReporting] = useState(false)
+  // An accepted wave opens its own sheet: close this one first so the two never stack.
+  const meeting = waves.meeting
+  useEffect(() => {
+    if (meeting) onClose()
+  }, [meeting, onClose])
   const name = met.kind === 'accepted' ? memberName(met.contact) : m ? memberName(m) : 'Member'
   return (
     <TsSheet
       leading={m ? <TsAvatar address={m.address} demo={m.demo} size={48} /> : undefined}
       modal
       onClose={onClose}
-      subtitle={m ? presetLine(m.preset) : undefined}
+      subtitle={m ? cardLine(m, mine) : undefined}
       title={name}
       titleAfter={
         m?.verified || m?.demo ? (
@@ -145,6 +168,7 @@ export function MemberCard({ address, cached, onClose, roomId, roomName, waves }
             </View>
           ) : null}
           <SharedTokens symbols={mine ? sharedTokens(mine, m.holdings) : []} />
+          {reporting ? null : <WaveSection address={address} roomName={roomName} waves={waves} />}
           {m.holdings.length > 0 ? (
             <View>
               <TsText style={{ fontSize: 17, lineHeight: 22 }} variant="rowTitle">
@@ -166,7 +190,6 @@ export function MemberCard({ address, cached, onClose, roomId, roomName, waves }
               <TsCoingeckoAttribution />
             </View>
           ) : null}
-          {reporting ? null : <WaveSection address={address} roomName={roomName} waves={waves} />}
           <SafetyActions address={address} name={name} onBlocked={onClose} onOpen={setReporting} roomId={roomId} />
         </>
       ) : null}

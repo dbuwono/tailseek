@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { View } from 'react-native'
 import Animated, { ZoomIn } from 'react-native-reanimated'
 
+import { useHandshake } from '@/features/rooms/data-access/use-handshake'
 import { useSession } from '@/features/auth/data-access/session-provider'
 import type { Meeting } from '@/features/rooms/data-access/use-room-waves'
 import { HandshakeAction } from '@/features/rooms/ui/handshake-action'
@@ -19,47 +20,54 @@ type DetailsProps = {
   contact: Contact
   /** The wave was accepted just now: the tag pops in on a spring. */
   fresh?: boolean
+  waveId: string
 }
 
 /** Where to find who you met (the sheet's title names them); `children` holds an action that belongs under the details. */
-export function MeetingDetails({ children, contact, fresh }: DetailsProps) {
+export function MeetingDetails({ children, contact, fresh, waveId }: DetailsProps) {
+  // Show the furthest state only: once a handshake is signed or sealed, "Wave accepted" is redundant.
+  const { status } = useHandshake(waveId)
   return (
     <View style={{ gap: 12 }}>
-      <Animated.View
-        entering={fresh ? ZoomIn.springify().damping(11).stiffness(170) : undefined}
-        style={{ alignSelf: 'flex-start' }}
-      >
-        <TsTag label="Wave accepted" tone="up" />
-      </Animated.View>
-      <View
-        style={{
-          alignItems: 'center',
-          backgroundColor: TS.fill,
-          borderRadius: 16,
-          flexDirection: 'row',
-          gap: 12,
-          padding: 14,
-        }}
-      >
+      {status === null ? (
+        <Animated.View
+          entering={fresh ? ZoomIn.springify().damping(11).stiffness(170) : undefined}
+          style={{ alignSelf: 'flex-start' }}
+        >
+          <TsTag label="Wave accepted" tone="up" />
+        </Animated.View>
+      ) : null}
+      {contact.meetPoint ? (
         <View
           style={{
             alignItems: 'center',
-            backgroundColor: TS.surface,
-            borderRadius: 18,
-            height: 36,
-            justifyContent: 'center',
-            width: 36,
+            backgroundColor: TS.fill,
+            borderRadius: 16,
+            flexDirection: 'row',
+            gap: 12,
+            padding: 14,
           }}
         >
-          <TsIcon name="explore" size={20} />
+          <View
+            style={{
+              alignItems: 'center',
+              backgroundColor: TS.surface,
+              borderRadius: 18,
+              height: 36,
+              justifyContent: 'center',
+              width: 36,
+            }}
+          >
+            <TsIcon name="explore" size={20} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <TsText variant="meta">Meet point</TsText>
+            <TsText numberOfLines={2} variant="rowTitle">
+              {contact.meetPoint}
+            </TsText>
+          </View>
         </View>
-        <View style={{ flex: 1 }}>
-          <TsText variant="meta">Meet point</TsText>
-          <TsText numberOfLines={2} variant="rowTitle">
-            {contact.meetPoint ?? 'No meet point'}
-          </TsText>
-        </View>
-      </View>
+      ) : null}
       {children}
     </View>
   )
@@ -86,7 +94,7 @@ export function MeetingModal({ meeting, onClose, roomName }: ModalProps) {
       subtitle="Find each other, then seal it on-chain."
       title={`You and ${memberName(contact)} can meet`}
     >
-      <MeetingDetails contact={contact} fresh>
+      <MeetingDetails contact={contact} fresh waveId={waveId}>
         <HandshakeAction
           address={contact.address}
           name={memberName(contact)}
