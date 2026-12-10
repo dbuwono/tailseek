@@ -1,43 +1,115 @@
 import * as Linking from 'expo-linking'
+import { useState } from 'react'
 import { Pressable, View } from 'react-native'
+import Animated, { ZoomIn } from 'react-native-reanimated'
 
-import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { PX } from '@/features/pixel/util/pixel-colors'
 import { useHandshake } from '@/features/rooms/data-access/use-handshake'
+import { TsButton } from '@/features/ui/ui/ts-button'
+import { TsIcon } from '@/features/ui/ui/ts-icon'
+import { TsText } from '@/features/ui/ui/ts-text'
+import { tapLight } from '@/features/ui/util/haptics'
+import { TS } from '@/features/ui/util/ts-colors'
 
-/** The HANDSHAKE button of an accepted wave and where it stands: signing, waiting for the other person, or done. */
-export function HandshakeAction({ name, waveId }: { name: string; waveId: string }) {
+type Props = {
+  name: string
+  /** With it a last button closes the sheet around: "Later" until the handshake is sealed, then "Done". */
+  onClose?: () => void
+  /** Named in the sealed line ("… shook hands at Solana Jakarta."). */
+  roomName?: string
+  waveId: string
+}
+
+/**
+ * The handshake of an accepted wave and where it stands: the Handshake button (signing, confirming), waiting for the
+ * other person, or sealed. The seal pops in on a spring when it happens in front of you (not when you open a card that
+ * is already sealed, and not with Reduce Motion); `useHandshake` buzzes at the same moment.
+ */
+export function HandshakeAction({ name, onClose, roomName, waveId }: Props) {
   const { error, running, signature, start, status } = useHandshake(waveId)
+  const [sealedBefore] = useState(status === 'complete')
   return (
-    <View className="gap-2">
+    <View style={{ gap: 8 }}>
       {status === null ? (
-        <PixelButton
-          disabled={running}
-          label={running ? (signature ? 'CONFIRMING…' : 'SIGNING…') : 'HANDSHAKE'}
-          onPress={start}
-          variant="success"
-        />
+        <>
+          <TsButton
+            disabled={running}
+            label={running ? (signature ? 'Confirming…' : 'Signing…') : 'Handshake'}
+            onPress={() => {
+              tapLight()
+              start()
+            }}
+          />
+          <TsText className="text-center" variant="meta">
+            Sign one memo. It goes on devnet as proof you met.
+          </TsText>
+        </>
       ) : null}
-      {status === 'waiting' ? <PixelText variant="small">{`Signed. Waiting for ${name}.`}</PixelText> : null}
-      {status === 'complete' ? (
-        <View className="gap-1">
-          <PixelText variant="small">Handshake on devnet ✓</PixelText>
-          {signature ? (
-            <Pressable
-              accessibilityLabel="View on explorer"
-              accessibilityRole="link"
-              onPress={() => void Linking.openURL(`https://explorer.solana.com/tx/${signature}?cluster=devnet`)}
-              style={{ justifyContent: 'center', minHeight: 44 }}
-            >
-              <PixelText style={{ color: PX.gold }} variant="small">
-                View on explorer
-              </PixelText>
-            </Pressable>
-          ) : null}
+      {status === 'waiting' ? (
+        <View style={{ backgroundColor: TS.fill, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14 }}>
+          <TsText accessibilityLiveRegion="polite">{`Signed. Waiting for ${name}.`}</TsText>
         </View>
       ) : null}
-      <View accessibilityLiveRegion="polite">{error ? <PixelText variant="small">{error}</PixelText> : null}</View>
+      {status === 'complete' ? (
+        <View accessibilityLiveRegion="polite" style={{ alignItems: 'center', paddingTop: 4 }}>
+          <Animated.View
+            entering={sealedBefore ? undefined : ZoomIn.springify().damping(11).stiffness(170)}
+            style={{
+              alignItems: 'center',
+              backgroundColor: TS.iceSoft,
+              borderRadius: 40,
+              height: 80,
+              justifyContent: 'center',
+              width: 80,
+            }}
+          >
+            <View
+              style={{
+                alignItems: 'center',
+                backgroundColor: TS.accent,
+                borderRadius: 27,
+                height: 54,
+                justifyContent: 'center',
+                width: 54,
+              }}
+            >
+              <TsIcon color={TS.surface} name="check" size={30} strokeWidth={2.25} />
+            </View>
+          </Animated.View>
+          <TsText className="text-center" style={{ marginTop: 14 }} variant="title">
+            +1 handshake
+          </TsText>
+          <TsText className="text-center text-ts-text-2" style={{ marginTop: 4 }}>
+            {`You and ${name} shook hands${roomName ? ` at ${roomName}` : ''}.`}
+          </TsText>
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+            <TsText className="text-ts-text-2" style={{ fontSize: 14 }}>
+              {signature ? 'Sealed on devnet ·' : 'Sealed on devnet'}
+            </TsText>
+            {signature ? (
+              <Pressable
+                accessibilityLabel="View on explorer"
+                accessibilityRole="link"
+                onPress={() => void Linking.openURL(`https://explorer.solana.com/tx/${signature}?cluster=devnet`)}
+                style={{ justifyContent: 'center', minHeight: 44 }}
+              >
+                <TsText className="font-inter-medium" style={{ color: TS.accent, fontSize: 14 }}>
+                  View on explorer
+                </TsText>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      ) : null}
+      <View accessibilityLiveRegion="polite">
+        {error ? (
+          <TsText className="text-center" style={{ color: TS.down }} variant="meta">
+            {error}
+          </TsText>
+        ) : null}
+      </View>
+      {onClose ? (
+        <TsButton label={status === 'complete' ? 'Done' : 'Later'} onPress={onClose} variant="secondary" />
+      ) : null}
     </View>
   )
 }
