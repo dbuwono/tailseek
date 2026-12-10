@@ -67,6 +67,7 @@ export function ProfileFeature() {
   const hidden = profile.hiddenTokens.length
   const shown = card.data && !isEmptyCard(card.data) ? card.data : null
   const people = network?.people
+  const handshakes = people?.reduce((n, p) => n + p.handshakes.length, 0) ?? 0
 
   return (
     <TsScreen bottom={false} top={false}>
@@ -99,10 +100,7 @@ export function ProfileFeature() {
             people
               ? [
                   { label: people.length === 1 ? 'Connection' : 'Connections', value: people.length },
-                  {
-                    label: 'Handshakes',
-                    value: people.reduce((n, p) => n + p.handshakes.length, 0),
-                  },
+                  { label: handshakes === 1 ? 'Handshake' : 'Handshakes', value: handshakes },
                 ]
               : []
           }

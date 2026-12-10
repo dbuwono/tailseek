@@ -15,9 +15,11 @@ type DangerButtonProps = {
 
 /** The red pill that confirms something that cannot be undone (Delete, Block). It has the shape of `TsButton`. */
 export function DangerButton({ busy, busyLabel, label, onPress, small }: DangerButtonProps) {
+  // The label follows the text, so a screen reader hears "Deleting…" too.
+  const text = busy ? busyLabel : label
   return (
     <TsPressScale
-      accessibilityLabel={label}
+      accessibilityLabel={text}
       accessibilityRole="button"
       accessibilityState={{ busy: !!busy, disabled: !!busy }}
       disabled={busy}
@@ -36,7 +38,7 @@ export function DangerButton({ busy, busyLabel, label, onPress, small }: DangerB
       }}
     >
       <TsText className="text-ts-surface" numberOfLines={1} style={{ fontSize: small ? 14 : 16 }} variant="rowTitle">
-        {busy ? busyLabel : label}
+        {text}
       </TsText>
     </TsPressScale>
   )

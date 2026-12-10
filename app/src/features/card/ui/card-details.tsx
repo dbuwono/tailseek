@@ -6,8 +6,8 @@ import { TsIcon } from '@/features/ui/ui/ts-icon'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-/** One colour per slice, strongest first; a card has few categories, and the last colours repeat for the tail. */
-const DNA_COLORS = [TS.text, TS.accent, TS.text3, TS.ice, TS.fill2] as const
+/** One colour per slice, strongest first, each clear on the page ground; the last one repeats for a long tail. */
+const DNA_COLORS = [TS.text, TS.accent, TS.text3, TS.ice, TS.gold, TS.bronze] as const
 const dnaColor = (i: number) => DNA_COLORS[Math.min(i, DNA_COLORS.length - 1)]
 
 /** The Narrative DNA of a card: one bar split by category, with a legend under it. Nothing shows with no slice. */

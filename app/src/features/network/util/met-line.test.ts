@@ -71,3 +71,17 @@ test('network sections: the newest handshake decides, and January looks back to 
     ['December', 'Earlier'],
   )
 })
+
+test('network sections: a time ahead of the clock is this week or this month, never before them', () => {
+  const sections = networkSections(
+    [
+      { handshakes: [], id: 'now', metAt: at(2026, 11, 19) },
+      { handshakes: [], id: 'next-month', metAt: at(2027, 0, 3) },
+    ],
+    now,
+  )
+  assert.deepEqual(
+    sections.map((s) => [s.title, s.data.map((p) => p.id)]),
+    [['This week', ['now', 'next-month']]],
+  )
+})
