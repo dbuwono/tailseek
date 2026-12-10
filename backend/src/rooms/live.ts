@@ -1,4 +1,11 @@
-import { isInside, type Aggregates, type LatLng, type SharedToken, type VisibleMember } from '@tailseek/sdk'
+import {
+  isInside,
+  type Aggregates,
+  type LatLng,
+  type RemovedReason,
+  type SharedToken,
+  type VisibleMember,
+} from '@tailseek/sdk'
 
 import { toProfile, type ProfileRow } from '../auth/profiles'
 import { stillHeld, type Sql, type Tx, type Write } from '../db'
@@ -192,6 +199,15 @@ export function createLive({
 
   const notify = ({ roomId, profileId, reason }: Removal) => hub.send(profileId, { t: 'removed', roomId, reason })
 
+  /** A heartbeat, from the socket or `POST /rooms/:id/heartbeat`: why the member is out, or null when it is in. */
+  function heartbeat(roomId: string, profileId: string, inside: boolean): RemovedReason | null {
+    const removal = registry.heartbeat(roomId, profileId, inside, now())
+    if (!removal) return null
+    notify(removal)
+    if (removal.reason === 'outside') recount(removal.roomId)
+    return removal.reason
+  }
+
   async function toMember(q: Sql, row: ProfileRow, meetPoint: string | null): Promise<Member> {
     const profile = toProfile(row)
     const blocked = await q<{ blocked_address: string }[]>`
@@ -250,10 +266,7 @@ export function createLive({
   hub.listen({
     message(profileId, message) {
       if (message.t === 'pos') return relayPin(profileId, message.roomId, message)
-      const removal = registry.heartbeat(message.roomId, profileId, message.inside, now())
-      if (!removal) return
-      notify(removal)
-      if (removal.reason === 'outside') recount(removal.roomId)
+      heartbeat(message.roomId, profileId, message.inside)
     },
     open(profileId) {
       const roomId = registry.roomOf(profileId)
@@ -285,6 +298,7 @@ export function createLive({
     leave(roomId: string, profileId: string) {
       if (registry.leave(roomId, profileId)) recount(roomId)
     },
+    heartbeat,
     /** Takes the profile out of the room it is in, as a leave, for an account that is gone. */
     forget(profileId: string) {
       const roomId = registry.roomOf(profileId)

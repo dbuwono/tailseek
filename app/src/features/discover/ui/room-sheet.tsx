@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router'
 import { View } from 'react-native'
 
 import { formatDistance } from '@/features/discover/util/format-distance'
-import { useJoinedRoom } from '@/features/rooms/data-access/use-joined-room'
+import { useInRoom } from '@/features/rooms/data-access/use-joined-room'
 import { TsBlip } from '@/features/ui/ui/ts-blip'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
@@ -41,7 +41,7 @@ type Props = {
  */
 export function RoomSheet({ distanceM, inside, onAllowLocation, onClose, onJoin, onWatch, room }: Props) {
   const router = useRouter()
-  const member = useJoinedRoom(room.id).data !== undefined
+  const member = useInRoom(room.id)
   const away = distanceM !== null ? formatDistance(distanceM) : null
   const where = member ? "You're in" : inside ? "You're inside" : away
   const watch = (

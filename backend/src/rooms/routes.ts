@@ -2,6 +2,7 @@ import {
   ROOM_LIMITS,
   type CreateRoomRequest,
   type CreateRoomResponse,
+  type HeartbeatResponse,
   type JoinError,
   type JoinResponse,
   type Preset,
@@ -288,6 +289,13 @@ export function roomRoutes({ db, write, env, now, live, metrics }: Deps) {
     const { room, profile, view } = joined
     metrics.start(profile.address, (wallet) => live.setMetrics(profile.id, wallet))
     return c.json({ room, ...view } satisfies JoinResponse)
+  })
+
+  app.post('/rooms/:id/heartbeat', session, async (c) => {
+    const inside = (await readJson(c))?.inside
+    if (typeof inside !== 'boolean') return fail(c, 400, 'bad_request', 'Send inside as true or false.')
+    const removed = live.heartbeat(c.req.param('id'), c.var.profile.id, inside)
+    return c.json({ removed } satisfies HeartbeatResponse)
   })
 
   app.post('/rooms/:id/leave', session, (c) => {

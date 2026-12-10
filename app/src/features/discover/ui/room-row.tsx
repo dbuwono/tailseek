@@ -9,7 +9,7 @@ import { PresetSheet } from '@/features/discover/ui/preset-sheet'
 import { exploreRows, type ExploreRow } from '@/features/discover/util/explore-rows'
 import { UNKNOWN_ACCURACY_M } from '@/features/discover/util/fix-accuracy'
 import { formatDistance } from '@/features/discover/util/format-distance'
-import { useJoinedRoom } from '@/features/rooms/data-access/use-joined-room'
+import { useInRoom } from '@/features/rooms/data-access/use-joined-room'
 import { TsLineIcon } from '@/features/ui/ui/ts-line-icon'
 import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
 import { TsBone, TsSkeleton } from '@/features/ui/ui/ts-skeleton'
@@ -27,7 +27,7 @@ export function RoomRow({ last, onPress, row }: { last: boolean; onPress: () => 
   const { distanceM, inside, room } = row
   const router = useRouter()
   const tabPath = useTabPath()
-  const member = useJoinedRoom(room.id).data !== undefined
+  const member = useInRoom(room.id)
   return (
     <Pressable
       accessibilityLabel={`${member ? 'Open' : inside ? 'Join' : 'Watch'} ${room.name}`}

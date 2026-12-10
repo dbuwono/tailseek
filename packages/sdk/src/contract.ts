@@ -535,6 +535,15 @@ export type BlockRequest = { address: string }
  */
 export type ReportRequest = { address: string; roomId?: string | null; reason: string }
 export type RemovedReason = 'outside' | 'timeout' | 'closed'
+/**
+ * `POST /rooms/:id/heartbeat { inside }`: the socket's `hb` over HTTP, for an app that is in a room but has no room
+ * socket open (its room screen is closed). It keeps the member in, or removes it when `inside` is false. `removed` is
+ * null while the caller is a member, `outside` when this heartbeat removed it, and `timeout` when it was not a member
+ * (silent for 5 minutes, a server restart, or never joined). No coordinates. Errors: 400 `bad_request` (no boolean
+ * `inside`).
+ */
+export type HeartbeatRequest = { inside: boolean }
+export type HeartbeatResponse = { removed: RemovedReason | null }
 
 export type WsClientMessage =
   { t: 'hb'; roomId: string; inside: boolean } | { t: 'pos'; roomId: string; lat: number; lng: number }

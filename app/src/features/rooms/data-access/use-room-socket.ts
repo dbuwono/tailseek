@@ -16,7 +16,7 @@ import { API_URL } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { joinWithFix } from '@/features/discover/data-access/join-with-fix'
 import { type SharedFix, useSharedFix } from '@/features/discover/data-access/use-public-rooms'
-import { clearJoined, isRestored } from '@/features/rooms/data-access/joined-store'
+import { clearJoined, confirmJoined, holdRoomScreen, isRestored } from '@/features/rooms/data-access/joined-store'
 import { editOrInvalidate } from '@/features/rooms/util/edit-or-invalidate'
 import { useJoinedRoom } from '@/features/rooms/data-access/use-joined-room'
 import { type HandshakeData, keepComplete } from '@/features/rooms/util/handshake-confirm'
@@ -66,7 +66,7 @@ export type RoomState = {
 }
 
 /** The `inside` of a heartbeat: the latest shared fix against the room, or true when there is no fix yet. */
-function insideNow(fix: SharedFix | null, room: JoinResponse['room']): boolean {
+export function insideNow(fix: SharedFix | null, room: JoinResponse['room']): boolean {
   return fix === null || isInside(fix.fix, { lat: room.lat, lng: room.lng }, room.radiusM, fix.accuracyM)
 }
 
@@ -107,6 +107,8 @@ export function useRoomSocket(
     if (walkedOut(wasInside.current, inside)) beatNow.current()
     wasInside.current = inside
   }, [data?.room, sharedFix])
+
+  useEffect(() => holdRoomScreen(roomId), [roomId])
 
   const send = useCallback((msg: WsClientMessage) => {
     if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(msg))
@@ -158,6 +160,7 @@ export function useRoomSocket(
       switch (msg.t) {
         case 'room':
           setSynced(true)
+          confirmJoined(roomId)
           applyToRoom(msg)
           break
         case 'pulse':
