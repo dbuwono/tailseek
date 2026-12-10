@@ -20,6 +20,7 @@ const card = (holdings: TokenMetrics[]): Card => ({
   holdings,
   metricsStatus: 'ready',
   narrativeDna: [],
+  quotes: [],
 })
 const FOOTER = 'Irbis: spot your people at any event'
 

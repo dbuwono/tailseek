@@ -113,11 +113,13 @@ export const BADGE_IDS = [
 export type BadgeId = (typeof BADGE_IDS)[number]
 export type Badge = { id: BadgeId; earnedAt: string }
 
+/** `GET /me/card`. `quotes` holds the market quote of each holding, one per token. */
 export type Card = {
   holdings: TokenMetrics[]
   narrativeDna: NarrativeSlice[]
   badges: Badge[]
   metricsStatus: MetricsStatus
+  quotes: TokenQuote[]
 }
 
 export type Room = {
@@ -226,7 +228,7 @@ export type FeedItem =
 export type FeedResponse = { items: FeedItem[]; nextCursor: string | null }
 
 /** The card of another person, as their card rule shows it now: a holding has only the fields their switches allow. */
-export type ProfileCard = Omit<Card, 'holdings'> & { holdings: Partial<TokenMetrics>[] }
+export type ProfileCard = Omit<Card, 'holdings' | 'quotes'> & { holdings: Partial<TokenMetrics>[] }
 /**
  * `GET /profiles/:address`. `connections` counts the people with whom this person has a complete handshake. Outside
  * the network of the caller (rule 3.2) `card` is null, `sharedTokens`, `events`, `handshakes` and `quotes` are empty,

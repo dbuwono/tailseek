@@ -16,7 +16,7 @@ test('recorded line names the room and the date', () => {
 })
 
 test('empty card: only when settled and all lists empty', () => {
-  const empty: Card = { badges: [], holdings: [], metricsStatus: 'ready', narrativeDna: [] }
+  const empty: Card = { badges: [], holdings: [], metricsStatus: 'ready', narrativeDna: [], quotes: [] }
   assert.equal(isEmptyCard(empty), true)
   assert.equal(isEmptyCard({ ...empty, metricsStatus: 'pending' }), false)
   assert.equal(isEmptyCard({ ...empty, narrativeDna: [{ category: 'AI', pct: 50 }] }), false)

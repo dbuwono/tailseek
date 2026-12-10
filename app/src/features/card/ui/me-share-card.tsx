@@ -13,12 +13,15 @@ import {
 import { ellipsify } from '@/features/core/util/ellipsify'
 import { VerifiedSeal } from '@/features/pixel/ui/pixel-art'
 
-const noop = () => undefined
-
 /** The top 3 holdings of a card for the share image, biggest share of the bag first. The share itself is not shown. */
 function topHoldings(card: Card) {
   return [...card.holdings].sort((a, b) => (b.portfolioPct ?? -1) - (a.portfolioPct ?? -1)).slice(0, 3)
 }
+
+const logoOf = (card: Card, token: string) => card.quotes.find((q) => q.token === token)?.imageUrl
+
+/** How many remote logos the share image waits for. */
+export const meLogoCount = (card: Card) => topHoldings(card).filter((h) => logoOf(card, h.token)).length
 
 /** What a screen reader says for the image. */
 export function meShareSummary(card: Card, profile: Profile, connections: number) {
@@ -31,7 +34,17 @@ export function meShareSummary(card: Card, profile: Profile, connections: number
  * The share image of My card: who you are, your network size and your top 3 tokens with their tier. No amount, no
  * share of the bag, and no address unless you have no name.
  */
-export function MeShareCard({ card, connections, profile }: { card: Card; connections: number; profile: Profile }) {
+export function MeShareCard({
+  card,
+  connections,
+  onLogo,
+  profile,
+}: {
+  card: Card
+  connections: number
+  onLogo: () => void
+  profile: Profile
+}) {
   return (
     <ShareFrame>
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
@@ -57,8 +70,7 @@ export function MeShareCard({ card, connections, profile }: { card: Card; connec
           <ShareTokenRow
             chip={<ShareChip label={h.tier.toUpperCase()} tone="gold" />}
             key={h.token}
-            // ponytail: /me/card has no quotes, so no logo URL; pass a quote's imageUrl here when it does.
-            logo={<ShareLogo onSettled={noop} />}
+            logo={<ShareLogo onSettled={onLogo} uri={logoOf(card, h.token)} />}
             symbol={h.symbol}
           />
         ))}

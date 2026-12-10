@@ -102,14 +102,16 @@ export function authRoutes(deps: Deps) {
     return c.json({ holdings: await metrics.holdings(c.var.profile.address) } satisfies HoldingsResponse)
   })
 
-  app.get('/me/card', session, (c) => {
+  app.get('/me/card', session, async (c) => {
     const address = c.var.profile.address
     const { status, metrics: card } = metrics.read(address)
     if (status === 'pending') metrics.start(address, (wallet) => live.setMetrics(c.var.profile.id, wallet))
+    const holdings = card?.holdings ?? []
     return c.json({
-      holdings: card?.holdings ?? [],
+      holdings,
+      quotes: holdings.length > 0 ? await metrics.quotes(holdings.map(({ token, symbol }) => ({ token, symbol }))) : [],
       narrativeDna: narrativeDna(card?.dna ?? []),
-      badges: quests.badges(c.var.profile.id, status, card?.holdings ?? []),
+      badges: quests.badges(c.var.profile.id, status, holdings),
       metricsStatus: status,
     } satisfies Card)
   })
