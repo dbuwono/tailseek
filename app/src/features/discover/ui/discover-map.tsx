@@ -13,22 +13,22 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, View } from 'react-native'
 
-import { PixelAvatar } from '@/features/pixel/ui/pixel-avatar'
 import { circlePolygon } from '@/features/discover/util/circle-polygon'
+import { lightStyle, MAP } from '@/features/discover/util/light-style'
 import { toBbox, type Bbox } from '@/features/discover/util/map-bbox'
-import { nightStyle } from '@/features/discover/util/night-style'
-import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { useLoop } from '@/features/pixel/data-access/use-loop'
 import { useReduceMotion } from '@/features/pixel/data-access/use-reduce-motion'
-import { PX } from '@/features/pixel/util/pixel-colors'
+import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
+import { TsText } from '@/features/ui/ui/ts-text'
+import { TS } from '@/features/ui/util/ts-colors'
 
-const STYLE_URL = 'https://tiles.openfreemap.org/styles/dark'
+const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron'
 /** The view around you: about 1.5 km each way. */
 const NEAR_M = 1500
 /** A selected room joins the view only when it is this close. */
 const FAR_M = 5000
-const M_PER_DEG = 111_320
-const AVATAR = 44
+export const M_PER_DEG = 111_320
+const HALO = 32
 const BBOX_DEBOUNCE_MS = 300
 
 type Props = {
@@ -49,13 +49,17 @@ type Props = {
   /** The room whose popup is open; the camera eases to it, above the sheet. */
   openId: string | null
   sheetHeight: number
-  seed: string
 }
 
 async function fetchStyle(): Promise<StyleSpecification> {
   const res = await fetch(STYLE_URL)
   if (!res.ok) throw new Error(`style ${res.status}`)
-  return nightStyle((await res.json()) as StyleSpecification)
+  return lightStyle((await res.json()) as StyleSpecification)
+}
+
+/** The light map style, fetched once for the whole app; the Discover map and the Create mini map share it. */
+export function useMapStyle() {
+  return useQuery({ queryFn: fetchStyle, queryKey: ['map-style', 'light'], retry: false, staleTime: Infinity })
 }
 
 /** [west, south, east, north]: 1.5 km around the fix, widened to the selected room when it is within 5 km; with no fix, around all rooms. */
@@ -75,74 +79,81 @@ function viewBounds(fix: LatLng | null, selected: PublicRoom | null, rooms: Publ
   ]
 }
 
-/** Your avatar with a slow pulse ring under it. The ring stands still when Reduce Motion is on. */
-function MeMarker({ seed }: { seed: string }) {
+/** Where you are: an ice blue dot on a white ring, with a soft halo that pulses slowly. The halo stands still when Reduce Motion is on. */
+function MeMarker() {
   const reduce = useReduceMotion()
   const t = useLoop(2400)
   return (
-    <View style={{ alignItems: 'center', height: AVATAR * 2, justifyContent: 'center', width: AVATAR * 2 }}>
+    <View style={{ alignItems: 'center', height: HALO * 2, justifyContent: 'center', width: HALO * 2 }}>
       <Animated.View
         style={{
-          backgroundColor: `${PX.amber}55`,
-          borderRadius: AVATAR,
-          height: AVATAR,
-          opacity: reduce ? 0.5 : t.interpolate({ inputRange: [0, 1], outputRange: [0.8, 0] }),
+          backgroundColor: TS.ice,
+          borderRadius: HALO / 2,
+          height: HALO,
+          opacity: reduce ? 0.35 : t.interpolate({ inputRange: [0, 1], outputRange: [0.55, 0] }),
           position: 'absolute',
-          transform: [{ scale: reduce ? 1.3 : t.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1.9] }) }],
-          width: AVATAR,
+          transform: [{ scale: reduce ? 1.3 : t.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1.9] }) }],
+          width: HALO,
         }}
       />
       <View
         style={{
-          borderColor: PX.amber,
-          borderRadius: AVATAR,
-          borderWidth: 2,
-          filter: `drop-shadow(0 0 8px ${PX.amber})`,
-          height: AVATAR + 4,
-          overflow: 'hidden',
-          width: AVATAR + 4,
+          alignItems: 'center',
+          backgroundColor: TS.surface,
+          borderRadius: 9,
+          boxShadow: '0 1px 4px rgba(10,11,13,0.2)',
+          height: 18,
+          justifyContent: 'center',
+          width: 18,
         }}
       >
-        <PixelAvatar seed={seed} size={AVATAR} />
+        <View style={{ backgroundColor: TS.accent, borderRadius: 6, height: 12, width: 12 }} />
       </View>
     </View>
   )
 }
 
-/** A dark-glass square with the head count, amber-edged (magenta when you are inside). The 44 dp box is the hit area. */
-function RoomBadge({ count, inside }: { count: number; inside: boolean }) {
-  const edge = inside ? PX.magenta : PX.amber
+/** A room on the map: its poster as a small thumbnail with a white edge (ice when you are inside), and the head count under it. */
+function RoomPin({ inside, room }: { inside: boolean; room: PublicRoom }) {
   return (
-    <View style={{ alignItems: 'center', height: 44, justifyContent: 'center', width: 44 }}>
+    <View style={{ alignItems: 'center', gap: 4, width: 52 }}>
       <View
         style={{
-          alignItems: 'center',
-          backgroundColor: `${PX.panel}F2`,
-          borderColor: edge,
-          borderWidth: 3,
-          boxShadow: `0 0 10px ${edge}99`,
-          height: 32,
-          justifyContent: 'center',
-          minWidth: 32,
-          paddingHorizontal: 4,
+          backgroundColor: TS.surface,
+          borderColor: inside ? TS.accent : TS.surface,
+          borderRadius: 14,
+          borderWidth: 2,
+          boxShadow: '0 2px 8px rgba(10,11,13,0.2)',
         }}
       >
-        <PixelText style={{ color: PX.cream, fontSize: 12 }} variant="button">
-          {count}
-        </PixelText>
+        <TsRoomPoster name={room.name} roomId={room.id} size={48} />
+      </View>
+      <View
+        style={{
+          backgroundColor: TS.surface,
+          borderRadius: 10,
+          boxShadow: '0 1px 4px rgba(10,11,13,0.16)',
+          height: 20,
+          justifyContent: 'center',
+          paddingHorizontal: 8,
+        }}
+      >
+        <TsText className="font-inter-semibold" style={{ fontSize: 11, lineHeight: 14 }}>
+          {room.memberCount}
+        </TsText>
       </View>
     </View>
   )
 }
 
 /**
- * The whole Discover screen's map: live public rooms as their real circles on a night map. With no style it is just the
- * night background, so the overlays on top still work. The camera fits when the first fix arrives (or the first rooms,
+ * The whole Discover screen's map: live public rooms as their real circles on a light map. With no style it is just the
+ * map ground, so the overlays on top still work. The camera fits when the first fix arrives (or the first rooms,
  * with no fix), when the fix changes, and on recenter, never on a poll. A popup opening centres its room in the clear
  * space above the sheet; closing does not move the camera. The first view comes from `getBounds`, so rooms load even
  * with no fix and no rooms to fit to. Android fires the map press right after a marker press, so it is ignored for
  * 400 ms. `Marker` has no zIndex and Android stacks native views by when they were added, so the `me` key re-adds that
- * marker after the room badges whenever they change. Hidden from TalkBack on purpose: the room popup and the Explore
+ * marker after the room pins whenever they change. Hidden from TalkBack on purpose: the room popup and the Explore
  * page carry the same data.
  */
 export function DiscoverMap({
@@ -156,11 +167,10 @@ export function DiscoverMap({
   padding,
   recenter,
   rooms,
-  seed,
   selected,
   sheetHeight,
 }: Props) {
-  const style = useQuery({ queryFn: fetchStyle, queryKey: ['map-style'], retry: false, staleTime: Infinity })
+  const style = useMapStyle()
   const [failed, setFailed] = useState(false)
   const camera = useRef<CameraRef>(null)
   const map = useRef<MapRef>(null)
@@ -220,7 +230,7 @@ export function DiscoverMap({
     })
   }, [openId, loaded])
 
-  if (!ready) return <View style={{ backgroundColor: PX.night, flex: 1 }} />
+  if (!ready) return <View style={{ backgroundColor: MAP.ground, flex: 1 }} />
 
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flex: 1 }}>
@@ -240,7 +250,7 @@ export function DiscoverMap({
         }}
         onRegionDidChange={(e) => regionChanged(e.nativeEvent.bounds)}
         style={{ flex: 1 }}
-        tintColor={PX.cream}
+        tintColor={TS.accent}
         touchPitch={false}
         touchRotate={false}
       >
@@ -256,20 +266,20 @@ export function DiscoverMap({
           <Layer
             id="room-fill"
             paint={{
-              'fill-color': ['case', ['get', 'inside'], PX.magenta, PX.amber],
-              'fill-opacity': ['case', ['get', 'inside'], 0.25, 0.15],
+              'fill-color': TS.accent,
+              'fill-opacity': ['case', ['get', 'inside'], 0.22, 0.12],
             }}
             type="fill"
           />
           <Layer
             id="room-line"
-            paint={{ 'line-color': ['case', ['get', 'inside'], PX.magenta, PX.amber], 'line-width': 2 }}
+            paint={{ 'line-color': TS.accent, 'line-width': ['case', ['get', 'inside'], 2, 1.5] }}
             type="line"
           />
         </GeoJSONSource>
         {rooms.map((room) => (
           <Marker id={`room-${room.id}`} key={room.id} lngLat={[room.lng, room.lat]} onPress={() => select(room.id)}>
-            <RoomBadge count={room.memberCount} inside={insideIds.has(room.id)} />
+            <RoomPin inside={insideIds.has(room.id)} room={room} />
           </Marker>
         ))}
         {fix ? (
@@ -282,7 +292,7 @@ export function DiscoverMap({
               if (id) select(id)
             }}
           >
-            <MeMarker seed={seed} />
+            <MeMarker />
           </Marker>
         ) : null}
       </MapView>

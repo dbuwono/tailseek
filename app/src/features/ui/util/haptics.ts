@@ -15,3 +15,10 @@ export function tapLight() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(quiet)
   } catch {}
 }
+
+/** The buzz of a success moment: a room created or joined, a handshake sealed. It does nothing where haptics are missing or fail. */
+export function tapSuccess() {
+  try {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(quiet)
+  } catch {}
+}
