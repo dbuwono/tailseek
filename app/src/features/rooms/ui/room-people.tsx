@@ -1,5 +1,5 @@
 import type { VisibleMember } from '@tailseek/sdk'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 
@@ -39,13 +39,21 @@ const ROW = {
   minHeight: 72,
 } as const
 
-type ActionProps = { disabled?: boolean; icon?: 'wave'; label: string; onPress: () => void; primary?: boolean }
+type ActionProps = {
+  /** What screen readers say: the label with who or what it acts on ("Wave at rina.skr"). */
+  accessibilityLabel: string
+  disabled?: boolean
+  icon?: 'wave'
+  label: string
+  onPress: () => void
+  primary?: boolean
+}
 
 /** The 34 dp pill at the right of a row (Wave, Wave back, Add); its tap area is 44 dp. */
-function RowAction({ disabled, icon, label, onPress, primary }: ActionProps) {
+function RowAction({ accessibilityLabel, disabled, icon, label, onPress, primary }: ActionProps) {
   return (
     <TsPressScale
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
@@ -143,8 +151,8 @@ type Props = {
 
 /**
  * The People tab: you first, then everyone you can see, one row each with what you have in common and a wave pill. A
- * tap on a person opens their card. The chips narrow the list. Ghosts are a count; no one's spot is shown. A wave that
- * fails opens the card, where the reason is told.
+ * tap on a person opens their card. The chips narrow the list. Ghosts are a count; no one's spot is shown. One wave runs
+ * at a time: every pill waits for it. A wave from a row that fails opens that person's card, where the reason is told.
  */
 export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onSelect, waves }: Props) {
   const { profile } = useSession().session ?? {}
@@ -153,6 +161,15 @@ export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onS
   const [filter, setFilter] = useState<Filter>('all')
   const ghost = profile?.preset === 'ghost'
   const { wave } = waves
+  // The row a wave was sent from. The failure is read from the mutation itself, not from a callback given to `mutate`,
+  // which is dropped when another call follows.
+  const fromRow = useRef<string | null>(null)
+  const failedFor = wave.isError ? wave.variables : undefined
+  useEffect(() => {
+    if (!failedFor || fromRow.current !== failedFor) return
+    fromRow.current = null
+    onSelect(failedFor)
+  }, [failedFor, onSelect])
   const shown = members.filter((m) => {
     if (filter === 'common') return sharedTokens(mine ?? [], m.holdings).length > 0
     if (filter === 'verified') return m.verified
@@ -186,7 +203,7 @@ export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onS
             Demo crew added
           </TsText>
           <TsText style={{ marginTop: 2 }} variant="meta">
-            They wave back in 2 s. Hidden from Explore.
+            Wave at them; they answer in 2 s. Hidden from Explore.
           </TsText>
         </View>
       ) : null}
@@ -207,7 +224,6 @@ export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onS
       ) : null}
       {shown.map((m, i) => {
         const state = waves.stateOf(m.address)
-        const waving = wave.isPending && wave.variables === m.address
         return (
           // Fades in when the person first shows, a little later down the list; not again on an update.
           <Animated.View entering={FadeIn.duration(220).delay(Math.min(i, 8) * 30)} key={m.address}>
@@ -237,10 +253,14 @@ export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onS
                   </View>
                 ) : ghost ? null : (
                   <RowAction
-                    disabled={waving}
+                    accessibilityLabel={`${state.kind === 'incoming' ? 'Wave back at' : 'Wave at'} ${memberName(m)}`}
+                    disabled={wave.isPending}
                     icon="wave"
                     label={state.kind === 'incoming' ? 'Wave back' : 'Wave'}
-                    onPress={() => wave.mutate(m.address, { onError: () => onSelect(m.address) })}
+                    onPress={() => {
+                      fromRow.current = m.address
+                      wave.mutate(m.address)
+                    }}
                     primary={state.kind === 'incoming'}
                   />
                 )
@@ -297,7 +317,12 @@ export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onS
               {crew.failed ? 'Could not add the crew. Try again.' : '3 demo people join to try waves'}
             </TsText>
           </View>
-          <RowAction disabled={crew.busy} label={crew.busy ? 'Adding…' : 'Add'} onPress={crew.onAdd} />
+          <RowAction
+            accessibilityLabel="Add demo crew"
+            disabled={crew.busy}
+            label={crew.busy ? 'Adding…' : 'Add'}
+            onPress={crew.onAdd}
+          />
         </View>
       ) : null}
     </View>

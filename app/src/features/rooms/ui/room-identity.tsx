@@ -26,7 +26,7 @@ export function RoomIdentity({ lines, live, name, roomId }: RoomIdentityProps) {
           {name}
         </TsText>
         {shown.map((line, i) => (
-          <View key={line} style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+          <View key={i} style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
             {i === 0 && live !== undefined ? (
               <View style={{ backgroundColor: live ? TS.up : TS.text3, borderRadius: 4, height: 8, width: 8 }} />
             ) : null}

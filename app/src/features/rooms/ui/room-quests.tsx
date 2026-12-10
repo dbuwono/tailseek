@@ -105,7 +105,7 @@ export function RoomQuests({
                 key={l.address}
                 style={{
                   alignItems: 'center',
-                  backgroundColor: l.address === me ? TS.surface : undefined,
+                  backgroundColor: l.address === me ? TS.iceSoft : undefined,
                   borderBottomColor: TS.line,
                   borderBottomWidth: i === leaders.length - 1 ? 0 : 1,
                   flexDirection: 'row',
@@ -114,7 +114,7 @@ export function RoomQuests({
                   paddingHorizontal: TS_GUTTER,
                 }}
               >
-                <TsText className="font-inter-semibold text-ts-text-2" style={{ minWidth: 16 }}>{`${i + 1}`}</TsText>
+                <TsText className="font-inter-semibold text-ts-text-2" style={{ minWidth: 20 }}>{`${i + 1}`}</TsText>
                 <TsAvatar address={l.address} demo={l.demo} size={36} />
                 <View style={{ alignItems: 'center', flex: 1, flexDirection: 'row', gap: 4 }}>
                   <TsText numberOfLines={1} style={{ flexShrink: 1 }} variant="rowTitle">
