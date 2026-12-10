@@ -23,15 +23,34 @@ const shuffled = <T>(list: readonly T[]) =>
 const randomAddress = (): string => getAddressDecoder().decode(crypto.getRandomValues(new Uint8Array(32)))
 
 /**
+ * Seats each crew member that the live room does not hold, with its fixed metrics. The seed (`rooms/seed.ts`) seats
+ * its rooms with it too.
+ */
+export function seatCrew(
+  { live, metrics }: Pick<Deps, 'live' | 'metrics'>,
+  room: Pick<RoomRow, 'id' | 'lat' | 'lng' | 'radius_m'>,
+  crew: ProfileRow[],
+) {
+  // ponytail: no member keeps a position (only pins carry one), and a demo never pins, so no random spot is drawn.
+  const place = { center: { lat: room.lat, lng: room.lng }, radiusM: room.radius_m }
+  for (const row of crew) {
+    if (live.view(room.id, row.id, '').inRoom) continue
+    live.join(room.id, place, row, null)
+    metrics.start(row.address, (wallet) => live.setMetrics(row.id, wallet))
+  }
+}
+
+/**
  * `POST /rooms/:id/demo-crew` (spec: demo crew), only with `DEMO_CREW=1`: three fresh demo profiles (preset Open, not
  * verified, fixed holdings from `metrics/demo.ts`) join the open room of the caller, once per room. Only the host, in
- * the room, may call it, so an attendee cannot hide a real event. The room becomes a demo room, so the public list
- * and top tokens leave it out. About 8 s later one of them waves at the caller, if the feature is still on, it sees
+ * the room, may call it, so an attendee cannot hide a real event. The room becomes a demo room, which the public list
+ * and top tokens leave out unless the feature is on. About 8 s later one of them waves at the caller, if the feature is still on, it sees
  * the caller (no Ghost, no block) and the pair has no wave yet. The members have no socket, so they never pin, and
  * the sweep keeps them until the room closes. After a restart the live room has lost them: the next call seats the
  * same crew again. Waves back and handshakes are in `social/routes.ts`.
  */
-export function demoRoutes({ db, env, now, live, metrics, hub, later }: Deps) {
+export function demoRoutes(deps: Deps) {
+  const { db, env, now, live, hub, later } = deps
   const app = new Hono<AuthEnv>()
 
   const crewOf = (roomId: string) =>
@@ -41,17 +60,6 @@ export function demoRoutes({ db, env, now, live, metrics, hub, later }: Deps) {
          where v.room_id = ? and p.demo = 1 order by p.rowid`,
       )
       .all(roomId) as ProfileRow[]
-
-  /** Seats each crew member that the live room does not hold, with its fixed metrics. */
-  function seat(room: RoomRow, crew: ProfileRow[]) {
-    // ponytail: no member keeps a position (only pins carry one), and a demo never pins, so no random spot is drawn.
-    const place = { center: { lat: room.lat, lng: room.lng }, radiusM: room.radius_m }
-    for (const row of crew) {
-      if (live.view(room.id, row.id, '').inRoom) continue
-      live.join(room.id, place, row, null)
-      metrics.start(row.address, (wallet) => live.setMetrics(row.id, wallet))
-    }
-  }
 
   function waveFirst(roomId: string, callerId: string, crew: ProfileRow[]) {
     if (!env.demoCrew) return
@@ -86,7 +94,7 @@ export function demoRoutes({ db, env, now, live, metrics, hub, later }: Deps) {
       return fail(c, 404, 'not_found', 'No open room of yours with this ID.')
     if (room.demo === 1) {
       const crew = crewOf(room.id)
-      seat(room, crew)
+      seatCrew(deps, room, crew)
       return c.json({ members: crew.map((row) => row.address) } satisfies DemoCrewResponse)
     }
 
@@ -108,7 +116,7 @@ export function demoRoutes({ db, env, now, live, metrics, hub, later }: Deps) {
           return row
         })
     })()
-    seat(room, crew)
+    seatCrew(deps, room, crew)
     later(
       guarded('demo wave', () => waveFirst(room.id, me.id, crew)),
       FIRST_WAVE_MS,

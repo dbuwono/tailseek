@@ -169,7 +169,7 @@ test('trending: dedupes pools, drops stables, keeps the top 5 in order, counts t
   })
 })
 
-test('a demo room counts neither in top tokens nor in the heldAtEvents of trending', async () => {
+test('with the demo crew off, a demo room counts neither in top tokens nor in the heldAtEvents of trending', async () => {
   const t = setup(pricing(['a', 'b']).coingecko)
   t.snap(bag(['a', 3]))
   t.snap(bag(['a', 3], ['b', 3]), { demo: true })

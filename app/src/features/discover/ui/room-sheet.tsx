@@ -8,6 +8,7 @@ import { TsBlip } from '@/features/ui/ui/ts-blip'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
 import { TsSheet } from '@/features/ui/ui/ts-sheet'
+import { TsTag } from '@/features/ui/ui/ts-tag'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { tapLight } from '@/features/ui/util/haptics'
 
@@ -29,7 +30,7 @@ type Props = {
 }
 
 /**
- * The preview of one room on the map: its poster, the name, a live line, then the actions as standard buttons: the
+ * The preview of one room on the map: its poster, the name, a live line (with "DEMO" on a seeded room), then the actions as standard buttons: the
  * primary one alone at full width, or beside Watch at equal widths. It slides up and
  * closes by the X, a swipe down, or a tap on the map.
  */
@@ -56,6 +57,7 @@ export function RoomSheet({ distanceM, inside, onAllowLocation, onClose, onJoin,
         <TsText className="text-ts-text-2" numberOfLines={1} style={{ flexShrink: 1, lineHeight: 20 }}>
           {['Live', `${room.memberCount} here`, where].filter(Boolean).join(' · ')}
         </TsText>
+        {room.demo ? <TsTag label="DEMO" tone="outline" /> : null}
       </View>
       {member ? (
         <TsButton

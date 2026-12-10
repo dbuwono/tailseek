@@ -11,6 +11,7 @@ import { TsRow } from '@/features/ui/ui/ts-row'
 import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
+import { TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 const MAX_TOP = 5
 
@@ -58,12 +59,13 @@ function TokenRow({ events, last, line, quote, rank, symbol }: TokenRowProps) {
 
 /**
  * The token lists under the rooms on Explore: CoinGecko's trending Solana tokens, then the tokens held at the most
- * events, ranked. A list shows nothing while it loads, on an error, or with no tokens, so it never holds the rooms
+ * events, ranked, with a note when demo rooms count. A list shows nothing while it loads, on an error, or with no tokens, so it never holds the rooms
  * back. "Data by CoinGecko" shows once, under whatever is listed.
  */
 export function ExploreTokens() {
   const trending = useTrending().data?.tokens ?? []
-  const top = useTopTokens().data?.tokens.slice(0, MAX_TOP) ?? []
+  const topTokens = useTopTokens().data
+  const top = topTokens?.tokens.slice(0, MAX_TOP) ?? []
   if (trending.length + top.length === 0) return null
   return (
     <View>
@@ -79,6 +81,11 @@ export function ExploreTokens() {
         />
       ))}
       {top.length > 0 ? <TsSectionHeader title="Top at events" /> : null}
+      {top.length > 0 && topTokens?.demo ? (
+        <TsText style={{ paddingBottom: 8, paddingHorizontal: TS_GUTTER }} variant="meta">
+          Includes demo data
+        </TsText>
+      ) : null}
       {top.map((t, i) => (
         <TokenRow
           events={t.events}

@@ -1,3 +1,6 @@
+import { isAddress } from '@solana/kit'
+import type { LatLng } from '@tailseek/sdk'
+
 export type Env = {
   coingeckoApiKey: string
   publicBaseUrl: string
@@ -7,6 +10,10 @@ export type Env = {
   dbPath: string
   port: number
   demoCrew: boolean
+  /** The point the demo rooms are seeded around, only with `DEMO_CREW=1`. */
+  demoSeed: LatLng | null
+  /** The address of the profile that the seed connects to demo people. */
+  demoSeedFor: string | null
 }
 
 /** The SIWS domain and URI come from this URL, so a value without http or https stops the server at startup. */
@@ -18,13 +25,31 @@ function baseUrl(value: string): string {
 }
 
 /**
+ * The seed point: `<lat>,<lng>` in range, and an address in `DEMO_SEED_FOR` if set. A bad value only warns and turns
+ * the seed off, because a demo must never stop the server.
+ */
+function seedPoint(value: string, forAddress: string | undefined): LatLng | null {
+  const [lat, lng, ...rest] = value.split(',').map((part) => (part.trim() === '' ? NaN : Number(part)))
+  if (rest.length > 0 || !(Math.abs(lat!) <= 90) || !(Math.abs(lng!) <= 180)) {
+    console.warn('DEMO_SEED must be <lat>,<lng>, such as -6.2,106.8166. The demo seed is off.')
+    return null
+  }
+  if (forAddress && !isAddress(forAddress)) {
+    console.warn('DEMO_SEED_FOR must be a wallet address. The demo seed is off.')
+    return null
+  }
+  return { lat: lat!, lng: lng! }
+}
+
+/**
  * Reads the environment once at startup. An empty value counts as unset. Only the CoinGecko key has no default, because no metric works without it.
- * The RPC defaults are the public Solana endpoints; the host sets better ones.
+ * The RPC defaults are the public Solana endpoints; the host sets better ones. `DEMO_SEED` counts only with `DEMO_CREW=1`, and a bad one only warns.
  */
 export function loadEnv(source: Record<string, string | undefined> = process.env): Env {
   const coingeckoApiKey = source.COINGECKO_API_KEY
   if (!coingeckoApiKey) throw new Error('COINGECKO_API_KEY is missing. Put it in backend/.env.')
   const port = Number(source.PORT || 8787)
+  const demoCrew = source.DEMO_CREW === '1'
   return {
     coingeckoApiKey,
     publicBaseUrl: baseUrl(source.PUBLIC_BASE_URL || `http://localhost:${port}`),
@@ -33,6 +58,8 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     devnetTipMint: source.DEVNET_TIP_MINT || null,
     dbPath: source.DB_PATH || './data/tailseek.db',
     port,
-    demoCrew: source.DEMO_CREW === '1',
+    demoCrew,
+    demoSeed: demoCrew && source.DEMO_SEED ? seedPoint(source.DEMO_SEED, source.DEMO_SEED_FOR) : null,
+    demoSeedFor: source.DEMO_SEED_FOR || null,
   }
 }
