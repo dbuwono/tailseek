@@ -1,6 +1,6 @@
 /**
  * C0 and C1 control characters except the tab, the line feed and the carriage return; the bidi embeddings, overrides
- * and isolates, which can make text show in another order; and a lone surrogate, which SQLite stores as other text.
+ * and isolates, which can make text show in another order; and a lone surrogate, which a database stores as other text.
  */
 const FORBIDDEN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\p{Cs}]/u
 /** One character that shows: not a space, not a format character, not a blank filler such as U+2800 or U+3164. */

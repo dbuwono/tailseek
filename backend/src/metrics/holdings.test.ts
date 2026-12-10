@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { createApp } from '../app'
 import { createSession } from '../auth/sessions'
+import { testDb } from '../test-db'
 import { makeDeps } from '../test-deps'
 import { createCoinGecko } from './coingecko'
 import { pickerHoldings } from './holdings'
@@ -40,7 +41,7 @@ test('picker: a $0 airdrop, dust under $1 and a token without a symbol are left 
 })
 
 /** An app whose CoinGecko client answers with `reply` and records every request. */
-function setup(reply: () => Response) {
+async function setup(reply: () => Response) {
   const requests: Request[] = []
   const coingecko = createCoinGecko({
     apiKey: 'test-key',
@@ -51,8 +52,8 @@ function setup(reply: () => Response) {
   })
   const state = { clock: 0 }
   const deps = makeDeps({ now: () => state.clock, coingecko })
-  deps.db.run("insert into profiles (id, address, created_at) values ('p1', ?, 'now')", [OWNER])
-  const token = createSession(deps.db, 'p1', 0)
+  await deps.db`insert into profiles (id, address, created_at) values ('p1', ${OWNER}, 'now')`
+  const token = await createSession(deps.db, 'p1', 0)
   const app = createApp(deps)
   const get = (auth = true) =>
     app.request('/me/holdings', { headers: auth ? { authorization: `Bearer ${token}` } : {} })
@@ -72,7 +73,7 @@ const balancesReply = () =>
   })
 
 test('GET /me/holdings answers from one balances call, with no amount and no USD value', async () => {
-  const { requests, get } = setup(balancesReply)
+  const { requests, get } = await setup(balancesReply)
   const response = await get()
   expect(response.status).toBe(200)
   const body = await response.json()
@@ -90,7 +91,7 @@ test('GET /me/holdings answers from one balances call, with no amount and no USD
 })
 
 test('GET /me/holdings needs a session', async () => {
-  const { requests, get } = setup(balancesReply)
+  const { requests, get } = await setup(balancesReply)
   expect((await get(false)).status).toBe(401)
   expect(requests).toHaveLength(0)
 })
@@ -101,14 +102,15 @@ test('a CoinGecko error or an unknown body shape gives 502 upstream_error', asyn
     () => Response.json({ data: { attributes: {} } }),
     () => new Response('not json'),
   ]) {
-    const response = await setup(reply).get()
+    await testDb.db.unsafe('delete from sessions; delete from profiles; delete from token_cache')
+    const response = await (await setup(reply)).get()
     expect(response.status).toBe(502)
     expect((await response.json()).error).toBe('upstream_error')
   }
 })
 
 test('GET /me/holdings answers from the cache for 2 minutes, with one CoinGecko call for requests at once', async () => {
-  const { state, requests, get } = setup(balancesReply)
+  const { state, requests, get } = await setup(balancesReply)
   const [first, second] = await Promise.all([get(), get()])
   expect([first.status, second.status]).toEqual([200, 200])
   expect(requests).toHaveLength(1)
@@ -122,7 +124,7 @@ test('GET /me/holdings answers from the cache for 2 minutes, with one CoinGecko 
 
 test('a failed CoinGecko call is not cached', async () => {
   let fail = true
-  const { requests, get } = setup(() => (fail ? new Response('busy', { status: 429 }) : balancesReply()))
+  const { requests, get } = await setup(() => (fail ? new Response('busy', { status: 429 }) : balancesReply()))
   expect((await get()).status).toBe(502)
   fail = false
   expect((await get()).status).toBe(200)

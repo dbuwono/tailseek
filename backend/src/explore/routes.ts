@@ -90,39 +90,33 @@ function roomsPage(rooms: Held[], after?: [string, string]) {
  * `GET /explore/top-tokens` (spec 4.3, no session): the Shared Bag tokens of public rooms recorded in the last 7 days.
  * A demo room counts only with `DEMO_CREW=1`, and then `demo` says one did. One cached answer for everyone.
  */
-export function exploreRoutes({ db, env, now, metrics }: Deps) {
+export function exploreRoutes({ db, write, env, now, metrics }: Deps) {
   const app = new Hono()
   let cached: { until: number; body: TopTokensResponse } | undefined
 
   /**
-   * The snapshots of the public rooms recorded from `since` to before `until`, in scan order, with the Shared Bag of
-   * each. A room has one snapshot, so each room is in once. A demo room is in only with `DEMO_CREW=1`. Ceiling: it
-   * reads every snapshot of the window; add an index on `recorded_at` if the table grows large.
+   * The snapshots of the public rooms recorded from `since` to before `until`, in the order the rooms were made, with
+   * the Shared Bag of each. A room has one snapshot, so each room is in once. A demo room is in only with
+   * `DEMO_CREW=1`. Ceiling: it reads every snapshot of the window, one row per room, through the index on
+   * `recorded_at`.
    */
-  function bagRooms(since: string, until = '9999') {
-    const rows = db
-      .query(
-        `select r.id, r.name, r.demo, s.recorded_at, s.data from room_snapshots s join rooms r on r.id = s.room_id
-         where r.is_public = 1 and r.demo <= ? and s.recorded_at >= ? and s.recorded_at < ?`,
-      )
-      .all(env.demoCrew ? 1 : 0, since, until) as {
-      id: string
-      name: string
-      demo: number
-      recorded_at: string
-      data: string
-    }[]
+  async function bagRooms(since: string, until = 'infinity') {
+    const rows = await db<{ id: string; name: string; demo: boolean; recorded_at: Date; data: Aggregates }[]>`
+      select r.id, r.name, r.demo, s.recorded_at, s.data from room_snapshots s join rooms r on r.id = s.room_id
+      where r.is_public and (not r.demo or ${env.demoCrew}::boolean)
+        and s.recorded_at >= ${since}::timestamptz and s.recorded_at < ${until}::timestamptz
+      order by r.created_at, r.id`
     return rows.map((row) => ({
       id: row.id,
       name: row.name,
-      demo: row.demo === 1,
-      recordedAt: row.recorded_at,
-      sharedBag: (JSON.parse(row.data) as Aggregates).sharedBag,
+      demo: row.demo,
+      recordedAt: iso(row.recorded_at),
+      sharedBag: row.data.sharedBag,
     }))
   }
 
   /** The Shared Bag tokens of `rooms`, with the rooms and holders of each, and whether a demo room counted. */
-  function bagTotals(rooms: ReturnType<typeof bagRooms>) {
+  function bagTotals(rooms: Awaited<ReturnType<typeof bagRooms>>) {
     const totals = new Map<string, Total>()
     let demo = false
     for (const room of rooms)
@@ -137,7 +131,7 @@ export function exploreRoutes({ db, env, now, metrics }: Deps) {
   }
 
   /** The top `limit` Shared Bag tokens of `rooms` by events, holders, then symbol: top tokens and the IRL Index. */
-  function ranked(rooms: ReturnType<typeof bagRooms>, limit: number) {
+  function ranked(rooms: Awaited<ReturnType<typeof bagRooms>>, limit: number) {
     const { totals, demo } = bagTotals(rooms)
     return { top: [...totals.values()].sort(byRank).slice(0, limit), demo }
   }
@@ -145,7 +139,7 @@ export function exploreRoutes({ db, env, now, metrics }: Deps) {
   app.get('/explore/top-tokens', async (c) => {
     if (cached && now() < cached.until) return c.json(cached.body)
     const since = iso(now() - WINDOW_MS)
-    const { top, demo } = ranked(bagRooms(since), MAX_TOKENS)
+    const { top, demo } = ranked(await bagRooms(since), MAX_TOKENS)
     const quotes = await metrics.quotes(top)
     const tokens: TopToken[] = top.map((row) => ({ ...row, quote: quotes.find((q) => q.token === row.token) ?? null }))
     const body: TopTokensResponse = { tokens, since, ...(demo && { demo: true as const }) }
@@ -161,7 +155,7 @@ export function exploreRoutes({ db, env, now, metrics }: Deps) {
     const mints = [...new Set(await metrics.trendingTokens())]
       .filter((m) => !STABLE_MINTS.has(m))
       .slice(0, MAX_TRENDING)
-    const held = bagTotals(bagRooms(iso(now() - WINDOW_MS))).totals
+    const held = bagTotals(await bagRooms(iso(now() - WINDOW_MS))).totals
     const quotes = await metrics.quotes(mints.map((token) => ({ token, symbol: held.get(token)?.symbol ?? '' })))
     const body: TrendingResponse = {
       tokens: quotes.map((q) => ({ ...q, heldAtEvents: held.get(q.token)?.events ?? 0 })),
@@ -187,11 +181,11 @@ export function exploreRoutes({ db, env, now, metrics }: Deps) {
    * for every mint, so a detail or a page costs a lookup and not a scan. The symbol is the one of the first room in
    * scan order, as in top tokens.
    */
-  function heldByToken() {
+  async function heldByToken() {
     if (scan && now() < scan.until) return scan
     const since = iso(now() - WINDOW_MS)
     const byToken = new Map<string, { symbol: string; rooms: Held[] }>()
-    for (const { sharedBag, ...room } of bagRooms(since))
+    for (const { sharedBag, ...room } of await bagRooms(since))
       for (const { token, symbol, holders } of sharedBag) {
         const held = byToken.get(token) ?? { symbol, rooms: [] }
         held.rooms.push({ ...room, holders })
@@ -210,7 +204,7 @@ export function exploreRoutes({ db, env, now, metrics }: Deps) {
   app.get('/explore/tokens/:mint', async (c) => {
     const mint = c.req.param('mint')
     if (!isAddress(mint)) return fail(c, 400, 'bad_request', 'mint must be a Solana address.')
-    const { since, byToken } = heldByToken()
+    const { since, byToken } = await heldByToken()
     const { symbol, rooms: held } = byToken.get(mint) ?? { symbol: '', rooms: [] }
     const known =
       held.length > 0 ||
@@ -239,13 +233,13 @@ export function exploreRoutes({ db, env, now, metrics }: Deps) {
    * `GET /explore/tokens/:mint/rooms?cursor=` (no session): see `TokenRoomsResponse`. A lookup into the same cached
    * scan as the detail, with no quote and no cache row of its own.
    */
-  app.get('/explore/tokens/:mint/rooms', (c) => {
+  app.get('/explore/tokens/:mint/rooms', async (c) => {
     const mint = c.req.param('mint')
     if (!isAddress(mint)) return fail(c, 400, 'bad_request', 'mint must be a Solana address.')
     const raw = c.req.query('cursor')
     const after = raw ? decodeCursor(raw) : undefined
     if (after === null) return fail(c, 400, 'bad_request', 'cursor is not valid.')
-    const { page, nextCursor } = roomsPage(heldByToken().byToken.get(mint)?.rooms ?? [], after)
+    const { page, nextCursor } = roomsPage((await heldByToken()).byToken.get(mint)?.rooms ?? [], after)
     return c.json<TokenRoomsResponse>({
       rooms: page.map(eventRoom),
       nextCursor,
@@ -260,26 +254,25 @@ export function exploreRoutes({ db, env, now, metrics }: Deps) {
    * kept in `index_weeks` from then on, so a restart or a room whose snapshot moved since cannot change it. The key
    * carries the demo switch, which changes what counts. A row that exists is never written again.
    */
-  function lastWeekRanks(start: number) {
+  async function lastWeekRanks(start: number) {
     const prevWeek = indexWeek(start - 1)
     const key = `${prevWeek.year}-W${prevWeek.number}${env.demoCrew ? ':demo' : ''}`
-    const read = () =>
-      db.query('select tokens, demo from index_weeks where week = ?').get(key) as {
-        tokens: string
-        demo: number
-      } | null
-    let row = read()
+    const read = async () =>
+      (await db<{ tokens: string; demo: boolean }[]>`select tokens, demo from index_weeks where week = ${key}`)[0]
+    let row = await read()
     if (!row) {
-      const prev = bagRooms(iso(prevWeek.start), iso(start))
-      db.run('insert into index_weeks (week, tokens, demo) values (?, ?, ?) on conflict (week) do nothing', [
-        key,
-        JSON.stringify(ranked(prev, INDEX_TOKENS).top.map((total) => total.token)),
-        prev.some((room) => room.demo) ? 1 : 0,
-      ])
-      row = read()!
+      const prev = await bagRooms(iso(prevWeek.start), iso(start))
+      const tokens = JSON.stringify(ranked(prev, INDEX_TOKENS).top.map((total) => total.token))
+      const demo = prev.some((room) => room.demo)
+      await write(
+        (tx) => tx`
+          insert into index_weeks (week, tokens, demo) values (${key}, ${tokens}, ${demo})
+          on conflict (week) do nothing`,
+      )
+      row = (await read())!
     }
     const tokens = JSON.parse(row.tokens) as string[]
-    return { ranks: new Map(tokens.map((token, i) => [token, i + 1])), demo: row.demo === 1 }
+    return { ranks: new Map(tokens.map((token, i) => [token, i + 1])), demo: row.demo }
   }
 
   /**
@@ -289,16 +282,16 @@ export function exploreRoutes({ db, env, now, metrics }: Deps) {
   app.get('/explore/index', async (c) => {
     if (index && now() < index.until) return c.json(index.body)
     const week = indexWeek(now())
-    const lastWeek = lastWeekRanks(week.start)
-    const rooms = bagRooms(iso(week.start), iso(week.end))
+    const lastWeek = await lastWeekRanks(week.start)
+    const rooms = await bagRooms(iso(week.start), iso(week.end))
     // ponytail: snapshots keep aggregates only, so `people` counts the profiles that joined the rooms (room_visits)
     // and were not a Ghost at their last join or privacy change
-    const { joined } = db
-      .query(
-        `select count(distinct profile_id) as joined from room_visits
-         where last_preset != 'ghost' and room_id in (select value from json_each(?))`,
-      )
-      .get(JSON.stringify(rooms.map((room) => room.id))) as { joined: number }
+    const [{ joined }] = await db<{ joined: number }[]>`
+      select count(distinct profile_id)::int as joined from room_visits
+      where last_preset <> 'ghost' and room_id = any(${db.array(
+        rooms.map((room) => room.id),
+        'text',
+      )})`
     const people = joined >= MIN_PEOPLE ? joined : null
     const { top } = ranked(rooms, INDEX_TOKENS)
     const quotes = await metrics.quotes(top)

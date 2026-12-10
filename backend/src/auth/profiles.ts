@@ -1,8 +1,8 @@
-import type { Database } from 'bun:sqlite'
 import { isAddress } from '@solana/kit'
 import { PRESET_TOGGLES, PRIVACY_FIELDS, type Preset, type PrivacyUpdate, type Profile } from '@tailseek/sdk'
 
 import type { Identity } from '../chain'
+import type { Tx } from '../db'
 import { iso } from '../http'
 
 export type ProfileRow = {
@@ -11,10 +11,11 @@ export type ProfileRow = {
   sgt_mint: string | null
   skr_name: string | null
   preset: Preset
-  toggles: string
-  auto_approve: number
-  hidden_tokens: string
-  demo: number
+  toggles: Partial<Profile['toggles']>
+  auto_approve: boolean
+  hidden_tokens: string[]
+  demo: boolean
+  created_at: Date
 }
 
 const MAX_HIDDEN_TOKENS = 200
@@ -33,44 +34,42 @@ export function toProfile(row: ProfileRow): Profile {
     skrName: row.skr_name,
     verified: row.sgt_mint !== null,
     preset: row.preset,
-    toggles: { ...PRESET_TOGGLES[row.preset], ...JSON.parse(row.toggles) },
-    autoApprove: row.auto_approve === 1,
-    hiddenTokens: JSON.parse(row.hidden_tokens),
+    toggles: { ...PRESET_TOGGLES[row.preset], ...row.toggles },
+    autoApprove: row.auto_approve,
+    hiddenTokens: row.hidden_tokens,
   }
 }
 
 /**
  * Finds or creates the profile of a wallet and stores what the chain says about it, in one transaction. A field the
  * chain could not read (undefined) keeps its stored value. One Genesis Token mint verifies one profile: the mint is
- * first taken from any other profile, so the unique column never fails. `displaced` names those profiles.
+ * first taken from any other profile, so the unique column never fails. `displaced` names those profiles. With
+ * `create` false a missing profile stays missing and the result is null: a deleted account stays deleted.
  */
-export function signInProfile(
-  db: Database,
+export async function signInProfile(
+  tx: Tx,
   owner: string,
   identity: Identity,
   now: number,
-): { profile: ProfileRow; displaced: string[] } {
-  return db.transaction(() => {
-    db.run('insert into profiles (id, address, created_at) values (?, ?, ?) on conflict (address) do nothing', [
-      crypto.randomUUID(),
-      owner,
-      iso(now),
-    ])
-    const displaced = identity.sgtMint
-      ? (
-          db
-            .query('update profiles set sgt_mint = null where sgt_mint = ? and address != ? returning id')
-            .all(identity.sgtMint, owner) as { id: string }[]
-        ).map((row) => row.id)
-      : []
-    if (identity.sgtMint !== undefined) {
-      db.run('update profiles set sgt_mint = ? where address = ?', [identity.sgtMint, owner])
-    }
-    if (identity.skrName !== undefined) {
-      db.run('update profiles set skr_name = ? where address = ?', [identity.skrName, owner])
-    }
-    return { profile: db.query('select * from profiles where address = ?').get(owner) as ProfileRow, displaced }
-  })()
+  create = true,
+): Promise<{ profile: ProfileRow; displaced: string[] } | null> {
+  if (create)
+    await tx`insert into profiles (id, address, created_at) values (${crypto.randomUUID()}, ${owner}, ${iso(now)})
+             on conflict (address) do nothing`
+  const [found] = await tx<{ id: string }[]>`select id from profiles where address = ${owner}`
+  if (!found) return null
+  const displaced = identity.sgtMint
+    ? (
+        await tx<{ id: string }[]>`
+          update profiles set sgt_mint = null where sgt_mint = ${identity.sgtMint} and address <> ${owner} returning id`
+      ).map((row) => row.id)
+    : []
+  if (identity.sgtMint !== undefined)
+    await tx`update profiles set sgt_mint = ${identity.sgtMint} where address = ${owner}`
+  if (identity.skrName !== undefined)
+    await tx`update profiles set skr_name = ${identity.skrName} where address = ${owner}`
+  const [profile] = await tx<ProfileRow[]>`select * from profiles where address = ${owner}`
+  return { profile: profile!, displaced }
 }
 
 /** Checks a privacy body at the trust boundary. Returns null for any unknown preset, switch or token. */
@@ -87,14 +86,11 @@ export function parsePrivacyUpdate(body: Record<string, unknown> | null): Privac
   return { preset, toggles: sent, autoApprove, hiddenTokens: [...new Set(hiddenTokens)] }
 }
 
-export function updatePrivacy(db: Database, id: string, update: PrivacyUpdate): ProfileRow | null {
-  return db
-    .query('update profiles set preset = ?, toggles = ?, auto_approve = ?, hidden_tokens = ? where id = ? returning *')
-    .get(
-      update.preset,
-      JSON.stringify(update.toggles),
-      update.autoApprove ? 1 : 0,
-      JSON.stringify(update.hiddenTokens),
-      id,
-    ) as ProfileRow | null
+/** Stores a checked privacy update. Null when the profile is gone. */
+export async function updatePrivacy(tx: Tx, id: string, update: PrivacyUpdate): Promise<ProfileRow | null> {
+  const [row] = await tx<ProfileRow[]>`
+    update profiles set preset = ${update.preset}, toggles = ${update.toggles}, auto_approve = ${update.autoApprove},
+      hidden_tokens = ${update.hiddenTokens}
+    where id = ${id} returning *`
+  return row ?? null
 }

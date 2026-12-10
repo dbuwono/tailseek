@@ -1,7 +1,8 @@
-import type { Database } from 'bun:sqlite'
 import type { MetricsStatus, PickerHolding, TokenMetrics, TokenQuote } from '@tailseek/sdk'
 
+import type { Sql, Tx, Write } from '../db'
 import { iso } from '../http'
+import type { Tasks } from '../tasks'
 import { createCache } from './cache'
 import { demoMetrics } from './demo'
 import {
@@ -49,7 +50,7 @@ export type WalletMetrics = { holdings: TokenMetrics[]; dna: DnaInput[]; valueUs
 export type Metrics = ReturnType<typeof createMetrics>
 type Scan = { trades: Trade[]; transfers: Transfer[]; truncated: boolean }
 type Built = { status: 'ready' | 'partial'; metrics: WalletMetrics }
-type Row = { status: 'ready' | 'partial'; data: string; fetched_at: string }
+type Row = { status: 'ready' | 'partial'; data: WalletMetrics; fetched_at: Date }
 
 const EMPTY: WalletMetrics = { holdings: [], dna: [], valueUsd: 0, unrealizedPnlUsd: 0 }
 
@@ -69,18 +70,23 @@ function logFailure(error: unknown) {
  * waits 1 minute. Without the scan, `holdDays` is null and the tiers use the reduced set. Rows older than a day are
  * deleted. A demo profile has fixed metrics and is never read from CoinGecko. The token list of ready metrics is checked
  * every 2 minutes (`recheck`): a token bought or sold makes them stale, so the expensive scan runs only on a change.
- * `later` runs the one retry after a partial build; tests pass their own.
+ * `later` runs the one retry after a partial build, through `tasks` unless a test passes its own. A build stores
+ * through `write`.
  */
 export function createMetrics({
   db,
+  write,
   coingecko,
   now,
-  later = (run, ms) => void setTimeout(run, ms).unref(),
+  tasks,
+  later = (run, ms) => tasks.later('metrics retry', ms, run),
 }: {
-  db: Database
+  db: Sql
+  write: Write
   coingecko: CoinGecko
   now: () => number
-  later?: (run: () => void, ms: number) => void
+  tasks: Tasks
+  later?: (run: () => Promise<void>, ms: number) => void
 }) {
   const cache = createCache(db, now)
   const picker = createHoldingsReader({ cache, coingecko })
@@ -94,16 +100,15 @@ export function createMetrics({
   let builds = 0
   const waiting = (address: string) => (retryAt.get(address) ?? 0) > now()
 
-  function stored(address: string) {
-    const row = db
-      .query('select status, data, fetched_at from wallet_metrics_cache where address = ?')
-      .get(address) as Row | null
+  async function stored(q: Sql, address: string) {
+    const [row] = await q<Row[]>`
+      select status, data, fetched_at from wallet_metrics_cache where address = ${address}`
     if (!row) return null
     const ttl = row.status === 'ready' ? READY_TTL_MS : PARTIAL_TTL_MS
-    const fetched = Date.parse(row.fetched_at)
+    const fetched = row.fetched_at.getTime()
     return {
       status: row.status,
-      metrics: JSON.parse(row.data) as WalletMetrics,
+      metrics: row.data,
       fresh: fetched + ttl > now(),
       listChecked: Math.max(fetched, checkedAt.get(address) ?? 0),
     }
@@ -209,22 +214,25 @@ export function createMetrics({
   }
 
   /**
-   * Stores a build, only while a profile has the wallet: a build or a retry that ends after the account was deleted
-   * stores nothing. A partial build after ready metrics of the last day keeps them, and returns them.
+   * Stores a build in one write, only while a profile has the wallet: a build or a retry that ends after the account
+   * was deleted stores nothing, because the delete of the account takes the same lock. A partial build after ready
+   * metrics of the last day keeps them, and returns them.
    */
-  function store(address: string, { status, metrics }: Built) {
-    db.run('delete from wallet_metrics_cache where fetched_at <= ?', [iso(now() - KEEP_MS)])
+  async function store(address: string, { status, metrics }: Built): Promise<WalletMetrics> {
     if (status === 'ready') retryAt.delete(address)
     else retryAt.set(address, now() + PARTIAL_TTL_MS)
-    const previous = stored(address)
-    if (status === 'partial' && previous?.status === 'ready') return previous.metrics
-    db.run(
-      `insert into wallet_metrics_cache (address, status, data, fetched_at)
-       select ?, ?, ?, ? where exists (select 1 from profiles where address = ?)
-       on conflict (address) do update set status = excluded.status, data = excluded.data, fetched_at = excluded.fetched_at`,
-      [address, status, JSON.stringify(metrics), iso(now()), address],
-    )
-    return metrics
+    return write(async (tx) => {
+      await tx`delete from wallet_metrics_cache where fetched_at <= ${iso(now() - KEEP_MS)}`
+      const previous = await stored(tx, address)
+      if (status === 'partial' && previous?.status === 'ready') return previous.metrics
+      await tx`
+        insert into wallet_metrics_cache (address, status, data, fetched_at)
+        select ${address}::text, ${status}::text, ${metrics}::json, ${iso(now())}::timestamptz
+        where exists (select 1 from profiles where address = ${address})
+        on conflict (address) do update
+          set status = excluded.status, data = excluded.data, fetched_at = excluded.fetched_at`
+      return metrics
+    })
   }
 
   /**
@@ -234,51 +242,47 @@ export function createMetrics({
    * gives the new result.
    */
   function load(address: string, restart = false): Promise<WalletMetrics> {
-    const demo = demoMetrics(db, address)
-    if (demo) return Promise.resolve(demo)
-    const row = stored(address)
-    if (!restart) {
-      if (row?.fresh) return Promise.resolve(row.metrics)
-      if (row && waiting(address)) return Promise.resolve(row.metrics)
-      const joined = inflight.get(address)
-      if (joined) return joined
-    }
+    const joined = restart ? undefined : inflight.get(address)
+    if (joined) return joined
     const number = ++builds
     latest.set(address, number)
-    const running: Promise<WalletMetrics> = build(address)
-      .catch((error: unknown): Built => {
+    const running: Promise<WalletMetrics> = (async () => {
+      const demo = await demoMetrics(db, address)
+      if (demo) return demo
+      if (!restart) {
+        const row = await stored(db, address)
+        if (row?.fresh) return row.metrics
+        if (row && waiting(address)) return row.metrics
+      }
+      const built = await build(address).catch((error: unknown): Built => {
         logFailure(error)
         return { status: 'partial', metrics: EMPTY }
       })
-      .then((built) =>
-        latest.get(address) === number
-          ? store(address, built)
-          : (inflight.get(address) ?? stored(address)?.metrics ?? built.metrics),
-      )
-      .finally(() => {
-        if (inflight.get(address) === running) inflight.delete(address)
-        if (latest.get(address) === number) latest.delete(address)
-      })
+      if (latest.get(address) === number) return store(address, built)
+      return inflight.get(address) ?? (await stored(db, address))?.metrics ?? built.metrics
+    })().finally(() => {
+      if (inflight.get(address) === running) inflight.delete(address)
+      if (latest.get(address) === number) latest.delete(address)
+    })
     inflight.set(address, running)
     return running
   }
 
   /** Makes the stored metrics stale and keeps them: they stay shown, and a failed build keeps ready ones. */
-  function markStale(address: string) {
-    db.run('update wallet_metrics_cache set fetched_at = min(fetched_at, ?) where address = ?', [
-      iso(now() - READY_TTL_MS),
-      address,
-    ])
+  async function markStale(tx: Tx, address: string) {
+    await tx`
+      update wallet_metrics_cache set fetched_at = least(fetched_at, ${iso(now() - READY_TTL_MS)}::timestamptz)
+      where address = ${address}`
   }
 
   /**
    * The last stored metrics. The status is `pending` when there are none, or when they are too old; `partial` while a
    * retry wait is on, so a poll of My card does not start a build that the wait stops.
    */
-  function read(address: string): { status: MetricsStatus; metrics: WalletMetrics | null } {
-    const demo = demoMetrics(db, address)
+  async function read(address: string): Promise<{ status: MetricsStatus; metrics: WalletMetrics | null }> {
+    const demo = await demoMetrics(db, address)
     if (demo) return { status: 'ready', metrics: demo }
-    const row = stored(address)
+    const row = await stored(db, address)
     const status = row?.fresh ? row.status : row && waiting(address) ? 'partial' : 'pending'
     return { status, metrics: row?.metrics ?? null }
   }
@@ -291,19 +295,21 @@ export function createMetrics({
    * The metrics stay shown meanwhile. A failed read changes nothing until the next check.
    */
   async function recheck(address: string) {
-    const row = stored(address)
+    const row = await stored(db, address)
     if (!row?.fresh || row.status !== 'ready' || row.listChecked + LIST_TTL_MS > now() || inflight.has(address)) return
     checkedAt.set(address, now())
     const list = await picker(address).catch(() => null)
     const held = new Set(row.metrics.holdings.map((holding) => holding.token))
     if (!list?.some((item) => !item.isStable && !held.has(item.token))) return
     const at = now()
-    const allowed = db
-      .query(
-        'update profiles set list_rebuilt_at = ? where address = ? and (list_rebuilt_at is null or list_rebuilt_at <= ?) returning id',
-      )
-      .get(iso(at), address, iso(at - LIST_REBUILD_MS))
-    if (allowed) markStale(address)
+    await write(async (tx) => {
+      const allowed = await tx`
+        update profiles set list_rebuilt_at = ${iso(at)}::timestamptz
+        where address = ${address}
+          and (list_rebuilt_at is null or list_rebuilt_at <= ${iso(at - LIST_REBUILD_MS)}::timestamptz)
+        returning id`
+      if (allowed.length > 0) await markStale(tx, address)
+    })
   }
 
   return {
@@ -314,63 +320,69 @@ export function createMetrics({
      * Makes the cached metrics of one wallet stale (they stay shown until a new build replaces them) and deletes its
      * picker list, so the next reads go to CoinGecko. The per-token caches (charts, info, quotes) are shared and stay.
      */
-    expire(address: string) {
-      markStale(address)
-      db.run('delete from token_cache where key = ?', [holdingsKey(address)])
+    async expire(address: string) {
+      await write(async (tx) => {
+        await markStale(tx, address)
+        await tx`delete from token_cache where key = ${holdingsKey(address)}`
+      })
       retryAt.delete(address)
     },
     /**
      * Gives `onMetrics` the stored metrics at once when they are old, then loads in the background and gives it the
      * result. After a partial build it loads once more 1 minute later, with one such retry per wallet at a time, only
-     * while a profile still has the wallet. A failure is logged without the wallet address. `restart` passes to the
-     * first load.
+     * while a profile still has the wallet. A failure is logged without the wallet address. The first load starts at
+     * once, so a read right after joins it; `restart` passes to it. The rest runs through `tasks`, so the caller does
+     * not wait.
      */
     start(address: string, onMetrics: (metrics: WalletMetrics) => void = () => {}, restart = false) {
-      const { status, metrics } = read(address)
-      if (metrics && status === 'pending') onMetrics(metrics)
-      const run = (retry: boolean, fresh = false) =>
-        load(address, fresh)
-          .then((result) => {
-            onMetrics(result)
-            if (!retry || !retryAt.has(address) || retrying.has(address)) return
-            retrying.add(address)
-            later(() => {
-              retrying.delete(address)
-              if (db.query('select 1 from profiles where address = ?').get(address)) run(false)
-            }, PARTIAL_TTL_MS)
-          })
-          .catch(logFailure)
-      void run(true, restart)
+      const run = async (retry: boolean, loading = load(address)) => {
+        const result = await loading
+        onMetrics(result)
+        if (!retry || !retryAt.has(address) || retrying.has(address)) return
+        retrying.add(address)
+        later(async () => {
+          retrying.delete(address)
+          const found = await db`select 1 from profiles where address = ${address}`
+          if (found.length > 0) await run(false).catch(logFailure)
+        }, PARTIAL_TTL_MS)
+      }
+      const first = load(address, restart)
+      first.catch(() => {})
+      tasks.run('metrics', async () => {
+        const { status, metrics } = await read(address)
+        if (metrics && status === 'pending') onMetrics(metrics)
+        await run(true, first).catch(logFailure)
+      })
     },
     /** The picker list, with `holdDays` from the last stored scan. */
-    holdings(address: string): Promise<PickerHolding[]> {
-      const days = new Map(read(address).metrics?.holdings.map((holding) => [holding.token, holding.holdDays]))
+    async holdings(address: string): Promise<PickerHolding[]> {
+      const days = new Map((await read(address)).metrics?.holdings.map((holding) => [holding.token, holding.holdDays]))
       return picker(address, days)
     },
     /**
      * The quote of each token, cached 5 minutes per token. The tokens that miss the cache go to CoinGecko in one batch
-     * (`cache` calls `load` at once, so the batch is read after a microtask). A failed call is not cached and gives
-     * null fields: it never throws. `symbol` is the fallback for a token that CoinGecko does not name.
+     * (`cache.many`). A failed call is not cached and gives null fields: it never throws. `symbol` is the fallback for
+     * a token that CoinGecko does not name.
      */
     async quotes(tokens: { token: string; symbol: string }[]): Promise<TokenQuote[]> {
-      const missing: string[] = []
-      let batch: Promise<Map<string, Quote>> | undefined
       const rows = [...new Map(tokens.map((row) => [row.token, row])).values()]
-      return Promise.all(
-        rows.map(({ token, symbol }) =>
-          cache(`quote:${token}`, QUOTE_TTL_MS, async () => {
-            missing.push(token)
-            batch ??= Promise.resolve().then(() => coingecko.quotes(missing))
-            return { token, ...(await batch).get(token)! }
-          }).then(
-            ({ token, symbol: named, ...rest }): TokenQuote => ({ token, symbol: named || symbol, ...rest }),
-            (error: unknown): TokenQuote => {
-              logFailure(error)
-              return { token, symbol, imageUrl: null, priceUsd: null, change24hPct: null }
-            },
-          ),
-        ),
+      const results = await cache.many<TokenQuote>(
+        rows.map(({ token }) => `quote:${token}`),
+        QUOTE_TTL_MS,
+        async (keys) => {
+          const asked = keys.map((key) => key.slice('quote:'.length))
+          const found = await coingecko.quotes(asked)
+          return new Map(asked.map((token) => [`quote:${token}`, { token, ...found.get(token)! }]))
+        },
       )
+      const rejected = results.find((result) => result.status === 'rejected')
+      if (rejected) logFailure(rejected.reason)
+      return rows.map(({ token, symbol }, i): TokenQuote => {
+        const result = results[i]!
+        if (result.status === 'rejected') return { token, symbol, imageUrl: null, priceUsd: null, change24hPct: null }
+        const { token: _, symbol: named, ...rest } = result.value
+        return { token, symbol: named || symbol, ...rest }
+      })
     },
     /** The base token addresses of the trending Solana pools. It throws on a CoinGecko failure; the route catches. */
     trendingTokens: () => coingecko.trendingPools(),

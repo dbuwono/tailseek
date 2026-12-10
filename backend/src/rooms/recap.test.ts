@@ -64,80 +64,59 @@ function setup(coingecko?: ReturnType<typeof pricing>['coingecko']) {
       headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'x-forwarded-for': '2.2.2.2' },
     })
   const view = async (roomId: string, token: string) => (await get(roomId, token)).json() as Promise<RecapResponse>
-  const user = (
+  const user = async (
     patch: { skrName?: string; verified?: boolean; preset?: string; toggles?: object; hidden?: string[] } = {},
   ) => {
     const id = crypto.randomUUID()
     const address = wallet()
-    deps.db.run(
-      'insert into profiles (id, address, sgt_mint, skr_name, preset, toggles, hidden_tokens, created_at) values (?, ?, ?, ?, ?, ?, ?, ?)',
-      [
-        id,
-        address,
-        patch.verified ? `mint-${id}` : null,
-        patch.skrName ?? null,
-        patch.preset ?? 'social',
-        JSON.stringify(patch.toggles ?? {}),
-        JSON.stringify(patch.hidden ?? []),
-        'now',
-      ],
-    )
-    return { id, address, token: createSession(deps.db, id, START) }
+    await deps.db`
+      insert into profiles (id, address, sgt_mint, skr_name, preset, toggles, hidden_tokens, created_at)
+      values (${id}, ${address}, ${patch.verified ? `mint-${id}` : null}, ${patch.skrName ?? null},
+              ${patch.preset ?? 'social'}, ${patch.toggles ?? {}}, ${patch.hidden ?? []}, 'now')`
+    return { id, address, token: await createSession(deps.db, id, START) }
   }
-  const room = (name: string, patch: { isPublic?: boolean; closedAt?: string | null } = {}) => {
+  const room = async (name: string, patch: { isPublic?: boolean; closedAt?: string | null } = {}) => {
     const id = crypto.randomUUID()
-    deps.db.run(
-      `insert into rooms (id, host_profile_id, name, radius_m, is_public, created_at, closes_at, closed_at)
-       values (?, 'h', ?, 50, ?, 'now', 'later', ?)`,
-      [id, name, patch.isPublic === false ? 0 : 1, patch.closedAt === undefined ? at(60) : patch.closedAt],
-    )
+    await deps.db`
+      insert into rooms (id, host_profile_id, name, radius_m, is_public, created_at, closes_at, closed_at)
+      values (${id}, 'h', ${name}, 50, ${patch.isPublic !== false}, ${at(0)}, '9999-01-01T00:00:00.000Z',
+              ${patch.closedAt === undefined ? at(60) : patch.closedAt})`
     return id
   }
   const visit = (who: { id: string }, roomId: string, preset = 'social') =>
-    deps.db.run('insert into room_visits (profile_id, room_id, first_joined_at, last_preset) values (?, ?, ?, ?)', [
-      who.id,
-      roomId,
-      at(0),
-      preset,
-    ])
+    deps.db`insert into room_visits (profile_id, room_id, first_joined_at, last_preset)
+            values (${who.id}, ${roomId}, ${at(0)}, ${preset})`
   const shake = (a: { id: string }, b: { id: string }, roomId: string, minutes: number, status = 'complete') => {
     const id = crypto.randomUUID()
-    deps.db.run(
-      `insert into handshakes (id, wave_id, room_id, profile_a, profile_b, salt, memo, signature_a, signature_b, status, created_at)
-       values (?, ?, ?, ?, ?, 's', 'm', ?, ?, ?, ?)`,
-      [id, id, roomId, a.id, b.id, `sig-a-${id}`, `sig-b-${id}`, status, at(minutes)],
-    )
+    return deps.db`
+      insert into handshakes (id, wave_id, room_id, profile_a, profile_b, salt, memo, signature_a, signature_b, status, created_at)
+      values (${id}, ${id}, ${roomId}, ${a.id}, ${b.id}, 's', 'm', ${`sig-a-${id}`}, ${`sig-b-${id}`}, ${status}, ${at(minutes)})`
   }
   const metrics = (who: { address: string }, holdings: TokenMetrics[]) =>
-    deps.db.run(
-      "insert or replace into wallet_metrics_cache (address, status, data, fetched_at) values (?, 'ready', ?, ?)",
-      [
-        who.address,
-        JSON.stringify({
-          holdings,
-          dna: holdings.map((h) => ({ token: h.token, categories: ['meme'], weight: h.portfolioPct })),
-          valueUsd: 0,
-          unrealizedPnlUsd: 0,
-        }),
-        at(0),
-      ],
-    )
+    deps.db`
+      insert into wallet_metrics_cache (address, status, data, fetched_at)
+      values (${who.address}, 'ready',
+              ${{
+                holdings,
+                dna: holdings.map((h) => ({ token: h.token, categories: ['meme'], weight: h.portfolioPct })),
+                valueUsd: 0,
+                unrealizedPnlUsd: 0,
+              }},
+              ${at(0)})
+      on conflict (address) do update
+        set status = excluded.status, data = excluded.data, fetched_at = excluded.fetched_at`
   const callerHolds = (who: { address: string }, tokens: string[]) =>
-    deps.db.run("insert into token_cache (key, data, expires_at) values (?, ?, '2099-01-01T00:00:00.000Z')", [
-      `holdings:${who.address}`,
-      JSON.stringify(tokens.map((token) => ({ token, symbol: token.toUpperCase(), holdDays: null, isStable: false }))),
-    ])
+    deps.db`
+      insert into token_cache (key, data, expires_at)
+      values (${`holdings:${who.address}`},
+              ${tokens.map((token) => ({ token, symbol: token.toUpperCase(), holdDays: null, isStable: false }))},
+              '2099-01-01T00:00:00.000Z')`
   const block = (blocker: { id: string }, target: { address: string }) =>
-    deps.db.run("insert into blocks (blocker_profile_id, blocked_address, created_at) values (?, ?, 'now')", [
-      blocker.id,
-      target.address,
-    ])
+    deps.db`insert into blocks (blocker_profile_id, blocked_address, created_at)
+            values (${blocker.id}, ${target.address}, 'now')`
   const snapshot = (roomId: string, data: object) =>
-    deps.db.run('insert into room_snapshots (room_id, recorded_at, data) values (?, ?, ?)', [
-      roomId,
-      at(30),
-      JSON.stringify({ memberCount: 3, ghostCount: 0, fearGreed: null, ...data }),
-    ])
+    deps.db`insert into room_snapshots (room_id, recorded_at, data)
+            values (${roomId}, ${at(30)}, ${{ memberCount: 3, ghostCount: 0, fearGreed: null, ...data }})`
   return { snapshot, deps, get, view, user, room, visit, shake, metrics, callerHolds, block }
 }
 
@@ -151,23 +130,23 @@ const bag = [
 test('a closed room gives the snapshot numbers, the first 3 tokens with quotes, the handshakes and the people met', async () => {
   const { coingecko } = pricing()
   const t = setup(coingecko)
-  const me = t.user()
-  const bob = t.user({ skrName: 'bob.skr', verified: true })
-  const eve = t.user()
-  const r = t.room('Pitch', { isPublic: false })
-  t.deps.db.run("update rooms set description = 'Demo day' where id = ?", [r])
-  for (const p of [me, bob, eve]) t.visit(p, r)
-  t.shake(me, bob, r, 5)
-  t.shake(bob, eve, r, 6)
-  t.shake(me, eve, r, 7, 'waiting')
-  t.snapshot(r, { sharedBag: bag, roomPnlPct: 4.5, pulsePct: -1.2 })
+  const me = await t.user()
+  const bob = await t.user({ skrName: 'bob.skr', verified: true })
+  const eve = await t.user()
+  const r = await t.room('Pitch', { isPublic: false })
+  await t.deps.write((tx) => tx`update rooms set description = 'Demo day' where id = ${r}`)
+  for (const p of [me, bob, eve]) await t.visit(p, r)
+  await t.shake(me, bob, r, 5)
+  await t.shake(bob, eve, r, 6)
+  await t.shake(me, eve, r, 7, 'waiting')
+  await t.snapshot(r, { sharedBag: bag, roomPnlPct: 4.5, pulsePct: -1.2 })
   const res = await t.view(r, me.token)
   expect(res.room).toEqual({
     id: r,
     name: 'Pitch',
     description: 'Demo day',
     isPublic: false,
-    createdAt: 'now',
+    createdAt: at(0),
     closedAt: at(60),
   })
   expect(res.peakMembers).toBe(3)
@@ -191,9 +170,9 @@ test('a closed room gives the snapshot numbers, the first 3 tokens with quotes, 
 
 test('an open room answers too, and a room with no snapshot gives empty numbers', async () => {
   const t = setup()
-  const me = t.user()
-  const r = t.room('Live', { closedAt: null })
-  t.visit(me, r)
+  const me = await t.user()
+  const r = await t.room('Live', { closedAt: null })
+  await t.visit(me, r)
   const res = await t.view(r, me.token)
   expect(res.room.closedAt).toBeNull()
   expect(res).toMatchObject({
@@ -209,8 +188,8 @@ test('an open room answers too, and a room with no snapshot gives empty numbers'
 
 test('a caller who never joined, or an unknown room, gets 404', async () => {
   const t = setup()
-  const me = t.user()
-  const r = t.room('Pitch')
+  const me = await t.user()
+  const r = await t.room('Pitch')
   expect((await t.get(r, me.token)).status).toBe(404)
   expect((await t.get('nope', me.token)).status).toBe(404)
   expect((await t.get(r)).status).toBe(401)
@@ -218,25 +197,25 @@ test('a caller who never joined, or an unknown room, gets 404', async () => {
 
 test('a Ghost is not the top handshaker, and a block hides a person from the caller', async () => {
   const t = setup()
-  const me = t.user()
-  const ghost = t.user()
-  const bob = t.user()
-  const blocked = t.user()
-  const r = t.room('Pitch')
-  t.visit(me, r)
-  t.visit(ghost, r, 'ghost')
-  t.visit(bob, r)
-  t.visit(blocked, r)
-  for (const m of [5, 6, 7]) t.shake(ghost, bob, r, m)
-  t.shake(bob, blocked, r, 8)
-  t.shake(me, blocked, r, 9)
-  t.shake(me, bob, r, 10)
+  const me = await t.user()
+  const ghost = await t.user()
+  const bob = await t.user()
+  const blocked = await t.user()
+  const r = await t.room('Pitch')
+  await t.visit(me, r)
+  await t.visit(ghost, r, 'ghost')
+  await t.visit(bob, r)
+  await t.visit(blocked, r)
+  for (const m of [5, 6, 7]) await t.shake(ghost, bob, r, m)
+  await t.shake(bob, blocked, r, 8)
+  await t.shake(me, blocked, r, 9)
+  await t.shake(me, bob, r, 10)
   expect((await t.view(r, me.token)).topHandshaker).toMatchObject({ address: bob.address })
-  t.block(me, blocked)
+  await t.block(me, blocked)
   const res = await t.view(r, me.token)
   expect(res.you.met.map((p) => p.address)).toEqual([bob.address])
   expect(res.you.handshakes).toBe(1)
-  t.block(me, bob)
+  await t.block(me, bob)
   const none = await t.view(r, me.token)
   expect(none.topHandshaker).toMatchObject({ address: me.address })
   expect(none.you).toEqual({ handshakes: 0, met: [] })
@@ -244,30 +223,30 @@ test('a Ghost is not the top handshaker, and a block hides a person from the cal
 
 test('the top handshaker shows a name only when Open then and now, with the switch on and a verified viewer', async () => {
   const t = setup()
-  const me = t.user({ verified: true })
-  const bob = t.user({ preset: 'open', skrName: 'bob.skr' })
-  const r = t.room('Pitch')
-  for (const p of [me, bob]) t.visit(p, r, p === bob ? 'open' : 'social')
+  const me = await t.user({ verified: true })
+  const bob = await t.user({ preset: 'open', skrName: 'bob.skr' })
+  const r = await t.room('Pitch')
+  for (const p of [me, bob]) await t.visit(p, r, p === bob ? 'open' : 'social')
   // bob shakes two others, not the viewer: outside your network the room rule names him
-  const carol = t.user()
-  const dave = t.user()
-  for (const p of [carol, dave]) t.visit(p, r)
-  t.shake(carol, bob, r, 4)
-  t.shake(dave, bob, r, 5)
+  const carol = await t.user()
+  const dave = await t.user()
+  for (const p of [carol, dave]) await t.visit(p, r)
+  await t.shake(carol, bob, r, 4)
+  await t.shake(dave, bob, r, 5)
   expect((await t.view(r, me.token)).topHandshaker).toEqual({
     address: bob.address,
     skrName: 'bob.skr',
     handshakes: 2,
     demo: false,
   })
-  t.deps.db.run('update profiles set toggles = \'{"skrName":false}\' where id = ?', [bob.id])
+  await t.deps.db`update profiles set toggles = ${{ skrName: false }} where id = ${bob.id}`
   expect((await t.view(r, me.token)).topHandshaker?.skrName).toBeNull()
-  t.deps.db.run("update profiles set toggles = '{}' where id = ?", [bob.id])
-  const unverified = t.user()
-  t.visit(unverified, r)
+  await t.deps.db`update profiles set toggles = '{}' where id = ${bob.id}`
+  const unverified = await t.user()
+  await t.visit(unverified, r)
   expect((await t.view(r, unverified.token)).topHandshaker?.skrName).toBeNull()
   // was Open in the room, now Social with no explicit toggle saved
-  t.deps.db.run("update profiles set preset = 'social' where id = ?", [bob.id])
+  await t.deps.db`update profiles set preset = 'social' where id = ${bob.id}`
   expect((await t.view(r, me.token)).topHandshaker).toEqual({
     address: bob.address,
     skrName: null,
@@ -278,29 +257,29 @@ test('the top handshaker shows a name only when Open then and now, with the swit
 
 test('a member who is a Ghost now is skipped, even when the visit says Social', async () => {
   const t = setup()
-  const me = t.user()
-  const bob = t.user()
-  const ghost = t.user()
-  const r = t.room('Pitch')
-  for (const p of [me, bob, ghost]) t.visit(p, r)
-  t.shake(ghost, bob, r, 5)
-  t.shake(ghost, me, r, 6)
-  const carol = t.user()
-  t.visit(carol, r)
-  t.shake(carol, bob, r, 7)
-  t.deps.db.run("update profiles set preset = 'ghost' where id = ?", [ghost.id])
+  const me = await t.user()
+  const bob = await t.user()
+  const ghost = await t.user()
+  const r = await t.room('Pitch')
+  for (const p of [me, bob, ghost]) await t.visit(p, r)
+  await t.shake(ghost, bob, r, 5)
+  await t.shake(ghost, me, r, 6)
+  const carol = await t.user()
+  await t.visit(carol, r)
+  await t.shake(carol, bob, r, 7)
+  await t.deps.db`update profiles set preset = 'ghost' where id = ${ghost.id}`
   expect((await t.view(r, me.token)).topHandshaker).toMatchObject({ address: bob.address, handshakes: 2 })
 })
 
 test('a top handshaker in your network is named as in you.met, even where a room would hide the name', async () => {
   const t = setup()
-  const me = t.user()
-  const rina = t.user({ preset: 'social', skrName: 'rina.skr' })
-  const budi = t.user()
-  const r = t.room('Pitch')
-  for (const p of [me, rina, budi]) t.visit(p, r)
-  t.shake(rina, budi, r, 4)
-  t.shake(me, rina, r, 5)
+  const me = await t.user()
+  const rina = await t.user({ preset: 'social', skrName: 'rina.skr' })
+  const budi = await t.user()
+  const r = await t.room('Pitch')
+  for (const p of [me, rina, budi]) await t.visit(p, r)
+  await t.shake(rina, budi, r, 4)
+  await t.shake(me, rina, r, 5)
   const res = await t.view(r, me.token)
   expect(res.topHandshaker).toEqual({ address: rina.address, skrName: 'rina.skr', handshakes: 2, demo: false })
   expect(res.you.met.map((p) => p.skrName)).toEqual(['rina.skr'])

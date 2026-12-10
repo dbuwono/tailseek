@@ -7,12 +7,11 @@ COPY packages/sdk/package.json packages/sdk/
 COPY backend/package.json backend/
 RUN npm ci --omit=dev --workspace backend --ignore-scripts
 
-FROM oven/bun:1-slim
+FROM oven/bun:1.3.3-slim
 WORKDIR /repo
 COPY --from=deps /repo/node_modules node_modules
 COPY packages/sdk packages/sdk
 COPY backend backend
-ENV DB_PATH=/data/tailseek.db PORT=8787
-VOLUME /data
+ENV PORT=8787
 EXPOSE 8787
 CMD ["bun", "backend/src/index.ts"]

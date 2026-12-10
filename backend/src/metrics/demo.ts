@@ -1,6 +1,6 @@
-import type { Database } from 'bun:sqlite'
 import type { TokenMetrics, Tier } from '@tailseek/sdk'
 
+import type { Sql } from '../db'
 import type { WalletMetrics } from './engine'
 
 const JUP = {
@@ -98,9 +98,7 @@ export const DEMO_WALLETS: Record<string, WalletMetrics> = {
 export const DEMO_NAMES = Object.keys(DEMO_WALLETS)
 
 /** The fixed metrics of a demo profile, or null for any other address. */
-export function demoMetrics(db: Database, address: string): WalletMetrics | null {
-  const row = db.query('select skr_name from profiles where address = ? and demo = 1').get(address) as {
-    skr_name: string
-  } | null
+export async function demoMetrics(q: Sql, address: string): Promise<WalletMetrics | null> {
+  const [row] = await q<{ skr_name: string }[]>`select skr_name from profiles where address = ${address} and demo`
   return (row && DEMO_WALLETS[row.skr_name]) ?? null
 }

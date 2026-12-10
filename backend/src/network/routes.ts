@@ -1,21 +1,25 @@
-import type { Database } from 'bun:sqlite'
 import type { NetworkHandshake, NetworkPerson, NetworkResponse } from '@tailseek/sdk'
 import { Hono } from 'hono'
 
 import type { Deps } from '../app'
 import { requireSession, type AuthEnv } from '../auth/sessions'
-import { addressOfProfile, isBlocked } from '../social/lookup'
+import type { Sql } from '../db'
+import { iso } from '../http'
 
 const MAX_PEOPLE = 500
 
 type Row = {
   room_id: string
   room_name: string
-  created_at: string
+  created_at: Date
   profile_a: string | null
-  profile_b: string | null
   signature_a: string | null
   signature_b: string | null
+  other_id: string
+  address: string
+  skr_name: string | null
+  sgt_mint: string | null
+  demo: boolean
 }
 
 /** A `demo:<handshake id>` marker (a demo side, or a seeded handshake) is no transaction, so no explorer link. */
@@ -24,59 +28,58 @@ const onChain = (signature: string | null) => (signature?.startsWith('demo:') ? 
 /**
  * The network of `me` (spec 4.3, rule 3.2): the people with at least one complete handshake with `me`, minus a block
  * in either direction and minus a deleted profile, newest `metAt` first. With `only`, just that person. `at` is the
- * time the handshake was made, because the row keeps no later time. Ceiling: it reads every complete handshake of `me`.
+ * time the handshake was made, because the row keeps no later time. One query: the other side's profile and the block
+ * check come with each handshake row, and a deleted other side (set null) drops out in the join. The rows run newest
+ * first, so the last row of a person is its first handshake: `metAt`. Ceiling: it reads every complete handshake of
+ * `me`.
  */
-export function networkOf(db: Database, me: string, only: string | null = null): NetworkPerson[] {
-  const rows = db
-    .query(
-      `select h.room_id, r.name as room_name, h.created_at, h.profile_a, h.profile_b, h.signature_a, h.signature_b
-       from handshakes h join rooms r on r.id = h.room_id
-       where h.status = 'complete' and (h.profile_a = ?1 or h.profile_b = ?1)
-         and (?2 is null or h.profile_a = ?2 or h.profile_b = ?2)
-       order by h.created_at desc, h.id`,
-    )
-    .all(me, only) as Row[]
-  const people = new Map<string, NetworkPerson | null>()
+export async function networkOf(q: Sql, me: string, only: string | null = null): Promise<NetworkPerson[]> {
+  const rows = await q<Row[]>`
+    select h.room_id, r.name as room_name, h.created_at, h.profile_a, h.signature_a, h.signature_b,
+           o.id as other_id, o.address, o.skr_name, o.sgt_mint, o.demo
+    from handshakes h
+    join rooms r on r.id = h.room_id
+    join profiles o on o.id = case when h.profile_a = ${me} then h.profile_b else h.profile_a end
+    join profiles m on m.id = ${me}
+    where h.status = 'complete' and (h.profile_a = ${me} or h.profile_b = ${me})
+      and (${only}::text is null or o.id = ${only})
+      and not exists (
+        select 1 from blocks k
+        where (k.blocker_profile_id = m.id and k.blocked_address = o.address)
+           or (k.blocker_profile_id = o.id and k.blocked_address = m.address))
+    order by h.created_at desc, h.id`
+  const people = new Map<string, NetworkPerson>()
   for (const row of rows) {
     const mine = row.profile_a === me
-    const other = mine ? row.profile_b : row.profile_a
-    if (other === null) continue
-    let person = people.get(other)
-    if (person === undefined) {
-      const found = isBlocked(db, me, other)
-        ? null
-        : (db.query('select skr_name, sgt_mint, demo from profiles where id = ?').get(other) as {
-            skr_name: string | null
-            sgt_mint: string | null
-            demo: number
-          } | null)
-      person = found && {
-        address: addressOfProfile(db, other),
-        skrName: found.skr_name,
-        verified: found.sgt_mint !== null,
-        demo: found.demo === 1,
-        metAt: row.created_at,
+    const at = iso(row.created_at)
+    let person = people.get(row.other_id)
+    if (!person) {
+      person = {
+        address: row.address,
+        skrName: row.skr_name,
+        verified: row.sgt_mint !== null,
+        demo: row.demo,
+        metAt: at,
         handshakes: [],
       }
-      people.set(other, person)
+      people.set(row.other_id, person)
     }
-    person?.handshakes.push({
+    person.handshakes.push({
       roomId: row.room_id,
       roomName: row.room_name,
-      at: row.created_at,
+      at,
       signature: onChain(mine ? row.signature_a : row.signature_b),
     } satisfies NetworkHandshake)
-    if (person) person.metAt = row.created_at // rows run newest first, so the last one is the first handshake
+    person.metAt = at
   }
-  const list = [...people.values()].filter((person): person is NetworkPerson => person !== null)
-  return list.sort((a, b) => b.metAt.localeCompare(a.metAt) || a.address.localeCompare(b.address))
+  return [...people.values()].sort((a, b) => b.metAt.localeCompare(a.metAt) || a.address.localeCompare(b.address))
 }
 
 export function networkRoutes({ db, now }: Deps) {
   const app = new Hono<AuthEnv>()
 
-  app.get('/me/network', requireSession(db, now), (c) => {
-    const people = networkOf(db, c.var.profile.id).slice(0, MAX_PEOPLE)
+  app.get('/me/network', requireSession(db, now), async (c) => {
+    const people = (await networkOf(db, c.var.profile.id)).slice(0, MAX_PEOPLE)
     return c.json({ people } satisfies NetworkResponse)
   })
 

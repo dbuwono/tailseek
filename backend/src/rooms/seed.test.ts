@@ -1,10 +1,10 @@
-import type { Database } from 'bun:sqlite'
 import { getAddressDecoder } from '@solana/kit'
 import { distanceM } from '@tailseek/sdk'
 import { expect, spyOn, test } from 'bun:test'
 
 import { createApp } from '../app'
 import { createSession } from '../auth/sessions'
+import type { Sql } from '../db'
 import { loadEnv } from '../env'
 import { makeDeps } from '../test-deps'
 import { seedDemo, wipeDemo } from './seed'
@@ -18,49 +18,45 @@ const BONK = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'
 /** A fresh server with the demo crew on (a restart can turn it off), a clock the test moves, and a devnet that counts every memo check. */
 function setup() {
   const state = { clock: START, memoChecks: 0 }
-  /** A new process over the given database: a fresh live registry, as after a restart. */
-  const boot = (db?: Database, crew = true) => {
+  /** A new process over the same database: a fresh live registry and task list, as after a restart. */
+  const boot = (crew = true) => {
     const deps = makeDeps({
       now: () => state.clock,
-      env: loadEnv({ COINGECKO_API_KEY: 'test-key', ...(crew ? { DEMO_CREW: '1' } : {}) }),
+      env: loadEnv({
+        COINGECKO_API_KEY: 'test-key',
+        DATABASE_URL: 'postgres://unused/tailseek_test',
+        ...(crew ? { DEMO_CREW: '1' } : {}),
+      }),
       memos: async () => (state.memoChecks++, 'ok'),
-      ...(db ? { db } : {}),
     })
     return { deps, app: createApp(deps) }
   }
   let { deps, app } = boot()
   const get = async (path: string, who?: { token: string }) =>
     (await app.request(path, { headers: who ? { authorization: `Bearer ${who.token}` } : {} })).json()
-  const user = (verified = false) => {
+  const user = async (verified = false) => {
     const id = crypto.randomUUID()
     const address: string = getAddressDecoder().decode(crypto.getRandomValues(new Uint8Array(32)))
-    deps.db.run('insert into profiles (id, address, sgt_mint, preset, created_at) values (?, ?, ?, ?, ?)', [
-      id,
-      address,
-      verified ? `mint-${id}` : null,
-      'social',
-      'now',
-    ])
-    return { id, address, token: createSession(deps.db, id, state.clock) }
+    await deps.db`insert into profiles (id, address, sgt_mint, preset, created_at)
+                  values (${id}, ${address}, ${verified ? `mint-${id}` : null}, 'social', 'now')`
+    return { id, address, token: await createSession(deps.db, id, state.clock) }
   }
   /** A public room with the given host, as `POST /rooms` stores it. */
-  const room = (hostId: string) => {
+  const room = async (hostId: string) => {
     const id = crypto.randomUUID().replaceAll('-', '')
-    deps.db.run(
-      `insert into rooms (id, host_profile_id, name, lat, lng, radius_m, is_public, created_at, closes_at)
-       values (?, ?, 'Solana meetup', ?, ?, 100, 1, ?, ?)`,
-      [
-        id,
-        hostId,
-        POINT.lat,
-        POINT.lng,
-        new Date(state.clock).toISOString(),
-        new Date(state.clock + DAY).toISOString(),
-      ],
-    )
+    await deps.db`
+      insert into rooms (id, host_profile_id, name, lat, lng, radius_m, is_public, created_at, closes_at)
+      values (${id}, ${hostId}, 'Solana meetup', ${POINT.lat}, ${POINT.lng}, 100, true,
+              ${new Date(state.clock).toISOString()}, ${new Date(state.clock + DAY).toISOString()})`
     return id
   }
   const seed = (forAddress: string | null = null) => seedDemo(deps, POINT, forAddress)
+  /** The sweep as the server runs it, between two waits for the background work: the seeded metrics before, the room records after. */
+  const sweep = async () => {
+    await deps.tasks.settle()
+    await deps.live.sweep(deps.write)
+    await deps.tasks.settle()
+  }
   return {
     state,
     get deps() {
@@ -69,97 +65,113 @@ function setup() {
     get app() {
       return app
     },
-    restart: (crew = true) => ({ deps, app } = boot(deps.db, crew)),
+    restart: (crew = true) => ({ deps, app } = boot(crew)),
     get,
     user,
     room,
     seed,
+    sweep,
   }
 }
 
-const count = (db: Database, table: string) => (db.query(`select count(*) as n from ${table}`).get() as { n: number }).n
+const count = async (db: Sql, table: string) => {
+  const [row] = await db<{ n: number }[]>`select count(*)::int as n from ${db(table)}`
+  return row!.n
+}
 const COUNTED = ['profiles', 'rooms', 'room_visits', 'waves', 'handshakes', 'badges'] as const
 
-/** Every row of every table, by table, to show that a wipe leaves the real rows exactly as they were. */
-function dump(db: Database) {
-  const tables = db
-    .query("select name from sqlite_master where type = 'table' and name != 'sqlite_sequence' order by name")
-    .all() as { name: string }[]
+/**
+ * Every row of every table, by table, to show that a wipe leaves the real rows exactly as they were. Postgres has no
+ * `rowid`: the rows are ordered by their own text, which is the same for the same row.
+ */
+async function dump(db: Sql) {
+  const tables = await db<{ name: string }[]>`
+    select relname as name from pg_class
+    where relkind = 'r' and relnamespace = 'public'::regnamespace order by relname`
   return Object.fromEntries(
-    tables.map(({ name }) => [name, db.query(`select * from ${name} order by rowid`).all()] as const),
+    await Promise.all(
+      tables.map(
+        async ({ name }) =>
+          [name, Array.from(await db.unsafe(`select * from "${name}" order by "${name}"::text`))] as const,
+      ),
+    ),
   )
 }
 
-test('the seed is idempotent: a second run and a restart add no row, seat every crew again and renew the window', () => {
+test('the seed is idempotent: a second run and a restart add no row, seat every crew again and renew the window', async () => {
   const t = setup()
-  const me = t.user()
-  const ids = t.seed(me.address)
-  const counts = () => Object.fromEntries(COUNTED.map((table) => [table, count(t.deps.db, table)]))
-  const first = counts()
+  const me = await t.user()
+  const ids = await t.seed(me.address)
+  const counts = async () =>
+    Object.fromEntries(await Promise.all(COUNTED.map(async (table) => [table, await count(t.deps.db, table)] as const)))
+  const first = await counts()
   expect(first).toEqual({ profiles: 17, rooms: 4, room_visits: 19, waves: 4, handshakes: 4, badges: 4 })
-  const rooms = t.deps.db.query('select * from rooms').all() as {
-    id: string
-    name: string
-    description: string | null
-    lat: number
-    lng: number
-    is_public: number
-    demo: number
-    closes_at: string
-  }[]
+  const rooms = await t.deps.db<
+    {
+      id: string
+      name: string
+      description: string | null
+      lat: number
+      lng: number
+      is_public: boolean
+      demo: boolean
+      closes_at: Date
+    }[]
+  >`select * from rooms`
   expect(new Set(rooms.map((room) => room.name)).size).toBe(4)
   for (const room of rooms) {
-    expect(room).toMatchObject({ is_public: 1, demo: 1, closes_at: new Date(START + 7 * DAY).toISOString() })
+    expect(room).toMatchObject({ is_public: true, demo: true, closes_at: new Date(START + 7 * DAY) })
     expect(room.name).toStartWith('DEMO · ')
     expect(room.description?.length).toBeGreaterThan(20)
     expect(distanceM(POINT, room)).toBeLessThan(2_000)
     expect(t.deps.live.count(room.id)).toBe(4)
   }
-  expect(count(t.deps.db, 'profiles') - 1).toBe(
-    (t.deps.db.query('select count(*) as n from profiles where demo = 1').get() as { n: number }).n,
+  expect((await count(t.deps.db, 'profiles')) - 1).toBe(
+    (await t.deps.db<{ n: number }[]>`select count(*)::int as n from profiles where demo`)[0]!.n,
   )
 
-  expect(t.seed(me.address)).toEqual(ids)
-  expect(counts()).toEqual(first)
+  expect(await t.seed(me.address)).toEqual(ids)
+  expect(await counts()).toEqual(first)
   for (const id of ids) expect(t.deps.live.count(id)).toBe(4)
 
   t.state.clock += DAY
   t.restart()
   for (const id of ids) expect(t.deps.live.count(id)).toBe(0)
-  expect(t.seed(me.address)).toEqual(ids)
-  expect(counts()).toEqual(first)
+  expect(await t.seed(me.address)).toEqual(ids)
+  expect(await counts()).toEqual(first)
   for (const id of ids) expect(t.deps.live.count(id)).toBe(4)
-  expect(t.deps.db.query('select name, description from rooms order by id').all()).toEqual(
+  expect(await t.deps.db`select name, description from rooms order by id`).toEqual(
     rooms.toSorted((a, b) => (a.id < b.id ? -1 : 1)).map(({ name, description }) => ({ name, description })),
   )
-  const window = t.deps.db.query('select distinct closes_at from rooms').all()
-  expect(window).toEqual([{ closes_at: new Date(START + 8 * DAY).toISOString() }])
+  const window = await t.deps.db`select distinct closes_at from rooms`
+  expect(window).toEqual([{ closes_at: new Date(START + 8 * DAY) }])
 })
 
-test('without a profile for DEMO_SEED_FOR the seed makes the rooms only, and says so', () => {
+test('without a profile for DEMO_SEED_FOR the seed makes the rooms only, and says so', async () => {
   const t = setup()
   const warn = spyOn(console, 'warn').mockImplementation(() => {})
   try {
-    t.seed(getAddressDecoder().decode(new Uint8Array(32).fill(7)))
+    await t.seed(getAddressDecoder().decode(new Uint8Array(32).fill(7)))
     expect(warn).toHaveBeenCalledWith('demo seed: DEMO_SEED_FOR has no profile yet. Sign in once, then restart.')
   } finally {
     warn.mockRestore()
   }
-  expect(count(t.deps.db, 'rooms')).toBe(4)
-  expect(count(t.deps.db, 'handshakes')).toBe(0)
+  expect(await count(t.deps.db, 'rooms')).toBe(4)
+  expect(await count(t.deps.db, 'handshakes')).toBe(0)
 })
 
 test('the crew flag shows the seeded rooms and their top tokens, flagged, and leaves real rooms as they were', async () => {
   const t = setup()
-  const host = t.user(true)
-  const real = t.room(host.id)
-  const unverified = t.room(t.user().id)
-  const ids = t.seed()
-  await Bun.sleep(0)
-  t.deps.live.sweep()
+  const host = await t.user(true)
+  const real = await t.room(host.id)
+  const unverified = await t.room((await t.user()).id)
+  const ids = await t.seed()
+  await t.sweep()
   for (const id of ids) {
-    const { data } = t.deps.db.query('select data from room_snapshots where room_id = ?').get(id) as { data: string }
-    const bag = JSON.parse(data).sharedBag as { token: string; holders: number }[]
+    const [row] = await t.deps.db<
+      { data: { sharedBag: { token: string; holders: number }[] } }[]
+    >`select data from room_snapshots where room_id = ${id}`
+    const bag = row!.data.sharedBag
     expect(bag[0]).toMatchObject({ token: BONK, holders: 4 })
     expect(bag.filter((token) => token.holders >= 3).length).toBeGreaterThanOrEqual(2)
   }
@@ -198,16 +210,17 @@ test('the crew flag shows the seeded rooms and their top tokens, flagged, and le
 
 test('a seeded handshake carries demo:<id> on both sides: no explorer link, no devnet check, and its screens fill', async () => {
   const t = setup()
-  const me = t.user()
-  const ids = t.seed(me.address)
-  await Bun.sleep(0)
-  t.deps.live.sweep()
-  const rows = t.deps.db.query('select id, signature_a, signature_b, status from handshakes').all() as {
-    id: string
-    signature_a: string
-    signature_b: string
-    status: string
-  }[]
+  const me = await t.user()
+  const ids = await t.seed(me.address)
+  await t.sweep()
+  const rows = await t.deps.db<
+    {
+      id: string
+      signature_a: string
+      signature_b: string
+      status: string
+    }[]
+  >`select id, signature_a, signature_b, status from handshakes`
   for (const row of rows)
     expect(row).toEqual({
       id: row.id,
@@ -229,7 +242,7 @@ test('a seeded handshake carries demo:<id> on both sides: no explorer link, no d
   })
   expect(await confirm.json()).toEqual({ status: 'complete' })
   expect(t.state.memoChecks).toBe(0)
-  expect(t.deps.db.query('select 1 from handshakes where ? in (signature_a, signature_b)').get(SIG)).toBeNull()
+  expect(await t.deps.db`select 1 from handshakes where ${SIG} in (signature_a, signature_b)`).toHaveLength(0)
 
   const { items } = await t.get('/feed', me)
   expect(items.length).toBeGreaterThan(0)
@@ -240,104 +253,68 @@ test('a seeded handshake carries demo:<id> on both sides: no explorer link, no d
   expect((await t.get(`/profiles/${people[0].address}`, me)).inNetwork).toBe(true)
 })
 
+/**
+ * The crew room is a real host's room that `POST /rooms/:id/demo-crew` made a demo room, with a real attendee and its
+ * rows; its crew is written as the route writes it, with a handshake of the real attendee with one of them. The tasks
+ * stop after the sweep, so no room record from a waiting timer lands in the middle of the wipe.
+ */
 test('the wipe deletes every demo row and its links, and leaves every real row, a demo crew room included', async () => {
   const t = setup()
   const { db } = t.deps
-  const a = t.user(true)
-  const b = t.user()
-  const real = t.room(a.id)
+  const a = await t.user(true)
+  const b = await t.user()
+  const real = await t.room(a.id)
   const now = new Date(START).toISOString()
-  db.run("insert into room_visits values (?, ?, ?, 'social'), (?, ?, ?, 'social')", [a.id, real, now, b.id, real, now])
-  db.run("insert into waves values ('w1', ?, ?, ?, 'accepted', ?)", [real, a.id, b.id, now])
-  db.run("insert into handshakes values ('h1', 'w1', ?, ?, ?, 's', 'm', ?, null, 'waiting', ?)", [
-    real,
-    a.id,
-    b.id,
-    SIG,
-    now,
-  ])
-  db.run("insert into quest_credits values (?, ?, 'five-hands', ?, ?)", [a.id, real, b.id, now])
-  db.run("insert into badges values (?, 'first-handshake', ?)", [a.id, now])
-  db.run("insert into room_snapshots values (?, ?, '{}')", [real, now])
-  db.run('insert into blocks values (?, ?, ?)', [b.id, a.address, now])
-  db.run("insert into reports (reporter_profile_id, target_address, reason, created_at) values (?, ?, 'spam', ?)", [
-    b.id,
-    a.address,
-    now,
-  ])
+  await db`insert into room_visits values (${a.id}, ${real}, ${now}, 'social'), (${b.id}, ${real}, ${now}, 'social')`
+  await db`insert into waves values ('w1', ${real}, ${a.id}, ${b.id}, 'accepted', ${now})`
+  await db`insert into handshakes values ('h1', 'w1', ${real}, ${a.id}, ${b.id}, 's', 'm', ${SIG}, null, 'waiting', ${now})`
+  await db`insert into quest_credits values (${a.id}, ${real}, 'five-hands', ${b.id}, ${now})`
+  await db`insert into badges values (${a.id}, 'first-handshake', ${now})`
+  await db`insert into room_snapshots values (${real}, ${now}, '{}')`
+  await db`insert into blocks values (${b.id}, ${a.address}, ${now})`
+  await db`insert into reports (reporter_profile_id, target_address, reason, created_at)
+           values (${b.id}, ${a.address}, 'spam', ${now})`
   const [low, high] = [a.id, b.id].sort()
-  db.run('insert into dm_threads (id, profile_low, profile_high) values (1, ?, ?)', [low, high])
-  db.run("insert into dm_messages (thread_id, sender_id, client_id, body, created_at) values (1, ?, 'c1', 'hi', ?)", [
-    a.id,
-    now,
-  ])
-  db.run("insert into wallet_metrics_cache values (?, 'ready', '{}', ?)", [a.address, now])
-  // A real host's room that `POST /rooms/:id/demo-crew` made a demo room, with a real attendee and its rows.
-  const crewRoom = t.room(a.id)
-  db.run('update rooms set demo = 1 where id = ?', [crewRoom])
-  db.run("insert into room_visits values (?, ?, ?, 'social'), (?, ?, ?, 'open')", [
-    a.id,
-    crewRoom,
-    now,
-    b.id,
-    crewRoom,
-    now,
-  ])
-  db.run("insert into waves values ('w2', ?, ?, ?, 'accepted', ?)", [crewRoom, b.id, a.id, now])
-  db.run("insert into handshakes values ('h2', 'w2', ?, ?, ?, 's', 'm', ?, null, 'waiting', ?)", [
-    crewRoom,
-    b.id,
-    a.id,
-    '4'.repeat(87),
-    now,
-  ])
-  db.run("insert into quest_credits values (?, ?, 'five-hands', ?, ?)", [b.id, crewRoom, a.id, now])
-  db.run("insert into room_snapshots values (?, ?, '{}')", [crewRoom, now])
-  db.run(
-    "insert into reports (reporter_profile_id, target_address, room_id, reason, created_at) values (?, ?, ?, 'x', ?)",
-    [a.id, b.address, crewRoom, now],
-  )
-  const before = dump(db)
+  const [thread] = await db<{ id: number }[]>`
+    insert into dm_threads (profile_low, profile_high) values (${low}, ${high}) returning id`
+  await db`insert into dm_messages (thread_id, sender_id, client_id, body, created_at)
+           values (${thread!.id}, ${a.id}, 'c1', 'hi', ${now})`
+  await db`insert into wallet_metrics_cache values (${a.address}, 'ready', '{}', ${now})`
+  const crewRoom = await t.room(a.id)
+  await db`update rooms set demo = true where id = ${crewRoom}`
+  await db`insert into room_visits values (${a.id}, ${crewRoom}, ${now}, 'social'), (${b.id}, ${crewRoom}, ${now}, 'open')`
+  await db`insert into waves values ('w2', ${crewRoom}, ${b.id}, ${a.id}, 'accepted', ${now})`
+  await db`insert into handshakes values ('h2', 'w2', ${crewRoom}, ${b.id}, ${a.id}, 's', 'm', ${'4'.repeat(87)}, null, 'waiting', ${now})`
+  await db`insert into quest_credits values (${b.id}, ${crewRoom}, 'five-hands', ${a.id}, ${now})`
+  await db`insert into room_snapshots values (${crewRoom}, ${now}, '{}')`
+  await db`insert into reports (reporter_profile_id, target_address, room_id, reason, created_at)
+           values (${a.id}, ${b.address}, ${crewRoom}, 'x', ${now})`
+  const before = await dump(db)
 
-  // Its crew, as the route writes it, and a handshake of the real attendee with one of them.
   const crewId = crypto.randomUUID()
-  db.run(
-    "insert into profiles (id, address, skr_name, preset, demo, created_at) values (?, ?, 'kai.demo', 'open', 1, ?)",
-    [crewId, getAddressDecoder().decode(crypto.getRandomValues(new Uint8Array(32))), now],
-  )
-  db.run("insert into room_visits values (?, ?, ?, 'open')", [crewId, crewRoom, now])
-  db.run("insert into waves values ('w3', ?, ?, ?, 'accepted', ?)", [crewRoom, crewId, b.id, now])
-  db.run("insert into handshakes values ('h3', 'w3', ?, ?, ?, 's', 'm', 'demo:h3', ?, 'complete', ?)", [
-    crewRoom,
-    crewId,
-    b.id,
-    '3'.repeat(87),
-    now,
-  ])
-  db.run("insert into quest_credits values (?, ?, 'top-token', ?, ?)", [b.id, crewRoom, crewId, now])
+  await db`insert into profiles (id, address, skr_name, preset, demo, created_at)
+           values (${crewId}, ${getAddressDecoder().decode(crypto.getRandomValues(new Uint8Array(32)))}, 'kai.demo', 'open', true, ${now})`
+  await db`insert into room_visits values (${crewId}, ${crewRoom}, ${now}, 'open')`
+  await db`insert into waves values ('w3', ${crewRoom}, ${crewId}, ${b.id}, 'accepted', ${now})`
+  await db`insert into handshakes values ('h3', 'w3', ${crewRoom}, ${crewId}, ${b.id}, 's', 'm', 'demo:h3', ${'3'.repeat(87)}, 'complete', ${now})`
+  await db`insert into quest_credits values (${b.id}, ${crewRoom}, 'top-token', ${crewId}, ${now})`
 
-  const ids = t.seed(a.address)
-  await Bun.sleep(0)
-  t.deps.live.sweep()
-  const demo = db.query('select id, address from profiles where demo = 1 limit 1').get() as {
-    id: string
-    address: string
-  }
-  db.run('insert into blocks values (?, ?, ?)', [a.id, demo.address, now])
-  db.run(
-    "insert into reports (reporter_profile_id, target_address, room_id, reason, created_at) values (?, ?, ?, 'x', ?)",
-    [a.id, demo.address, ids[0], now],
-  )
-  db.run("insert into quest_credits values (?, ?, 'top-token', ?, ?)", [a.id, ids[1], demo.id, now])
-  const [dLow, dHigh] = [a.id, demo.id].sort()
-  db.run('insert into dm_threads (id, profile_low, profile_high) values (2, ?, ?)', [dLow, dHigh])
-  db.run(
-    "insert into dm_messages (thread_id, sender_id, client_id, body, created_at) values (2, ?, 'c1', 'gm', ?), (2, ?, 'demo-1', 'gm!', ?)",
-    [a.id, now, demo.id, now],
-  )
-  expect(count(db, 'room_snapshots')).toBe(6)
+  const ids = await t.seed(a.address)
+  await t.sweep()
+  t.deps.tasks.stop()
+  const [demo] = await db<{ id: string; address: string }[]>`select id, address from profiles where id = ${crewId}`
+  await db`insert into blocks values (${a.id}, ${demo!.address}, ${now})`
+  await db`insert into reports (reporter_profile_id, target_address, room_id, reason, created_at)
+           values (${a.id}, ${demo!.address}, ${ids[0]}, 'x', ${now})`
+  await db`insert into quest_credits values (${a.id}, ${ids[1]}, 'top-token', ${demo!.id}, ${now})`
+  const [dLow, dHigh] = [a.id, demo!.id].sort()
+  const [demoThread] = await db<{ id: number }[]>`
+    insert into dm_threads (profile_low, profile_high) values (${dLow}, ${dHigh}) returning id`
+  await db`insert into dm_messages (thread_id, sender_id, client_id, body, created_at)
+           values (${demoThread!.id}, ${a.id}, 'c1', 'gm', ${now}), (${demoThread!.id}, ${demo!.id}, 'demo-1', 'gm!', ${now})`
+  expect(await count(db, 'room_snapshots')).toBe(6)
 
-  const wiped = wipeDemo(db)
+  const wiped = await wipeDemo(t.deps.write)
   expect(wiped).toMatchObject({
     profiles: 17,
     rooms: 4,
@@ -352,6 +329,6 @@ test('the wipe deletes every demo row and its links, and leaves every real row, 
     dm_threads: 1,
     dm_messages: 2,
   })
-  expect(dump(db)).toEqual(before)
-  expect(wipeDemo(db)).toEqual(Object.fromEntries(Object.keys(wiped).map((table) => [table, 0])))
+  expect(await dump(db)).toEqual(before)
+  expect(await wipeDemo(t.deps.write)).toEqual(Object.fromEntries(Object.keys(wiped).map((table) => [table, 0])))
 })

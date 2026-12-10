@@ -38,16 +38,12 @@ function setup() {
     })
   const json = async (method: string, path: string, body?: unknown, token?: string) =>
     (await send(method, path, body, token)).json()
-  const user = ({ verified = false } = {}): User => {
+  const user = async ({ verified = false } = {}): Promise<User> => {
     const id = crypto.randomUUID()
     const address: string = getAddressDecoder().decode(crypto.getRandomValues(new Uint8Array(32)))
-    deps.db.run('insert into profiles (id, address, sgt_mint, created_at) values (?, ?, ?, ?)', [
-      id,
-      address,
-      verified ? `mint-${id}` : null,
-      'now',
-    ])
-    return { id, address, token: createSession(deps.db, id, state.clock) }
+    await deps.db`insert into profiles (id, address, sgt_mint, created_at)
+                  values (${id}, ${address}, ${verified ? `mint-${id}` : null}, 'now')`
+    return { id, address, token: await createSession(deps.db, id, state.clock) }
   }
   /** A room with the users in it; then each user gets its metrics, after the background scans of the join ended. */
   const room = async (people: [User, WalletMetrics, string?][]) => {
@@ -58,7 +54,7 @@ function setup() {
     await flush()
     for (const [who, metrics] of people) deps.live.setMetrics(who.id, structuredClone(metrics))
     await flush()
-    deps.live.sweep()
+    await deps.live.sweep(deps.write)
     return roomId
   }
   /** The two steps up to the memo: a wave, its accept and the handshake. Returns the handshake ID. */
@@ -111,7 +107,7 @@ function wallet(holdings: [string, Tier][] = [], categories: string[] = []): Wal
 
 test('a new room member has the four quests at 0, and the quest list needs a session and a known room', async () => {
   const t = setup()
-  const a = t.user()
+  const a = await t.user()
   const roomId = await t.room([[a, wallet()]])
 
   expect((await t.json('GET', `/rooms/${roomId}/quests`, undefined, a.token)).quests).toEqual([
@@ -135,7 +131,7 @@ test('a new room member has the four quests at 0, and the quest list needs a ses
 
 test('a handshake with a member whose card shows a Diamond tier completes "Meet a Diamond hand" and its badge, once', async () => {
   const t = setup()
-  const [a, b, c] = [t.user(), t.user(), t.user()]
+  const [a, b, c] = await Promise.all([t.user(), t.user(), t.user()])
   const roomId = await t.room([
     [a, wallet([['bonk', 'rock']])],
     [b, wallet([['wif', 'diamond']])],
@@ -157,12 +153,13 @@ test('a handshake with a member whose card shows a Diamond tier completes "Meet 
 
   expect(await t.quests(roomId, a)).toMatchObject({ 'diamond-hand': 1, 'five-hands': 2 })
   expect(t.messages(a).filter((message) => message.t === 'quest' && message.questId === 'diamond-hand')).toHaveLength(1)
-  expect(t.deps.db.query('select count(*) as n from badges where profile_id = ?').get(a.id)).toEqual({ n: 2 })
+  const [{ n }] = await t.deps.db`select count(*)::int as n from badges where profile_id = ${a.id}`
+  expect(n).toBe(2)
 })
 
 test('no quest counts a hidden tier, a member who turned Ghost, or a member who left before the handshake ended', async () => {
   const t = setup()
-  const [a, b, c, d] = [t.user(), t.user(), t.user(), t.user()]
+  const [a, b, c, d] = await Promise.all([t.user(), t.user(), t.user(), t.user()])
   const diamond = wallet([['wif', 'diamond']])
   const roomId = await t.room([
     [a, wallet()],
@@ -187,7 +184,15 @@ test('no quest counts a hidden tier, a member who turned Ghost, or a member who 
 
 test('the top-token quest counts 3 different people whose card shows the top token of the Shared Bag', async () => {
   const t = setup()
-  const [a, b, c, d, e, f, g] = [t.user(), t.user(), t.user(), t.user(), t.user(), t.user(), t.user()]
+  const [a, b, c, d, e, f, g] = await Promise.all([
+    t.user(),
+    t.user(),
+    t.user(),
+    t.user(),
+    t.user(),
+    t.user(),
+    t.user(),
+  ])
   const wif = wallet([['wif', 'rock']])
   const bonk = wallet([['bonk', 'rock']])
   expect((await t.privacy(d, 'social', { token: false })).status).toBe(200)
@@ -221,7 +226,7 @@ test('the top-token quest counts 3 different people whose card shows the top tok
 
 test('a token on the hidden list is no holder and no Diamond hand, and a Narrative DNA switch that is off gives no credit', async () => {
   const t = setup()
-  const [a, b, c, d, e] = [t.user(), t.user(), t.user(), t.user(), t.user()]
+  const [a, b, c, d, e] = await Promise.all([t.user(), t.user(), t.user(), t.user(), t.user()])
   const mint = getAddressDecoder().decode(new Uint8Array(32).fill(7))
   expect((await t.privacy(b, 'social', {}, [mint])).status).toBe(200)
   expect((await t.privacy(c, 'social', { narrativeDna: false })).status).toBe(200)
@@ -243,7 +248,7 @@ test('a token on the hidden list is no holder and no Diamond hand, and a Narrati
 
 test('the Narrative DNA quest needs a top category on both cards, and a different one', async () => {
   const t = setup()
-  const [a, b, c, d] = [t.user(), t.user(), t.user(), t.user()]
+  const [a, b, c, d] = await Promise.all([t.user(), t.user(), t.user(), t.user()])
   const roomId = await t.room([
     [a, wallet([], ['meme', 'defi'])],
     [b, wallet([], ['defi'])],
@@ -264,8 +269,8 @@ test('the Narrative DNA quest needs a top category on both cards, and a differen
 
 test('the 25th completed handshake of a life earns shake-25', async () => {
   const t = setup()
-  const a = t.user()
-  const others = Array.from({ length: 26 }, () => t.user())
+  const a = await t.user()
+  const others = await Promise.all(Array.from({ length: 26 }, () => t.user()))
   const roomId = await t.room([[a, wallet()], ...others.map((other): [User, WalletMetrics] => [other, wallet()])])
   const last = await t.start(roomId, others[24]!, a)
   await t.confirm(last, others[24]!)
@@ -281,7 +286,14 @@ test('the 25th completed handshake of a life earns shake-25', async () => {
 
 test('the leaderboard lists the Social and Open members the caller sees, and the caller, by handshakes in the room', async () => {
   const t = setup()
-  const [a, b, c, d, e, outsider] = [t.user({ verified: true }), t.user(), t.user(), t.user(), t.user(), t.user()]
+  const [a, b, c, d, e, outsider] = await Promise.all([
+    t.user({ verified: true }),
+    t.user(),
+    t.user(),
+    t.user(),
+    t.user(),
+    t.user(),
+  ])
   const roomId = await t.room([
     [a, wallet()],
     [b, wallet(), 'open'],
@@ -319,35 +331,36 @@ test('the leaderboard lists the Social and Open members the caller sees, and the
 
 test('My card earns the wallet badges once from a ready read, and keeps them when the metrics change', async () => {
   const t = setup()
-  const a = t.user()
+  const a = await t.user()
   const store = (metrics: WalletMetrics, status = 'ready') =>
-    t.deps.db.run(
-      'insert or replace into wallet_metrics_cache (address, status, data, fetched_at) values (?, ?, ?, ?)',
-      [a.address, status, JSON.stringify(metrics), new Date(t.state.clock).toISOString()],
-    )
+    t.deps.db`
+      insert into wallet_metrics_cache (address, status, data, fetched_at)
+      values (${a.address}, ${status}, ${metrics}, ${new Date(t.state.clock).toISOString()})
+      on conflict (address) do update
+        set status = excluded.status, data = excluded.data, fetched_at = excluded.fetched_at`
   const card = async () => (await t.json('GET', '/me/card', undefined, a.token)).badges
   const held = (tier: Tier, dipBuyer: boolean): WalletMetrics => ({
     ...wallet(),
     holdings: [{ ...holding('wif'), tier, dipBuyer }],
   })
-  store(held('diamond', true), 'partial')
+  await store(held('diamond', true), 'partial')
   expect(await card()).toEqual([])
   t.state.clock += 16 * 60_000
   expect(await card()).toEqual([])
   t.state.clock -= 16 * 60_000
-  store(held('paper', false))
+  await store(held('paper', false))
   expect(await card()).toEqual([])
-  store(held('paper', true))
+  await store(held('paper', true))
 
   expect(await card()).toEqual([{ id: 'dip-buyer', earnedAt: '2026-12-09T10:00:00.000Z' }])
   t.state.clock += 60_000
-  store(held('diamond', false))
+  await store(held('diamond', false))
   expect(await card()).toEqual([
     { id: 'dip-buyer', earnedAt: '2026-12-09T10:00:00.000Z' },
     { id: 'diamond-hands', earnedAt: '2026-12-09T10:01:00.000Z' },
   ])
   t.state.clock += 60_000
-  store(held('paper', false))
+  await store(held('paper', false))
 
   expect(await card()).toEqual([
     { id: 'dip-buyer', earnedAt: '2026-12-09T10:00:00.000Z' },
@@ -357,42 +370,43 @@ test('My card earns the wallet badges once from a ready read, and keeps them whe
 
 test('deleting the account deletes its quest progress and badges', async () => {
   const t = setup()
-  const [a, b] = [t.user(), t.user()]
+  const [a, b] = await Promise.all([t.user(), t.user()])
   const roomId = await t.room([
     [a, wallet()],
     [b, wallet()],
   ])
   await t.shake(roomId, a, b)
-  const count = (table: string) =>
-    (t.deps.db.query(`select count(*) as n from ${table} where profile_id = ?`).get(a.id) as { n: number }).n
-  expect([count('quest_credits'), count('badges')]).toEqual([1, 1])
+  const count = async (table: 'quest_credits' | 'badges') =>
+    (
+      await t.deps.db<{ n: number }[]>`select count(*)::int as n from ${t.deps.db(table)} where profile_id = ${a.id}`
+    )[0]!.n
+  expect([await count('quest_credits'), await count('badges')]).toEqual([1, 1])
 
   await t.send('DELETE', '/me', undefined, a.token)
 
-  expect([count('quest_credits'), count('badges')]).toEqual([0, 0])
+  expect([await count('quest_credits'), await count('badges')]).toEqual([0, 0])
 })
 
 test('a failed write while a handshake completes undoes the whole completion, and a new confirm completes it', async () => {
   const t = setup()
-  const [a, b] = [t.user(), t.user()]
+  const [a, b] = await Promise.all([t.user(), t.user()])
   const roomId = await t.room([
     [a, wallet()],
     [b, wallet([['wif', 'diamond']])],
   ])
   const handshakeId = await t.start(roomId, a, b)
   await t.confirm(handshakeId, a)
-  t.deps.db.run('alter table badges rename to badges_away')
+  await t.deps.db`alter table badges rename to badges_away`
 
   expect(
     (await t.send('POST', `/handshakes/${handshakeId}/confirm`, { txSignature: signature() }, b.token)).status,
   ).toBe(500)
-  expect(t.deps.db.query('select status, signature_b from handshakes').get()).toEqual({
-    status: 'waiting',
-    signature_b: null,
-  })
-  expect(t.deps.db.query('select count(*) as n from quest_credits').get()).toEqual({ n: 0 })
+  const [handshake] = await t.deps.db`select status, signature_b from handshakes`
+  expect(handshake).toEqual({ status: 'waiting', signature_b: null })
+  const [{ n }] = await t.deps.db`select count(*)::int as n from quest_credits`
+  expect(n).toBe(0)
   expect(t.messages(a)).toEqual([])
-  t.deps.db.run('alter table badges_away rename to badges')
+  await t.deps.db`alter table badges_away rename to badges`
 
   expect(await t.confirm(handshakeId, b)).toEqual({ status: 'complete' })
   expect(
@@ -410,7 +424,7 @@ test('a failed write while a handshake completes undoes the whole completion, an
 
 test('a handshake that completes while the room recounts still counts the top token that the room shows', async () => {
   const t = setup()
-  const [a, b, c, d, e] = [t.user(), t.user(), t.user(), t.user(), t.user()]
+  const [a, b, c, d, e] = await Promise.all([t.user(), t.user(), t.user(), t.user(), t.user()])
   const wif = wallet([['wif', 'rock']])
   const roomId = await t.room([
     [a, wallet()],
@@ -430,7 +444,7 @@ test('a handshake that completes while the room recounts still counts the top to
 
 test('an account delete keeps the progress of the other side, and its rows no longer name the deleted profile', async () => {
   const t = setup()
-  const [a, b] = [t.user(), t.user()]
+  const [a, b] = await Promise.all([t.user(), t.user()])
   const roomId = await t.room([
     [a, wallet()],
     [b, wallet()],
@@ -440,29 +454,52 @@ test('an account delete keeps the progress of the other side, and its rows no lo
   expect((await t.send('DELETE', '/me', undefined, b.token)).status).toBe(204)
 
   expect(await t.quests(roomId, a)).toMatchObject({ 'five-hands': 1 })
-  expect(t.deps.db.query('select count(*) as n from quest_credits where other_profile_id = ?').get(b.id)).toEqual({
-    n: 0,
-  })
+  const [{ n }] = await t.deps.db`select count(*)::int as n from quest_credits where other_profile_id = ${b.id}`
+  expect(n).toBe(0)
 })
 
 test('a second call for a handshake that already counted changes nothing and sends nothing', async () => {
   const t = setup()
-  const [a, b] = [t.user(), t.user()]
+  const [a, b] = await Promise.all([t.user(), t.user()])
   const roomId = await t.room([
     [a, wallet()],
     [b, wallet([['wif', 'diamond']])],
   ])
   const handshakeId = await t.shake(roomId, a, b)
-  const row = t.deps.db
-    .query('select id, room_id, profile_a, profile_b from handshakes where id = ?')
-    .get(handshakeId) as {
-    id: string
-    room_id: string
-    profile_a: string
-    profile_b: string
-  }
+  const [row] = await t.deps.db<{ id: string; room_id: string; profile_a: string; profile_b: string }[]>`
+    select id, room_id, profile_a, profile_b from handshakes where id = ${handshakeId}`
 
-  expect(createQuests(t.deps).onHandshake(row)).toEqual([])
+  expect(await t.deps.write((tx) => createQuests(t.deps).onHandshake(tx, row!))).toEqual([])
   expect(await t.quests(roomId, a)).toMatchObject({ 'diamond-hand': 1, 'five-hands': 1 })
-  expect(t.deps.db.query('select count(*) as n from quest_credits').get()).toEqual({ n: 3 })
+  const [{ n }] = await t.deps.db`select count(*)::int as n from quest_credits`
+  expect(n).toBe(3)
+})
+
+test('a wallet badge for a profile that is gone is skipped, not a foreign key error', async () => {
+  const deps = makeDeps({ now: () => START })
+  const quests = createQuests(deps)
+  const held = [{ ...holding('bonkmint'), dipBuyer: true }]
+  const badges = await quests.badges('deleted-profile', 'ready', held)
+  expect(badges).toEqual([])
+})
+
+test('a card read takes the write lock only when a wallet badge is due', async () => {
+  const deps = makeDeps({ now: () => START })
+  let writes = 0
+  const quests = createQuests({
+    ...deps,
+    write: (run) => {
+      writes++
+      return deps.write(run)
+    },
+  })
+  const [user] = await deps.db<{ id: string }[]>`
+    insert into profiles (id, address, created_at) values ('p1', 'addr-p1', ${new Date(START).toISOString()}) returning id`
+  const held = [{ ...holding('bonkmint'), dipBuyer: true }]
+  expect(await quests.badges(user!.id, 'pending', held)).toEqual([])
+  expect(writes).toBe(0)
+  expect((await quests.badges(user!.id, 'ready', held)).map((badge) => badge.id)).toEqual(['dip-buyer'])
+  expect(writes).toBe(1)
+  expect((await quests.badges(user!.id, 'ready', held)).map((badge) => badge.id)).toEqual(['dip-buyer'])
+  expect(writes).toBe(1)
 })

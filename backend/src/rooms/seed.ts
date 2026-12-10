@@ -1,10 +1,10 @@
-import type { Database } from 'bun:sqlite'
 import { getAddressDecoder } from '@solana/kit'
 import type { LatLng } from '@tailseek/sdk'
 import { createHash } from 'node:crypto'
 
 import type { Deps } from '../app'
 import type { ProfileRow } from '../auth/profiles'
+import type { Tx } from '../db'
 import { iso } from '../http'
 import { handshakeMemo } from '../social/memo'
 import { seatCrew } from './demo'
@@ -65,115 +65,113 @@ const fixed = (label: string) => createHash('sha256').update(`tailseek-demo-seed
 const fixedId = (label: string) => fixed(label).toString('hex', 0, 16)
 const ROOM_IDS = ROOMS.map((_, i) => fixedId(`room:${i}`))
 
-// ponytail: a flat projection, exact enough within 2 km away from the poles.
+/** ponytail: a flat projection, exact enough within 2 km away from the poles. */
 const offset = (p: LatLng, dxM: number, dyM: number): LatLng => ({
   lat: p.lat + dyM / METERS_PER_DEGREE,
   lng: p.lng + dxM / (METERS_PER_DEGREE * Math.cos((p.lat * Math.PI) / 180)),
 })
+
+type Seeded = { room: { id: string; lat: number; lng: number; radius_m: number }; crew: ProfileRow[] }
+
+/** The rooms and their crews, upserted, so a second boot finds the same rows and opens the rooms again. */
+async function upsertRooms(tx: Tx, point: LatLng, at: string, closesAt: string): Promise<Seeded[]> {
+  const rooms: Seeded[] = []
+  for (const [i, spec] of ROOMS.entries()) {
+    const crew: ProfileRow[] = []
+    for (const name of spec.crew) {
+      const [row] = await tx<ProfileRow[]>`
+        insert into profiles (id, address, skr_name, preset, demo, created_at)
+        values (${crypto.randomUUID()}, ${getAddressDecoder().decode(fixed(`person:${i}:${name}`))}, ${`${name}.demo`},
+                'open', true, ${at})
+        on conflict (address) do update set skr_name = excluded.skr_name returning *`
+      crew.push(row!)
+    }
+    const { lat, lng } = offset(point, spec.dxM, spec.dyM)
+    const room = { id: ROOM_IDS[i]!, lat, lng, radius_m: spec.radiusM }
+    await tx`
+      insert into rooms (id, host_profile_id, name, description, lat, lng, radius_m, is_public, created_at, closes_at, demo)
+      values (${room.id}, ${crew[0]!.id}, ${spec.name}, ${spec.description}, ${lat}, ${lng}, ${spec.radiusM}, true, ${at},
+              ${closesAt}, true)
+      on conflict (id) do update set name = excluded.name, description = excluded.description, lat = excluded.lat,
+        lng = excluded.lng, radius_m = excluded.radius_m, closes_at = excluded.closes_at, closed_at = null`
+    for (const row of crew)
+      await tx`
+        insert into room_visits (profile_id, room_id, first_joined_at, last_preset)
+        values (${row.id}, ${room.id}, ${at}, 'open') on conflict do nothing`
+    rooms.push({ room, crew })
+  }
+  return rooms
+}
+
+/**
+ * An accepted wave and a complete handshake of `me` with each of `MET`, both sides marked `demo:<handshake id>`,
+ * and a visit of their rooms for the recap. Every insert skips a row that is there, so a second boot adds nothing.
+ */
+async function meet(tx: Tx, me: ProfileRow, rooms: Seeded[], at: string) {
+  for (const [i, name] of MET) {
+    const { room, crew } = rooms[i]!
+    const demo = crew.find((row) => row.skr_name === `${name}.demo`)!
+    const waveId = fixedId(`wave:${room.id}:${demo.id}:${me.id}`)
+    const id = fixedId(`handshake:${waveId}`)
+    const salt = fixedId(`salt:${id}`)
+    await tx`
+      insert into waves (id, room_id, from_profile_id, to_profile_id, status, created_at)
+      values (${waveId}, ${room.id}, ${demo.id}, ${me.id}, 'accepted', ${at}) on conflict do nothing`
+    await tx`
+      insert into handshakes (id, wave_id, room_id, profile_a, profile_b, salt, memo, signature_a, signature_b, status,
+                              created_at)
+      values (${id}, ${waveId}, ${room.id}, ${demo.id}, ${me.id}, ${salt},
+              ${handshakeMemo(room.id, demo.address, me.address, salt)}, ${`demo:${id}`}, ${`demo:${id}`}, 'complete', ${at})
+      on conflict do nothing`
+    await tx`
+      insert into room_visits (profile_id, room_id, first_joined_at, last_preset)
+      values (${me.id}, ${room.id}, ${at}, ${me.preset}) on conflict do nothing`
+    await tx`
+      insert into badges (profile_id, badge_id, earned_at) values (${demo.id}, 'first-handshake', ${at})
+      on conflict do nothing`
+  }
+}
 
 /**
  * The demo seed (`DEMO_SEED`, only with `DEMO_CREW=1`), run at boot inside the server, because room membership lives
  * in memory. It keeps 4 public demo rooms open around `point` for 7 more days, each with 4 demo people (preset Open,
  * fixed holdings), and seats them live; the next sweep records their numbers, which feed top tokens. A demo person's
  * address is derived from a label that no key controls, as the demo crew's. With `forAddress` (`DEMO_SEED_FOR`) and
- * that profile signed in once, it also gives it an accepted wave and a complete handshake with each of `MET`, both
- * sides marked `demo:<handshake id>`, and a visit of their rooms for the recap. Every row belongs to a demo profile or
- * a seeded room, so `wipeDemo` removes it. Returns the room IDs.
+ * that profile signed in once, it also connects it with each of `MET` (see `meet`). Every row belongs to a demo
+ * profile or a seeded room, so `wipeDemo` removes it. The rooms and the live seats are one `write`: if a seat fails,
+ * the seats made before it leave the live room and the rows roll back. Returns the room IDs.
  */
-export function seedDemo(
-  deps: Pick<Deps, 'db' | 'live' | 'metrics' | 'now'>,
+export async function seedDemo(
+  { db, write, live, metrics, now }: Pick<Deps, 'db' | 'write' | 'live' | 'metrics' | 'now'>,
   point: LatLng,
   forAddress: string | null,
-) {
-  const { db, now } = deps
+): Promise<string[]> {
   const at = iso(now())
-  const rooms = db.transaction(() =>
-    ROOMS.map((spec, i) => {
-      const crew = spec.crew.map(
-        (name) =>
-          db
-            .query(
-              `insert into profiles (id, address, skr_name, preset, demo, created_at) values (?, ?, ?, 'open', 1, ?)
-               on conflict (address) do update set skr_name = excluded.skr_name returning *`,
-            )
-            .get(
-              crypto.randomUUID(),
-              getAddressDecoder().decode(fixed(`person:${i}:${name}`)),
-              `${name}.demo`,
-              at,
-            ) as ProfileRow,
-      )
-      const { lat, lng } = offset(point, spec.dxM, spec.dyM)
-      const room = { id: ROOM_IDS[i]!, lat, lng, radius_m: spec.radiusM }
-      db.run(
-        `insert into rooms (id, host_profile_id, name, description, lat, lng, radius_m, is_public, created_at, closes_at, demo)
-         values (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 1)
-         on conflict (id) do update set name = excluded.name, description = excluded.description, lat = excluded.lat,
-           lng = excluded.lng, radius_m = excluded.radius_m, closes_at = excluded.closes_at, closed_at = null`,
-        [room.id, crew[0]!.id, spec.name, spec.description, lat, lng, spec.radiusM, at, iso(now() + OPEN_MS)],
-      )
-      for (const row of crew)
-        db.run(
-          `insert into room_visits (profile_id, room_id, first_joined_at, last_preset) values (?, ?, ?, 'open')
-           on conflict do nothing`,
-          [row.id, room.id, at],
-        )
-      return { room, crew }
-    }),
-  )()
-  for (const { room, crew } of rooms) seatCrew(deps, room, crew)
+  const { rooms, seated } = await write(async (tx) => {
+    const rooms = await upsertRooms(tx, point, at, iso(now() + OPEN_MS))
+    const seated: ProfileRow[] = []
+    try {
+      for (const { room, crew } of rooms) seated.push(...(await seatCrew(tx, live, room, crew)))
+    } catch (error) {
+      for (const row of seated) live.forget(row.id)
+      throw error
+    }
+    return { rooms, seated }
+  })
+  for (const row of seated) metrics.start(row.address, (wallet) => live.setMetrics(row.id, wallet))
 
-  const me = forAddress
-    ? (db.query('select * from profiles where address = ? and demo = 0').get(forAddress) as ProfileRow | null)
-    : null
+  const [me] = forAddress
+    ? await db<ProfileRow[]>`select * from profiles where address = ${forAddress} and not demo`
+    : []
   if (forAddress && !me) console.warn('demo seed: DEMO_SEED_FOR has no profile yet. Sign in once, then restart.')
-  if (me)
-    db.transaction(() => {
-      for (const [i, name] of MET) {
-        const { room, crew } = rooms[i]!
-        const demo = crew.find((row) => row.skr_name === `${name}.demo`)!
-        const waveId = fixedId(`wave:${room.id}:${demo.id}:${me.id}`)
-        const id = fixedId(`handshake:${waveId}`)
-        const salt = fixedId(`salt:${id}`)
-        db.run(
-          `insert into waves (id, room_id, from_profile_id, to_profile_id, status, created_at)
-           values (?, ?, ?, ?, 'accepted', ?) on conflict do nothing`,
-          [waveId, room.id, demo.id, me.id, at],
-        )
-        db.run(
-          `insert into handshakes (id, wave_id, room_id, profile_a, profile_b, salt, memo, signature_a, signature_b, status, created_at)
-           values (?, ?, ?, ?, ?, ?, ?, ?, ?, 'complete', ?) on conflict do nothing`,
-          [
-            id,
-            waveId,
-            room.id,
-            demo.id,
-            me.id,
-            salt,
-            handshakeMemo(room.id, demo.address, me.address, salt),
-            `demo:${id}`,
-            `demo:${id}`,
-            at,
-          ],
-        )
-        db.run(
-          `insert into room_visits (profile_id, room_id, first_joined_at, last_preset) values (?, ?, ?, ?)
-           on conflict do nothing`,
-          [me.id, room.id, at, me.preset],
-        )
-        db.run(
-          "insert into badges (profile_id, badge_id, earned_at) values (?, 'first-handshake', ?) on conflict do nothing",
-          [demo.id, at],
-        )
-      }
-    })()
+  if (me) await write((tx) => meet(tx, me, rooms, at))
   console.log(`demo seed: ${rooms.length} rooms${me ? `, ${MET.length} handshakes` : ''}`)
   return rooms.map(({ room }) => room.id)
 }
 
-const PROFILES = 'select id from profiles where demo = 1'
-const ADDRESSES = 'select address from profiles where demo = 1'
-// ponytail: fixed hex IDs, so inlining them is safe.
+const PROFILES = 'select id from profiles where demo'
+const ADDRESSES = 'select address from profiles where demo'
+/** ponytail: fixed hex IDs, so inlining them is safe. */
 const SEEDED = ROOM_IDS.map((id) => `'${id}'`).join(', ')
 
 /**
@@ -197,15 +195,17 @@ const WIPE: [table: string, where: string][] = [
   ['sessions', `profile_id in (${PROFILES})`],
   ['wallet_metrics_cache', `address in (${ADDRESSES})`],
   ['rooms', `id in (${SEEDED})`],
-  ['profiles', 'demo = 1'],
+  ['profiles', 'demo'],
 ]
 
 /**
- * Deletes the seeded rooms, the demo profiles and every row tied to either, in one transaction, and returns the count
+ * Deletes the seeded rooms, the demo profiles and every row tied to either, in one `write`, and returns the count
  * per table. A real user's other rows stay; its badges stay too, because a badge row names no room.
  */
-export function wipeDemo(db: Database): Record<string, number> {
-  return db.transaction(() =>
-    Object.fromEntries(WIPE.map(([table, where]) => [table, db.run(`delete from ${table} where ${where}`).changes])),
-  )()
+export function wipeDemo(write: Deps['write']): Promise<Record<string, number>> {
+  return write(async (tx) => {
+    const counts: Record<string, number> = {}
+    for (const [table, where] of WIPE) counts[table] = (await tx.unsafe(`delete from ${table} where ${where}`)).count
+    return counts
+  })
 }

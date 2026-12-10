@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { createCoinGecko, UpstreamError, WSOL } from './coingecko'
+import { rejection } from '../test-db'
 
 const OWNER = 'BPFLoaderUpgradeab1e11111111111111111111111'
 
@@ -231,9 +232,9 @@ test('a 429 or a body of another shape is an UpstreamError that names neither ke
   expect(String(error)).not.toContain(OWNER)
   expect(String(error)).not.toContain('test-key')
   const odd = client(() => ({ data: { attributes: {} } })).coingecko
-  await expect(odd.walletPnl(OWNER)).rejects.toBeInstanceOf(UpstreamError)
+  expect(await rejection(odd.walletPnl(OWNER))).toBeInstanceOf(UpstreamError)
   const noAttributes = client(() => ({ data: {} })).coingecko
-  await expect(noAttributes.tokenInfo('bonkmint')).rejects.toBeInstanceOf(UpstreamError)
+  expect(await rejection(noAttributes.tokenInfo('bonkmint'))).toBeInstanceOf(UpstreamError)
 })
 
 test('a token with no pool or no page gives no candles and no categories; a 500 is still an error', async () => {
@@ -242,7 +243,7 @@ test('a token with no pool or no page gives no candles and no categories; a 500 
   expect(await missing.tokenInfo('newmint')).toEqual({ categories: [] })
   expect(await missing.coinDailyCloses('gone')).toEqual([])
   const broken = client(() => new Response('{}', { status: 500 })).coingecko
-  await expect(broken.tokenOhlcvDay('newmint')).rejects.toBeInstanceOf(UpstreamError)
+  expect(await rejection(broken.tokenOhlcvDay('newmint'))).toBeInstanceOf(UpstreamError)
 })
 
 test('a listed coin gives daily prices from all markets, oldest first', async () => {
@@ -283,7 +284,7 @@ test('token prices come from the onchain price endpoint, 100 tokens a call, and 
 
 test('token prices of an unknown body shape are an UpstreamError', async () => {
   const { coingecko } = client(() => ({ data: { attributes: { token_prices: 'none' } } }))
-  await expect(coingecko.tokenPrices(['a'])).rejects.toBeInstanceOf(UpstreamError)
+  expect(await rejection(coingecko.tokenPrices(['a']))).toBeInstanceOf(UpstreamError)
 })
 
 test('token prices use the interactive lane, so a full background minute does not hold the pulse', async () => {
@@ -341,5 +342,5 @@ test('a token that CoinGecko does not know gets null fields, and a failed call i
     change24hPct: null,
   })
   const failing = client(() => new Response('{}', { status: 500 }))
-  await expect(failing.coingecko.quotes(['a'])).rejects.toBeInstanceOf(UpstreamError)
+  expect(await rejection(failing.coingecko.quotes(['a']))).toBeInstanceOf(UpstreamError)
 })

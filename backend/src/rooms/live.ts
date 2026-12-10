@@ -1,10 +1,11 @@
-import type { Database } from 'bun:sqlite'
 import { isInside, type Aggregates, type LatLng, type SharedToken, type VisibleMember } from '@tailseek/sdk'
 
 import { toProfile, type ProfileRow } from '../auth/profiles'
+import { stillHeld, type Sql, type Tx, type Write } from '../db'
 import { iso } from '../http'
 import type { WalletMetrics } from '../metrics/engine'
 import type { Pulse } from '../pulse/pulse'
+import type { Tasks } from '../tasks'
 import type { Hub } from '../ws/hub'
 import { offsetM } from './join'
 import { createRegistry, type Member, type Removal } from './registry'
@@ -16,10 +17,6 @@ type Numbers = { sharedBag: SharedToken[]; roomPnlPct: number | null; fearGreed:
 
 const PIN_INTERVAL_MS = 5_000
 const PUBLISH_DELAY_MS = 100
-
-/** The SQL rank of a stored record: the member count first, then whether it has a Shared Bag or a room PnL. */
-const RANK = (data: string) =>
-  `(json_extract(${data}, '$.memberCount') * 2 + (json_array_length(${data}, '$.sharedBag') > 0 or json_extract(${data}, '$.roomPnlPct') is not null))`
 
 /**
  * The live side of rooms: the registry, the room updates over the hub, the pin relay and the room close. Each member
@@ -37,14 +34,32 @@ const RANK = (data: string) =>
  * Limit: after new metrics, the Shared Bag can count the old holdings until the next sweep.
  *
  * The Room Pulse follows the Shared Bag that the room shows, and goes to the members of the room.
+ *
+ * The methods that go with a database write (`join`, `refresh`, `close`, `sweep`) take the `tx` of that write. They
+ * do their awaits first and their registry steps last, in one synchronous block, so no other write runs between a
+ * check and the registry change. The other methods change memory only. The update timer and the room record run
+ * through `tasks`.
  */
-export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; now: () => number; pulse: Pulse }) {
+export function createLive({
+  db,
+  hub,
+  now,
+  pulse,
+  tasks,
+}: {
+  db: Sql
+  hub: Hub
+  now: () => number
+  pulse: Pulse
+  tasks: Tasks
+}) {
   const registry = createRegistry()
   const dirty = new Set<string>()
   const ticked = new Map<string, Numbers>()
   const pnlShown = new Map<string, Map<string, string>[]>()
   const recounts = new Set<string>()
   const shownBags = new Map<string, SharedToken[]>()
+  const records = new Map<string, Promise<unknown>>()
   let fearGreed: number | null = null
 
   /** A room shows its holdings numbers and its pulse only with at least 3 members and no recount waiting. */
@@ -71,20 +86,25 @@ export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; no
    * room closes. On the same member count, numbers with a Shared Bag or a room PnL beat numbers without, and else the
    * later ones win. They are the numbers every viewer got, so the record names nobody and tells no more than the room
    * did. It is written while the room is open, so a restart or a room that ends empty at its time keeps it. A failed
-   * write is logged and skipped: the record is extra, and the update already went out.
+   * write is logged and skipped: the record is extra, and the update already went out. The writes of one room run one
+   * after the other in call order, so on an equal rank the later numbers win, as they did. The numbers are copied
+   * when the record is queued: the write runs later, and it stores the numbers as they were sent.
    */
   function record(roomId: string, aggregates: Aggregates) {
-    try {
-      db.run(
-        `insert into room_snapshots (room_id, recorded_at, data)
-         select id, ?, ? from rooms where id = ? and closed_at is null
-         on conflict (room_id) do update set recorded_at = excluded.recorded_at, data = excluded.data
-         where ${RANK('excluded.data')} >= ${RANK('room_snapshots.data')}`,
-        [iso(now()), JSON.stringify(aggregates), roomId],
-      )
-    } catch (error) {
-      console.error(`room record failed: ${error instanceof Error ? error.name : 'unknown'}`)
-    }
+    const at = iso(now())
+    const data = structuredClone(aggregates)
+    const write = () => db`
+      insert into room_snapshots (room_id, recorded_at, data)
+      select id, ${at}::timestamptz, ${data}::json from rooms where id = ${roomId} and closed_at is null
+      on conflict (room_id) do update set recorded_at = excluded.recorded_at, data = excluded.data
+      where snapshot_rank(excluded.data) >= snapshot_rank(room_snapshots.data)`
+    const next = (records.get(roomId) ?? Promise.resolve()).then(write, write)
+    records.set(roomId, next)
+    tasks.run('room record', () =>
+      next.finally(() => {
+        if (records.get(roomId) === next) records.delete(roomId)
+      }),
+    )
   }
 
   function send(roomId: string) {
@@ -116,7 +136,7 @@ export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; no
   }
 
   function publish(roomId: string) {
-    if (dirty.size === 0) setTimeout(flush, PUBLISH_DELAY_MS)
+    if (dirty.size === 0) tasks.later('room update', PUBLISH_DELAY_MS, async () => flush())
     dirty.add(roomId)
   }
 
@@ -172,16 +192,15 @@ export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; no
 
   const notify = ({ roomId, profileId, reason }: Removal) => hub.send(profileId, { t: 'removed', roomId, reason })
 
-  function toMember(row: ProfileRow, meetPoint: string | null): Member {
+  async function toMember(q: Sql, row: ProfileRow, meetPoint: string | null): Promise<Member> {
     const profile = toProfile(row)
-    const blocked = db.query('select blocked_address from blocks where blocker_profile_id = ?').all(row.id) as {
-      blocked_address: string
-    }[]
+    const blocked = await q<{ blocked_address: string }[]>`
+      select blocked_address from blocks where blocker_profile_id = ${row.id}`
     return {
       profileId: row.id,
       address: row.address,
       verified: profile.verified,
-      demo: row.demo === 1,
+      demo: row.demo,
       skrName: profile.skrName,
       preset: profile.preset,
       toggles: profile.toggles,
@@ -248,11 +267,13 @@ export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; no
      * Adds the member and sends the update to the room, and to the room it left. A second join of the same room keeps
      * the pin time, so a re-join does not reset the pin limit, and recounts the numbers, because the new preset can
      * show less. A join to an empty room drops the old holdings numbers, so the joiner never sees the numbers of the
-     * members who left; the room PnL gate keeps its list. Returns what the joiner sees.
+     * members who left; the room PnL gate keeps its list. Returns what the joiner sees. Run it last in the write of the
+     * join: its one read comes first, then the registry steps.
      */
-    join(roomId: string, place: Place, row: ProfileRow, meetPoint: string | null) {
+    async join(tx: Tx, roomId: string, place: Place, row: ProfileRow, meetPoint: string | null) {
+      const member = await toMember(tx, row, meetPoint)
+      stillHeld(tx)
       if (registry.count(roomId) === 0) setNumbers(roomId)
-      const member = toMember(row, meetPoint)
       const before = registry.member(roomId, row.id)
       member.pinAt = before?.pinAt ?? null
       const left = registry.join(roomId, place.center, place.radiusM, member)
@@ -272,21 +293,22 @@ export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; no
     /**
      * Reads the profile and its blocks again for the room the profile is in, so the others see a change at once. Every
      * profile writer calls it: privacy, sign-in, and the sign-in that takes a Genesis Token away. The pin state ends
-     * when the member can no longer pin.
+     * when the member can no longer pin. Run it in the write that changed the profile or its blocks. Its reads come
+     * first; then it finds the member again, so a leave during the reads leaves nothing to change.
      */
-    refresh(profileId: string) {
+    async refresh(tx: Tx, profileId: string) {
       const roomId = registry.roomOf(profileId)
-      const member = roomId === undefined ? undefined : registry.member(roomId, profileId)
-      const row = db.query('select * from profiles where id = ?').get(profileId) as ProfileRow | null
-      if (!roomId || !member || !row) return
-      const fresh = toMember(row, member.meetPoint)
-      db.run('update room_visits set last_preset = ? where profile_id = ? and room_id = ?', [
-        row.preset,
-        profileId,
-        roomId,
-      ])
+      if (roomId === undefined) return
+      const [row] = await tx<ProfileRow[]>`select * from profiles where id = ${profileId}`
+      if (!row) return
+      const fresh = await toMember(tx, row, null)
+      await tx`update room_visits set last_preset = ${row.preset} where profile_id = ${profileId} and room_id = ${roomId}`
+      stillHeld(tx)
+      const member = registry.member(roomId, profileId)
+      if (!member || registry.roomOf(profileId) !== roomId) return
       Object.assign(member, {
         ...fresh,
+        meetPoint: member.meetPoint,
         metrics: member.metrics,
         lastSeen: member.lastSeen,
         pinAt: canPin(fresh) ? member.pinAt : null,
@@ -328,12 +350,10 @@ export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; no
       return { address: viewer.address, ghost: viewer.preset === 'ghost', demo: viewer.demo, members }
     },
     /** The record that `record` kept for a room, or null. */
-    past(roomId: string): { aggregates: Aggregates; recordedAt: string } | null {
-      const row = db.query('select recorded_at, data from room_snapshots where room_id = ?').get(roomId) as {
-        recorded_at: string
-        data: string
-      } | null
-      return row && { aggregates: JSON.parse(row.data) as Aggregates, recordedAt: row.recorded_at }
+    async past(q: Sql, roomId: string): Promise<{ aggregates: Aggregates; recordedAt: string } | null> {
+      const [row] = await q<{ recorded_at: Date; data: Aggregates }[]>`
+        select recorded_at, data from room_snapshots where room_id = ${roomId}`
+      return row ? { aggregates: row.data, recordedAt: iso(row.recorded_at) } : null
     },
     count: registry.count,
     /**
@@ -354,26 +374,29 @@ export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; no
       const member = registry.member(roomId, profileId)
       return member && member.preset !== 'ghost' ? member.meetPoint : null
     },
-    /** Closes one room: the center is deleted and every member gets `removed` with reason `closed`. Idempotent. */
-    close(roomId: string) {
-      db.run('update rooms set lat = null, lng = null, closed_at = ? where id = ? and closed_at is null', [
-        iso(now()),
-        roomId,
-      ])
+    /**
+     * Closes one room in the write of the caller: the center is deleted and every member gets `removed` with reason
+     * `closed`. Idempotent.
+     */
+    async close(tx: Tx, roomId: string) {
+      await tx`update rooms set lat = null, lng = null, closed_at = ${iso(now())} where id = ${roomId} and closed_at is null`
+      stillHeld(tx)
       closeMembers(roomId)
     },
     /**
-     * Runs every 30 s: closes the rooms past `closesAt`, removes the members silent for 5 minutes, then updates the
-     * room numbers from holdings.
+     * Every 30 s. In one write: closes the rooms past `closesAt`, and their members get `removed` with reason
+     * `closed`. Then, from memory only and outside the write lock: removes the members silent for 5 minutes and
+     * updates the room numbers from holdings, so no transaction stays open while the room updates are built and sent.
      */
-    sweep() {
-      const at = iso(now())
-      const due = db
-        .query(
-          'update rooms set lat = null, lng = null, closed_at = ? where closed_at is null and closes_at <= ? returning id',
-        )
-        .all(at, at) as { id: string }[]
-      for (const { id } of due) closeMembers(id)
+    async sweep(write: Write) {
+      await write(async (tx) => {
+        const at = iso(now())
+        const due = await tx<{ id: string }[]>`
+          update rooms set lat = null, lng = null, closed_at = ${at}
+          where closed_at is null and closes_at <= ${at} returning id`
+        stillHeld(tx)
+        for (const { id } of due) closeMembers(id)
+      })
       const removals = registry.sweep(now())
       for (const removal of removals) notify(removal)
       for (const roomId of new Set(removals.map((removal) => removal.roomId))) publish(roomId)

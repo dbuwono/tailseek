@@ -7,7 +7,7 @@ export type Env = {
   mainnetRpcUrl: string
   devnetRpcUrl: string
   devnetTipMint: string | null
-  dbPath: string
+  databaseUrl: string
   port: number
   demoCrew: boolean
   /** The point the demo rooms are seeded around, only with `DEMO_CREW=1`. */
@@ -42,12 +42,16 @@ function seedPoint(value: string, forAddress: string | undefined): LatLng | null
 }
 
 /**
- * Reads the environment once at startup. An empty value counts as unset. Only the CoinGecko key has no default, because no metric works without it.
- * The RPC defaults are the public Solana endpoints; the host sets better ones. `DEMO_SEED` counts only with `DEMO_CREW=1`, and a bad one only warns.
+ * Reads the environment once at startup. An empty value counts as unset. The CoinGecko key and the database URL have
+ * no default: no metric works without the key, and no route works without the database.
+ * The RPC defaults are the public Solana endpoints; the host sets better ones. `DEMO_SEED` counts only with
+ * `DEMO_CREW=1`, and a bad one only warns.
  */
 export function loadEnv(source: Record<string, string | undefined> = process.env): Env {
   const coingeckoApiKey = source.COINGECKO_API_KEY
   if (!coingeckoApiKey) throw new Error('COINGECKO_API_KEY is missing. Put it in backend/.env.')
+  const databaseUrl = source.DATABASE_URL
+  if (!databaseUrl) throw new Error('DATABASE_URL is missing: a postgres:// URL. Put it in backend/.env.')
   const port = Number(source.PORT || 8787)
   const demoCrew = source.DEMO_CREW === '1'
   return {
@@ -56,7 +60,7 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     mainnetRpcUrl: source.SOLANA_MAINNET_RPC_URL || 'https://api.mainnet-beta.solana.com',
     devnetRpcUrl: source.SOLANA_DEVNET_RPC_URL || 'https://api.devnet.solana.com',
     devnetTipMint: source.DEVNET_TIP_MINT || null,
-    dbPath: source.DB_PATH || './data/tailseek.db',
+    databaseUrl,
     port,
     demoCrew,
     demoSeed: demoCrew && source.DEMO_SEED ? seedPoint(source.DEMO_SEED, source.DEMO_SEED_FOR) : null,

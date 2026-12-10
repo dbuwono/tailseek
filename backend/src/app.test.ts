@@ -2,18 +2,19 @@ import { expect, test } from 'bun:test'
 
 import { createApp } from './app'
 import { createSession } from './auth/sessions'
-import { openDb } from './db'
+import { testDb } from './test-db'
 import { makeDeps } from './test-deps'
 
 const minute = 60_000
-const makeApp = (now: () => number = () => 0, db = openDb(':memory:')) => createApp(makeDeps({ db, now }))
+const makeApp = (now: () => number = () => 0) => createApp(makeDeps({ now }))
 
 /** Two live sessions for one profile, and one for a second profile, made straight in the database. */
-function withSessions() {
-  const db = openDb(':memory:')
-  for (const id of ['p1', 'p2']) db.run("insert into profiles (id, address, created_at) values (?, ?, 'now')", [id, id])
-  const tokens = [createSession(db, 'p1', 0), createSession(db, 'p1', 0), createSession(db, 'p2', 0)]
-  return { app: makeApp(() => 0, db), tokens }
+async function withSessions() {
+  const app = makeApp()
+  const { db } = testDb
+  for (const id of ['p1', 'p2']) await db`insert into profiles (id, address, created_at) values (${id}, ${id}, 'now')`
+  const tokens = [await createSession(db, 'p1', 0), await createSession(db, 'p1', 0), await createSession(db, 'p2', 0)]
+  return { app, tokens }
 }
 
 const venue = (token: string) => ({ headers: { 'x-forwarded-for': '9.9.9.9', authorization: `Bearer ${token}` } })
@@ -44,7 +45,7 @@ test('the limit resets after one minute', async () => {
 })
 
 test('requests with a live session count per profile, not per shared venue IP', async () => {
-  const { app, tokens } = withSessions()
+  const { app, tokens } = await withSessions()
   for (let i = 0; i < 120; i++) await app.request('/health', venue(tokens[0]!))
   expect((await app.request('/health', venue(tokens[1]!))).status).toBe(429)
   expect((await app.request('/health', venue(tokens[2]!))).status).toBe(200)
@@ -59,7 +60,7 @@ test('a made-up bearer token counts per address, so it opens no limit of its own
 })
 
 test('WebSocket upgrades with a token in the query count per profile, not per venue IP', async () => {
-  const { app, tokens } = withSessions()
+  const { app, tokens } = await withSessions()
   const upgrade = (token?: string) =>
     app.request(token ? `/ws?token=${token}` : '/ws', { headers: { 'x-forwarded-for': '9.9.9.9' } })
   for (let i = 0; i < 120; i++) await upgrade(tokens[0])
@@ -82,4 +83,32 @@ test('an unknown route gets 404 with the error shape', async () => {
   const response = await makeApp().request('/nope')
   expect(response.status).toBe(404)
   expect(await response.json()).toEqual({ error: 'not_found', message: 'No route for GET /nope' })
+})
+
+test('a NUL character in the path or the query gets 400, because Postgres text cannot hold it', async () => {
+  for (const path of ['/rooms/a%00b', '/feed?cursor=%00']) {
+    const response = await makeApp().request(path)
+    expect(response.status).toBe(400)
+    expect((await response.json()).error).toBe('bad_request')
+  }
+})
+
+test('a signed-in request reads its session once, for the rate limit and for the route', async () => {
+  const deps = makeDeps({ now: () => 0 })
+  await deps.db`insert into profiles (id, address, created_at) values ('p1', 'p1', 'now')`
+  const token = await createSession(deps.db, 'p1', 0)
+  let reads = 0
+  const counted = new Proxy(deps.db, {
+    apply(target, self, args: [TemplateStringsArray, ...unknown[]]) {
+      if (Array.isArray(args[0]) && args[0].join('?').includes('from sessions s join profiles')) reads++
+      return Reflect.apply(target, self, args)
+    },
+    get(target, key) {
+      const value = Reflect.get(target, key)
+      return typeof value === 'function' ? value.bind(target) : value
+    },
+  })
+  const response = await createApp({ ...deps, db: counted }).request('/me/network', venue(token))
+  expect(response.status).toBe(200)
+  expect(reads).toBe(1)
 })

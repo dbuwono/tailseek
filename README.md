@@ -40,10 +40,11 @@ npm run android    # builds the development client and installs it
 npm run dev        # afterwards: Metro only
 ```
 
-The backend needs [Bun](https://bun.sh) and a CoinGecko API key (Analyst plan or above):
+The backend needs [Bun](https://bun.sh), a CoinGecko API key (Analyst plan or above) and a PostgreSQL 14 or later
+database. It applies the schema at start:
 
 ```bash
-cp backend/.env.example backend/.env   # then set COINGECKO_API_KEY
+cp backend/.env.example backend/.env   # then set COINGECKO_API_KEY and DATABASE_URL
 cd backend
 bun run dev        # http://localhost:8787, the emulator reaches it at http://10.0.2.2:8787
 ```
@@ -59,7 +60,8 @@ npm run check      # from the repository root: the checks of every folder
 ```
 
 Each folder also runs its own: `npm run ci` in `app/` (typecheck, lint, format, unit tests, dependency audit,
-Android bundle), `bun run ci` in `backend/` (typecheck, format, tests) and
+Android bundle), `bun run ci` in `backend/` (typecheck, format, tests; the tests need a Postgres server, see
+`TEST_DATABASE_URL` in `backend/.env.example`) and
 `npm run ci --workspace @tailseek/sdk` (typecheck, format, tests).
 
 GitHub Actions runs the same commands on every push to a branch other than `main`.
