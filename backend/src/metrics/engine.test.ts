@@ -88,10 +88,10 @@ const FULL: Wallet = {
 }
 
 /**
- * An app whose Coingecko answers from `wallet`, by path, and records each path. A trade window waits for `hold` when
+ * An app whose CoinGecko answers from `wallet`, by path, and records each path. A trade window waits for `hold` when
  * the test passes one. `state.fail` gives the paths that answer 429; `endless` gives every trade page a next cursor;
  * `patch` replaces client methods. `timers` keeps each retry that the engine asks for, to run by hand. The fake clock of
- * Coingecko runs `behind` seconds (default 30) behind the host and comes in the `Date` header, as the real one does: a
+ * CoinGecko runs `behind` seconds (default 30) behind the host and comes in the `Date` header, as the real one does: a
  * scan window that ends after it gets 400, as measured.
  */
 function setup(
@@ -302,7 +302,7 @@ test('a partial build after ready metrics keeps them, and the next build waits 1
   expect(t.count(/\/balances$/)).toBe(builds + 1)
 })
 
-test('an error that is not from Coingecko stores an empty partial build, logs no address, and waits 1 minute', async () => {
+test('an error that is not from CoinGecko stores an empty partial build, logs no address, and waits 1 minute', async () => {
   const t = setup(FULL, {
     patch: {
       walletPnl: async () => {
@@ -358,7 +358,7 @@ test('the retry after a partial build calls nothing when no profile has the wall
   expect(t.paths).toHaveLength(calls)
 })
 
-test('the scan ends by the Coingecko clock: a host 90 seconds ahead gets every window and a buy of 10 seconds ago', async () => {
+test('the scan ends by the CoinGecko clock: a host 90 seconds ahead gets every window and a buy of 10 seconds ago', async () => {
   const bought = new Date(START - 100_000).toISOString()
   const t = setup(
     {

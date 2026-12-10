@@ -29,7 +29,7 @@ test('picker: top 10 by value, USDC isStable, holdDays null before the trade sca
   expect(picked[0]).toEqual({ token: 'mint11', symbol: 'T11', holdDays: null, isStable: false })
 })
 
-/** An app whose Coingecko client answers with `reply` and records every request. */
+/** An app whose CoinGecko client answers with `reply` and records every request. */
 function setup(reply: () => Response) {
   const requests: Request[] = []
   const coingecko = createCoinGecko({
@@ -85,7 +85,7 @@ test('GET /me/holdings needs a session', async () => {
   expect(requests).toHaveLength(0)
 })
 
-test('a Coingecko error or an unknown body shape gives 502 upstream_error', async () => {
+test('a CoinGecko error or an unknown body shape gives 502 upstream_error', async () => {
   for (const reply of [
     () => new Response('busy', { status: 429 }),
     () => Response.json({ data: { attributes: {} } }),
@@ -97,7 +97,7 @@ test('a Coingecko error or an unknown body shape gives 502 upstream_error', asyn
   }
 })
 
-test('GET /me/holdings answers from the cache for 15 minutes, with one Coingecko call for requests at once', async () => {
+test('GET /me/holdings answers from the cache for 15 minutes, with one CoinGecko call for requests at once', async () => {
   const { state, requests, get } = setup(balancesReply)
   const [first, second] = await Promise.all([get(), get()])
   expect([first.status, second.status]).toEqual([200, 200])
@@ -110,7 +110,7 @@ test('GET /me/holdings answers from the cache for 15 minutes, with one Coingecko
   expect(requests).toHaveLength(2)
 })
 
-test('a failed Coingecko call is not cached', async () => {
+test('a failed CoinGecko call is not cached', async () => {
   let fail = true
   const { requests, get } = setup(() => (fail ? new Response('busy', { status: 429 }) : balancesReply()))
   expect((await get()).status).toBe(502)
