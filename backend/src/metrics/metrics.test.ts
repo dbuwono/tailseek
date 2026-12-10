@@ -11,6 +11,7 @@ import {
   panicSold,
   portfolioPct,
   tier,
+  unrealizedUsd,
   vsEntry,
 } from './metrics'
 
@@ -110,6 +111,15 @@ test('a trade or PnL price within 2x of the close stays as CoinGecko gave it', (
     15,
   )
   expect(entryUsd({ ...bonk, pnl: { buyCount: 2, avgBuyUsd: 0.0000019 } })).toBe(0.0000019)
+})
+
+test('the unrealized PnL comes from the sanitized entry: about 0 for the SAROS buy of BONK, not -10.94 USD', () => {
+  // 1.20 USD of BONK at 0.00000187: 641,711.23 tokens. At the off-market 0.0000189247 they cost 12.144 USD.
+  expect(unrealizedUsd(1.2, 0.00000187, 0.0000189247)).toBeCloseTo(1.2 - 1.2 * (0.0000189247 / 0.00000187), 12)
+  expect(unrealizedUsd(1.2, 0.00000187, 0.0000189247)).toBeCloseTo(-10.944, 3)
+  expect(unrealizedUsd(1.2, 0.00000187, entryUsd(bonk))).toBeCloseTo(0, 12)
+  expect(unrealizedUsd(1.2, 0.0000019, 0.00000187)).toBeCloseTo(1.2 * (1 - 1 / (0.0000019 / 0.00000187)), 12)
+  expect(unrealizedUsd(1.2, 0.00000187, null)).toBeNull()
 })
 
 test('without a candle for the buy day, the CoinGecko price stays', () => {

@@ -141,6 +141,14 @@ export function entryUsd({
   return closeOn(candles, firstBuy) ?? avgUsd
 }
 
+/**
+ * The unrealized PnL of a holding in USD, from the entry price of `entryUsd`, never the PnL row's own value: that one
+ * carries the same off-market price. Held tokens = valueUsd / priceUsd; their cost = tokens × entryUsd (USD per whole
+ * token); the PnL is the value minus that cost, valueUsd × (1 − 1/vs_entry) unrounded. Null without an entry.
+ */
+export const unrealizedUsd = (valueUsd: number, priceUsd: number, entryUsd: number | null) =>
+  entryUsd !== null && entryUsd > 0 && priceUsd > 0 ? valueUsd - (valueUsd / priceUsd) * entryUsd : null
+
 /** Current price over the average buy price. Null without buys, which the app shows as "free (airdrop)". */
 export const vsEntry = (priceUsd: number, avgBuyUsd: number | null) =>
   avgBuyUsd !== null && avgBuyUsd > 0 ? round(priceUsd / avgBuyUsd, 3) : null

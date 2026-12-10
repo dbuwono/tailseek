@@ -407,12 +407,22 @@ test('a BONK buy valued 10x through a thin SAROS pool shows about 0%, not -90%, 
   }
   const wallet: Wallet = {
     balances: [{ address: BONK, symbol: 'BONK', value_usd: '1.20', price_usd: '0.00000187' }],
-    pnl: [{ address: BONK, total_buy_count: 1, total_sell_count: 0, average_buy_price_usd: '0.0000189247' }],
+    pnl: [
+      {
+        address: BONK,
+        total_buy_count: 1,
+        total_sell_count: 0,
+        average_buy_price_usd: '0.0000189247',
+        unrealized_pnl_usd: '-10.944',
+      },
+    ],
     trades: [buy],
   }
   const closes = [Date.UTC(2026, 11, 7), Date.UTC(2026, 11, 8)].map((at) => ({ at, close: 0.00000187 }))
   const t = await setup(wallet, { patch: { tokenOhlcvDay: async () => closes } })
-  await t.deps.metrics.load(OWNER)
+  const built = await t.deps.metrics.load(OWNER)
+  expect(built.valueUsd).toBe(1.2)
+  expect(built.unrealizedPnlUsd).toBeCloseTo(0, 12)
   expect((await t.get('/me/card')).holdings[0]).toMatchObject({ token: BONK, holdDays: 0, vsEntry: 1 })
   wallet.pnl = []
   await t.deps.metrics.load(OWNER, true)

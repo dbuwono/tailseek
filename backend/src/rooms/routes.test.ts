@@ -603,7 +603,10 @@ test('a socket closes with code sessionExpired on its first message after the se
   expect(await socket.closed).toBe(WS_CLOSE.sessionExpired)
 })
 
-/** Every wallet holds 100 USD of one token, BONK unless `held` says otherwise, with 10 USD unrealized PnL; the trade scan gets 429. */
+/**
+ * Every wallet holds 100 USD of one token, BONK unless `held` says otherwise, bought at 0.9 USD for a price of 1 USD: 10 USD
+ * unrealized PnL. The trade scan gets 429.
+ */
 const holders = (held = { address: 'bonkmint', symbol: 'BONK' }) =>
   createCoinGecko({
     apiKey: 'test-key',
@@ -618,7 +621,7 @@ const holders = (held = { address: 'bonkmint', symbol: 'BONK' }) =>
           data: {
             attributes: {
               token_stats: [
-                { address: held.address, total_buy_count: 1, total_sell_count: 0, unrealized_pnl_usd: '10' },
+                { address: held.address, total_buy_count: 1, total_sell_count: 0, average_buy_price_usd: '0.9' },
               ],
             },
           },
@@ -647,7 +650,7 @@ test('a join starts the wallet scan; a 429 gives partial metrics and the join st
       holdDays: null,
       tier: 'rock',
       drawdown: null,
-      vsEntry: null,
+      vsEntry: 1.111,
       dipBuyer: false,
       neverSold: true,
     },
