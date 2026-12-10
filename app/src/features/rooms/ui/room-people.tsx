@@ -130,7 +130,10 @@ function PersonRow({ action, label, leading, line, name, nameAfter, onPress }: P
           accessibilityHint="Opens the card"
           accessibilityLabel={label}
           accessibilityRole="button"
-          onPress={onPress}
+          onPress={() => {
+            tapSelection()
+            onPress()
+          }}
           style={({ pressed }) => ({ ...main, opacity: pressed ? 0.7 : 1 })}
         >
           {body}
