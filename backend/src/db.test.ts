@@ -25,13 +25,15 @@ const failure = async (run: () => Promise<unknown>) => {
   return 'no error'
 }
 
-test('migrate makes the 17 tables and version 1; a second and two concurrent migrates change nothing', async () => {
+test('migrate makes the 18 tables and one row per migration; a second and two concurrent migrates change nothing', async () => {
   const [{ n }] = await db`select count(*)::int as n from pg_tables
     where schemaname = 'public' and tablename <> 'schema_migrations'`
-  expect(n).toBe(17)
+  expect(n).toBe(18)
   const [a, b] = [createDb(testUrl, { max: 1 }), createDb(testUrl, { max: 1 })]
   await Promise.all([migrate(a.db), migrate(b.db), migrate(db)])
-  expect(await db`select version from schema_migrations`).toEqual([{ version: MIGRATIONS.length }])
+  expect([...(await db`select version from schema_migrations order by version`)]).toEqual(
+    MIGRATIONS.map((_, i) => ({ version: i + 1 })),
+  )
   await Promise.all([a.db.close(), b.db.close()])
 })
 

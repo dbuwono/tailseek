@@ -107,9 +107,9 @@ async function store(tx: Tx, sender: string, peer: string, text: string, clientI
 /**
  * Direct messages between members of one network (`GET /dm`, `GET /dm/:address`, `POST /dm/:address`,
  * `PUT /dm/:address/read`). The network rule decides who can write, so a block or a deleted account ends a thread at
- * once. The `dm` socket messages go out after the commit. The log line has the route pattern only, never a text.
+ * once. The `dm` socket messages and the push to the peer's phones go out after the commit, only for a new message. The log line has the route pattern only, never a text.
  */
-export function dmRoutes({ db, write, env, now, hub, later }: Deps) {
+export function dmRoutes({ db, write, env, now, hub, later, push }: Deps) {
   const app = new Hono<AuthEnv>()
   const session = requireSession(db, now)
 
@@ -128,7 +128,9 @@ export function dmRoutes({ db, write, env, now, hub, later }: Deps) {
         const text = DEMO_ANSWERS[n % DEMO_ANSWERS.length]!
         return store(tx, demo.id, to.id, text, `demo-${n + 1}`, iso(now()))
       })
-      if (stored?.created) hub.send(to.id, { t: 'dm', peer: demo.address, message: stored.message })
+      if (!stored?.created) return
+      hub.send(to.id, { t: 'dm', peer: demo.address, message: stored.message })
+      push.dm(to.id, { address: demo.address, skrName: demo.skr_name })
     }, DEMO_ANSWER_MS)
   }
 
@@ -209,6 +211,7 @@ export function dmRoutes({ db, write, env, now, hub, later }: Deps) {
     if (created) {
       hub.send(peer.id, { t: 'dm', peer: me.address, message })
       hub.send(me.id, { t: 'dm', peer: peer.address, message })
+      push.dm(peer.id, { address: me.address, skrName: me.skr_name })
       if (peer.demo && env.demoCrew) answerAsDemo(peer, me)
     }
     return c.json({ message } satisfies DmSendResponse, created ? 201 : 200)

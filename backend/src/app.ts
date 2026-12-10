@@ -14,6 +14,8 @@ import { exploreRoutes } from './explore/routes'
 import { UpstreamError } from './metrics/coingecko'
 import type { Metrics } from './metrics/engine'
 import type { Live } from './rooms/live'
+import type { Push } from './push/fcm'
+import { pushRoutes } from './push/routes'
 import { questRoutes } from './quests/routes'
 import { demoRoutes } from './rooms/demo'
 import { recapRoutes } from './rooms/recap'
@@ -42,6 +44,8 @@ export type Deps = {
   hub: Hub
   live: Live
   memos: MemoCheck
+  /** Notifications to phones: a new direct message. */
+  push: Push
   /** Runs `run` once after `ms`: the demo crew's waves and answers. Tests pass their own; production uses `tasks`. */
   later: (run: () => Promise<void>, ms: number) => void
 }
@@ -129,6 +133,7 @@ export function createApp(deps: Deps) {
   app.route('/', safetyRoutes(deps))
   app.route('/', questRoutes(deps))
   app.route('/', dmRoutes(deps))
+  app.route('/', pushRoutes(deps))
 
   app.get('/ws', async (c) => {
     const token = sessionToken(c)
