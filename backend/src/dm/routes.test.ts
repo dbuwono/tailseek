@@ -115,6 +115,10 @@ async function setup({ demoCrew = false } = {}) {
     (await deps.db<{ n: number }[]>`select count(*)::int as n from ${deps.db(table)}`)[0]!.n
   const dms = (who: User) =>
     sent.filter(({ profileId, message }) => profileId === who.id && message.t === 'dm').map(({ message }) => message)
+  const reads = (who: User) =>
+    sent
+      .filter(({ profileId, message }) => profileId === who.id && message.t === 'dm_read')
+      .map(({ message }) => message)
   /** A request with a content-length whose body arrives only after `release()`, as from a slow phone. */
   const held = (method: 'POST' | 'PUT', path: string, body: unknown, token: string) => {
     const bytes = new TextEncoder().encode(JSON.stringify(body))
@@ -157,6 +161,7 @@ async function setup({ demoCrew = false } = {}) {
     read,
     count,
     dms,
+    reads,
     held,
     hold,
     serve,
@@ -182,10 +187,10 @@ test('a network member sends a message: 201, the peer sees it in the thread and 
     at: '2026-12-10T10:00:00.000Z',
     clientId: 'first',
   })
-  expect(await t.history(b, a)).toEqual({ peer: a.actor, messages: [message], nextBefore: null })
-  expect(await t.history(a, b)).toEqual({ peer: b.actor, messages: [message], nextBefore: null })
-  expect(await t.inbox(b)).toEqual([{ peer: a.actor, last: message, unread: 1 }])
-  expect(await t.inbox(a)).toEqual([{ peer: b.actor, last: message, unread: 0 }])
+  expect(await t.history(b, a)).toEqual({ peer: a.actor, messages: [message], nextBefore: null, peerReadUpTo: 0 })
+  expect(await t.history(a, b)).toEqual({ peer: b.actor, messages: [message], nextBefore: null, peerReadUpTo: 0 })
+  expect(await t.inbox(b)).toEqual([{ peer: a.actor, last: message, unread: 1, peerReadUpTo: 0 }])
+  expect(await t.inbox(a)).toEqual([{ peer: b.actor, last: message, unread: 0, peerReadUpTo: 0 }])
   expect(t.sent).toHaveLength(2)
   expect(t.dms(b)).toEqual([{ t: 'dm', peer: a.address, message }])
   expect(t.dms(a)).toEqual([{ t: 'dm', peer: b.address, message }])
@@ -196,7 +201,7 @@ test('a network member with no messages yet gets an empty thread, and the inbox 
   const t = await setup()
   const [a, b] = [await t.user(), await t.user()]
   await t.shake(b, a)
-  expect(await t.history(a, b)).toEqual({ peer: b.actor, messages: [], nextBefore: null })
+  expect(await t.history(a, b)).toEqual({ peer: b.actor, messages: [], nextBefore: null, peerReadUpTo: 0 })
   expect(await t.inbox(a)).toEqual([])
 })
 
@@ -300,7 +305,7 @@ test('a block after a talk hides the thread from both inboxes and stops both sid
   await t.sendOk(a, b, 'hi b')
   const toC = await t.sendOk(a, c, 'hi c')
   await t.block(a, b)
-  expect(await t.inbox(a)).toEqual([{ peer: c.actor, last: toC, unread: 0 }])
+  expect(await t.inbox(a)).toEqual([{ peer: c.actor, last: toC, unread: 0, peerReadUpTo: 0 }])
   expect(await t.inbox(b)).toEqual([])
   expect((await t.send(b, a, 'still there?')).status).toBe(404)
   expect((await t.send(a, b, 'bye')).status).toBe(404)
@@ -341,7 +346,7 @@ test('history pages run newest first, DM_LIMITS.page per page, and a bad before 
   expect(first.messages).toEqual(newest.slice(0, DM_LIMITS.page))
   expect(first.nextBefore).toBe(newest[DM_LIMITS.page - 1]!.id)
   const second = await t.history(a, b, first.nextBefore!)
-  expect(second).toEqual({ peer: b.actor, messages: newest.slice(DM_LIMITS.page), nextBefore: null })
+  expect(second).toEqual({ peer: b.actor, messages: newest.slice(DM_LIMITS.page), nextBefore: null, peerReadUpTo: 0 })
 
   for (let i = all.length; i < DM_LIMITS.page * 2; i++) {
     t.state.clock += 7_000
@@ -358,21 +363,29 @@ test('history pages run newest first, DM_LIMITS.page per page, and a bad before 
   }
 })
 
-test('the read mark moves up to upTo, never down, never past the newest message, so a later message is unread', async () => {
+test('the read mark moves up to upTo, never down, never past the newest message; each move up tells the peer once', async () => {
   const t = await setup()
   const [a, b, c] = [await t.user(), await t.user(), await t.user()]
   await t.shake(a, b)
   await t.shake(b, c)
   const m1 = await t.sendOk(a, b, 'one')
-  await t.sendOk(a, b, 'two')
+  const m2 = await t.sendOk(a, b, 'two')
   const unread = async () => (await t.inbox(b))[0]!.unread
+  const seen = (upTo: number) => ({ t: 'dm_read' as const, peer: b.address, upTo })
 
   expect((await t.read(b, a, m1.id)).status).toBe(204)
   expect(await unread()).toBe(1)
+  expect(t.reads(a)).toEqual([seen(m1.id)])
+  expect((await t.history(a, b)).peerReadUpTo).toBe(m1.id)
+  expect((await t.inbox(a))[0]!.peerReadUpTo).toBe(m1.id)
+  expect((await t.read(b, a, m1.id)).status).toBe(204)
   expect((await t.read(b, a, 0)).status).toBe(204)
   expect(await unread()).toBe(1)
+  expect(t.reads(a)).toEqual([seen(m1.id)])
   expect((await t.read(b, a, Number.MAX_SAFE_INTEGER)).status).toBe(204)
   expect(await unread()).toBe(0)
+  expect(t.reads(a)).toEqual([seen(m1.id), seen(m2.id)])
+  expect((await t.history(b, a)).peerReadUpTo).toBe(0)
   await t.sendOk(a, b, 'three')
   expect(await unread()).toBe(1)
   const reply = await t.sendOk(b, a, 'my own reply')
@@ -381,8 +394,10 @@ test('the read mark moves up to upTo, never down, never past the newest message,
   expect((await t.read(a, b, reply.id)).status).toBe(204)
   expect((await t.inbox(a))[0]!.unread).toBe(0)
   expect(await unread()).toBe(1)
+  expect(t.reads(b)).toEqual([{ t: 'dm_read', peer: a.address, upTo: reply.id }])
 
   expect((await t.read(b, c, 5)).status).toBe(204)
+  expect(t.reads(c)).toEqual([])
   for (const upTo of ['5', -1, 1.5, null]) expect((await t.read(b, a, upTo)).status).toBe(400)
 })
 
@@ -396,8 +411,8 @@ test('the inbox lists threads by newest message first', async () => {
   expect((await t.inbox(a)).map((thread) => thread.peer.address)).toEqual([c.address, b.address])
   const toB = await t.sendOk(b, a, 'back')
   expect(await t.inbox(a)).toEqual([
-    { peer: b.actor, last: toB, unread: 1 },
-    { peer: c.actor, last: fromC, unread: 1 },
+    { peer: b.actor, last: toB, unread: 1, peerReadUpTo: 0 },
+    { peer: c.actor, last: fromC, unread: 1, peerReadUpTo: 0 },
   ])
 })
 
@@ -410,7 +425,7 @@ test('deleting an account deletes its threads and messages on both sides', async
   await t.sendOk(b, a, 'hey')
   const kept = await t.sendOk(b, c, 'stays')
   expect((await t.call('DELETE', '/me', a.token)).status).toBe(204)
-  expect(await t.inbox(b)).toEqual([{ peer: c.actor, last: kept, unread: 0 }])
+  expect(await t.inbox(b)).toEqual([{ peer: c.actor, last: kept, unread: 0, peerReadUpTo: 0 }])
   expect(await t.count('dm_threads')).toBe(1)
   expect(await t.count('dm_messages')).toBe(1)
 })
@@ -544,7 +559,11 @@ test('a demo person answers each new message once, about 2 s later, only while t
     { to: a.id, from: { address: kai.address, skrName: 'kai.demo' } },
     { to: a.id, from: { address: kai.address, skrName: 'kai.demo' } },
   ])
-  expect((await t.inbox(a))[0]).toEqual({ peer: kai.actor, last: after[0], unread: 2 })
+  expect((await t.inbox(a))[0]).toEqual({ peer: kai.actor, last: after[0], unread: 2, peerReadUpTo: after[1]!.id })
+  expect(t.reads(a)).toEqual([
+    { t: 'dm_read', peer: kai.address, upTo: mine.id },
+    { t: 'dm_read', peer: kai.address, upTo: after[1]!.id },
+  ])
 
   const off = await setup()
   const [x, mira] = [await off.user(), await off.user({ demo: true })]
@@ -613,8 +632,8 @@ test('profile IDs whose code-unit order differs from a natural locale order make
   const two = await t.sendOk(lower, upper, 'two')
   expect((await t.history(upper, lower)).messages).toEqual([two, one])
   expect((await t.read(lower, upper, one.id)).status).toBe(204)
-  expect(await t.inbox(lower)).toEqual([{ peer: upper.actor, last: two, unread: 0 }])
-  expect(await t.inbox(upper)).toEqual([{ peer: lower.actor, last: two, unread: 1 }])
+  expect(await t.inbox(lower)).toEqual([{ peer: upper.actor, last: two, unread: 0, peerReadUpTo: 0 }])
+  expect(await t.inbox(upper)).toEqual([{ peer: lower.actor, last: two, unread: 1, peerReadUpTo: one.id }])
   expect([...(await t.deps.db`select profile_low, profile_high from dm_threads`)]).toEqual([
     { profile_low: 'B-upper', profile_high: 'a-lower' },
   ])

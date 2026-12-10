@@ -105,29 +105,50 @@ async function store(tx: Tx, sender: string, peer: string, text: string, clientI
 }
 
 /**
+ * Moves the read mark of `reader` in its thread with `other` up to `upTo`, never past the newest message and never
+ * down. The new mark, or null when it did not move or there is no thread.
+ */
+async function readUp(tx: Tx, reader: string, other: string, upTo: number) {
+  const [low, high] = pairOf(reader, other)
+  const column = tx(low === reader ? 'low_read_id' : 'high_read_id')
+  const [row] = await tx<{ mark: number }[]>`
+    update dm_threads set ${column} = least(${upTo}::bigint, last_message_id)
+    where profile_low = ${low} and profile_high = ${high} and ${column} < least(${upTo}::bigint, last_message_id)
+    returning ${column} as mark`
+  return row?.mark ?? null
+}
+
+/**
  * Direct messages between members of one network (`GET /dm`, `GET /dm/:address`, `POST /dm/:address`,
  * `PUT /dm/:address/read`). The network rule decides who can write, so a block or a deleted account ends a thread at
- * once. The `dm` socket messages and the push to the peer's phones go out after the commit, only for a new message. The log line has the route pattern only, never a text.
+ * once. The `dm` socket messages and the push to the peer's phones go out after the commit, only for a new message;
+ * `dm_read` goes out after the commit, only when a read mark moved up. The log line has the route pattern only, never a
+ * text.
  */
 export function dmRoutes({ db, write, env, now, hub, later, push }: Deps) {
   const app = new Hono<AuthEnv>()
   const session = requireSession(db, now)
 
   /**
-   * After 2 s, the next canned answer of a demo person, unless the network rule broke while it waited. The answer
-   * number is the count of the demo person's messages in the thread, so its client ID makes a run again a retry.
+   * After 2 s, the next canned answer of a demo person, unless the network rule broke while it waited. First the demo
+   * person reads up to the newest message, so the caller sees "seen". The answer number is the count of the demo
+   * person's messages in the thread, so its client ID makes a run again a retry.
    */
   function answerAsDemo(demo: PeerRow, to: { id: string; address: string }) {
     later(async () => {
-      const stored = await write(async (tx) => {
+      const out = await write(async (tx) => {
         if (typeof (await peerOf(tx, demo.id, to.address)) === 'string') return null
+        const read = await readUp(tx, demo.id, to.id, Number.MAX_SAFE_INTEGER)
         const [low, high] = pairOf(demo.id, to.id)
         const [{ n }] = await tx<{ n: number }[]>`
           select count(*)::int as n from dm_messages m join dm_threads t on t.id = m.thread_id
           where t.profile_low = ${low} and t.profile_high = ${high} and m.sender_id = ${demo.id}`
         const text = DEMO_ANSWERS[n % DEMO_ANSWERS.length]!
-        return store(tx, demo.id, to.id, text, `demo-${n + 1}`, iso(now()))
+        return { read, stored: await store(tx, demo.id, to.id, text, `demo-${n + 1}`, iso(now())) }
       })
+      if (!out) return
+      if (out.read !== null) hub.send(to.id, { t: 'dm_read', peer: demo.address, upTo: out.read })
+      const stored = out.stored
       if (!stored?.created) return
       hub.send(to.id, { t: 'dm', peer: demo.address, message: stored.message })
       push.dm(to.id, { address: demo.address, skrName: demo.skr_name })
@@ -142,12 +163,19 @@ export function dmRoutes({ db, write, env, now, hub, later, push }: Deps) {
     const me = c.var.profile.id
     const network = new Set((await networkOf(db, me)).map((person) => person.address))
     const rows = await db<
-      (MessageRow & Omit<PeerRow, 'id' | 'address'> & { peer_id: string; peer_address: string; unread: number })[]
+      (MessageRow &
+        Omit<PeerRow, 'id' | 'address'> & {
+          peer_id: string
+          peer_address: string
+          unread: number
+          peer_read: number
+        })[]
     >`
       select m.id, s.address, m.body, m.created_at, m.client_id,
         p.id as peer_id, p.address as peer_address, p.skr_name, p.sgt_mint, p.demo,
         (select count(*)::int from dm_messages u where u.thread_id = t.id and u.sender_id <> ${me}
-           and u.id > case when t.profile_low = ${me} then t.low_read_id else t.high_read_id end) as unread
+           and u.id > case when t.profile_low = ${me} then t.low_read_id else t.high_read_id end) as unread,
+        case when t.profile_low = ${me} then t.high_read_id else t.low_read_id end as peer_read
       from dm_threads t
       join profiles p on p.id = case when t.profile_low = ${me} then t.profile_high else t.profile_low end
       join dm_messages m on m.id = t.last_message_id
@@ -161,6 +189,7 @@ export function dmRoutes({ db, write, env, now, hub, later, push }: Deps) {
         peer: actorOf({ ...row, id: row.peer_id, address: row.peer_address }),
         last: messageOf(row),
         unread: row.unread,
+        peerReadUpTo: row.peer_read,
       }))
     return c.json({ threads } satisfies DmInboxResponse)
   })
@@ -175,13 +204,19 @@ export function dmRoutes({ db, write, env, now, hub, later, push }: Deps) {
     if (typeof peer === 'string') return refuse(c, peer)
     const [low, high] = pairOf(me, peer.id)
     const below = Math.min(before === undefined ? Infinity : Number(before), Number.MAX_SAFE_INTEGER)
-    const rows = await db<MessageRow[]>`
-      ${messages(db)} join dm_threads t on t.id = m.thread_id
-      where t.profile_low = ${low} and t.profile_high = ${high} and m.id < ${below}::bigint
-      order by m.id desc limit ${DM_LIMITS.page + 1}`
+    const [rows, [thread]] = await Promise.all([
+      db<MessageRow[]>`
+        ${messages(db)} join dm_threads t on t.id = m.thread_id
+        where t.profile_low = ${low} and t.profile_high = ${high} and m.id < ${below}::bigint
+        order by m.id desc limit ${DM_LIMITS.page + 1}`,
+      db<{ peer_read: number }[]>`
+        select case when profile_low = ${me} then high_read_id else low_read_id end as peer_read
+        from dm_threads where profile_low = ${low} and profile_high = ${high}`,
+    ])
     const page = rows.slice(0, DM_LIMITS.page).map(messageOf)
     const nextBefore = rows.length > DM_LIMITS.page ? page.at(-1)!.id : null
-    return c.json({ peer: actorOf(peer), messages: page, nextBefore } satisfies DmHistoryResponse)
+    const peerReadUpTo = thread?.peer_read ?? 0
+    return c.json({ peer: actorOf(peer), messages: page, nextBefore, peerReadUpTo } satisfies DmHistoryResponse)
   })
 
   app.post('/dm/:address', session, async (c) => {
@@ -221,18 +256,15 @@ export function dmRoutes({ db, write, env, now, hub, later, push }: Deps) {
     const upTo = (await readJson(c))?.upTo
     if (typeof upTo !== 'number' || !Number.isSafeInteger(upTo) || upTo < 0)
       return fail(c, 400, 'bad_request', 'upTo must be a whole number.')
-    const me = c.var.profile.id
+    const me = c.var.profile
     const out = await write(async (tx) => {
-      const peer = await peerOf(tx, me, c.req.param('address'))
+      const peer = await peerOf(tx, me.id, c.req.param('address'))
       if (typeof peer === 'string') return refuse(c, peer)
-      const [low, high] = pairOf(me, peer.id)
-      const column = tx(low === me ? 'low_read_id' : 'high_read_id')
-      await tx`
-        update dm_threads set ${column} = greatest(${column}, least(${upTo}::bigint, last_message_id))
-        where profile_low = ${low} and profile_high = ${high}`
-      return null
+      return { peer, mark: await readUp(tx, me.id, peer.id, upTo) }
     })
-    return out ?? c.body(null, 204)
+    if (out instanceof Response) return out
+    if (out.mark !== null) hub.send(out.peer.id, { t: 'dm_read', peer: me.address, upTo: out.mark })
+    return c.body(null, 204)
   })
 
   return app
