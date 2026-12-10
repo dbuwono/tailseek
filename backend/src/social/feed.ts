@@ -6,7 +6,7 @@ import type { ProfileRow } from '../auth/profiles'
 import { requireSession, type AuthEnv } from '../auth/sessions'
 import { fail, iso } from '../http'
 import { networkOf } from '../network/routes'
-import { cardOf } from './card'
+import { cardOf, shownBadges } from './card'
 
 const PAGE_SIZE = 30
 const MAX_HOLD_DAYS = 14
@@ -83,8 +83,7 @@ export function feedRoutes({ db, now, metrics }: Deps) {
       }
       const earned = badges.get(row.address) ?? []
       const card = cardOf(row, metrics.read(row.address), earned)
-      // A Ghost has no card, but its badges still show.
-      for (const badge of card ? card.badges : earned)
+      for (const badge of shownBadges(card, earned))
         items.push({
           kind: 'badge',
           id: `badge:${row.address}:${badge.id}`,

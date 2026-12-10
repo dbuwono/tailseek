@@ -229,6 +229,15 @@ test('a person outside the network, a waiting handshake or a block gives nothing
   expect((await t.page(me.token)).items).toEqual([])
 })
 
+test('a Ghost shows its handshake badge but not its wallet badge', async () => {
+  const t = setup()
+  const { me, friend } = t.pair({ preset: 'ghost' })
+  t.metrics(friend, [holding('wif', { tier: 'diamond', holdDays: 30 })])
+  t.badge(friend, 'diamond-hands', 1)
+  t.badge(friend, 'first-handshake', 2)
+  expect((await t.page(me.token)).items.map((i) => i.id)).toEqual([`badge:${friend.address}:first-handshake`])
+})
+
 test('a hidden tier hides diamond-hands', async () => {
   const t = setup()
   const { me, friend } = t.pair({ toggles: { tier: false } })
