@@ -1,44 +1,62 @@
-import { avatarSvg, type NetworkPerson } from '@tailseek/sdk'
+import type { NetworkPerson } from '@tailseek/sdk'
 import { Pressable, View } from 'react-native'
-import { SvgXml } from 'react-native-svg'
 
 import { ellipsify } from '@/features/core/util/ellipsify'
 import { useOpenProfile } from '@/features/network/data-access/use-open-profile'
-import { metLine } from '@/features/network/util/met-line'
-import { VerifiedSeal } from '@/features/pixel/ui/pixel-art'
-import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { PX } from '@/features/pixel/util/pixel-colors'
+import { metLine, metShort } from '@/features/network/util/met-line'
+import { TsAvatar } from '@/features/ui/ui/ts-avatar'
+import { TsIcon } from '@/features/ui/ui/ts-icon'
+import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
+import { TsSeal } from '@/features/ui/ui/ts-seal'
+import { TsTag } from '@/features/ui/ui/ts-tag'
+import { TsText } from '@/features/ui/ui/ts-text'
+import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-/** One person of your network: avatar, name, seal and where you last met. A tap opens the profile. 64 dp tall; the parent gives the side padding. */
-export function NetworkRow({ person }: { person: NetworkPerson }) {
+/**
+ * One person of your network: the orb, the name with the seal, and where you last met beside that room's small
+ * poster. A tap opens the profile. 64 dp tall, at the page gutter, with a hairline below unless it is the `last`.
+ */
+export function NetworkRow({ last, person }: { last?: boolean; person: NetworkPerson }) {
   const name = person.skrName ?? ellipsify(person.address, 4)
-  const line = metLine(person)
+  const newest = person.handshakes[0]
   const openProfile = useOpenProfile()
   return (
     <Pressable
       accessibilityHint="Opens the profile"
-      accessibilityLabel={`${name}${person.verified ? ', verified Seeker' : ''}. ${line}`}
+      accessibilityLabel={`${name}${person.verified ? ', verified Seeker' : ''}. ${metLine(person)}`}
       accessibilityRole="button"
-      className="flex-row items-center gap-3 py-3"
       onPress={() => openProfile(person.address)}
+      style={({ pressed }) => ({ backgroundColor: pressed ? TS.tabOn : undefined })}
     >
-      <SvgXml height={40} width={40} xml={avatarSvg(person.address)} />
-      <View className="flex-1 gap-0.5">
-        <View className="flex-row items-center gap-2">
-          <PixelText numberOfLines={1} style={{ flexShrink: 1 }}>
-            {name}
-          </PixelText>
-          {person.verified ? <VerifiedSeal /> : null}
+      <View
+        style={{
+          alignItems: 'center',
+          borderBottomColor: TS.line,
+          borderBottomWidth: last ? 0 : 1,
+          flexDirection: 'row',
+          gap: 12,
+          height: 64,
+          marginHorizontal: TS_GUTTER,
+        }}
+      >
+        <TsAvatar address={person.address} demo={person.demo} size={44} />
+        <View style={{ flex: 1 }}>
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 5 }}>
+            <TsText numberOfLines={1} style={{ flexShrink: 1, fontSize: 17, lineHeight: 22 }} variant="rowTitle">
+              {name}
+            </TsText>
+            {person.verified ? <TsSeal size={15} /> : null}
+            {person.demo ? <TsTag label="DEMO" tone="outline" /> : null}
+          </View>
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6, marginTop: 2 }}>
+            {newest ? <TsRoomPoster name={newest.roomName} radius={4} roomId={newest.roomId} size={16} /> : null}
+            <TsText numberOfLines={1} style={{ flexShrink: 1 }} variant="meta">
+              {metShort(person)}
+            </TsText>
+          </View>
         </View>
-        <PixelText numberOfLines={1} variant="small">
-          {line}
-        </PixelText>
+        <TsIcon color={TS.text3} name="chevron" size={18} strokeWidth={2} />
       </View>
     </Pressable>
   )
-}
-
-/** The hairline between two network rows, as in `PixelMenu`. */
-export function NetworkSeparator() {
-  return <View style={{ backgroundColor: PX.edge, height: 1 }} />
 }

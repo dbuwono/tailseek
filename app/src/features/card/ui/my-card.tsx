@@ -1,102 +1,71 @@
 import type { Card } from '@tailseek/sdk'
-import { useQuery } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
-import { useState } from 'react'
 import { View } from 'react-native'
 
-import { useSession } from '@/features/auth/data-access/session-provider'
-import { MeShareCard, meLogoCount, meShareSummary } from '@/features/card/ui/me-share-card'
-import { ShareSheet } from '@/features/card/ui/share-sheet'
-import { Badges, NarrativeDna } from '@/features/card/ui/card-details'
+import { NarrativeDna } from '@/features/card/ui/card-details'
 import { isEmptyCard } from '@/features/card/util/card-view'
-import { shareMessage } from '@/features/card/util/share-message'
-import { cardShareText } from '@/features/card/util/share-text'
-import { useNetwork } from '@/features/network/data-access/use-network'
-import { CoingeckoAttribution } from '@/features/pixel/ui/coingecko-attribution'
-import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
-import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { Holding } from '@/features/holdings/ui/holding'
+import { TsButton } from '@/features/ui/ui/ts-button'
+import { TsDivider } from '@/features/ui/ui/ts-divider'
+import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
+import { TsText } from '@/features/ui/ui/ts-text'
+import { TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-const POLL_MS = 10_000
+type MyCardProps = { data: Card | undefined; isError: boolean; refetch: () => unknown }
 
-/** The Your card panel of the Me tab: holdings with tiers, Narrative DNA bars and badges. */
-export function MyCard() {
-  const { authFetch, session } = useSession()
+/**
+ * The "Your card" section of the Me tab: your holdings as rows with their tiers, then the Narrative DNA. It takes the
+ * answer of `useMyCard`; the badges and the share button sit elsewhere on the page.
+ */
+export function MyCard({ data, isError, refetch }: MyCardProps) {
   const router = useRouter()
-  const network = useNetwork().data
-  const [sharing, setSharing] = useState(false)
-  const { data, isError, refetch } = useQuery({
-    enabled: !!session,
-    queryFn: () => authFetch<Card>('/me/card'),
-    queryKey: ['card', session?.address],
-    refetchInterval: (q) => (q.state.data?.metricsStatus === 'pending' ? POLL_MS : false),
-    retry: false,
-  })
   const empty = !!data && isEmptyCard(data)
   const pending = !isError && (!data || data.metricsStatus === 'pending')
-  const shown = !!data && !empty
   return (
-    <PixelPanel>
-      <View className="gap-3 p-3">
-        <View className="flex-row items-center gap-3">
-          <View className="flex-1 gap-1">
-            <PixelText variant="label">YOUR CARD</PixelText>
-            <PixelText variant="small">What people in your room see.</PixelText>
-          </View>
-          {shown && data.holdings.length > 0 ? (
-            <PixelButton
-              accessibilityLabel="Share my card"
-              label="SHARE"
-              // The image shows the network size; until that has loaded, the share is the text.
-              onPress={() => (network ? setSharing(true) : void shareMessage(cardShareText(data)))}
-              size="sm"
-              variant="secondary"
-            />
-          ) : null}
-        </View>
-        {pending ? <PixelText>Reading wallet…</PixelText> : null}
+    <View>
+      <TsSectionHeader secondary="what your room sees" title="Your card" />
+      <View accessibilityLiveRegion="polite" style={{ gap: 12, paddingHorizontal: TS_GUTTER }}>
+        {pending ? <TsText className="text-ts-text-2">Reading wallet…</TsText> : null}
         {isError && !data ? (
           <>
-            <PixelText>{"Couldn't load your card."}</PixelText>
-            <PixelButton label="RETRY" onPress={() => void refetch()} variant="secondary" />
+            <TsText className="text-ts-text-2">{"Couldn't load your card."}</TsText>
+            <View style={{ alignSelf: 'flex-start' }}>
+              <TsButton label="Retry" onPress={() => void refetch()} small variant="secondary" />
+            </View>
           </>
         ) : null}
         {empty ? (
           <>
-            <PixelText>Nothing to show yet.</PixelText>
-            <PixelButton
-              label="SEE PUBLIC ROOMS"
-              onPress={() => router.navigate('/(explore)/explore')}
-              variant="secondary"
-            />
-          </>
-        ) : null}
-        {shown ? (
-          <>
-            {data.holdings.map((h) => (
-              <Holding h={h} key={h.token} quote={data.quotes.find((q) => q.token === h.token)} />
-            ))}
-            <NarrativeDna slices={data.narrativeDna} />
-            <Badges badges={data.badges} />
-            {data.metricsStatus === 'partial' ? (
-              <PixelText variant="small">Some numbers still loading.</PixelText>
-            ) : null}
-            <CoingeckoAttribution />
+            <TsText className="text-ts-text-2">Nothing to show yet.</TsText>
+            <View style={{ alignSelf: 'flex-start' }}>
+              <TsButton
+                label="See public rooms"
+                onPress={() => router.navigate('/(explore)/explore')}
+                small
+                variant="secondary"
+              />
+            </View>
           </>
         ) : null}
       </View>
-      {sharing && data && session && network ? (
-        <ShareSheet
-          card={(onLogo) => (
-            <MeShareCard card={data} connections={network.people.length} onLogo={onLogo} profile={session.profile} />
-          )}
-          fallbackText={cardShareText(data)}
-          logoCount={meLogoCount(data)}
-          onClose={() => setSharing(false)}
-          summary={meShareSummary(data, session.profile, network.people.length)}
-        />
+      {data && !empty ? (
+        <>
+          <View style={{ paddingHorizontal: TS_GUTTER }}>
+            {data.holdings.map((h, i) => (
+              <View key={h.token}>
+                {i > 0 ? <TsDivider /> : null}
+                <Holding h={h} quote={data.quotes.find((q) => q.token === h.token)} />
+              </View>
+            ))}
+          </View>
+          <NarrativeDna slices={data.narrativeDna} />
+          {data.metricsStatus === 'partial' ? (
+            <TsText style={{ paddingHorizontal: TS_GUTTER, paddingTop: 12 }} variant="meta">
+              Some numbers still loading.
+            </TsText>
+          ) : null}
+        </>
       ) : null}
-    </PixelPanel>
+    </View>
   )
 }
