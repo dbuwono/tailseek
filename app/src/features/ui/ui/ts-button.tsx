@@ -1,5 +1,6 @@
-import { Pressable, type PressableProps } from 'react-native'
+import type { PressableProps } from 'react-native'
 
+import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TS } from '@/features/ui/util/ts-colors'
 
@@ -14,16 +15,16 @@ type TsButtonProps = Omit<PressableProps, 'children' | 'style'> & {
 
 /**
  * A pill button: `primary` is black with white text (one a screen), `secondary` a soft fill tile, `white` a white tile
- * with a hairline. Never under 44 dp tall.
+ * with a hairline. Never under 44 dp tall. It shrinks a little while pressed.
  */
 export function TsButton({ disabled, label, small, variant = 'primary', ...props }: TsButtonProps) {
   return (
-    <Pressable
+    <TsPressScale
       accessibilityLabel={label}
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
-      style={({ pressed }) => ({
+      style={{
         alignItems: 'center',
         backgroundColor: FILL[variant],
         borderColor: TS.line,
@@ -31,9 +32,9 @@ export function TsButton({ disabled, label, small, variant = 'primary', ...props
         borderWidth: variant === 'white' ? 1 : 0,
         height: small ? 44 : 52,
         justifyContent: 'center',
-        opacity: disabled ? 0.4 : pressed ? 0.7 : 1,
+        opacity: disabled ? 0.4 : 1,
         paddingHorizontal: small ? 18 : 24,
-      })}
+      }}
       {...props}
     >
       <TsText
@@ -44,6 +45,6 @@ export function TsButton({ disabled, label, small, variant = 'primary', ...props
       >
         {label}
       </TsText>
-    </Pressable>
+    </TsPressScale>
   )
 }
