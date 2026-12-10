@@ -9,6 +9,8 @@ import {
   SERIF_GLYPHS,
   TALI_ICON,
   TALI_PALETTE,
+  VERIFIED_SEAL,
+  VERIFIED_SEAL_PALETTE,
 } from '@/features/pixel/util/pixel-art'
 import { PX } from '@/features/pixel/util/pixel-colors'
 import { gridToPaths, joinGlyphs } from '@/features/pixel/util/pixel-grid'
@@ -68,4 +70,11 @@ export function PixelIcon({
   scale?: number
 }) {
   return <PixelArt grid={PIXEL_ICONS[name]} palette={{ '#': color }} scale={scale} />
+}
+
+/** The verified seal beside a Genesis Token holder's name. 22 dp. */
+export function VerifiedSeal() {
+  return (
+    <PixelArt accessibilityLabel="Verified Seeker" grid={VERIFIED_SEAL} palette={VERIFIED_SEAL_PALETTE} scale={2} />
+  )
 }

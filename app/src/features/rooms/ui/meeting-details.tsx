@@ -27,7 +27,7 @@ export function MeetingDetails({ children, contact }: DetailsProps) {
 export function MeetingModal({ meeting, onClose }: { meeting: Meeting; onClose: () => void }) {
   const { contact, waveId } = meeting
   return (
-    <PixelSheet accent={PX.green} modal onClose={onClose} title={`You and ${memberName(contact)} can meet`}>
+    <PixelSheet accent={PX.green} modal onClose={onClose} title={`You and ${memberName(contact)} can meet`} titleIsName>
       <MeetingDetails contact={contact}>
         <HandshakeAction name={memberName(contact)} waveId={waveId} />
       </MeetingDetails>

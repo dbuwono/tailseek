@@ -9,20 +9,12 @@ import { SvgXml } from 'react-native-svg'
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { MyCard } from '@/features/card/ui/my-card'
 import { NightSky } from '@/features/pixel/ui/night-sky'
-import { PixelArt, PixelIcon } from '@/features/pixel/ui/pixel-art'
+import { PixelIcon, VerifiedSeal } from '@/features/pixel/ui/pixel-art'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { VERIFIED_SEAL, VERIFIED_SEAL_PALETTE } from '@/features/pixel/util/pixel-art'
 import { PX } from '@/features/pixel/util/pixel-colors'
 import { ellipsify } from '@/features/core/util/ellipsify'
-
-/** The Genesis Token seal beside the name. */
-function VerifiedMark() {
-  return (
-    <PixelArt accessibilityLabel="Verified Seeker" grid={VERIFIED_SEAL} palette={VERIFIED_SEAL_PALETTE} scale={2} />
-  )
-}
 
 const PRESET_LINES: Record<Profile['preset'], string> = {
   ghost: 'Counted in totals only.',
@@ -71,10 +63,10 @@ export function ProfileFeature() {
           </View>
           <View className="flex-1 gap-1">
             <View className="flex-row items-center gap-2">
-              <PixelText numberOfLines={1} style={{ flexShrink: 1 }} variant="title">
+              <PixelText numberOfLines={1} style={{ flexShrink: 1, fontSize: 20, lineHeight: 26 }}>
                 {profile.skrName ?? ellipsify(profile.address, 4)}
               </PixelText>
-              {profile.verified ? <VerifiedMark /> : null}
+              {profile.verified ? <VerifiedSeal /> : null}
             </View>
             <PixelText variant="small">
               {profile.skrName ? ellipsify(profile.address, 4) : profile.verified ? 'Seeker verified' : 'Not verified'}
