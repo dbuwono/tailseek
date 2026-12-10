@@ -1,11 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
 import { ScrollView, View } from 'react-native'
 
 import { errorCode } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { useBackOrHome } from '@/features/core/data-access/use-back-or-home'
+import { useOpenRecap } from '@/features/network/data-access/use-open-profile'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { PixelSegmented } from '@/features/pixel/ui/pixel-controls'
@@ -44,7 +45,7 @@ const STALL_MS = 10_000
  * back even when the request fails (the server times members out), and drops the room only once the screen is gone,
  * so it does not flash "You left this room." while it slides away, and only when you did not join again meanwhile.
  * A socket replaced by another one shows RETRY at once. The bottom bar needs no inset: the tab bar below already
- * clears the system bar.
+ * clears the system bar. When the room closes, the recap takes this screen's place, once the screen is in front.
  */
 export function RoomFeature() {
   const { id } = useLocalSearchParams<{ id: string }>()
@@ -85,6 +86,13 @@ export function RoomFeature() {
   useEffect(() => {
     if (restored) router.replace({ params: { notice: 'restored' }, pathname: '/' })
   }, [restored, router])
+  const openRecap = useOpenRecap()
+  const focused = useIsFocused()
+  const closed = state.ended === 'closed' && leave.isIdle && focused
+  useEffect(() => {
+    if (closed) openRecap(id, 'replace')
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `openRecap` is new on every render
+  }, [closed, id])
   const waiting = !!data && (state.loading || state.replaced)
   const stuck = stalled || state.replaced
   useEffect(() => {

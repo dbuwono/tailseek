@@ -12,6 +12,7 @@ import { ellipsify } from '@/features/core/util/ellipsify'
 import { Holding } from '@/features/holdings/ui/holding'
 import { SharedTokens } from '@/features/holdings/ui/shared-tokens'
 import { symbolsOf } from '@/features/holdings/util/quote'
+import { useOpenRecap } from '@/features/network/data-access/use-open-profile'
 import { useProfile } from '@/features/network/data-access/use-profile'
 import { shortDate } from '@/features/network/util/met-line'
 import { CoingeckoAttribution } from '@/features/pixel/ui/coingecko-attribution'
@@ -19,6 +20,7 @@ import { NightSky } from '@/features/pixel/ui/night-sky'
 import { VerifiedSeal } from '@/features/pixel/ui/pixel-art'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { PixelHeader } from '@/features/pixel/ui/pixel-header'
+import { PixelLink } from '@/features/pixel/ui/pixel-link'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
@@ -34,26 +36,37 @@ function Section({ children }: { children: ReactNode }) {
   )
 }
 
-/** One handshake with you: where and when. With your memo signature, the row opens the transaction on the explorer. */
-function HandshakeRow({ h }: { h: NetworkHandshake }) {
-  const line = roomLine(h.roomName, h.at)
-  if (!h.signature) return <PixelText variant="small">{line}</PixelText>
+/** The room and date of an event or a handshake, underlined like a link. A tap opens the recap of the room. */
+function RoomLink({ line, roomId }: { line: string; roomId: string }) {
+  const openRecap = useOpenRecap()
   return (
     <Pressable
-      accessibilityHint="Opens Solana Explorer"
-      accessibilityLabel={`Handshake at ${line}`}
-      accessibilityRole="link"
-      className="flex-row items-center gap-3"
-      onPress={() => void Linking.openURL(`https://explorer.solana.com/tx/${h.signature}?cluster=devnet`)}
-      style={{ minHeight: 44 }}
+      accessibilityHint="Opens the recap"
+      accessibilityLabel={line}
+      accessibilityRole="button"
+      onPress={() => openRecap(roomId)}
+      style={{ flex: 1, justifyContent: 'center', minHeight: 44 }}
     >
-      <PixelText numberOfLines={1} style={{ flex: 1 }} variant="small">
+      <PixelText numberOfLines={1} style={{ textDecorationLine: 'underline' }} variant="small">
         {line}
       </PixelText>
-      <PixelText style={{ color: PX.gold }} variant="small">
-        View on explorer
-      </PixelText>
     </Pressable>
+  )
+}
+
+/** One handshake with you: where and when, opening the recap. With your memo signature, a link opens the transaction. */
+function HandshakeRow({ h }: { h: NetworkHandshake }) {
+  return (
+    <View className="flex-row items-center gap-3">
+      <RoomLink line={roomLine(h.roomName, h.at)} roomId={h.roomId} />
+      {h.signature ? (
+        <PixelLink
+          color={PX.gold}
+          label="View on explorer"
+          onPress={() => void Linking.openURL(`https://explorer.solana.com/tx/${h.signature}?cluster=devnet`)}
+        />
+      ) : null}
+    </View>
   )
 }
 
@@ -85,9 +98,9 @@ function NetworkSections({ profile }: { profile: ProfileView }) {
         <Section>
           <PixelText variant="label">EVENTS</PixelText>
           {events.map((e) => (
-            <PixelText key={e.roomId} variant="small">
-              {roomLine(e.roomName, e.at)}
-            </PixelText>
+            <View className="flex-row" key={e.roomId}>
+              <RoomLink line={roomLine(e.roomName, e.at)} roomId={e.roomId} />
+            </View>
           ))}
         </Section>
       ) : null}

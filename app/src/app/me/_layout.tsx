@@ -6,6 +6,7 @@ export default function MeLayout() {
       <Stack.Screen name="index" />
       <Stack.Screen name="network" />
       <Stack.Screen name="profile/[address]" />
+      <Stack.Screen name="recap/[roomId]" />
       <Stack.Screen name="settings" />
     </Stack>
   )

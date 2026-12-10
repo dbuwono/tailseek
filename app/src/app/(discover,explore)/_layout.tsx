@@ -14,6 +14,7 @@ export default function DiscoverLayout() {
       <Stack.Screen name="watch/[id]" />
       <Stack.Screen name="scan" />
       <Stack.Screen name="profile/[address]" />
+      <Stack.Screen name="recap/[roomId]" />
     </Stack>
   )
 }
