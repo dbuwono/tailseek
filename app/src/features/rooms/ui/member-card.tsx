@@ -7,6 +7,7 @@ import { useSession } from '@/features/auth/data-access/session-provider'
 import { ApiError } from '@/features/auth/data-access/api-fetch'
 import { PixelAvatar } from '@/features/pixel/ui/pixel-avatar'
 import { CoingeckoAttribution } from '@/features/pixel/ui/coingecko-attribution'
+import { VerifiedSeal } from '@/features/pixel/ui/pixel-art'
 import { PixelChip } from '@/features/pixel/ui/pixel-chip'
 import { PixelSheet } from '@/features/pixel/ui/pixel-sheet'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
@@ -77,13 +78,14 @@ export function MemberCard({ address, cached, onClose, roomId, waves }: Props) {
       modal
       onClose={onClose}
       title={name}
+      titleAfter={m?.verified ? <VerifiedSeal /> : undefined}
+      titleIsName
     >
       {gone ? <PixelText variant="small">Member no longer visible.</PixelText> : null}
       {m ? (
         <>
           <View className="flex-row gap-2">
             <PixelChip label={m.preset.toUpperCase()} tone="violet" />
-            {m.verified ? <PixelChip label="VERIFIED" tone="check" /> : null}
           </View>
           {m.meetPoint ? <PixelText variant="small">{`Meet point: ${m.meetPoint}`}</PixelText> : null}
           {m.holdings.map((h, i) => (

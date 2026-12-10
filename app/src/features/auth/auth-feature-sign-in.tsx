@@ -11,7 +11,6 @@ import { useWallet } from '@/features/core/data-access/use-wallet'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { TaliIcon } from '@/features/pixel/ui/pixel-art'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelChip } from '@/features/pixel/ui/pixel-chip'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PixelToast } from '@/features/pixel/ui/pixel-toast'
 import { PX } from '@/features/pixel/util/pixel-colors'
@@ -63,9 +62,9 @@ export function AuthFeatureSignIn() {
           </PixelText>
           <PixelText className="text-center">Sign one free message. Nothing is sent.</PixelText>
           {account ? (
-            <View style={{ alignSelf: 'center' }}>
-              <PixelChip label={ellipsify(account.address, 4)} tone="violet" />
-            </View>
+            <PixelText className="text-center" style={{ color: PX.lilac }} variant="small">
+              {ellipsify(account.address, 4)}
+            </PixelText>
           ) : null}
         </View>
 

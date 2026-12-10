@@ -38,6 +38,10 @@ type PixelSheetProps = {
   onClose: () => void
   subtitle?: string
   title: string
+  /** For a title that is a name: the body font, which keeps its case (the pixel font is capitals only). */
+  titleIsName?: boolean
+  /** Shown right after the title, e.g. the verified seal. */
+  titleAfter?: ReactNode
 }
 
 /** The one bottom sheet of the night theme: inset by the gutter, an opaque panel, a title row with the X. */
@@ -51,6 +55,8 @@ export function PixelSheet({
   onClose,
   subtitle,
   title,
+  titleAfter,
+  titleIsName,
 }: PixelSheetProps) {
   const insets = useSafeAreaInsets()
   const keyboard = useKeyboardOpen()
@@ -64,9 +70,17 @@ export function PixelSheet({
         <View className="flex-row items-start gap-3">
           {leading}
           <View className="flex-1 gap-1">
-            <PixelText accessibilityRole="header" numberOfLines={2} variant="title">
-              {title}
-            </PixelText>
+            <View className="flex-row items-center gap-2">
+              <PixelText
+                accessibilityRole="header"
+                numberOfLines={2}
+                style={titleIsName ? { flexShrink: 1, fontSize: 18, lineHeight: 24 } : { flexShrink: 1 }}
+                variant={titleIsName ? 'body' : 'title'}
+              >
+                {title}
+              </PixelText>
+              {titleAfter}
+            </View>
             {subtitle ? (
               <PixelText numberOfLines={2} style={{ color: PX.dim }} variant="small">
                 {subtitle}
