@@ -106,7 +106,7 @@ function Scanning() {
   )
 }
 
-/** The live public rooms as a compact feed, newest first and 20 at a time; rooms you are inside are pinned on top. */
+/** The panels above the room list: CoinGecko trending, then the tokens of recent events. */
 function ExploreHeader() {
   return (
     <>
@@ -116,6 +116,7 @@ function ExploreHeader() {
   )
 }
 
+/** The live public rooms as a compact feed, newest first and 20 at a time; rooms you are inside are pinned on top. */
 export function ExploreFeature() {
   const router = useRouter()
   const rooms = useExploreRooms()
