@@ -12,14 +12,21 @@ const STABLE_MINTS = new Set([
 ])
 const STABLE_SYMBOLS = new Set(['USDC', 'USDT', 'PYUSD', 'USDS', 'USDG', 'FDUSD', 'USDE', 'DAI', 'USD1'])
 
-/** A token the Buy button makes sense for: not SOL itself, and not a stablecoin (by mint, or by symbol for one the list misses). */
+const MINT = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
+
+/** A token the Buy button makes sense for: a real mint, not SOL itself, and not a stablecoin (by mint, or by symbol for one the list misses). */
 export function canBuy(mint: string, symbol: string | null): boolean {
-  return mint !== SOL_MINT && !STABLE_MINTS.has(mint) && !STABLE_SYMBOLS.has((symbol ?? '').trim().toUpperCase())
+  return (
+    MINT.test(mint) &&
+    mint !== SOL_MINT &&
+    !STABLE_MINTS.has(mint) &&
+    !STABLE_SYMBOLS.has((symbol ?? '').trim().toUpperCase())
+  )
 }
 
-/** Jupiter's swap page from SOL to the token. It opens in the browser, which signs through the phone's wallet. */
-export function jupiterSwapUrl(mint: string): string {
-  return `https://jup.ag/swap/SOL-${encodeURIComponent(mint)}`
+/** Jupiter's swap page from SOL to the token, or null for anything that is not a base58 mint. It opens in the browser, which signs through the phone's wallet. */
+export function jupiterSwapUrl(mint: string): string | null {
+  return MINT.test(mint) ? `https://jup.ag/swap/SOL-${mint}` : null
 }
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`

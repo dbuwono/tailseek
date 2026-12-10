@@ -137,8 +137,10 @@ export function TokenFeature() {
           <TsButton
             label={`Buy ${symbol}`}
             onPress={() => {
+              const url = jupiterSwapUrl(data.token)
+              if (!url) return
               tapLight()
-              void Linking.openURL(jupiterSwapUrl(data.token)).catch(() => undefined)
+              void Linking.openURL(url).catch(() => undefined)
             }}
           />
           <TsText className="text-center" variant="meta">

@@ -19,7 +19,8 @@ test('buy: any token but SOL and the stablecoins', () => {
 
 test('buy: the Jupiter link swaps from SOL to the mint', () => {
   assert.equal(jupiterSwapUrl(BONK), `https://jup.ag/swap/SOL-${BONK}`)
-  assert.equal(jupiterSwapUrl('a/b?c'), 'https://jup.ag/swap/SOL-a%2Fb%3Fc')
+  assert.equal(jupiterSwapUrl('a/b?c'), null)
+  assert.equal(canBuy('a/b?c', 'X'), false)
 })
 
 test('the stat line and the event line count in singular and plural', () => {
