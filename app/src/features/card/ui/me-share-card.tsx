@@ -27,7 +27,7 @@ export const meLogoCount = (card: Card) => topHoldings(card).filter((h) => logoO
 export function meShareSummary(card: Card, profile: Profile, connections: number) {
   const name = profile.skrName ?? ellipsify(profile.address, 4)
   const tokens = topHoldings(card).map((h) => h.symbol)
-  return `${name} on Irbis. ${connections} ${connections === 1 ? 'connection' : 'connections'}. Top tokens: ${tokens.join(', ')}.`
+  return `${name} on Tailseek. ${connections} ${connections === 1 ? 'connection' : 'connections'}. Top tokens: ${tokens.join(', ')}.`
 }
 
 /**

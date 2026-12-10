@@ -19,7 +19,7 @@ type Wallet = {
 }
 
 /** The Seeker wallet ends the session for a custom-scheme URI, so both paths name the app by its https backend URL. */
-const identity = { name: 'Irbis', uri: API_URL }
+const identity = { name: 'Tailseek', uri: API_URL }
 const seekerConfig = { chain: APP_CLUSTER.id, identity }
 
 type Probe = { path: 'mwa' } | { path: 'seeker'; restored: StoredAuthorization | null }

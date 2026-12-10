@@ -33,7 +33,7 @@ function bigNumber(recap: RecapResponse) {
 /** What a screen reader says for the image. */
 export function recapShareSummary(recap: RecapResponse) {
   const big = bigNumber(recap)
-  return `${recap.room.name} on Irbis. ${big.label.toLowerCase()}: ${big.value}. ${recapShareText(recap)}`
+  return `${recap.room.name} on Tailseek. ${big.label.toLowerCase()}: ${big.value}. ${recapShareText(recap)}`
 }
 
 function Tile({ label, value }: { label: string; value: string }) {
