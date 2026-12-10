@@ -318,7 +318,10 @@ test('history pages run newest first, DM_LIMITS.page per page, and a bad before 
   const [a, b] = [t.user(), t.user()]
   t.shake(a, b)
   const all: DmMessage[] = []
-  for (let i = 0; i < DM_LIMITS.page + 5; i++) all.push(await t.sendOk(i % 2 ? b : a, i % 2 ? a : b, `m${i}`))
+  for (let i = 0; i < DM_LIMITS.page + 5; i++) {
+    t.state.clock += 6_000 // under the flood limit
+    all.push(await t.sendOk(i % 2 ? b : a, i % 2 ? a : b, `m${i}`))
+  }
   const newest = all.toReversed()
 
   const first = await t.history(a, b)
@@ -327,7 +330,10 @@ test('history pages run newest first, DM_LIMITS.page per page, and a bad before 
   const second = await t.history(a, b, first.nextBefore!)
   expect(second).toEqual({ peer: b.actor, messages: newest.slice(DM_LIMITS.page), nextBefore: null })
 
-  for (let i = all.length; i < DM_LIMITS.page * 2; i++) all.push(await t.sendOk(a, b, `m${i}`))
+  for (let i = all.length; i < DM_LIMITS.page * 2; i++) {
+    t.state.clock += 6_000
+    all.push(await t.sendOk(a, b, `m${i}`))
+  }
   const full = await t.history(a, b, (await t.history(a, b)).nextBefore!)
   expect(full.messages).toHaveLength(DM_LIMITS.page)
   expect(full.nextBefore).toBeNull()
@@ -534,4 +540,23 @@ test('a demo answer is dropped when the sender blocked the demo person or delete
   for (const { run } of t.timers.splice(0)) run()
   expect(t.sent.length).toBe(before)
   expect(t.count('dm_messages')).toBe(1)
+})
+
+test('a flood gets 429 rate_limited: 10 a minute to one person, 30 a minute in all; a minute later it sends again', async () => {
+  const t = setup()
+  const a = t.user()
+  const peers = Array.from({ length: 4 }, () => t.user())
+  for (const p of peers) t.shake(a, p)
+
+  for (let i = 0; i < 10; i++) expect((await t.send(a, peers[0]!, `m${i}`, `p0-${i}`)).status).toBe(201)
+  const flood = await t.send(a, peers[0]!, 'one more', 'p0-x')
+  expect(flood.status).toBe(429)
+  expect(((await flood.json()) as { error: string }).error).toBe('rate_limited')
+
+  for (let i = 0; i < 10; i++) expect((await t.send(a, peers[1]!, `m${i}`, `p1-${i}`)).status).toBe(201)
+  for (let i = 0; i < 10; i++) expect((await t.send(a, peers[2]!, `m${i}`, `p2-${i}`)).status).toBe(201)
+  expect((await t.send(a, peers[3]!, 'over 30', 'p3-0')).status).toBe(429)
+
+  t.state.clock += 60_001
+  expect((await t.send(a, peers[0]!, 'later', 'p0-later')).status).toBe(201)
 })

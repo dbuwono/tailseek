@@ -152,6 +152,7 @@ create table if not exists dm_messages (
   unique (thread_id, sender_id, client_id)
 );
 create index if not exists dm_messages_by_thread on dm_messages (thread_id, id);
+create index if not exists dm_messages_by_sender on dm_messages (sender_id, created_at);
 `
 
 /** Columns added after the first release: each is added to a database that does not have it yet. */
