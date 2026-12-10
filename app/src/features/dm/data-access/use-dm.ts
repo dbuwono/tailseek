@@ -152,14 +152,20 @@ export function useMarkRead(peer: string, upTo: number | null) {
   useEffect(() => {
     if (!shouldMark(upTo, marked.current, focused && active)) return
     marked.current = upTo
+    let cancelled = false
     let timer: ReturnType<typeof setTimeout> | undefined
     authFetch(`${path(peer)}/read`, { body: { upTo }, method: 'PUT' }).then(
       () => client.invalidateQueries({ queryKey: ['dm', me, 'inbox'] }),
-      () => {
-        marked.current = 0
+      (error: unknown) => {
+        // A closed thread never takes a mark: no retry. Only the newest attempt may undo its own mark.
+        if (cancelled || isClosedCode(errorCode(error))) return
+        if (marked.current === upTo) marked.current = 0
         timer = setTimeout(() => setAttempt((n) => n + 1), MARK_RETRY_MS)
       },
     )
-    return () => clearTimeout(timer)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
   }, [active, attempt, authFetch, client, focused, me, peer, upTo])
 }
