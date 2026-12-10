@@ -31,6 +31,7 @@ type RoomRow = {
   created_at: string
   closes_at: string
   closed_at: string | null
+  demo: number
 }
 
 const ROOM_TTL_MS = 12 * 3_600_000
@@ -117,14 +118,16 @@ function toRoom(row: RoomRow): Room | null {
 /**
  * Room routes (spec sections 5.2, 5.6, C9). The public list and spectate need no session; a private room ID is never
  * listed, so its QR is the only way in. Only a host with a Genesis Token creates a public room, so throwaway wallets
- * cannot flood the map. A demo room is never listed or spectated. The list and spectate check the token again when they read, so a host who loses it drops off.
+ * cannot flood the map. The list and spectate check the token again when they read, so a host who loses it drops off.
+ * A demo room is listed (flagged `demo`) and spectated only with `DEMO_CREW=1`, and its host needs no token.
  */
 export function roomRoutes({ db, env, now, live, metrics }: Deps) {
   const app = new Hono<AuthEnv>()
   const session = requireSession(db, now)
   const readRoom = (id: string) => db.query('select * from rooms where id = ?').get(id) as RoomRow | null
-  const listed =
-    'r.is_public = 1 and r.demo = 0 and exists (select 1 from profiles p where p.id = r.host_profile_id and p.sgt_mint is not null)'
+  const real =
+    'r.demo = 0 and exists (select 1 from profiles p where p.id = r.host_profile_id and p.sgt_mint is not null)'
+  const listed = () => `r.is_public = 1 and (${real}${env.demoCrew ? ' or r.demo = 1' : ''})`
 
   app.post('/rooms', session, async (c) => {
     const room = parseCreate(await readJson(c))
@@ -170,6 +173,7 @@ export function roomRoutes({ db, env, now, live, metrics }: Deps) {
             lng: room.lng,
             radiusM: room.radiusM,
             memberCount: live.count(room.id),
+            ...(row.demo === 1 && { demo: true }),
           },
         ]
       : []
@@ -180,7 +184,7 @@ export function roomRoutes({ db, env, now, live, metrics }: Deps) {
    * user panned to, never the user's position). Otherwise it is the feed: `?limit=&cursor=`, newest first, keyset.
    */
   app.get('/rooms/public', (c) => {
-    const open = `${listed} and r.closed_at is null and r.closes_at > ?`
+    const open = `${listed()} and r.closed_at is null and r.closes_at > ?`
     const bbox = c.req.query('bbox')
     if (bbox !== undefined) {
       const box = parseBbox(bbox)
@@ -221,7 +225,7 @@ export function roomRoutes({ db, env, now, live, metrics }: Deps) {
    */
   app.get('/rooms/:id/public', (c) => {
     const row = db
-      .query(`select r.* from rooms r where r.id = ? and ${listed}`)
+      .query(`select r.* from rooms r where r.id = ? and ${listed()}`)
       .get(c.req.param('id')) as RoomRow | null
     const room = row && row.closes_at > iso(now()) ? toRoom(row) : null
     if (room) return c.json({ room, aggregates: live.aggregates(room.id), recordedAt: null } satisfies SpectateResponse)

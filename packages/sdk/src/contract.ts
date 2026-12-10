@@ -132,7 +132,16 @@ export type Room = {
   closesAt: string
 }
 
-export type PublicRoom = { id: string; name: string; lat: number; lng: number; radiusM: number; memberCount: number }
+/** `demo` is set only on a seeded or demo crew room, listed while the server has `DEMO_CREW=1`. */
+export type PublicRoom = {
+  id: string
+  name: string
+  lat: number
+  lng: number
+  radiusM: number
+  memberCount: number
+  demo?: true
+}
 
 export type SharedToken = { token: string; symbol: string; holders: number; avgHoldDays: number | null }
 
@@ -175,7 +184,10 @@ export type VisibleMember = {
 }
 
 export type Contact = { address: string; skrName: string | null; meetPoint: string | null; demo: boolean }
-/** One complete handshake with a person of the network. `signature` is the caller's own memo signature, or null. */
+/**
+ * One complete handshake with a person of the network. `signature` is the caller's own memo signature, or null (also
+ * for a seeded demo handshake, which has none).
+ */
 export type NetworkHandshake = { roomId: string; roomName: string; at: string; signature: string | null }
 /** A person of the caller's network. `skrName` follows the rule of `Contact`. `metAt` is the first complete handshake. */
 export type NetworkPerson = {
@@ -509,9 +521,10 @@ export type TopToken = { token: string; symbol: string; events: number; holders:
 /**
  * `GET /explore/top-tokens` (no session): the tokens of the Shared Bags that public rooms recorded in the last 7 days
  * (`since`). `events` counts the rooms with the token, `holders` sums their holders. Sorted by `events`, `holders`,
- * then symbol; at most 10. The answer is cached for 5 minutes. A CoinGecko failure gives null quotes.
+ * then symbol; at most 10. The answer is cached for 5 minutes. A CoinGecko failure gives null quotes. `demo` is set
+ * when a demo room counted, which happens only while the server has `DEMO_CREW=1`.
  */
-export type TopTokensResponse = { tokens: TopToken[]; since: string }
+export type TopTokensResponse = { tokens: TopToken[]; since: string; demo?: true }
 /**
  * `GET /explore/trending` (no session): the top 5 trending Solana tokens of CoinGecko's on-chain trending pools, by the
  * base token of each pool, without duplicates and stablecoins. `heldAtEvents` counts the public rooms of the last 7
@@ -526,8 +539,8 @@ export type ConfigResponse = { demoCrew: boolean }
  * `POST /rooms/:id/demo-crew` (session): adds three demo people to an open room the caller is in, once per room; a
  * second call answers the same crew. `members` are their addresses. A wave to a demo person is accepted after 2 s, one
  * of them waves at the caller about 8 s after they join, and a handshake with one completes on the caller's memo alone.
- * The room becomes a demo room: it is left out of `GET /rooms/public`, `GET /explore/top-tokens` and the
- * `heldAtEvents` of `GET /explore/trending`. Errors: 404 `not_found` (no room, room closed, caller not a member, or the
+ * The room becomes a demo room: while the feature is on, `GET /rooms/public` lists it with `demo`, and it counts in
+ * `GET /explore/top-tokens` (with `demo`) and the `heldAtEvents` of `GET /explore/trending`. Errors: 404 `not_found` (no room, room closed, caller not a member, or the
  * feature is off).
  */
 export type DemoCrewResponse = { members: string[] }

@@ -9,6 +9,7 @@ import { createMetrics } from './metrics/engine'
 import { createPulse } from './pulse/pulse'
 import { createPriceStream } from './pulse/stream'
 import { createLive } from './rooms/live'
+import { seedDemo } from './rooms/seed'
 import { createMemoCheck } from './social/memo'
 import { createHub } from './ws/hub'
 
@@ -30,6 +31,7 @@ const metrics = createMetrics({ db, coingecko, now: Date.now })
 const memos = createMemoCheck({ rpcUrl: env.devnetRpcUrl })
 const later = (run: () => void, ms: number) => void setTimeout(run, ms)
 const app = createApp({ env, db, now: Date.now, chain, metrics, hub, live, memos, later })
+if (env.demoSeed) seedDemo({ db, live, metrics, now: Date.now }, env.demoSeed, env.demoSeedFor)
 const server = Bun.serve({ port: env.port, fetch: app.fetch, websocket: hub.websocket })
 
 setInterval(() => {

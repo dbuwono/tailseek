@@ -73,6 +73,26 @@ export const DEMO_WALLETS: Record<string, WalletMetrics> = {
     [BONK, 30, 'rock'],
     [JTO, 20, 'tourist'],
   ]),
+  'raka.demo': wallet(3100, 350, [
+    [JUP, 40, 'rock'],
+    [WIF, 35, 'paper'],
+    [BONK, 25, 'tourist'],
+  ]),
+  'ayu.demo': wallet(6400, 1700, [
+    [WIF, 45, 'diamond'],
+    [POPCAT, 30, 'rock'],
+    [BONK, 25, 'paper'],
+  ]),
+  'tara.demo': wallet(2200, -150, [
+    [PYTH, 40, 'rock'],
+    [JUP, 35, 'paper'],
+    [BONK, 25, 'rock'],
+  ]),
+  'gilang.demo': wallet(8100, 1100, [
+    [JTO, 50, 'rock'],
+    [POPCAT, 30, 'tourist'],
+    [BONK, 20, 'rock'],
+  ]),
 }
 
 export const DEMO_NAMES = Object.keys(DEMO_WALLETS)

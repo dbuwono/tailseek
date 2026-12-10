@@ -18,6 +18,9 @@ type Row = {
   signature_b: string | null
 }
 
+/** A `demo:<handshake id>` marker (a demo side, or a seeded handshake) is no transaction, so no explorer link. */
+const onChain = (signature: string | null) => (signature?.startsWith('demo:') ? null : signature)
+
 /**
  * The network of `me` (spec 4.3, rule 3.2): the people with at least one complete handshake with `me`, minus a block
  * in either direction and minus a deleted profile, newest `metAt` first. With `only`, just that person. `at` is the
@@ -61,7 +64,7 @@ export function networkOf(db: Database, me: string, only: string | null = null):
       roomId: row.room_id,
       roomName: row.room_name,
       at: row.created_at,
-      signature: mine ? row.signature_a : row.signature_b,
+      signature: onChain(mine ? row.signature_a : row.signature_b),
     } satisfies NetworkHandshake)
     if (person) person.metAt = row.created_at // rows run newest first, so the last one is the first handshake
   }

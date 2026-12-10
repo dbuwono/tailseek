@@ -12,36 +12,41 @@ const MAX_TRENDING = 5
 
 /**
  * `GET /explore/top-tokens` (spec 4.3, no session): the Shared Bag tokens of public rooms recorded in the last 7 days.
- * A demo room is left out. One cached answer for everyone. Ceiling: it reads every snapshot of the window; add an index on `recorded_at` if the
+ * A demo room counts only with `DEMO_CREW=1`, and then `demo` says one did. One cached answer for everyone. Ceiling: it reads every snapshot of the window; add an index on `recorded_at` if the
  * table grows large.
  */
-export function exploreRoutes({ db, now, metrics }: Deps) {
+export function exploreRoutes({ db, env, now, metrics }: Deps) {
   const app = new Hono()
   let cached: { until: number; body: TopTokensResponse } | undefined
 
-  /** The Shared Bag tokens of public rooms recorded since `since`, with the rooms and holders of each. */
+  /**
+   * The Shared Bag tokens of public rooms recorded since `since`, with the rooms and holders of each, and whether a
+   * demo room counted.
+   */
   function bagTotals(since: string) {
     const rows = db
       .query(
-        `select s.data from room_snapshots s join rooms r on r.id = s.room_id
-         where r.is_public = 1 and r.demo = 0 and s.recorded_at >= ?`,
+        `select s.data, r.demo from room_snapshots s join rooms r on r.id = s.room_id
+         where r.is_public = 1 and r.demo <= ? and s.recorded_at >= ?`,
       )
-      .all(since) as { data: string }[]
+      .all(env.demoCrew ? 1 : 0, since) as { data: string; demo: number }[]
     const totals = new Map<string, { token: string; symbol: string; events: number; holders: number }>()
-    for (const { data } of rows)
-      for (const { token, symbol, holders } of (JSON.parse(data) as Aggregates).sharedBag) {
+    let demo = false
+    for (const row of rows)
+      for (const { token, symbol, holders } of (JSON.parse(row.data) as Aggregates).sharedBag) {
         const total = totals.get(token) ?? { token, symbol, events: 0, holders: 0 }
         total.events++
         total.holders += holders
         totals.set(token, total)
+        demo ||= row.demo === 1
       }
-    return totals
+    return { totals, demo }
   }
 
   app.get('/explore/top-tokens', async (c) => {
     if (cached && now() < cached.until) return c.json(cached.body)
     const since = iso(now() - WINDOW_MS)
-    const totals = bagTotals(since)
+    const { totals, demo } = bagTotals(since)
     const top = [...totals.values()]
       .sort(
         (a, b) =>
@@ -50,7 +55,7 @@ export function exploreRoutes({ db, now, metrics }: Deps) {
       .slice(0, MAX_TOKENS)
     const quotes = await metrics.quotes(top)
     const tokens: TopToken[] = top.map((row) => ({ ...row, quote: quotes.find((q) => q.token === row.token) ?? null }))
-    const body: TopTokensResponse = { tokens, since }
+    const body: TopTokensResponse = { tokens, since, ...(demo && { demo: true as const }) }
     cached = { until: now() + CACHE_MS, body }
     return c.json(body)
   })
@@ -64,7 +69,7 @@ export function exploreRoutes({ db, now, metrics }: Deps) {
       const mints = [...new Set(await metrics.trendingTokens())]
         .filter((m) => !STABLE_MINTS.has(m))
         .slice(0, MAX_TRENDING)
-      const held = bagTotals(iso(now() - WINDOW_MS))
+      const held = bagTotals(iso(now() - WINDOW_MS)).totals
       const quotes = await metrics.quotes(mints.map((token) => ({ token, symbol: held.get(token)?.symbol ?? '' })))
       const body: TrendingResponse = {
         tokens: quotes.map((q) => ({ ...q, heldAtEvents: held.get(q.token)?.events ?? 0 })),

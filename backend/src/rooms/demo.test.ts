@@ -247,7 +247,7 @@ test('a handshake with a demo person completes on the real memo alone, and the q
   expect(badges).toContainEqual({ badge_id: 'first-handshake' })
 })
 
-test('a demo room is left out of the public list and top tokens', async () => {
+test('a demo room is listed flagged while the crew is on, and left out of the public list and top tokens once off', async () => {
   const t = setup()
   const { roomId } = await t.solo('social', true)
   const other = t.user(true)
@@ -256,7 +256,16 @@ test('a demo room is left out of the public list and top tokens', async () => {
   await Bun.sleep(150)
   expect(t.deps.db.query('select 1 from room_snapshots where room_id = ?').get(roomId)).not.toBeNull()
   const { rooms } = await t.get('/rooms/public')
-  expect(rooms.map((room: { id: string }) => room.id)).toEqual([listed])
+  const flags = new Map(rooms.map((room: { id: string; demo?: true }) => [room.id, room.demo]))
+  expect(flags).toEqual(
+    new Map([
+      [listed, undefined],
+      [roomId, true],
+    ]),
+  )
+  expect((await t.send('GET', `/rooms/${roomId}/public`)).status).toBe(200)
+  t.deps.env.demoCrew = false
+  expect((await t.get('/rooms/public')).rooms.map((room: { id: string }) => room.id)).toEqual([listed])
   expect((await t.get('/explore/top-tokens')).tokens).toEqual([])
   expect(await errorOf(await t.send('GET', `/rooms/${roomId}/public`))).toEqual([404, 'not_found'])
 })
