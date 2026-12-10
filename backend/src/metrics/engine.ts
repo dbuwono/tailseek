@@ -32,6 +32,7 @@ const WINDOW_S = 30 * 86_400
 const WINDOWS = 12
 const READY_TTL_MS = 15 * 60_000
 const PARTIAL_TTL_MS = 60_000
+const LIST_REBUILD_MS = 10 * 60_000
 const KEEP_MS = 24 * 3_600_000
 const OHLCV_TTL_MS = 3_600_000
 const INFO_TTL_MS = 24 * 3_600_000
@@ -88,6 +89,9 @@ export function createMetrics({
   const retrying = new Set<string>()
   // ponytail: in memory, so a restart costs one list read per wallet; the row's fetched_at stands in until then.
   const checkedAt = new Map<string, number>()
+  /** The number of the newest build per wallet while one runs: an older build that ends later stores nothing. */
+  const latest = new Map<string, number>()
+  let builds = 0
   const waiting = (address: string) => (retryAt.get(address) ?? 0) > now()
 
   function stored(address: string) {
@@ -226,24 +230,45 @@ export function createMetrics({
   /**
    * The stored metrics, or a new build when they are older than their time to live and no retry wait is on. An error
    * that is not from CoinGecko is logged and stored as an empty partial build, so a poll does not build again at once.
+   * `restart` builds anew even when the metrics are fresh or a build runs: that older build then stores nothing and
+   * gives the new result.
    */
-  function load(address: string): Promise<WalletMetrics> {
+  function load(address: string, restart = false): Promise<WalletMetrics> {
     const demo = demoMetrics(db, address)
     if (demo) return Promise.resolve(demo)
     const row = stored(address)
-    if (row?.fresh) return Promise.resolve(row.metrics)
-    if (row && waiting(address)) return Promise.resolve(row.metrics)
-    const running =
-      inflight.get(address) ??
-      build(address)
-        .catch((error: unknown): Built => {
-          logFailure(error)
-          return { status: 'partial', metrics: EMPTY }
-        })
-        .then((built) => store(address, built))
-        .finally(() => inflight.delete(address))
+    if (!restart) {
+      if (row?.fresh) return Promise.resolve(row.metrics)
+      if (row && waiting(address)) return Promise.resolve(row.metrics)
+      const joined = inflight.get(address)
+      if (joined) return joined
+    }
+    const number = ++builds
+    latest.set(address, number)
+    const running: Promise<WalletMetrics> = build(address)
+      .catch((error: unknown): Built => {
+        logFailure(error)
+        return { status: 'partial', metrics: EMPTY }
+      })
+      .then((built) =>
+        latest.get(address) === number
+          ? store(address, built)
+          : (inflight.get(address) ?? stored(address)?.metrics ?? built.metrics),
+      )
+      .finally(() => {
+        if (inflight.get(address) === running) inflight.delete(address)
+        if (latest.get(address) === number) latest.delete(address)
+      })
     inflight.set(address, running)
     return running
+  }
+
+  /** Makes the stored metrics stale and keeps them: they stay shown, and a failed build keeps ready ones. */
+  function markStale(address: string) {
+    db.run('update wallet_metrics_cache set fetched_at = min(fetched_at, ?) where address = ?', [
+      iso(now() - READY_TTL_MS),
+      address,
+    ])
   }
 
   /**
@@ -259,20 +284,26 @@ export function createMetrics({
   }
 
   /**
-   * Checks the token list of ready metrics once per 2 minutes, from the picker read (cached 2 minutes). When the tokens
-   * differ (a token bought or sold), the metrics become stale: the next read is `pending`, and the caller starts a
-   * build. The metrics stay shown meanwhile. A failed read changes nothing until the next check.
+   * Checks the token list of ready metrics once per 2 minutes, from the picker read (cached 2 minutes). A token in the
+   * list that the metrics lack (one bought, or one that climbed into the top 10) makes them stale: the next read is
+   * `pending`, and the caller starts a build. A token that left the list does not, so churn at the edge of the top 10
+   * costs no scan. At most one such build per wallet in 10 minutes, kept in `profiles`, so a restart keeps the limit.
+   * The metrics stay shown meanwhile. A failed read changes nothing until the next check.
    */
   async function recheck(address: string) {
     const row = stored(address)
     if (!row?.fresh || row.status !== 'ready' || row.listChecked + LIST_TTL_MS > now() || inflight.has(address)) return
     checkedAt.set(address, now())
     const list = await picker(address).catch(() => null)
-    if (!list) return
-    const key = (tokens: string[]) => tokens.toSorted().join()
-    const listed = key(list.filter((item) => !item.isStable).map((item) => item.token))
-    if (listed !== key(row.metrics.holdings.map((holding) => holding.token)))
-      db.run('update wallet_metrics_cache set fetched_at = ? where address = ?', [iso(now() - READY_TTL_MS), address])
+    const held = new Set(row.metrics.holdings.map((holding) => holding.token))
+    if (!list?.some((item) => !item.isStable && !held.has(item.token))) return
+    const at = now()
+    const allowed = db
+      .query(
+        'update profiles set list_rebuilt_at = ? where address = ? and (list_rebuilt_at is null or list_rebuilt_at <= ?) returning id',
+      )
+      .get(iso(at), address, iso(at - LIST_REBUILD_MS))
+    if (allowed) markStale(address)
   }
 
   return {
@@ -280,26 +311,25 @@ export function createMetrics({
     read,
     recheck,
     /**
-     * Deletes the cached metrics and picker list of one wallet, so the next read goes to CoinGecko. The per-token
-     * caches (charts, info, quotes) are shared and stay.
+     * Makes the cached metrics of one wallet stale (they stay shown until a new build replaces them) and deletes its
+     * picker list, so the next reads go to CoinGecko. The per-token caches (charts, info, quotes) are shared and stay.
      */
-    forget(address: string) {
-      db.run('delete from wallet_metrics_cache where address = ?', [address])
+    expire(address: string) {
+      markStale(address)
       db.run('delete from token_cache where key = ?', [holdingsKey(address)])
-      checkedAt.delete(address)
       retryAt.delete(address)
     },
     /**
      * Gives `onMetrics` the stored metrics at once when they are old, then loads in the background and gives it the
      * result. After a partial build it loads once more 1 minute later, with one such retry per wallet at a time, only
-     * while a profile still has the wallet. A failure is logged without the wallet address. It resolves after the first
-     * load, and never rejects.
+     * while a profile still has the wallet. A failure is logged without the wallet address. `restart` passes to the
+     * first load.
      */
-    start(address: string, onMetrics: (metrics: WalletMetrics) => void = () => {}): Promise<void> {
+    start(address: string, onMetrics: (metrics: WalletMetrics) => void = () => {}, restart = false) {
       const { status, metrics } = read(address)
       if (metrics && status === 'pending') onMetrics(metrics)
-      const run = (retry: boolean) =>
-        load(address)
+      const run = (retry: boolean, fresh = false) =>
+        load(address, fresh)
           .then((result) => {
             onMetrics(result)
             if (!retry || !retryAt.has(address) || retrying.has(address)) return
@@ -310,7 +340,7 @@ export function createMetrics({
             }, PARTIAL_TTL_MS)
           })
           .catch(logFailure)
-      return run(true)
+      void run(true, restart)
     },
     /** The picker list, with `holdDays` from the last stored scan. */
     holdings(address: string): Promise<PickerHolding[]> {

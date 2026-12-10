@@ -32,7 +32,7 @@ export const PRIVACY_PAGE = page(
 <li>A sign-in request with your address. It works for 5 minutes. We delete it 1 day after it ends, at the next sign-in request.</li>
 <li>A sign-in session, as a hash. It works for 24 hours. We delete it 7 days after it ends, at the next sign-in.</li>
 <li>Metrics of your wallet, made from public chain data and CoinGecko data: per token the share of your portfolio, the hold days, the tier and similar numbers, and the USD value and unrealized PnL of the tokens with a PnL. We keep them as a cache, make them again when they are older than 15 minutes, when your token list changes or when you refresh, and delete them 1 day later, at the next metrics build. Other members never see a USD amount.</li>
-<li>The list of your top tokens (address and symbol, no amount) for the token picker, for 2 minutes. The time of your last wallet refresh, so a refresh runs once per minute.</li>
+<li>The list of your top tokens (address and symbol, no amount) for the token picker, for 2 minutes. The times of your last wallet refresh and of the last rebuild for a new token, so they run once per minute and once per 10 minutes.</li>
 <li>The rooms you create: name, radius, public or private, and times. We keep the center of a room until it closes, then we delete it. The rest of the room stays.</li>
 <li>For a public room: the room numbers that it showed (member counts, shared tokens, room PnL). They name nobody. We keep them after the room closes, so other people can look at a past room.</li>
 <li>Waves and handshakes: who waved to whom in which room, the status and the time. For a handshake also the memo, a random salt and the devnet transaction signatures.</li>

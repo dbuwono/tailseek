@@ -105,9 +105,10 @@ export function authRoutes(deps: Deps) {
   })
 
   /**
-   * Reads the caller's wallet again: deletes its cached metrics and picker list (never a shared per-token cache), then
-   * builds before it answers 204, so the next `/me/card` has the new tokens. Once per minute per profile; the time
-   * is stored, so a restart does not reset it.
+   * Reads the caller's wallet again: makes its cached metrics stale (they stay shown, and a failed build keeps them),
+   * deletes its picker list (never a shared per-token cache), starts a new build that does not join a running one, and
+   * answers 202 at once. `/me/card` is `pending` until the build ends. Once per minute per profile; the time is
+   * stored, so a restart does not reset it.
    */
   app.post('/me/holdings/refresh', session, async (c) => {
     const { id, address } = c.var.profile
@@ -129,9 +130,9 @@ export function authRoutes(deps: Deps) {
         429,
       )
     }
-    metrics.forget(address)
-    await metrics.start(address, (wallet) => live.setMetrics(id, wallet))
-    return c.body(null, 204)
+    metrics.expire(address)
+    metrics.start(address, (wallet) => live.setMetrics(id, wallet), true)
+    return c.body(null, 202)
   })
 
   /** My card. Once per 2 minutes it first checks the token list, so a token bought shows without a refresh. */

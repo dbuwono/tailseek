@@ -154,7 +154,7 @@ function setup(
   const post = (path: string, on = app) =>
     on.request(path, { method: 'POST', headers: { authorization: `Bearer ${token}` } })
   const count = (pattern: RegExp) => paths.filter((path) => pattern.test(path)).length
-  return { state, deps, paths, get, post, count, timers }
+  return { state, deps, paths, get, post, count, timers, coingecko }
 }
 
 /** Waits up to 200 ms for `done`, because a background build ends on its own. */
@@ -453,7 +453,74 @@ test('a token bought shows on My card within 2 minutes; an unchanged list costs 
   expect(t.count(/\/trades$/)).toBe(scans * 2)
 })
 
-test("POST /me/holdings/refresh rebuilds the caller's card and clears only the caller's rows", async () => {
+test('a token that leaves the list rebuilds nothing; a new one rebuilds at most once per 10 minutes, also after a restart', async () => {
+  const wallet = structuredClone(FULL)
+  const t = setup(wallet)
+  await t.deps.metrics.load(OWNER)
+  const scans = t.count(/\/trades$/)
+  wallet.balances = wallet.balances.filter((row) => row.address !== JUP)
+  t.state.clock += 2 * 60_000
+  expect((await t.get('/me/card')).metricsStatus).toBe('ready')
+  expect(t.count(/\/trades$/)).toBe(scans)
+  wallet.balances.push({ address: TRUMP, symbol: 'TRUMP', value_usd: '80', price_usd: '10' })
+  t.state.clock += 2 * 60_000
+  expect((await t.get('/me/card')).metricsStatus).toBe('pending')
+  await until(() => t.deps.metrics.read(OWNER).status === 'ready')
+  expect(t.count(/\/trades$/)).toBe(scans * 2)
+  wallet.balances.push({
+    address: 'WifMint111111111111111111111111111111111111',
+    symbol: 'WIF',
+    value_usd: '70',
+    price_usd: '2',
+  })
+  const restarted = createMetrics({ db: t.deps.db, coingecko: t.coingecko, now: () => t.state.clock })
+  t.state.clock += 2 * 60_000
+  await restarted.recheck(OWNER)
+  expect(restarted.read(OWNER).status).toBe('ready')
+  t.state.clock += 8 * 60_000
+  await restarted.recheck(OWNER)
+  expect(restarted.read(OWNER).status).toBe('pending')
+})
+
+/** A setup whose trade windows wait between `close()` and `open()`. */
+function gated(wallet: Wallet) {
+  const options: { hold?: Promise<void> } = {}
+  let release = () => {}
+  const close = () => void (options.hold = new Promise<void>((resolve) => (release = resolve)))
+  return { t: setup(wallet, options), close, open: () => release() }
+}
+
+test('POST /me/holdings/refresh answers 202 at once, keeps the card shown, and does not join a running build', async () => {
+  const wallet = structuredClone(FULL)
+  const { t, close, open } = gated(wallet)
+  await t.deps.metrics.load(OWNER)
+  close()
+  t.state.clock += 15 * 60_000
+  t.deps.metrics.start(OWNER)
+  const scans = t.count(/\/trades$/)
+  while (t.count(/\/trades$/) === scans) await Bun.sleep(1)
+  wallet.balances.push({ address: TRUMP, symbol: 'TRUMP', value_usd: '80', price_usd: '10' })
+  expect((await t.post('/me/holdings/refresh')).status).toBe(202)
+  const waiting = await t.get('/me/card')
+  expect(waiting.metricsStatus).toBe('pending')
+  expect(tokens(waiting)).toEqual([BONK, WSOL, JUP, NEW])
+  open()
+  await until(() => t.deps.metrics.read(OWNER).status === 'ready')
+  expect(tokens(await t.get('/me/card'))).toEqual([BONK, WSOL, JUP, TRUMP, NEW])
+})
+
+test('a refresh that fails at CoinGecko keeps the ready card', async () => {
+  const t = setup(FULL)
+  await t.deps.metrics.load(OWNER)
+  t.state.fail = /balances|pnl|trades/
+  expect((await t.post('/me/holdings/refresh')).status).toBe(202)
+  await until(() => t.deps.metrics.read(OWNER).status !== 'pending')
+  const card = await t.get('/me/card')
+  expect(card.metricsStatus).toBe('partial')
+  expect(tokens(card)).toEqual([BONK, WSOL, JUP, NEW])
+})
+
+test("POST /me/holdings/refresh rebuilds the caller's card and touches only the caller's rows", async () => {
   const t = setup(FULL)
   const other = 'Stake11111111111111111111111111111111111111'
   t.deps.db.run("insert into profiles (id, address, created_at) values ('p2', ?, 'now')", [other])
@@ -472,20 +539,20 @@ test("POST /me/holdings/refresh rebuilds the caller's card and clears only the c
   expect(before).toContain(`holdings:${OWNER}`)
   const scans = t.count(/\/trades$/)
   t.state.clock += 1000
-  expect((await t.post('/me/holdings/refresh')).status).toBe(204)
-  expect(t.count(/\/trades$/)).toBe(scans * 2)
+  expect((await t.post('/me/holdings/refresh')).status).toBe(202)
   expect(keys()).toEqual(before.filter((key) => key !== `holdings:${OWNER}`))
+  await until(() => t.deps.metrics.read(OWNER).status === 'ready')
+  expect(t.count(/\/trades$/)).toBe(scans * 2)
   const rows = t.deps.db.query('select address, data, fetched_at from wallet_metrics_cache order by address').all()
   expect(rows).toEqual([
     { address: OWNER, data: expect.any(String), fetched_at: new Date(START + 1000).toISOString() },
     { address: other, data: '{}', fetched_at: new Date(START).toISOString() },
   ])
-  expect((await t.get('/me/card')).metricsStatus).toBe('ready')
 })
 
 test('POST /me/holdings/refresh: once per minute per profile, still after a restart, with the seconds left', async () => {
   const t = setup(FULL)
-  expect((await t.post('/me/holdings/refresh')).status).toBe(204)
+  expect((await t.post('/me/holdings/refresh')).status).toBe(202)
   t.state.clock += 18_000
   const limited = await t.post('/me/holdings/refresh')
   expect(limited.status).toBe(429)
@@ -494,6 +561,6 @@ test('POST /me/holdings/refresh: once per minute per profile, still after a rest
   const restarted = createApp(makeDeps({ db: t.deps.db, now: () => t.state.clock }))
   expect((await t.post('/me/holdings/refresh', restarted)).status).toBe(429)
   t.state.clock += 42_000
-  expect((await t.post('/me/holdings/refresh')).status).toBe(204)
+  expect((await t.post('/me/holdings/refresh')).status).toBe(202)
   expect((await t.post('/me/holdings/refresh')).status).toBe(429)
 })

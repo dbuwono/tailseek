@@ -81,9 +81,9 @@ export const LEGAL_PATHS = { privacy: '/legal/privacy', terms: '/legal/terms' } 
 /** One row of the token picker. No amount and no USD value; `holdDays` is null until the trade scan ends. */
 export type PickerHolding = { token: string; symbol: string; holdDays: number | null; isStable: boolean }
 /**
- * `GET /me/holdings`: the list is cached 2 minutes. `POST /me/holdings/refresh` reads the wallet again and answers 204
- * when the new card is built; once per minute per profile, else 429 `rate_limited` with `retryAfter` in seconds. A
- * token shows only once CoinGecko indexes it.
+ * `GET /me/holdings`: the list is cached 2 minutes. `POST /me/holdings/refresh` reads the wallet again and answers 202
+ * at once; `/me/card` is `pending` until the new card is built, and keeps the old one meanwhile. Once per minute per
+ * profile, else 429 `rate_limited` with `retryAfter` in seconds. A token shows only once CoinGecko indexes it.
  */
 export type HoldingsResponse = { holdings: PickerHolding[] }
 
