@@ -227,7 +227,7 @@ test('a seeded handshake carries demo:<id> on both sides: no explorer link, no d
   expect((await t.get(`/profiles/${people[0].address}`, me)).inNetwork).toBe(true)
 })
 
-test('the wipe deletes every demo row and its links, and leaves every real row as it was', async () => {
+test('the wipe deletes every demo row and its links, and leaves every real row, a demo crew room included', async () => {
   const t = setup()
   const { db } = t.deps
   const a = t.user(true)
@@ -259,7 +259,49 @@ test('the wipe deletes every demo row and its links, and leaves every real row a
     now,
   ])
   db.run("insert into wallet_metrics_cache values (?, 'ready', '{}', ?)", [a.address, now])
+  // A real host's room that `POST /rooms/:id/demo-crew` made a demo room, with a real attendee and its rows.
+  const crewRoom = t.room(a.id)
+  db.run('update rooms set demo = 1 where id = ?', [crewRoom])
+  db.run("insert into room_visits values (?, ?, ?, 'social'), (?, ?, ?, 'open')", [
+    a.id,
+    crewRoom,
+    now,
+    b.id,
+    crewRoom,
+    now,
+  ])
+  db.run("insert into waves values ('w2', ?, ?, ?, 'accepted', ?)", [crewRoom, b.id, a.id, now])
+  db.run("insert into handshakes values ('h2', 'w2', ?, ?, ?, 's', 'm', ?, null, 'waiting', ?)", [
+    crewRoom,
+    b.id,
+    a.id,
+    '4'.repeat(87),
+    now,
+  ])
+  db.run("insert into quest_credits values (?, ?, 'five-hands', ?, ?)", [b.id, crewRoom, a.id, now])
+  db.run("insert into room_snapshots values (?, ?, '{}')", [crewRoom, now])
+  db.run(
+    "insert into reports (reporter_profile_id, target_address, room_id, reason, created_at) values (?, ?, ?, 'x', ?)",
+    [a.id, b.address, crewRoom, now],
+  )
   const before = dump(db)
+
+  // Its crew, as the route writes it, and a handshake of the real attendee with one of them.
+  const crewId = crypto.randomUUID()
+  db.run(
+    "insert into profiles (id, address, skr_name, preset, demo, created_at) values (?, ?, 'kai.demo', 'open', 1, ?)",
+    [crewId, getAddressDecoder().decode(crypto.getRandomValues(new Uint8Array(32))), now],
+  )
+  db.run("insert into room_visits values (?, ?, ?, 'open')", [crewId, crewRoom, now])
+  db.run("insert into waves values ('w3', ?, ?, ?, 'accepted', ?)", [crewRoom, crewId, b.id, now])
+  db.run("insert into handshakes values ('h3', 'w3', ?, ?, ?, 's', 'm', 'demo:h3', ?, 'complete', ?)", [
+    crewRoom,
+    crewId,
+    b.id,
+    '3'.repeat(87),
+    now,
+  ])
+  db.run("insert into quest_credits values (?, ?, 'top-token', ?, ?)", [b.id, crewRoom, crewId, now])
 
   const ids = t.seed(a.address)
   await Bun.sleep(0)
@@ -280,18 +322,18 @@ test('the wipe deletes every demo row and its links, and leaves every real row a
     "insert into dm_messages (thread_id, sender_id, client_id, body, created_at) values (2, ?, 'c1', 'gm', ?), (2, ?, 'demo-1', 'gm!', ?)",
     [a.id, now, demo.id, now],
   )
-  expect(count(db, 'room_snapshots')).toBe(5)
+  expect(count(db, 'room_snapshots')).toBe(6)
 
   const wiped = wipeDemo(db)
   expect(wiped).toMatchObject({
-    profiles: 16,
+    profiles: 17,
     rooms: 4,
-    handshakes: 4,
-    waves: 4,
-    room_visits: 19,
+    handshakes: 5,
+    waves: 5,
+    room_visits: 20,
     room_snapshots: 4,
     badges: 4,
-    quest_credits: 1,
+    quest_credits: 2,
     blocks: 1,
     reports: 1,
     dm_threads: 1,

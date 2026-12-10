@@ -35,6 +35,7 @@ const MET: [room: number, name: string][] = [
 /** 32 bytes from a fixed label: the same IDs and addresses on every boot, so a restart finds its rows. */
 const fixed = (label: string) => createHash('sha256').update(`tailseek-demo-seed|${label}`).digest()
 const fixedId = (label: string) => fixed(label).toString('hex', 0, 16)
+const ROOM_IDS = ROOMS.map((_, i) => fixedId(`room:${i}`))
 
 // ponytail: a flat projection, exact enough within 2 km away from the poles.
 const offset = (p: LatLng, dxM: number, dyM: number): LatLng => ({
@@ -49,7 +50,7 @@ const offset = (p: LatLng, dxM: number, dyM: number): LatLng => ({
  * address is derived from a label that no key controls, as the demo crew's. With `forAddress` (`DEMO_SEED_FOR`) and
  * that profile signed in once, it also gives it an accepted wave and a complete handshake with each of `MET`, both
  * sides marked `demo:<handshake id>`, and a visit of their rooms for the recap. Every row belongs to a demo profile or
- * a demo room, so `wipeDemo` removes it. Returns the room IDs.
+ * a seeded room, so `wipeDemo` removes it. Returns the room IDs.
  */
 export function seedDemo(
   deps: Pick<Deps, 'db' | 'live' | 'metrics' | 'now'>,
@@ -75,7 +76,7 @@ export function seedDemo(
             ) as ProfileRow,
       )
       const { lat, lng } = offset(point, spec.dxM, spec.dyM)
-      const room = { id: fixedId(`room:${i}`), lat, lng, radius_m: spec.radiusM }
+      const room = { id: ROOM_IDS[i]!, lat, lng, radius_m: spec.radiusM }
       db.run(
         `insert into rooms (id, host_profile_id, name, lat, lng, radius_m, is_public, created_at, closes_at, demo)
          values (?, ?, ?, ?, ?, ?, 1, ?, ?, 1)
@@ -144,32 +145,36 @@ export function seedDemo(
 
 const PROFILES = 'select id from profiles where demo = 1'
 const ADDRESSES = 'select address from profiles where demo = 1'
-const ROOM_IDS = 'select id from rooms where demo = 1'
+// ponytail: fixed hex IDs, so inlining them is safe.
+const SEEDED = ROOM_IDS.map((id) => `'${id}'`).join(', ')
 
-/** Each table with its rows tied to a demo profile or a demo room, children first, so a cascade hides no count. */
+/**
+ * Each table with its rows tied to a demo profile or a seeded room, children first, so a cascade hides no count. A
+ * demo crew room is a real host's: it stays, with every row of its real members that names no demo person.
+ */
 const WIPE: [table: string, where: string][] = [
   [
     'dm_messages',
     `thread_id in (select id from dm_threads where profile_low in (${PROFILES}) or profile_high in (${PROFILES}))`,
   ],
   ['dm_threads', `profile_low in (${PROFILES}) or profile_high in (${PROFILES})`],
-  ['quest_credits', `room_id in (${ROOM_IDS}) or profile_id in (${PROFILES}) or other_profile_id in (${PROFILES})`],
-  ['handshakes', `room_id in (${ROOM_IDS}) or profile_a in (${PROFILES}) or profile_b in (${PROFILES})`],
-  ['waves', `room_id in (${ROOM_IDS}) or from_profile_id in (${PROFILES}) or to_profile_id in (${PROFILES})`],
-  ['room_visits', `room_id in (${ROOM_IDS}) or profile_id in (${PROFILES})`],
-  ['room_snapshots', `room_id in (${ROOM_IDS})`],
-  ['reports', `room_id in (${ROOM_IDS}) or reporter_profile_id in (${PROFILES}) or target_address in (${ADDRESSES})`],
+  ['quest_credits', `room_id in (${SEEDED}) or profile_id in (${PROFILES}) or other_profile_id in (${PROFILES})`],
+  ['handshakes', `room_id in (${SEEDED}) or profile_a in (${PROFILES}) or profile_b in (${PROFILES})`],
+  ['waves', `room_id in (${SEEDED}) or from_profile_id in (${PROFILES}) or to_profile_id in (${PROFILES})`],
+  ['room_visits', `room_id in (${SEEDED}) or profile_id in (${PROFILES})`],
+  ['room_snapshots', `room_id in (${SEEDED})`],
+  ['reports', `room_id in (${SEEDED}) or reporter_profile_id in (${PROFILES}) or target_address in (${ADDRESSES})`],
   ['blocks', `blocker_profile_id in (${PROFILES}) or blocked_address in (${ADDRESSES})`],
   ['badges', `profile_id in (${PROFILES})`],
   ['sessions', `profile_id in (${PROFILES})`],
   ['wallet_metrics_cache', `address in (${ADDRESSES})`],
-  ['rooms', 'demo = 1'],
+  ['rooms', `id in (${SEEDED})`],
   ['profiles', 'demo = 1'],
 ]
 
 /**
- * Deletes every row tied to a demo profile or a demo room (seeded or a demo crew's), in one transaction, and returns
- * the count per table. A real user's other rows stay; its badges stay too, because a badge row names no room.
+ * Deletes the seeded rooms, the demo profiles and every row tied to either, in one transaction, and returns the count
+ * per table. A real user's other rows stay; its badges stay too, because a badge row names no room.
  */
 export function wipeDemo(db: Database): Record<string, number> {
   return db.transaction(() =>

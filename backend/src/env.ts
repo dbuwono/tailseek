@@ -1,3 +1,4 @@
+import { isAddress } from '@solana/kit'
 import type { LatLng } from '@tailseek/sdk'
 
 export type Env = {
@@ -23,17 +24,26 @@ function baseUrl(value: string): string {
   return value
 }
 
-/** `<lat>,<lng>` in range, else the server stops at startup. */
-function point(value: string): LatLng {
+/**
+ * The seed point: `<lat>,<lng>` in range, and an address in `DEMO_SEED_FOR` if set. A bad value only warns and turns
+ * the seed off, because a demo must never stop the server.
+ */
+function seedPoint(value: string, forAddress: string | undefined): LatLng | null {
   const [lat, lng, ...rest] = value.split(',').map((part) => (part.trim() === '' ? NaN : Number(part)))
-  if (rest.length > 0 || !(Math.abs(lat!) <= 90) || !(Math.abs(lng!) <= 180))
-    throw new Error('DEMO_SEED must be <lat>,<lng>, such as -6.2,106.8166.')
+  if (rest.length > 0 || !(Math.abs(lat!) <= 90) || !(Math.abs(lng!) <= 180)) {
+    console.warn('DEMO_SEED must be <lat>,<lng>, such as -6.2,106.8166. The demo seed is off.')
+    return null
+  }
+  if (forAddress && !isAddress(forAddress)) {
+    console.warn('DEMO_SEED_FOR must be a wallet address. The demo seed is off.')
+    return null
+  }
   return { lat: lat!, lng: lng! }
 }
 
 /**
  * Reads the environment once at startup. An empty value counts as unset. Only the CoinGecko key has no default, because no metric works without it.
- * The RPC defaults are the public Solana endpoints; the host sets better ones. `DEMO_SEED` counts only with `DEMO_CREW=1`.
+ * The RPC defaults are the public Solana endpoints; the host sets better ones. `DEMO_SEED` counts only with `DEMO_CREW=1`, and a bad one only warns.
  */
 export function loadEnv(source: Record<string, string | undefined> = process.env): Env {
   const coingeckoApiKey = source.COINGECKO_API_KEY
@@ -49,7 +59,7 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     dbPath: source.DB_PATH || './data/tailseek.db',
     port,
     demoCrew,
-    demoSeed: demoCrew && source.DEMO_SEED ? point(source.DEMO_SEED) : null,
+    demoSeed: demoCrew && source.DEMO_SEED ? seedPoint(source.DEMO_SEED, source.DEMO_SEED_FOR) : null,
     demoSeedFor: source.DEMO_SEED_FOR || null,
   }
 }

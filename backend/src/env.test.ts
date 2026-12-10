@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
 
 import { loadEnv } from './env'
 
@@ -27,10 +27,18 @@ test('an empty value counts as unset, so a copied .env.example keeps the default
   expect(env.devnetTipMint).toBeNull()
 })
 
-test('DEMO_SEED counts only with DEMO_CREW=1, and a bad point stops the server at startup', () => {
-  const base = { COINGECKO_API_KEY: 'test-key', DEMO_SEED: '-6.2, 106.8166', DEMO_SEED_FOR: 'addr' }
-  expect(loadEnv(base)).toMatchObject({ demoCrew: false, demoSeed: null, demoSeedFor: 'addr' })
+test('DEMO_SEED counts only with DEMO_CREW=1, and a bad point or address only warns and turns the seed off', () => {
+  const address = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN'
+  const base = { COINGECKO_API_KEY: 'test-key', DEMO_SEED: '-6.2, 106.8166', DEMO_SEED_FOR: address }
+  expect(loadEnv(base)).toMatchObject({ demoCrew: false, demoSeed: null, demoSeedFor: address })
   expect(loadEnv({ ...base, DEMO_CREW: '1' }).demoSeed).toEqual({ lat: -6.2, lng: 106.8166 })
-  for (const DEMO_SEED of ['-6.2', '-6.2,', '91,0', '0,181', 'a,b', '1,2,3'])
-    expect(() => loadEnv({ ...base, DEMO_CREW: '1', DEMO_SEED })).toThrow('DEMO_SEED')
+  const warn = spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    for (const DEMO_SEED of ['-6.2', '-6.2,', '91,0', '0,181', 'a,b', '1,2,3', '"-6.2,106.8"', '-6.2 106.8'])
+      expect(loadEnv({ ...base, DEMO_CREW: '1', DEMO_SEED }).demoSeed).toBeNull()
+    expect(loadEnv({ ...base, DEMO_CREW: '1', DEMO_SEED_FOR: 'not-an-address' }).demoSeed).toBeNull()
+    expect(warn).toHaveBeenCalledTimes(9)
+  } finally {
+    warn.mockRestore()
+  }
 })
