@@ -7,6 +7,7 @@ import { loadEnv } from './env'
 import { createCoinGecko } from './metrics/coingecko'
 import { createMetrics } from './metrics/engine'
 import { createPulse } from './pulse/pulse'
+import { createPush, loadFcm } from './push/fcm'
 import { createPriceStream } from './pulse/stream'
 import { createLive } from './rooms/live'
 import { seedDemo } from './rooms/seed'
@@ -38,7 +39,9 @@ const chain = createChain(createSolanaRpc(env.mainnetRpcUrl))
 const metrics = createMetrics({ db, write, coingecko, now: Date.now, tasks })
 const memos = createMemoCheck({ rpcUrl: env.devnetRpcUrl })
 const later = (run: () => Promise<void>, ms: number) => tasks.later('timer', ms, run)
-const app = createApp({ env, db, write, tasks, now: Date.now, chain, metrics, hub, live, memos, later })
+const fcm = await loadFcm(env.fcm)
+const push = createPush({ sender: fcm, db, write, tasks, now: Date.now })
+const app = createApp({ env, db, write, tasks, now: Date.now, chain, metrics, hub, live, memos, later, push })
 if (env.demoSeed)
   await seedDemo({ db, write, live, metrics, now: Date.now }, env.demoSeed, env.demoSeedFor).catch((error: unknown) =>
     console.error(`demo seed failed: ${error instanceof Error ? error.message : 'unknown'}`),
@@ -48,4 +51,4 @@ const server = Bun.serve({ port: env.port, fetch: app.fetch, websocket: hub.webs
 tasks.every('sweep', SWEEP_MS, () => live.sweep(write))
 tasks.every('fear and greed', SWEEP_MS, async () => live.setFearGreed(await metrics.fearGreed()))
 
-console.log(`Tailseek backend on ${server.url}`)
+console.log(`Tailseek backend on ${server.url}${fcm ? '' : ' (push off)'}`)

@@ -34,9 +34,11 @@ let users = 0
 async function setup({ demoCrew = false } = {}) {
   const state = { clock: START }
   const timers: { run: () => Promise<void>; ms: number }[] = []
+  const pushes: { to: string; from: { address: string; skrName: string | null } }[] = []
   const deps = makeDeps({
     now: () => state.clock,
     later: (run, ms) => void timers.push({ run, ms }),
+    push: { dm: (to, from) => void pushes.push({ to, from }) },
     env: loadEnv({
       COINGECKO_API_KEY: 'test-key',
       PUBLIC_BASE_URL: 'https://api.tailseek.test',
@@ -143,6 +145,7 @@ async function setup({ demoCrew = false } = {}) {
     deps,
     timers,
     sent,
+    pushes,
     call,
     user,
     shake,
@@ -537,6 +540,10 @@ test('a demo person answers each new message once, about 2 s later, only while t
   expect(after[0]!.clientId).toBe('demo-2')
   expect(reply.text.length).toBeGreaterThan(0)
   expect(t.dms(a)).toContainEqual({ t: 'dm', peer: kai.address, message: reply })
+  expect(t.pushes.filter(({ to }) => to === a.id)).toEqual([
+    { to: a.id, from: { address: kai.address, skrName: 'kai.demo' } },
+    { to: a.id, from: { address: kai.address, skrName: 'kai.demo' } },
+  ])
   expect((await t.inbox(a))[0]).toEqual({ peer: kai.actor, last: after[0], unread: 2 })
 
   const off = await setup()
@@ -630,4 +637,17 @@ test('a flood gets 429 rate_limited: 10 a minute to one person, 30 a minute in a
 
   t.state.clock += 60_001
   expect((await t.send(a, peers[0]!, 'later', 'p0-later')).status).toBe(201)
+})
+
+test('a new message pushes once to the peer with the sender; a retry and a refused send push nothing', async () => {
+  const t = await setup()
+  const [a, b, stranger] = [await t.user({ skrName: 'ana.skr' }), await t.user(), await t.user()]
+  await t.shake(a, b)
+  const first = await t.sendOk(a, b, 'hi')
+  expect(t.pushes).toEqual([{ to: b.id, from: { address: a.address, skrName: 'ana.skr' } }])
+  expect((await t.send(a, b, 'hi', first.clientId)).status).toBe(200)
+  expect((await t.send(a, stranger, 'hi')).status).toBe(403)
+  await t.block(b, a)
+  expect((await t.send(a, b, 'still there?')).status).toBe(404)
+  expect(t.pushes).toHaveLength(1)
 })

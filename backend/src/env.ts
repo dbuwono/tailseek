@@ -1,6 +1,8 @@
 import { isAddress } from '@solana/kit'
 import type { LatLng } from '@tailseek/sdk'
 
+import type { FcmAccount } from './push/fcm'
+
 export type Env = {
   coingeckoApiKey: string
   publicBaseUrl: string
@@ -14,6 +16,8 @@ export type Env = {
   demoSeed: LatLng | null
   /** The address of the profile that the seed connects to demo people. */
   demoSeedFor: string | null
+  /** The Firebase service account that sends pushes, or null: then no push goes out. */
+  fcm: FcmAccount | null
 }
 
 /** The SIWS domain and URI come from this URL, so a value without http or https stops the server at startup. */
@@ -42,6 +46,28 @@ function seedPoint(value: string, forAddress: string | undefined): LatLng | null
 }
 
 /**
+ * The service account in `FCM_SERVICE_ACCOUNT`: the base64 of the JSON key file. A bad value only warns and turns
+ * push off, because a push must never stop the chat. The warning never shows the value.
+ */
+function fcmAccount(value: string): FcmAccount | null {
+  try {
+    const key: unknown = JSON.parse(Buffer.from(value, 'base64').toString())
+    const { project_id, client_email, private_key } = key as Record<string, unknown>
+    if (
+      typeof project_id === 'string' &&
+      /^[a-z][a-z0-9-]{4,61}[a-z0-9]$/.test(project_id) &&
+      typeof client_email === 'string' &&
+      client_email.includes('@') &&
+      typeof private_key === 'string' &&
+      private_key.includes('-----BEGIN PRIVATE KEY-----')
+    )
+      return { projectId: project_id, clientEmail: client_email, privateKey: private_key }
+  } catch {}
+  console.warn('FCM_SERVICE_ACCOUNT must be the base64 of a Firebase service account key file. Push is off.')
+  return null
+}
+
+/**
  * Reads the environment once at startup. An empty value counts as unset. The CoinGecko key and the database URL have
  * no default: no metric works without the key, and no route works without the database.
  * The RPC defaults are the public Solana endpoints; the host sets better ones. `DEMO_SEED` counts only with
@@ -65,5 +91,6 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     demoCrew,
     demoSeed: demoCrew && source.DEMO_SEED ? seedPoint(source.DEMO_SEED, source.DEMO_SEED_FOR) : null,
     demoSeedFor: source.DEMO_SEED_FOR || null,
+    fcm: source.FCM_SERVICE_ACCOUNT ? fcmAccount(source.FCM_SERVICE_ACCOUNT) : null,
   }
 }

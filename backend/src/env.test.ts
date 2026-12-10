@@ -45,3 +45,34 @@ test('DEMO_SEED counts only with DEMO_CREW=1, and a bad point or address only wa
     warn.mockRestore()
   }
 })
+
+test('FCM_SERVICE_ACCOUNT is the base64 of a key file; a bad one only warns, without the value, and turns push off', () => {
+  const key = {
+    type: 'service_account',
+    project_id: 'tailseek-test',
+    client_email: 'push@tailseek-test.iam.gserviceaccount.com',
+    private_key: '-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n',
+  }
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64')
+  expect(loadEnv(BASE).fcm).toBeNull()
+  expect(loadEnv({ ...BASE, FCM_SERVICE_ACCOUNT: encode(key) }).fcm).toEqual({
+    projectId: 'tailseek-test',
+    clientEmail: 'push@tailseek-test.iam.gserviceaccount.com',
+    privateKey: key.private_key,
+  })
+  const warn = spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    for (const value of [
+      'not base64 json',
+      encode({ ...key, project_id: '../evil' }),
+      encode({ ...key, private_key: 'secret-but-not-a-key' }),
+      encode({ ...key, client_email: undefined }),
+      encode([key]),
+    ])
+      expect(loadEnv({ ...BASE, FCM_SERVICE_ACCOUNT: value }).fcm).toBeNull()
+    expect(warn).toHaveBeenCalledTimes(5)
+    expect(warn.mock.calls.flat().join(' ')).not.toContain('secret-but-not-a-key')
+  } finally {
+    warn.mockRestore()
+  }
+})

@@ -153,6 +153,8 @@ export async function migrate(db: Sql): Promise<void> {
  * `index_weeks` keeps the top 25 mints of each past IRL Index week, written once at the first request after the week:
  * one small row a week. `holdings_refreshed_at` and `list_rebuilt_at` keep the last wallet refresh and the last
  * rebuild for a new token, so their limits hold across a restart.
+ * Migration 2: `push_tokens`, one row per phone, keyed by the FCM token, so a token belongs to one profile at a time;
+ * the profile deletes its tokens by cascade.
  */
 export const MIGRATIONS: readonly string[] = [
   `
@@ -319,6 +321,14 @@ create table dm_messages (
 );
 create index dm_messages_by_thread on dm_messages (thread_id, id);
 create index dm_messages_by_sender on dm_messages (sender_id, created_at);
+`,
+  `
+create table push_tokens (
+  token text collate "C" primary key,
+  profile_id text collate "C" not null references profiles (id) on delete cascade,
+  updated_at timestamptz not null
+);
+create index push_tokens_by_profile on push_tokens (profile_id, updated_at);
 `,
 ]
 

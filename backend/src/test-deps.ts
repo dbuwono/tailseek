@@ -35,6 +35,7 @@ export function makeDeps({ coingecko, ...patch }: Partial<Deps> & { now: () => n
     }),
     chain: { readIdentity: async () => ({ sgtMint: null, skrName: null }) },
     memos: async () => 'not_found',
+    push: { dm: () => {} },
     later: () => {},
     metrics: createMetrics({ db, write, coingecko: coingecko ?? failing, now: patch.now, tasks }),
     ...patch,

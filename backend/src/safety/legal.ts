@@ -1,4 +1,4 @@
-const UPDATED = '2026-12-10'
+const UPDATED = '2026-12-11'
 
 const page = (title: string, body: string) => `<!doctype html>
 <html lang="en">
@@ -19,7 +19,7 @@ ${body}
 /**
  * The privacy policy (spec 5.13). It names what the backend keeps, what it keeps in memory only, and what it sends to
  * other services. Change it together with the code: `db.ts`, `rooms/live.ts`, `metrics/engine.ts`, `metrics/holdings.ts`,
- * `auth/sessions.ts`, `auth/siws.ts`, `chain.ts`, `app.ts`.
+ * `auth/sessions.ts`, `auth/siws.ts`, `chain.ts`, `app.ts`, `push/fcm.ts`, `push/routes.ts`.
  */
 export const PRIVACY_PAGE = page(
   'Tailseek privacy policy',
@@ -39,6 +39,7 @@ export const PRIVACY_PAGE = page(
 <li>The reports and blocks that you make, with the reason that you give, and the reports and blocks that other people make about your address.</li>
 <li>The badges that you earn, and your quest progress: per room, which quests a handshake counted for, and with which member.</li>
 <li>Direct messages with the people in your network: the text, the sender, the time, and how far each of you has read. They are not end-to-end encrypted: the server keeps the text as you wrote it. We keep a thread until one of the two people deletes the account, also when a block hides it.</li>
+<li>If you allow notifications: the push token of each phone you signed in on, at most 5, with the time the app last sent it to us. We delete a token when you sign out on that phone, when Google says it no longer works, or when you sign in with another wallet on that phone.</li>
 </ul>
 
 <h2>What we do not keep</h2>
@@ -60,6 +61,7 @@ export const PRIVACY_PAGE = page(
 <ul>
 <li>CoinGecko: we send your wallet address and token addresses to get balances, trades and prices for your metrics.</li>
 <li>Solana RPC providers: we read your Genesis Token and your .skr name on mainnet, and handshake transactions on devnet.</li>
+<li>Google Firebase Cloud Messaging, if you allow notifications: when someone sends you a message, we send Google your phone's push token, the sender's .skr name or short address, and the sender's address. Never the message text.</li>
 <li>The company that hosts this server.</li>
 </ul>
 
@@ -67,7 +69,7 @@ export const PRIVACY_PAGE = page(
 <p>A handshake is a memo transaction on Solana devnet. It is public and it stays. It holds a hash only, so it does not show the room or the place. But the transaction shows the two wallets that signed it and the time it was sent, so a reader of the chain can see that two wallets made a handshake at about that time.</p>
 
 <h2>Delete account</h2>
-<p>In the app, open Settings and tap Delete account. We delete your profile, sessions, waves, handshake rows, the reports and blocks that you made, your badges and quest progress, your direct message threads (for both people in each), the cached metrics and token list of your wallet and your sign-in requests. Your open rooms close and their centers go. We keep the reports and blocks that other people made about your address, so they still apply if you sign in again. We keep the name, radius and times of the rooms you created, and room numbers that name nobody. The blocks that you made go, so if you sign in again, the people you blocked can see you again. Memo transactions on chain stay.</p>
+<p>In the app, open Settings and tap Delete account. We delete your profile, sessions, waves, handshake rows, the reports and blocks that you made, your badges and quest progress, your direct message threads (for both people in each), your push tokens, the cached metrics and token list of your wallet and your sign-in requests. Your open rooms close and their centers go. We keep the reports and blocks that other people made about your address, so they still apply if you sign in again. We keep the name, radius and times of the rooms you created, and room numbers that name nobody. The blocks that you made go, so if you sign in again, the people you blocked can see you again. Memo transactions on chain stay.</p>
 
 <h2>Contact</h2>
 <p>Open an issue in the Tailseek repository on GitHub.</p>`,

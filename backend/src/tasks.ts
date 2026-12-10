@@ -24,7 +24,7 @@ export type Tasks = {
  * The kind of a failure only: its name, and for a database error its SQLSTATE and constraint, so a lock timeout
  * (55P03), a statement timeout (57014) and a lost connection read apart. A message can hold an address or a token.
  */
-const kindOf = (error: unknown) => {
+export const kindOf = (error: unknown) => {
   const state = sqlState(error)
   const name = error instanceof Error ? error.name : 'unknown'
   return state ? `${name} ${state} ${(error as { constraint?: string }).constraint ?? ''}`.trimEnd() : name
