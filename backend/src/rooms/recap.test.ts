@@ -1,0 +1,231 @@
+import { getAddressDecoder } from '@solana/kit'
+import type { RecapResponse, TokenMetrics } from '@tailseek/sdk'
+import { expect, test } from 'bun:test'
+
+import { createApp } from '../app'
+import { createSession } from '../auth/sessions'
+import { createCoinGecko } from '../metrics/coingecko'
+import { STABLE_MINTS } from '../metrics/holdings'
+import { makeDeps } from '../test-deps'
+
+const START = Date.parse('2026-12-09T10:00:00Z')
+const at = (minutes: number) => new Date(START + minutes * 60_000).toISOString()
+const USDC = [...STABLE_MINTS][0]!
+const wallet = () => getAddressDecoder().decode(crypto.getRandomValues(new Uint8Array(32)))
+
+const holding = (token: string, patch: Partial<TokenMetrics> = {}): TokenMetrics => ({
+  token,
+  symbol: token.toUpperCase(),
+  portfolioPct: 40,
+  holdDays: 9,
+  drawdown: 20,
+  vsEntry: 1.5,
+  dipBuyer: false,
+  neverSold: true,
+  tier: 'paper',
+  ...patch,
+})
+
+/** A CoinGecko that prices every token at 2 USD, +3 %, with a logo, and counts its calls. */
+function pricing() {
+  const state = { calls: 0 }
+  const coingecko = createCoinGecko({
+    apiKey: 'k',
+    fetch: async (input) => {
+      state.calls++
+      const url = new URL(String(input))
+      const asked = url.pathname.split('/').at(-1)!.split(',')
+      return Response.json(
+        url.pathname.includes('/token_price/')
+          ? {
+              data: {
+                attributes: {
+                  token_prices: Object.fromEntries(asked.map((token) => [token, '2'])),
+                  h24_price_change_percentage: Object.fromEntries(asked.map((token) => [token, '3'])),
+                },
+              },
+            }
+          : {
+              data: asked.map((a) => ({
+                attributes: { address: a, symbol: a.toUpperCase(), image_url: `https://i/${a}` },
+              })),
+            },
+      )
+    },
+  })
+  return { coingecko, state }
+}
+
+function setup(coingecko?: ReturnType<typeof pricing>['coingecko']) {
+  const deps = makeDeps({ now: () => START, coingecko })
+  const app = createApp(deps)
+  const get = (roomId: string, token?: string) =>
+    app.request(`/rooms/${roomId}/recap`, {
+      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'x-forwarded-for': '2.2.2.2' },
+    })
+  const view = async (roomId: string, token: string) => (await get(roomId, token)).json() as Promise<RecapResponse>
+  const user = (
+    patch: { skrName?: string; verified?: boolean; preset?: string; toggles?: object; hidden?: string[] } = {},
+  ) => {
+    const id = crypto.randomUUID()
+    const address = wallet()
+    deps.db.run(
+      'insert into profiles (id, address, sgt_mint, skr_name, preset, toggles, hidden_tokens, created_at) values (?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        id,
+        address,
+        patch.verified ? `mint-${id}` : null,
+        patch.skrName ?? null,
+        patch.preset ?? 'social',
+        JSON.stringify(patch.toggles ?? {}),
+        JSON.stringify(patch.hidden ?? []),
+        'now',
+      ],
+    )
+    return { id, address, token: createSession(deps.db, id, START) }
+  }
+  const room = (name: string, patch: { isPublic?: boolean; closedAt?: string | null } = {}) => {
+    const id = crypto.randomUUID()
+    deps.db.run(
+      `insert into rooms (id, host_profile_id, name, radius_m, is_public, created_at, closes_at, closed_at)
+       values (?, 'h', ?, 50, ?, 'now', 'later', ?)`,
+      [id, name, patch.isPublic === false ? 0 : 1, patch.closedAt === undefined ? at(60) : patch.closedAt],
+    )
+    return id
+  }
+  const visit = (who: { id: string }, roomId: string, preset = 'social') =>
+    deps.db.run('insert into room_visits (profile_id, room_id, first_joined_at, last_preset) values (?, ?, ?, ?)', [
+      who.id,
+      roomId,
+      at(0),
+      preset,
+    ])
+  const shake = (a: { id: string }, b: { id: string }, roomId: string, minutes: number, status = 'complete') => {
+    const id = crypto.randomUUID()
+    deps.db.run(
+      `insert into handshakes (id, wave_id, room_id, profile_a, profile_b, salt, memo, signature_a, signature_b, status, created_at)
+       values (?, ?, ?, ?, ?, 's', 'm', ?, ?, ?, ?)`,
+      [id, id, roomId, a.id, b.id, `sig-a-${id}`, `sig-b-${id}`, status, at(minutes)],
+    )
+  }
+  const metrics = (who: { address: string }, holdings: TokenMetrics[]) =>
+    deps.db.run(
+      "insert or replace into wallet_metrics_cache (address, status, data, fetched_at) values (?, 'ready', ?, ?)",
+      [
+        who.address,
+        JSON.stringify({
+          holdings,
+          dna: holdings.map((h) => ({ token: h.token, categories: ['meme'], weight: h.portfolioPct })),
+          valueUsd: 0,
+          unrealizedPnlUsd: 0,
+        }),
+        at(0),
+      ],
+    )
+  const callerHolds = (who: { address: string }, tokens: string[]) =>
+    deps.db.run("insert into token_cache (key, data, expires_at) values (?, ?, '2099-01-01T00:00:00.000Z')", [
+      `holdings:${who.address}`,
+      JSON.stringify(tokens.map((token) => ({ token, symbol: token.toUpperCase(), holdDays: null, isStable: false }))),
+    ])
+  const block = (blocker: { id: string }, target: { address: string }) =>
+    deps.db.run("insert into blocks (blocker_profile_id, blocked_address, created_at) values (?, ?, 'now')", [
+      blocker.id,
+      target.address,
+    ])
+  const snapshot = (roomId: string, data: object) =>
+    deps.db.run('insert into room_snapshots (room_id, recorded_at, data) values (?, ?, ?)', [
+      roomId,
+      at(30),
+      JSON.stringify({ memberCount: 3, ghostCount: 0, fearGreed: null, ...data }),
+    ])
+  return { snapshot, deps, get, view, user, room, visit, shake, metrics, callerHolds, block }
+}
+
+const bag = [
+  { token: 'a', symbol: 'A', holders: 5, avgHoldDays: 3 },
+  { token: 'b', symbol: 'B', holders: 4, avgHoldDays: null },
+  { token: 'c', symbol: 'C', holders: 3, avgHoldDays: 1 },
+  { token: 'd', symbol: 'D', holders: 3, avgHoldDays: 1 },
+]
+
+test('a closed room gives the snapshot numbers, the first 3 tokens with quotes, the handshakes and the people met', async () => {
+  const { coingecko } = pricing()
+  const t = setup(coingecko)
+  const me = t.user()
+  const bob = t.user({ skrName: 'bob.skr', verified: true })
+  const eve = t.user()
+  const r = t.room('Pitch', { isPublic: false })
+  for (const p of [me, bob, eve]) t.visit(p, r)
+  t.shake(me, bob, r, 5)
+  t.shake(bob, eve, r, 6)
+  t.shake(me, eve, r, 7, 'waiting')
+  t.snapshot(r, { sharedBag: bag, roomPnlPct: 4.5, pulsePct: -1.2 })
+  const res = await t.view(r, me.token)
+  expect(res.room).toEqual({ id: r, name: 'Pitch', isPublic: false, createdAt: 'now', closedAt: at(60) })
+  expect(res.peakMembers).toBe(3)
+  expect(res.handshakes).toBe(2)
+  expect(res.topTokens.map((x) => x.token)).toEqual(['a', 'b', 'c'])
+  expect(res.topTokens[0]!.quote).toEqual({
+    token: 'a',
+    symbol: 'A',
+    imageUrl: 'https://i/a',
+    priceUsd: 2,
+    change24hPct: 3,
+  })
+  expect([res.roomPnlPct, res.pulsePct]).toEqual([4.5, -1.2])
+  expect(res.you).toEqual({ handshakes: 1, met: [{ address: bob.address, skrName: 'bob.skr', verified: true }] })
+  expect(res.topHandshaker).toEqual({ address: bob.address, skrName: null, handshakes: 2 })
+})
+
+test('an open room answers too, and a room with no snapshot gives empty numbers', async () => {
+  const t = setup()
+  const me = t.user()
+  const r = t.room('Live', { closedAt: null })
+  t.visit(me, r)
+  const res = await t.view(r, me.token)
+  expect(res.room.closedAt).toBeNull()
+  expect(res).toMatchObject({
+    peakMembers: 0,
+    handshakes: 0,
+    topTokens: [],
+    roomPnlPct: null,
+    pulsePct: null,
+    topHandshaker: null,
+  })
+  expect(res.you).toEqual({ handshakes: 0, met: [] })
+})
+
+test('a caller who never joined, or an unknown room, gets 404', async () => {
+  const t = setup()
+  const me = t.user()
+  const r = t.room('Pitch')
+  expect((await t.get(r, me.token)).status).toBe(404)
+  expect((await t.get('nope', me.token)).status).toBe(404)
+  expect((await t.get(r)).status).toBe(401)
+})
+
+test('a Ghost is not the top handshaker, and a block hides a person from the caller', async () => {
+  const t = setup()
+  const me = t.user()
+  const ghost = t.user()
+  const bob = t.user()
+  const blocked = t.user()
+  const r = t.room('Pitch')
+  t.visit(me, r)
+  t.visit(ghost, r, 'ghost')
+  t.visit(bob, r)
+  t.visit(blocked, r)
+  for (const m of [5, 6, 7]) t.shake(ghost, bob, r, m)
+  t.shake(bob, blocked, r, 8)
+  t.shake(me, blocked, r, 9)
+  t.shake(me, bob, r, 10)
+  expect((await t.view(r, me.token)).topHandshaker).toMatchObject({ address: bob.address })
+  t.block(me, blocked)
+  const res = await t.view(r, me.token)
+  expect(res.you.met.map((p) => p.address)).toEqual([bob.address])
+  expect(res.you.handshakes).toBe(1)
+  t.block(me, bob)
+  const none = await t.view(r, me.token)
+  expect(none.topHandshaker).toMatchObject({ address: me.address })
+  expect(none.you).toEqual({ handshakes: 0, met: [] })
+})

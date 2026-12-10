@@ -421,3 +421,32 @@ export type WsServerMessage =
    * None after the target. A lost message does not come again: `GET /rooms/:id/quests` gives the progress.
    */
   | { t: 'quest'; roomId: string; questId: QuestId; progress: number }
+
+/** A person in a recap: the name follows the Contact rule (a completed handshake with the caller). */
+export type RecapPerson = { address: string; skrName: string | null; verified: boolean }
+/**
+ * `GET /rooms/:id/recap`: the numbers of a room the caller joined, open or closed. `peakMembers`, `topTokens` (the
+ * first 3 tokens of the recorded Shared Bag, with a quote) and the two percentages come from the snapshot with the most
+ * members; with no snapshot (fewer than 3 members) `peakMembers` is 0, `topTokens` is `[]` and the percentages are
+ * null. `handshakes` counts the complete handshakes in the room. `topHandshaker` is the member with the most of them
+ * who was not a Ghost at the last privacy change and has no block with the caller, or null when nobody has one. `you`
+ * counts the caller's complete handshakes in the room, with the people met, minus blocks and deleted profiles. Errors:
+ * 404 `not_found` (no such room, or the caller never joined it).
+ */
+export type RecapResponse = {
+  room: { id: string; name: string; isPublic: boolean; createdAt: string; closedAt: string | null }
+  peakMembers: number
+  handshakes: number
+  topTokens: (SharedToken & { quote: TokenQuote | null })[]
+  roomPnlPct: number | null
+  pulsePct: number | null
+  topHandshaker: LeaderboardEntry | null
+  you: { handshakes: number; met: RecapPerson[] }
+}
+export type TopToken = { token: string; symbol: string; events: number; holders: number; quote: TokenQuote | null }
+/**
+ * `GET /explore/top-tokens` (no session): the tokens of the Shared Bags that public rooms recorded in the last 7 days
+ * (`since`). `events` counts the rooms with the token, `holders` sums their holders. Sorted by `events`, `holders`,
+ * then symbol; at most 10. The answer is cached for 5 minutes. A CoinGecko failure gives null quotes.
+ */
+export type TopTokensResponse = { tokens: TopToken[]; since: string }
