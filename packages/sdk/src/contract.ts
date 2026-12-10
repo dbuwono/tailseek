@@ -452,3 +452,10 @@ export type TopToken = { token: string; symbol: string; events: number; holders:
  * then symbol; at most 10. The answer is cached for 5 minutes. A CoinGecko failure gives null quotes.
  */
 export type TopTokensResponse = { tokens: TopToken[]; since: string }
+/**
+ * `GET /explore/trending` (no session): the top 5 trending Solana tokens of CoinGecko's on-chain trending pools, by the
+ * base token of each pool, without duplicates and stablecoins. `heldAtEvents` counts the public rooms of the last 7
+ * days whose Shared Bag had the token. Cached for 5 minutes. A CoinGecko failure gives `{ tokens: [] }`, never 5xx.
+ */
+export type TrendingToken = TokenQuote & { heldAtEvents: number }
+export type TrendingResponse = { tokens: TrendingToken[] }

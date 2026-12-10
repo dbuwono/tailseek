@@ -266,6 +266,22 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
       return { categories }
     },
 
+    /**
+     * The base token addresses of the trending Solana pools, in rank order, one per pool (a token can repeat). The
+     * address is read from the `base_token` relationship id (`solana_<address>`). Interactive lane: a screen waits.
+     */
+    async trendingPools(): Promise<string[]> {
+      const what = 'trending pools'
+      const query = { include: 'base_token' }
+      const path = '/onchain/networks/solana/trending_pools'
+      const body = (await get(what, path, { query, interactive: true })) as { data?: unknown }
+      return list(what, body?.data).flatMap((pool) => {
+        const id = (pool.relationships as { base_token?: { data?: { id?: unknown } } } | undefined)?.base_token?.data
+          ?.id
+        return typeof id === 'string' && id.startsWith('solana_') ? [id.slice('solana_'.length)] : []
+      })
+    },
+
     async global(): Promise<{ fearGreed: number | null }> {
       const body = (await get('global', '/global')) as { data?: { fear_and_greed_index?: { value?: unknown } } }
       return { fearGreed: numOrNull(body?.data?.fear_and_greed_index?.value) }

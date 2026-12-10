@@ -1,4 +1,4 @@
-import type { TopTokensResponse } from '@tailseek/sdk'
+import type { TopTokensResponse, TrendingResponse } from '@tailseek/sdk'
 import { expect, test } from 'bun:test'
 
 import { createApp } from '../app'
@@ -8,14 +8,21 @@ import { makeDeps } from '../test-deps'
 const START = Date.parse('2026-12-09T10:00:00Z')
 const at = (minutes: number) => new Date(START + minutes * 60_000).toISOString()
 
-/** A CoinGecko that prices every token at 2 USD, +3 %, with a logo, and counts its calls. */
-function pricing() {
-  const state = { calls: 0 }
+/** A CoinGecko, with the given trending pools, that prices every token at 2 USD, +3 %, with a logo, and counts its calls. */
+function pricing(trending: string[] | 'fail' = []) {
+  const state = { calls: 0, trendingCalls: 0 }
   const coingecko = createCoinGecko({
     apiKey: 'k',
     fetch: async (input) => {
       state.calls++
       const url = new URL(String(input))
+      if (url.pathname.endsWith('/trending_pools')) {
+        state.trendingCalls++
+        if (trending === 'fail') return new Response('{}', { status: 500 })
+        return Response.json({
+          data: trending.map((id) => ({ relationships: { base_token: { data: { id: `solana_${id}` } } } })),
+        })
+      }
       const asked = url.pathname.split('/').at(-1)!.split(',')
       return Response.json(
         url.pathname.includes('/token_price/')
@@ -58,11 +65,15 @@ function setup(coingecko?: ReturnType<typeof pricing>['coingecko']) {
       JSON.stringify({ memberCount: 3, ghostCount: 0, sharedBag, roomPnlPct: null, fearGreed: null, pulsePct: null }),
     ])
   }
+  const trending = async () =>
+    (
+      await app.request('/explore/trending', { headers: { 'x-forwarded-for': '3.3.3.3' } })
+    ).json() as Promise<TrendingResponse>
   const get = async () =>
     (
       await app.request('/explore/top-tokens', { headers: { 'x-forwarded-for': '3.3.3.3' } })
     ).json() as Promise<TopTokensResponse>
-  return { snap, get, advance: (ms: number) => (clock += ms) }
+  return { snap, get, trending, advance: (ms: number) => (clock += ms) }
 }
 
 test('counts the rooms and holders of the last 7 days of public rooms, with quotes', async () => {
@@ -129,4 +140,51 @@ test('the answer is cached for 5 minutes', async () => {
   expect((await t.get()).tokens).toHaveLength(1)
   t.advance(61_000)
   expect((await t.get()).tokens).toHaveLength(2)
+})
+
+const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+
+test('trending: dedupes pools, drops stables, keeps the top 5 in order, counts the events', async () => {
+  const fake = pricing(['a', 'b', 'a', USDC, 'c', 'd', 'e', 'f'])
+  const t = setup(fake.coingecko)
+  t.snap(bag(['a', 1], ['c', 1]))
+  t.snap(bag(['a', 2]), { ageMs: 6 * DAY })
+  t.snap(bag(['a', 2], ['b', 1]), { ageMs: 8 * DAY })
+  t.snap(bag(['a', 2]), { isPublic: false })
+  const res = await t.trending()
+  expect(res.tokens.map((x) => [x.token, x.heldAtEvents])).toEqual([
+    ['a', 2],
+    ['b', 0],
+    ['c', 1],
+    ['d', 0],
+    ['e', 0],
+  ])
+  expect(res.tokens[0]).toEqual({
+    token: 'a',
+    symbol: 'A',
+    imageUrl: 'https://i/a',
+    priceUsd: 2,
+    change24hPct: 3,
+    heldAtEvents: 2,
+  })
+})
+
+test('trending: cached for 5 minutes', async () => {
+  const fake = pricing(['a'])
+  const t = setup(fake.coingecko)
+  await t.trending()
+  t.advance(4 * 60_000)
+  await t.trending()
+  expect(fake.state.trendingCalls).toBe(1)
+  t.advance(61_000)
+  await t.trending()
+  expect(fake.state.trendingCalls).toBe(2)
+})
+
+test('trending: a CoinGecko failure gives an empty list, not a 5xx, and is not cached', async () => {
+  const fake = pricing('fail')
+  const t = setup(fake.coingecko)
+  expect(await t.trending()).toEqual({ tokens: [] })
+  expect(await t.trending()).toEqual({ tokens: [] })
+  expect(fake.state.trendingCalls).toBe(2)
 })

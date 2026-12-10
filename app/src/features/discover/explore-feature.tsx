@@ -11,6 +11,7 @@ import {
 } from '@/features/discover/data-access/use-public-rooms'
 import { PresetSheet } from '@/features/discover/ui/preset-sheet'
 import { TopAtEvents } from '@/features/discover/ui/top-at-events'
+import { TrendingNow } from '@/features/discover/ui/trending-now'
 import { exploreRows, type ExploreRow } from '@/features/discover/util/explore-rows'
 import { UNKNOWN_ACCURACY_M } from '@/features/discover/util/fix-accuracy'
 import { formatDistance } from '@/features/discover/util/format-distance'
@@ -105,6 +106,16 @@ function Scanning() {
   )
 }
 
+/** The panels above the room list: CoinGecko trending, then the tokens of recent events. */
+function ExploreHeader() {
+  return (
+    <>
+      <TrendingNow />
+      <TopAtEvents />
+    </>
+  )
+}
+
 /** The live public rooms as a compact feed, newest first and 20 at a time; rooms you are inside are pinned on top. */
 export function ExploreFeature() {
   const router = useRouter()
@@ -134,7 +145,7 @@ export function ExploreFeature() {
       {rooms.isRefetching && !rooms.isFetchingNextPage ? <Scanning /> : null}
       <FlatList
         ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
-        ListHeaderComponent={TopAtEvents}
+        ListHeaderComponent={ExploreHeader}
         ListEmptyComponent={
           rooms.isError ? (
             <PixelToast text="Pull down to retry." title="CAN'T LOAD ROOMS" tone="danger" />
