@@ -302,13 +302,17 @@ test('a block after a talk hides the thread from both inboxes and stops both sid
   const [a, b, c] = [await t.user(), await t.user(), await t.user()]
   await t.shake(a, b)
   await t.shake(a, c)
-  await t.sendOk(a, b, 'hi b')
+  const toB = await t.sendOk(a, b, 'hi b')
   const toC = await t.sendOk(a, c, 'hi c')
   await t.block(a, b)
   expect(await t.inbox(a)).toEqual([{ peer: c.actor, last: toC, unread: 0, peerReadUpTo: 0 }])
   expect(await t.inbox(b)).toEqual([])
   expect((await t.send(b, a, 'still there?')).status).toBe(404)
   expect((await t.send(a, b, 'bye')).status).toBe(404)
+  expect((await t.read(b, a, toB.id)).status).toBe(404)
+  expect(t.reads(a)).toEqual([])
+  await t.deps.db`delete from blocks`
+  expect((await t.history(a, b)).peerReadUpTo).toBe(0)
 })
 
 test('a retry with the same clientId gives 200 with the stored message and sends nothing; the key is per sender', async () => {
@@ -386,7 +390,7 @@ test('the read mark moves up to upTo, never down, never past the newest message;
   expect(await unread()).toBe(0)
   expect(t.reads(a)).toEqual([seen(m1.id), seen(m2.id)])
   expect((await t.history(b, a)).peerReadUpTo).toBe(0)
-  await t.sendOk(a, b, 'three')
+  const three = await t.sendOk(a, b, 'three')
   expect(await unread()).toBe(1)
   const reply = await t.sendOk(b, a, 'my own reply')
   expect(await unread()).toBe(1)
@@ -395,6 +399,10 @@ test('the read mark moves up to upTo, never down, never past the newest message;
   expect((await t.inbox(a))[0]!.unread).toBe(0)
   expect(await unread()).toBe(1)
   expect(t.reads(b)).toEqual([{ t: 'dm_read', peer: a.address, upTo: reply.id }])
+  expect((await t.read(b, a, Number.MAX_SAFE_INTEGER)).status).toBe(204)
+  expect((await t.read(b, a, Number.MAX_SAFE_INTEGER)).status).toBe(204)
+  expect(t.reads(a)).toEqual([seen(m1.id), seen(m2.id), seen(three.id)])
+  expect((await t.history(a, b)).peerReadUpTo).toBe(three.id)
 
   expect((await t.read(b, c, 5)).status).toBe(204)
   expect(t.reads(c)).toEqual([])
