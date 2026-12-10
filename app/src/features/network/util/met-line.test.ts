@@ -85,3 +85,13 @@ test('network sections: a time ahead of the clock is this week or this month, ne
     [['This week', ['now', 'next-month']]],
   )
 })
+
+test('a demo room loses its "DEMO ·" prefix in the met lines, so the date is not cut off', () => {
+  const person = {
+    handshakes: [{ at: '2026-12-01T10:00:00Z', roomId: 'r', roomName: 'DEMO · Solana Builders' }],
+    metAt: '',
+  }
+  const now = new Date('2026-12-11T00:00:00Z')
+  assert.equal(metShort(person as never, now), 'Solana Builders · 1 Dec')
+  assert.equal(metLine(person as never, now), 'Met at Solana Builders · 1 Dec')
+})

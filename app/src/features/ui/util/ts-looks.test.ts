@@ -160,6 +160,9 @@ test('poster text: the size steps down until the widest word fits, and never gro
     }
   }
   assert.equal(posterFontSize(['ID'], 88), 21)
+  // the lines never reach the motif in the top half, however short the words
+  assert.ok(3 * posterFontSize(['ID', 'ID', 'ID'], 88) <= 88 * 0.39)
+  assert.ok(2 * posterFontSize(['Hacker', 'House'], 88) <= 88 * 0.39)
   assert.ok(posterFontSize(['Memecoin'], 88) < posterFontSize(['Blok'], 88))
 })
 

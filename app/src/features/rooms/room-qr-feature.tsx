@@ -24,6 +24,7 @@ import { TsTag } from '@/features/ui/ui/ts-tag'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { tapLight } from '@/features/ui/util/haptics'
 import { TS, TS_CARD_SHADOW, TS_GUTTER } from '@/features/ui/util/ts-colors'
+import { withoutDemoPrefix } from '@/features/ui/util/poster-look'
 
 const QR_SIZE = 240
 /** About 4.5 modules for a link this long (version 4–5 code at QR_SIZE); scanners need at least 4. */
@@ -113,7 +114,7 @@ export function RoomQrFeature() {
               style={{ fontSize: 17, lineHeight: 22 }}
               variant="rowTitle"
             >
-              {hosted.name}
+              {withoutDemoPrefix(hosted.name)}
             </TsText>
             <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
               <TsBlip />

@@ -16,6 +16,7 @@ import { shortDate } from '@/features/network/util/met-line'
 import { formatDuration } from '@/features/recap/util/format-duration'
 import { formatSignedPct } from '@/features/rooms/util/format-stat'
 import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
+import { withoutDemoPrefix } from '@/features/ui/util/poster-look'
 
 const top3 = (recap: RecapResponse) => recap.topTokens.slice(0, 3)
 
@@ -88,7 +89,7 @@ export function RecapShareCard({ onLogo, recap }: { onLogo: () => void; recap: R
             style={{ fontSize: 22, letterSpacing: -0.77, lineHeight: 28 }}
             weight="display"
           >
-            {room.name}
+            {withoutDemoPrefix(room.name)}
           </ShareText>
           <ShareText style={{ color: SHARE.text2, fontSize: 14, lineHeight: 20 }}>
             {shortDate(room.createdAt)}
