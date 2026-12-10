@@ -9,9 +9,11 @@ import { isDone } from '@/features/rooms/util/quests'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsIcon, type TsIconName } from '@/features/ui/ui/ts-icon'
+import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
 import { TsTag } from '@/features/ui/ui/ts-tag'
 import { TsText } from '@/features/ui/ui/ts-text'
+import { tapSelection } from '@/features/ui/util/haptics'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 const QUEST_ICONS: Partial<Record<BadgeId, TsIconName>> = {
@@ -73,15 +75,76 @@ function QuestRow({ quest }: { quest: Quest }) {
   )
 }
 
+type LeaderRowProps = {
+  entry: LeaderboardEntry
+  last: boolean
+  me: string
+  onSelect: (address: string) => void
+  rank: number
+}
+
+/** One leaderboard row. Someone else's opens their card, as in People; your own row is not a button. */
+function LeaderRow({ entry: l, last, me, onSelect, rank }: LeaderRowProps) {
+  const mine = l.address === me
+  const label = `${rank}, ${memberName(l)}, ${l.handshakes} ${l.handshakes === 1 ? 'handshake' : 'handshakes'}${mine ? ', you' : ''}`
+  const row = (
+    <View
+      style={{
+        alignItems: 'center',
+        backgroundColor: mine ? TS.accentSoft : undefined,
+        borderBottomColor: TS.line,
+        borderBottomWidth: last ? 0 : 1,
+        flexDirection: 'row',
+        gap: 12,
+        minHeight: 60,
+        paddingHorizontal: TS_GUTTER,
+      }}
+    >
+      <TsText className="font-inter-semibold text-ts-text-2" style={{ minWidth: 20 }}>{`${rank}`}</TsText>
+      <TsAvatar address={l.address} demo={l.demo} size={36} />
+      <View style={{ alignItems: 'center', flex: 1, flexDirection: 'row', gap: 4 }}>
+        <TsText numberOfLines={1} style={{ flexShrink: 1 }} variant="rowTitle">
+          {memberName(l)}
+        </TsText>
+        {l.demo ? <TsTag label="DEMO" tone="outline" /> : null}
+        {mine ? <TsTag label="YOU" tone="neutral" /> : null}
+      </View>
+      <TsText className="font-inter-medium">{`${l.handshakes} ${l.handshakes === 1 ? 'shake' : 'shakes'}`}</TsText>
+    </View>
+  )
+  if (mine)
+    return (
+      <View accessibilityLabel={label} accessible>
+        {row}
+      </View>
+    )
+  return (
+    <TsPressScale
+      accessibilityHint="Opens the card"
+      accessibilityLabel={label}
+      accessibilityRole="button"
+      onPress={() => {
+        tapSelection()
+        onSelect(l.address)
+      }}
+      scale={0.98}
+    >
+      {row}
+    </TsPressScale>
+  )
+}
+
 /** The third tab: the four quests, then the handshake leaderboard (nothing for it when it did not load). */
 export function RoomQuests({
   leaders,
   me,
+  onSelect,
   quests,
   roomName,
 }: {
   leaders: LeaderboardEntry[] | undefined
   me: string
+  onSelect: (address: string) => void
   quests: Quest[] | undefined
   roomName: string
 }) {
@@ -102,32 +165,14 @@ export function RoomQuests({
             </TsText>
           ) : (
             leaders.map((l, i) => (
-              <View
-                accessibilityLabel={`${i + 1}, ${memberName(l)}, ${l.handshakes} ${l.handshakes === 1 ? 'handshake' : 'handshakes'}${l.address === me ? ', you' : ''}`}
-                accessible
+              <LeaderRow
+                entry={l}
                 key={l.address}
-                style={{
-                  alignItems: 'center',
-                  backgroundColor: l.address === me ? TS.accentSoft : undefined,
-                  borderBottomColor: TS.line,
-                  borderBottomWidth: i === leaders.length - 1 ? 0 : 1,
-                  flexDirection: 'row',
-                  gap: 12,
-                  minHeight: 60,
-                  paddingHorizontal: TS_GUTTER,
-                }}
-              >
-                <TsText className="font-inter-semibold text-ts-text-2" style={{ minWidth: 20 }}>{`${i + 1}`}</TsText>
-                <TsAvatar address={l.address} demo={l.demo} size={36} />
-                <View style={{ alignItems: 'center', flex: 1, flexDirection: 'row', gap: 4 }}>
-                  <TsText numberOfLines={1} style={{ flexShrink: 1 }} variant="rowTitle">
-                    {memberName(l)}
-                  </TsText>
-                  {l.demo ? <TsTag label="DEMO" tone="outline" /> : null}
-                  {l.address === me ? <TsTag label="YOU" tone="neutral" /> : null}
-                </View>
-                <TsText className="font-inter-medium">{`${l.handshakes} ${l.handshakes === 1 ? 'shake' : 'shakes'}`}</TsText>
-              </View>
+                last={i === leaders.length - 1}
+                me={me}
+                onSelect={onSelect}
+                rank={i + 1}
+              />
             ))
           )}
           <View style={{ paddingHorizontal: TS_GUTTER, paddingVertical: 12 }}>

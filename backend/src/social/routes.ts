@@ -205,8 +205,10 @@ export function socialRoutes(deps: Deps) {
   app.get('/rooms/:id/waves', session, async (c) => {
     const roomId = c.req.param('id')
     const me = c.var.profile.id
-    const rows = await db<(WaveRow & { from_address: string; to_address: string })[]>`
-      select w.*, f.address as from_address, t.address as to_address from waves w
+    const rows = await db<(WaveRow & { from_address: string; to_address: string; sealed: boolean })[]>`
+      select w.*, f.address as from_address, t.address as to_address,
+        exists (select 1 from handshakes h where h.wave_id = w.id and h.status = 'complete') as sealed
+      from waves w
       join profiles f on f.id = w.from_profile_id join profiles t on t.id = w.to_profile_id
       where w.room_id = ${roomId} and (w.from_profile_id = ${me} or w.to_profile_id = ${me})
       and (w.status = 'accepted' or w.created_at > ${since()})
@@ -226,6 +228,7 @@ export function socialRoutes(deps: Deps) {
             to: wave.to_address,
             status: accepted ? 'accepted' : 'pending',
             contact: accepted ? await contact(db, roomId, other) : null,
+            ...(wave.sealed ? { sealed: true } : {}),
           }
         }),
     )

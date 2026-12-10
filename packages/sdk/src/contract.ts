@@ -363,15 +363,19 @@ export type QuestId = 'top-token' | 'diamond-hand' | 'other-dna' | 'five-hands'
 /**
  * One room quest of the caller. `progress` counts different people met by a completed handshake in this room, at most
  * `target`. A handshake counts only when, at the moment it completes, both people are in the room and the caller
- * sees the other's card (not a Ghost, no block), and only from the fields that the card shows: a hidden tier is no
- * Diamond hand, a hidden token is no holder, a hidden Narrative DNA is no other DNA. The top token is the first token
- * of the Shared Bag that the room shows at that moment. A person who deletes the account and signs in again counts as
- * a new person.
+ * sees the other's card (not a Ghost, no block), and only from the fields that the card shows. A handshake that
+ * completed while one of the two was out of the room (a restart, a heartbeat gap) counts at the caller's next quest
+ * read with both in the room, from the card the caller sees then. A hidden tier is no Diamond hand, a hidden token
+ * is no holder, a hidden Narrative DNA is no other DNA. The top token is the first token of the Shared Bag that the
+ * room shows at that moment. A person who deletes the account and signs in again counts as a new person.
  */
 export type Quest = { id: QuestId; title: string; progress: number; target: number; badge: BadgeId }
 /** `GET /rooms/:id/quests`: the four quests of the caller in this room. Errors: 404 `not_found` (no room with this ID). */
 export type QuestsResponse = { quests: Quest[] }
-/** One row of the room leaderboard: `skrName` only when the card of the member shows it to the caller. */
+/**
+ * One row of the room leaderboard: `skrName` only when the card of the member shows it to the caller, and always on
+ * the caller's own row.
+ */
 export type LeaderboardEntry = { address: string; skrName?: string | null; handshakes: number; demo: boolean }
 /**
  * `GET /rooms/:id/leaderboard`: the Social and Open members in the room now whom the caller sees, and the caller
@@ -495,8 +499,19 @@ export type WaveResponse = { waveId: string; status: WaveStatus; contact: Contac
  * wave changes nothing. Error: 404 `not_found` (no wave to the caller).
  */
 export type AcceptWaveResponse = { contact: Contact }
-/** One wave of the caller in a room. `from` and `to` are addresses; `contact` is the other person's, once accepted. */
-export type RoomWave = { waveId: string; from: string; to: string; status: WaveStatus; contact: Contact | null }
+/**
+ * One wave of the caller in a room. `from` and `to` are addresses; `contact` is the other person's, once accepted.
+ * `sealed`: the handshake of this wave is complete, so the two met. Only `GET /rooms/:id/waves` sets it; absent is
+ * not sealed.
+ */
+export type RoomWave = {
+  waveId: string
+  from: string
+  to: string
+  status: WaveStatus
+  contact: Contact | null
+  sealed?: boolean
+}
 /**
  * `GET /rooms/:id/waves`: the caller's waves in the room, newest first: the accepted ones and the ones from the last
  * 10 minutes, at most 200. It gives again what a lost `wave` or `wave_accepted` message held; call it after the

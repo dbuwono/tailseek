@@ -294,6 +294,7 @@ test('the leaderboard lists the Social and Open members the caller sees, and the
     t.user(),
     t.user(),
   ])
+  await t.deps.db`update profiles set skr_name = 'alice.skr' where id = ${a.id}`
   const roomId = await t.room([
     [a, wallet()],
     [b, wallet(), 'open'],
@@ -307,12 +308,14 @@ test('the leaderboard lists the Social and Open members the caller sees, and the
   await t.confirm(await t.start(roomId, e, a), e)
   const board = (who: User) => t.json('GET', `/rooms/${roomId}/leaderboard`, undefined, who.token)
   const [first, second] = [a, e].sort((x, y) => (x.address < y.address ? -1 : 1))
+  // Your own row carries your name, which your card need not show to anyone else.
+  const row = (who: User) => ({ address: who.address, ...(who === a ? { skrName: 'alice.skr' } : {}) })
 
   expect(await board(a)).toEqual({
     handshakes: [
       { address: b.address, skrName: null, handshakes: 2, demo: false },
-      { address: first!.address, handshakes: 1, demo: false },
-      { address: second!.address, handshakes: 1, demo: false },
+      { ...row(first!), handshakes: 1, demo: false },
+      { ...row(second!), handshakes: 1, demo: false },
     ],
     sharedBag: t.deps.live.aggregates(roomId).sharedBag,
   })
@@ -502,4 +505,32 @@ test('a card read takes the write lock only when a wallet badge is due', async (
   expect(writes).toBe(1)
   expect((await quests.badges(user!.id, 'ready', held)).map((badge) => badge.id)).toEqual(['dip-buyer'])
   expect(writes).toBe(1)
+})
+
+test('a handshake that completed while one side was out of the room counts once both are back', async () => {
+  const t = setup()
+  const [a, b, c] = await Promise.all([t.user(), t.user(), t.user()])
+  const roomId = await t.room([
+    [a, wallet([['bonk', 'rock']])],
+    [b, wallet([['wif', 'diamond']])],
+    [c, wallet()],
+  ])
+  const handshakeId = await t.start(roomId, a, b)
+  // A restart or a heartbeat gap: the server has `a` out of the room while it confirms.
+  await t.send('POST', `/rooms/${roomId}/leave`, undefined, a.token)
+  await t.confirm(handshakeId, a)
+  expect(await t.confirm(handshakeId, b)).toEqual({ status: 'complete' })
+  expect(await t.quests(roomId, a)).toMatchObject({ 'diamond-hand': 0, 'five-hands': 0 })
+  expect(await t.quests(roomId, b)).toMatchObject({ 'five-hands': 0 })
+
+  await t.send('POST', `/rooms/${roomId}/join`, { ...GOOD_FIX, preset: 'social' }, a.token)
+  await flush()
+
+  expect(await t.quests(roomId, a)).toMatchObject({ 'diamond-hand': 1, 'five-hands': 1 })
+  expect(await t.quests(roomId, b)).toMatchObject({ 'diamond-hand': 0, 'five-hands': 1 })
+  expect(await t.badges(a)).toEqual(['first-handshake', 'met-diamond-hand'])
+  // A second read counts nothing twice.
+  expect(await t.quests(roomId, a)).toMatchObject({ 'diamond-hand': 1, 'five-hands': 1 })
+  const [{ n }] = await t.deps.db`select count(*)::int as n from quest_credits where profile_id = ${a.id}`
+  expect(n).toBe(2)
 })

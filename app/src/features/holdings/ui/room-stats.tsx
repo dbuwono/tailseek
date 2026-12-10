@@ -2,6 +2,7 @@ import type { Aggregates } from '@tailseek/sdk'
 import { Text, View } from 'react-native'
 
 import { fearGreedBand } from '@/features/holdings/util/fear-greed'
+import { roomNumbersNote } from '@/features/holdings/util/room-numbers-note'
 import type { SocketStatus } from '@/features/rooms/data-access/use-room-socket'
 import { formatDays, formatSignedPct, formatWhole } from '@/features/rooms/util/format-stat'
 import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
@@ -32,8 +33,8 @@ function Signed({ digits, size, value }: { digits: number; size: number; value: 
   )
 }
 
-function Waiting() {
-  return <TsText variant="meta">Prices load when 3 holders share a token.</TsText>
+function Waiting({ text }: { text: string }) {
+  return <TsText variant="meta">{text}</TsText>
 }
 
 /**
@@ -50,7 +51,11 @@ export function RoomStats({ aggregates, status }: { aggregates: Aggregates; stat
         <TsText className="text-ts-text-2" style={{ fontSize: 14, lineHeight: 20 }}>
           Room PnL
         </TsText>
-        {roomPnlPct === null ? <Waiting /> : <Signed digits={1} size={44} value={roomPnlPct} />}
+        {roomPnlPct === null ? (
+          <Waiting text={roomNumbersNote('pnl', aggregates)} />
+        ) : (
+          <Signed digits={1} size={44} value={roomPnlPct} />
+        )}
         <TsText className="text-ts-text-2" style={{ fontSize: 14, lineHeight: 20 }}>
           {`${memberCount} inside · ${ghostCount} ${ghostCount === 1 ? 'ghost' : 'ghosts'}`}
         </TsText>
@@ -66,7 +71,11 @@ export function RoomStats({ aggregates, status }: { aggregates: Aggregates; stat
             Shared Bag since it formed
           </TsText>
         </View>
-        {pulsePct === null ? <Waiting /> : <Signed digits={2} size={30} value={pulsePct} />}
+        {pulsePct === null ? (
+          <Waiting text={roomNumbersNote('pulse', aggregates)} />
+        ) : (
+          <Signed digits={2} size={30} value={pulsePct} />
+        )}
       </View>
       <TsDivider />
       <TsSectionHeader

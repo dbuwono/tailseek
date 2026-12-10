@@ -323,12 +323,18 @@ export function RoomFeature() {
                 onSelect={setSelected}
                 waves={waves}
               />
-              <RoomMet contacts={metContacts(waves.waves)} />
+              <RoomMet contacts={metContacts(waves.waves)} members={members} onSelect={setSelected} />
             </>
           ) : tab === 'stats' ? (
             <RoomStats aggregates={aggregates} status={state.status} />
           ) : (
-            <RoomQuests leaders={leaders.data?.handshakes} me={waves.me} quests={quests.data} roomName={room.name} />
+            <RoomQuests
+              leaders={leaders.data?.handshakes}
+              me={waves.me}
+              onSelect={setSelected}
+              quests={quests.data}
+              roomName={room.name}
+            />
           )}
           <View style={{ borderTopColor: TS.line, borderTopWidth: 1, marginTop: 16 }}>
             <TsRow danger disabled={leave.isPending} last onPress={confirmLeave} title="Leave room" />

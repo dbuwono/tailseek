@@ -305,11 +305,19 @@ test('people who blocked each other after the accept cannot start a handshake', 
 
 test('the handshake completes when both signed the memo, and both people hear it', async () => {
   const t = setup()
-  const { a, b, handshakeId, memo } = await handshake(t)
+  const { a, b, handshakeId, memo, roomId, waveId } = await handshake(t)
+  const sealed = async (who: { token: string }) =>
+    (await (await t.send('GET', `/rooms/${roomId}/waves`, undefined, who.token)).json()).waves.map(
+      (wave: { waveId: string; sealed?: boolean }) => [wave.waveId, wave.sealed],
+    )
   t.txs.set(SIG_A, { memo, signer: a.address })
   t.txs.set(SIG_B, { memo, signer: b.address })
   expect(await json(await confirm(t, handshakeId, a, SIG_A))).toEqual([200, { status: 'waiting' }])
+  expect(await sealed(a)).toEqual([[waveId, undefined]])
   expect(await json(await confirm(t, handshakeId, b, SIG_B))).toEqual([200, { status: 'complete' }])
+  // The wave lists say the two met, so the app labels them Met only now.
+  expect(await sealed(a)).toEqual([[waveId, true]])
+  expect(await sealed(b)).toEqual([[waveId, true]])
   expect(t.messages(a, 'handshake')).toEqual([
     { t: 'handshake', handshakeId, status: 'waiting' },
     { t: 'handshake', handshakeId, status: 'complete' },

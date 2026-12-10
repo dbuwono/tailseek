@@ -354,14 +354,20 @@ export function createLive({
     metricsOf: (roomId: string, profileId: string): WalletMetrics | null =>
       registry.member(roomId, profileId)?.metrics ?? null,
     /**
-     * The room as the viewer sees it for the leaderboard: its own address, whether it is a Ghost, and the members it
-     * sees. Null when the viewer is not in the room.
+     * The room as the viewer sees it for the leaderboard: its own address and name, whether it is a Ghost, and the
+     * members it sees. Null when the viewer is not in the room.
      */
     board(roomId: string, viewerId: string) {
       const viewer = registry.member(roomId, viewerId)
       if (!viewer) return null
       const members = visibleTo(viewer, registry.members(roomId))
-      return { address: viewer.address, ghost: viewer.preset === 'ghost', demo: viewer.demo, members }
+      return {
+        address: viewer.address,
+        skrName: viewer.skrName,
+        ghost: viewer.preset === 'ghost',
+        demo: viewer.demo,
+        members,
+      }
     },
     /** The record that `record` kept for a room, or null. */
     async past(q: Sql, roomId: string): Promise<{ aggregates: Aggregates; recordedAt: string } | null> {

@@ -19,6 +19,7 @@ import { memberLine } from '@/features/rooms/util/member-line'
 import { memberName } from '@/features/rooms/util/member-name'
 import { radarPick, spreadAngles } from '@/features/rooms/util/people-radar'
 import { ownTokens, sharedWith } from '@/features/rooms/util/shared-tokens'
+import { metAddresses } from '@/features/rooms/util/waves'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
 import { TS_SPRING, TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsSeal } from '@/features/ui/ui/ts-seal'
@@ -154,7 +155,7 @@ function RadarPeople({
   const { incoming, me: self, waves: all } = waves
   const { dots, faces, more } = useMemo(() => {
     // One pass over the waves and one over your tokens, so a member costs only its own tokens.
-    const met = new Set(all.flatMap((w) => (w.status === 'accepted' ? [w.from === self ? w.to : w.from] : [])))
+    const met = metAddresses(all, self)
     const wavers = new Set(incoming.map((w) => w.from))
     const own = ownTokens(mine)
     const pick = radarPick(

@@ -255,6 +255,28 @@ test('the top handshaker shows a name only when Open then and now, with the swit
   })
 })
 
+test('the caller as the top handshaker is named, also with a Social card that hides the name from others', async () => {
+  const t = setup()
+  const me = await t.user({ skrName: 'me.skr' })
+  const bob = await t.user()
+  const r = await t.room('Pitch')
+  for (const p of [me, bob]) await t.visit(p, r)
+  await t.shake(me, bob, r, 4)
+  const carol = await t.user()
+  await t.visit(carol, r)
+  await t.shake(me, carol, r, 5)
+  expect((await t.view(r, me.token)).topHandshaker).toEqual({
+    address: me.address,
+    skrName: 'me.skr',
+    handshakes: 2,
+    demo: false,
+  })
+  // Someone outside your network still sees the room rule.
+  const dave = await t.user({ verified: true })
+  await t.visit(dave, r)
+  expect((await t.view(r, dave.token)).topHandshaker?.skrName).toBeNull()
+})
+
 test('a member who is a Ghost now is skipped, even when the visit says Social', async () => {
   const t = setup()
   const me = await t.user()

@@ -3,8 +3,12 @@ import type { Contact, RoomWave } from '@tailseek/sdk'
 /** A pending wave to you stops being offered this long after the app first saw it; the server expires it then. */
 export const WAVE_TTL_MS = 10 * 60 * 1000
 
+/** `sealed` on an accepted wave: its handshake is complete, so the two met (a wave alone is not meeting). */
 export type MemberWaveState =
-  { kind: 'none' } | { kind: 'waiting' } | { kind: 'incoming' } | { kind: 'accepted'; contact: Contact; waveId: string }
+  | { kind: 'none' }
+  | { kind: 'waiting' }
+  | { kind: 'incoming' }
+  | { kind: 'accepted'; contact: Contact; sealed: boolean; waveId: string }
 
 /** Adds a wave that arrived by `wave` message: pending, to you. A wave already known stays as it is. */
 export function applyWave(waves: RoomWave[], msg: { waveId: string; from: string }, me: string): RoomWave[] {
@@ -52,6 +56,7 @@ export function memberWaveState(
     return {
       contact: accepted.contact ?? { address, demo: false, meetPoint: null, skrName: null },
       kind: 'accepted',
+      sealed: accepted.sealed === true,
       waveId: accepted.waveId,
     }
   const pending = pair.find((w) => w.status === 'pending' && now - (firstSeen.get(w.waveId) ?? now) < WAVE_TTL_MS)
@@ -73,9 +78,14 @@ export function takeNewlyAccepted(waves: RoomWave[], seen: Set<string>): RoomWav
   return fresh
 }
 
-/** The accepted waves of the room that have a contact, for the MET list. */
+/** The people you met in the room, by a sealed handshake, that have a contact: the Met list. */
 export function metContacts(waves: RoomWave[]): Contact[] {
-  return waves.flatMap((w) => (w.status === 'accepted' && w.contact ? [w.contact] : []))
+  return waves.flatMap((w) => (w.status === 'accepted' && w.sealed && w.contact ? [w.contact] : []))
+}
+
+/** The addresses of the people you met in the room, by a sealed handshake. */
+export function metAddresses(waves: RoomWave[], me: string): Set<string> {
+  return new Set(waves.flatMap((w) => (w.status === 'accepted' && w.sealed ? [w.from === me ? w.to : w.from] : [])))
 }
 
 /** What to tell the user when a wave request fails. */

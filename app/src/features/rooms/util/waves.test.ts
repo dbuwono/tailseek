@@ -7,6 +7,7 @@ import {
   applyWave,
   incomingWaves,
   memberWaveState,
+  metAddresses,
   metContacts,
   removeWave,
   takeNewlyAccepted,
@@ -59,7 +60,18 @@ test('member state: none, waiting, incoming, accepted', () => {
   assert.deepEqual(memberWaveState([pending('w', 'A', 'B')], 'A', 'B', NONE, 0), { kind: 'waiting' })
   assert.deepEqual(memberWaveState([pending('w', 'B', 'A')], 'A', 'B', NONE, 0), { kind: 'incoming' })
   const accepted: RoomWave = { ...pending('w', 'B', 'A'), contact, status: 'accepted' }
-  assert.deepEqual(memberWaveState([accepted], 'A', 'B', NONE, 0), { contact, kind: 'accepted', waveId: 'w' })
+  assert.deepEqual(memberWaveState([accepted], 'A', 'B', NONE, 0), {
+    contact,
+    kind: 'accepted',
+    sealed: false,
+    waveId: 'w',
+  })
+  assert.deepEqual(memberWaveState([{ ...accepted, sealed: true }], 'A', 'B', NONE, 0), {
+    contact,
+    kind: 'accepted',
+    sealed: true,
+    waveId: 'w',
+  })
   assert.deepEqual(memberWaveState([pending('w', 'C', 'A')], 'A', 'B', NONE, 0), { kind: 'none' })
 })
 
@@ -90,9 +102,16 @@ test('an accepted wave is announced once', () => {
   assert.equal(takeNewlyAccepted([pending('w2', 'B', 'A')], seen).length, 0)
 })
 
-test('met contacts and error messages', () => {
+test('met means a sealed handshake: an accepted wave alone is not met', () => {
   const accepted: RoomWave = { ...pending('w1', 'B', 'A'), contact, status: 'accepted' }
-  assert.deepEqual(metContacts([accepted, pending('w2', 'B', 'A')]), [contact])
+  const other = { ...contact, address: 'C' }
+  const sealed: RoomWave = { ...pending('w3', 'A', 'C'), contact: other, sealed: true, status: 'accepted' }
+  assert.deepEqual(metContacts([accepted, pending('w2', 'B', 'A')]), [])
+  assert.deepEqual(metContacts([accepted, sealed]), [other])
+  assert.deepEqual([...metAddresses([accepted, sealed, pending('w2', 'D', 'A')], 'A')], ['C'])
+})
+
+test('wave error messages', () => {
   assert.equal(waveErrorMessage('too_many_waves'), '5 waves open. Wait for a reply.')
   assert.equal(waveErrorMessage('forbidden'), 'Switch to Social to wave.')
   assert.equal(waveErrorMessage('not_found'), 'Member not visible.')
