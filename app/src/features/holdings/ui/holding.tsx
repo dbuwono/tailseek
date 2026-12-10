@@ -1,7 +1,7 @@
 import type { Tier, TokenMetrics, TokenQuote } from '@tailseek/sdk'
 import { View } from 'react-native'
 
-import { formatDrawdown, formatSignedPct } from '@/features/rooms/util/format-stat'
+import { holdingFacts, pnlLabel, pnlPct } from '@/features/holdings/util/holding-facts'
 import { TsChange } from '@/features/ui/ui/ts-change'
 import { TsPrice } from '@/features/ui/ui/ts-price'
 import { TsText } from '@/features/ui/ui/ts-text'
@@ -38,14 +38,8 @@ function TierTag({ tier }: { tier: Tier }) {
  * padding and the hairlines.
  */
 export function Holding({ h, quote }: { h: Partial<TokenMetrics>; quote?: TokenQuote }) {
-  const facts = [
-    h.holdDays != null ? `Held ${Math.round(h.holdDays)} ${Math.round(h.holdDays) === 1 ? 'day' : 'days'}` : null,
-    h.portfolioPct != null ? `${Math.round(h.portfolioPct)}% of bag` : null,
-    h.drawdown != null ? `${formatDrawdown(h.drawdown)} drawdown` : null,
-    h.vsEntry === null ? 'Airdrop' : null,
-    h.dipBuyer ? 'Dip buyer' : null,
-    h.neverSold ? 'Never sold' : null,
-  ].filter((f) => f !== null)
+  const facts = holdingFacts(h)
+  const pnl = pnlPct(h.vsEntry)
   const named = !!(h.symbol || h.token)
   if (!named && !h.tier && facts.length === 0) return null
   return (
@@ -66,13 +60,9 @@ export function Holding({ h, quote }: { h: Partial<TokenMetrics>; quote?: TokenQ
           </TsText>
         ) : null}
       </View>
-      {h.vsEntry != null ? (
-        <View
-          accessibilityLabel={`PnL ${formatSignedPct((h.vsEntry - 1) * 100, 1)}`}
-          accessible
-          style={{ alignItems: 'flex-end' }}
-        >
-          <TsChange pct={(h.vsEntry - 1) * 100} />
+      {pnl !== null ? (
+        <View accessibilityLabel={pnlLabel(pnl)} accessible style={{ alignItems: 'flex-end' }}>
+          <TsChange pct={pnl} />
           <TsText variant="meta">PnL</TsText>
         </View>
       ) : quote?.priceUsd != null || quote?.change24hPct != null ? (

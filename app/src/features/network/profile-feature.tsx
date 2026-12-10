@@ -37,6 +37,9 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 
 type Tab = 'card' | 'events' | 'handshakes'
 
+/** The width kept for the Explorer link at the right of a handshake row. */
+const EXPLORER_W = 64
+
 /** A grey line for a tab with nothing in it. */
 function Nothing({ text }: { text: string }) {
   return (
@@ -123,29 +126,41 @@ function RoomRow({
 }) {
   const openRecap = useOpenRecap()
   return (
-    <TsRow
-      accessibilityHint="Opens the recap"
-      chevron={!explorer}
-      last={last}
-      leading={<TsRoomPoster name={room.roomName} roomId={room.roomId} size={44} />}
-      onPress={() => openRecap(room.roomId)}
-      subtitle={shortDate(room.at)}
-      title={room.roomName}
-      trailing={
-        explorer ? (
-          <Pressable
-            accessibilityLabel="View on explorer"
-            accessibilityRole="link"
-            onPress={() => void Linking.openURL(`https://explorer.solana.com/tx/${explorer}?cluster=devnet`)}
-            style={({ pressed }) => ({ justifyContent: 'center', minHeight: 44, opacity: pressed ? 0.7 : 1 })}
-          >
-            <TsText className="font-inter-medium" style={{ color: TS.accent, fontSize: 14, lineHeight: 20 }}>
-              Explorer
-            </TsText>
-          </Pressable>
-        ) : null
-      }
-    />
+    <View>
+      <TsRow
+        accessibilityHint="Opens the recap"
+        chevron={!explorer}
+        last={last}
+        leading={<TsRoomPoster name={room.roomName} roomId={room.roomId} size={44} />}
+        onPress={() => openRecap(room.roomId)}
+        subtitle={shortDate(room.at)}
+        title={room.roomName}
+        // Room for the link, which lies over the row as its sibling: inside the row a screen reader could not reach it.
+        trailing={explorer ? <View style={{ width: EXPLORER_W }} /> : null}
+      />
+      {explorer ? (
+        <Pressable
+          accessibilityLabel="View on explorer"
+          accessibilityRole="link"
+          onPress={() => void Linking.openURL(`https://explorer.solana.com/tx/${explorer}?cluster=devnet`)}
+          style={({ pressed }) => ({
+            alignItems: 'flex-end',
+            bottom: 0,
+            justifyContent: 'center',
+            minHeight: 44,
+            opacity: pressed ? 0.7 : 1,
+            position: 'absolute',
+            right: TS_GUTTER,
+            top: 0,
+            width: EXPLORER_W,
+          })}
+        >
+          <TsText className="font-inter-medium" style={{ color: TS.accent, fontSize: 14, lineHeight: 20 }}>
+            Explorer
+          </TsText>
+        </Pressable>
+      ) : null}
+    </View>
   )
 }
 

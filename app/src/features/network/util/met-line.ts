@@ -53,7 +53,8 @@ export function networkSections<P extends Pick<NetworkPerson, 'handshakes' | 'me
   const sections = new Map<number, { data: P[]; title: string }>()
   for (const person of people) {
     const d = new Date(person.handshakes[0]?.at ?? person.metAt)
-    const back = monthIndex(now) - monthIndex(d)
+    // A time ahead of the phone's clock counts as now, so it cannot sort before "This week".
+    const back = Math.max(0, monthIndex(now) - monthIndex(d))
     const [rank, title] = Number.isNaN(d.getTime())
       ? [3, 'Earlier']
       : now.getTime() - d.getTime() < WEEK_MS
