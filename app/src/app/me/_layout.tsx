@@ -5,6 +5,7 @@ export default function MeLayout() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="network" />
+      <Stack.Screen name="profile/[address]" />
       <Stack.Screen name="settings" />
     </Stack>
   )
