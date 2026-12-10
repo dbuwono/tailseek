@@ -78,6 +78,14 @@ test('an interactive call uses the last 50 calls of the minute, and fails when t
   expect(sleeps).toEqual([500])
 })
 
+test('balances: a symbol is upper case, whatever CoinGecko sends', async () => {
+  const row = { address: 'bonkmint', value_usd: '100', price_usd: '1', balance: '1', coingecko_coin_id: null }
+  const { coingecko } = client(() => ({
+    data: { attributes: { total_value_usd: '100', balances: [{ ...row, symbol: 'Bonk' }] } },
+  }))
+  expect((await coingecko.walletBalances(OWNER)).balances[0]?.symbol).toBe('BONK')
+})
+
 test('balances: native and wrapped SOL become one SOL row on the solana coin, wrapped first or not', async () => {
   const { coingecko } = client(() => ({
     data: {
