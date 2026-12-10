@@ -201,7 +201,16 @@ export function createMetrics({
         portfolioPct: portfolioPct(balance.valueUsd, totalValueUsd),
         holdDays: days,
         drawdown,
-        vsEntry: vsEntry(balance.priceUsd, entryUsd(bought, row, !!found && !found.truncated)),
+        vsEntry: vsEntry(
+          balance.priceUsd,
+          entryUsd({
+            buys: bought,
+            pnl: row,
+            complete: !!found && !found.truncated,
+            candles,
+            inflows,
+          }),
+        ),
         dipBuyer: dipBuyer(buys, candles),
         neverSold: kept,
         tier: tier({ holdDays: days, drawdown, neverSold: kept, paper, buyCount: row?.buyCount ?? 0 }),

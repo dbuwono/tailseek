@@ -397,25 +397,26 @@ test('the scan ends by the CoinGecko clock: a host 90 seconds ahead gets every w
   expect(card.holdings[0]).toMatchObject({ token: BONK, holdDays: 0 })
 })
 
-test('a BONK buy with USDC 40 minutes ago shows -2%, not -90%, and no airdrop while PnL has not indexed it', async () => {
+test('a BONK buy valued 10x through a thin SAROS pool shows about 0%, not -90%, and no airdrop before PnL', async () => {
   const buy = {
     block_timestamp: new Date(START - 40 * 60_000).toISOString(),
-    from_token_address: USDC,
+    from_token_address: 'SarosY6Vscao718M4A778z4CGtvcwcGef5M9MEH1LGL',
     to_token_address: BONK,
-    to_token_amount: '1280000',
-    price_to_in_usd: '0.0000018668',
+    to_token_amount: '427238.07141',
+    price_to_in_usd: '0.0000189247',
   }
   const wallet: Wallet = {
-    balances: [{ address: BONK, symbol: 'BONK', value_usd: '2.34176', price_usd: '0.0000018295' }],
-    pnl: [{ address: BONK, total_buy_count: 1, total_sell_count: 0, average_buy_price_usd: '0.000018668' }],
+    balances: [{ address: BONK, symbol: 'BONK', value_usd: '1.20', price_usd: '0.00000187' }],
+    pnl: [{ address: BONK, total_buy_count: 1, total_sell_count: 0, average_buy_price_usd: '0.0000189247' }],
     trades: [buy],
   }
-  const t = await setup(wallet)
+  const closes = [Date.UTC(2026, 11, 7), Date.UTC(2026, 11, 8)].map((at) => ({ at, close: 0.00000187 }))
+  const t = await setup(wallet, { patch: { tokenOhlcvDay: async () => closes } })
   await t.deps.metrics.load(OWNER)
-  expect((await t.get('/me/card')).holdings[0]).toMatchObject({ token: BONK, holdDays: 0, vsEntry: 0.98 })
+  expect((await t.get('/me/card')).holdings[0]).toMatchObject({ token: BONK, holdDays: 0, vsEntry: 1 })
   wallet.pnl = []
   await t.deps.metrics.load(OWNER, true)
-  expect((await t.get('/me/card')).holdings[0]).toMatchObject({ token: BONK, vsEntry: 0.98 })
+  expect((await t.get('/me/card')).holdings[0]).toMatchObject({ token: BONK, vsEntry: 1 })
 })
 
 test('start gives old metrics first, then the new build, and asks no retry after a ready build', async () => {
