@@ -17,7 +17,7 @@ export const PRESET_SHEET_HEIGHT = 480
 const CHOICES: { line: string; preset: Preset }[] = [
   { line: 'Counted only. Nobody sees you.', preset: 'ghost' },
   { line: 'Tokens, hold time, conviction. Waves on.', preset: 'social' },
-  { line: 'Social plus name, value, photo, meet point.', preset: 'open' },
+  { line: 'Social plus .skr name and meet point.', preset: 'open' },
 ]
 
 /**
