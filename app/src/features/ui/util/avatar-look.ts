@@ -9,19 +9,19 @@ export type AvatarLook = { from: string; glow: string; spot: Spot; to: string; t
 export const AVATAR_DEMO_HUE = { from: '#5C6470', glow: '#D5D9DF', to: '#8A919C' } as const
 
 /**
- * Hue triples that blend well and stand clearly apart from each other: coral, teal, amber, violet, lime, ice blue,
- * rose, mint, indigo, magenta. There is no orange: it read as coral or amber. No two neighbours in the list are close
- * in hue.
+ * Hue triples that blend well and stand clearly apart from each other: coral, cyan, amber, violet, lime, ice blue,
+ * rose, green, indigo, magenta. There is no orange: it read as coral or amber, and no teal or mint: jade is the accent,
+ * and a person must not look like a live sign. No two neighbours in the list are close in hue.
  */
 export const AVATAR_HUES = [
   { from: '#F2634F', glow: '#FFD3B5', to: '#FF9E7A' },
-  { from: '#087F8C', glow: '#C5F6FA', to: '#3DC1C9' },
+  { from: '#0B7FA6', glow: '#C5F1FA', to: '#4DBCE6' },
   { from: '#DE8500', glow: '#FFE7A3', to: '#F5B82E' },
   { from: '#7C4DDB', glow: '#F0B6E8', to: '#B79CF2' },
   { from: '#5C940D', glow: '#E9FAC8', to: '#A9E34B' },
   { from: '#2F6FE0', glow: '#C8EEFF', to: '#5CC4F5' },
   { from: '#E64980', glow: '#FFE3EC', to: '#FAA2C1' },
-  { from: '#12B886', glow: '#E6FCF5', to: '#8CE9C5' },
+  { from: '#2F9E44', glow: '#D3F9D8', to: '#8CE99A' },
   { from: '#364FC7', glow: '#DBE4FF', to: '#748FFC' },
   { from: '#AE3EC9', glow: '#F8E0FC', to: '#E599F7' },
 ] as const

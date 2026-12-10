@@ -12,6 +12,7 @@ import { useOpenRecap } from '@/features/network/data-access/use-open-profile'
 import { readHosted, removeHosted } from '@/features/rooms/data-access/hosted-store'
 import { clearJoined } from '@/features/rooms/data-access/joined-store'
 import { formatClosesIn } from '@/features/rooms/util/format-closes-in'
+import { TsBlip } from '@/features/ui/ui/ts-blip'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsHeader } from '@/features/ui/ui/ts-header'
 import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
@@ -112,7 +113,7 @@ export function RoomQrFeature() {
               {hosted.name}
             </TsText>
             <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
-              <View style={{ backgroundColor: TS.up, borderRadius: 4, height: 8, width: 8 }} />
+              <TsBlip />
               <TsText
                 className="text-ts-text-2"
                 numberOfLines={1}

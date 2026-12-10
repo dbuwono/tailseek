@@ -58,7 +58,7 @@ export function RoomStats({ aggregates, status }: { aggregates: Aggregates; stat
           <TsText accessibilityRole="header" style={{ fontSize: 17, lineHeight: 22 }} variant="rowTitle">
             Room pulse
           </TsText>
-          {pulsePct !== null && status === 'open' ? <TsTag label="Live" tone="up" /> : null}
+          {pulsePct !== null && status === 'open' ? <TsTag label="Live" tone="accent" /> : null}
           <TsText style={{ flex: 1, textAlign: 'right' }} variant="meta">
             Shared Bag since it formed
           </TsText>

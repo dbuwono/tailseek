@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react'
 
 /** The height of the floating tab bar's pill and its gap above the bottom inset, in dp. */
-export const TS_TAB_BAR_HEIGHT = 60
+export const TS_TAB_BAR_HEIGHT = 56
 export const TS_TAB_BAR_GAP = 12
 
 /** The room the floating tab bar needs at the bottom of a screen: the bottom inset, the gap, the pill, and 8 dp of air. */

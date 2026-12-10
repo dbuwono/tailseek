@@ -14,18 +14,18 @@ export const POSTER_CAST: readonly (PosterLook & { name: string })[] = [
 ]
 
 /**
- * Colourways for every other room: eight saturated grounds that stay strong at 56 dp and stand clearly apart (deep
- * green, magenta, cobalt, orange, forest, plum red, teal, ink navy). None repeats a cast poster, and no two
- * neighbours in the list are close in hue.
+ * Colourways for every other room: eight saturated grounds that stay strong at 56 dp and stand clearly apart (grass
+ * green, magenta, cobalt, orange, moss, plum red, cyan, ink navy). None repeats a cast poster, none is near the jade
+ * accent, and no two neighbours in the list are close in hue.
  */
 export const POSTER_WAYS = [
-  { bg: '#0B7A3D', ink: '#FFFFFF', mark: '#B8F5C9' },
+  { bg: '#2B8A1E', ink: '#FFFFFF', mark: '#C9F5B8' },
   { bg: '#D6246E', ink: '#FFFFFF', mark: '#FFD6E5' },
   { bg: '#2F6FE0', ink: '#FFFFFF', mark: '#FFD60A' },
   { bg: '#F76707', ink: '#FFFFFF', mark: '#0A0B0D' },
-  { bg: '#1B4332', ink: '#FFFFFF', mark: '#95D5B2' },
+  { bg: '#2D4A1E', ink: '#FFFFFF', mark: '#B7DB95' },
   { bg: '#9B1B4B', ink: '#FFFFFF', mark: '#FFB3C7' },
-  { bg: '#0E9C8F', ink: '#FFFFFF', mark: '#0A0B0D' },
+  { bg: '#0B7FA6', ink: '#FFFFFF', mark: '#0A0B0D' },
   { bg: '#14213D', ink: '#FFFFFF', mark: '#FCA311' },
 ] as const
 

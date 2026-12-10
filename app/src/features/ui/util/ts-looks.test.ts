@@ -12,6 +12,7 @@ import {
   posterLook,
   posterWordEm,
 } from './poster-look.ts'
+import { TS } from './ts-colors.ts'
 import { tsHash } from './ts-hash.ts'
 
 const ids = Array.from({ length: 500 }, (_, i) => `So1anaAddre55${i * 7919}`)
@@ -125,4 +126,22 @@ test('poster text: the size steps down until the widest word fits, and never gro
 test('avatar look: ten hues, with no orange next to coral and amber', () => {
   assert.equal(AVATAR_HUES.length, 10)
   assert.ok(!AVATAR_HUES.map((hue): string => hue.from).includes('#D9480F'))
+})
+
+/** The hue of a `#RRGGBB` colour in degrees. */
+function hue(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  const max = Math.max(r, g, b)
+  const d = max - Math.min(r, g, b)
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return (h * 60 + 360) % 360
+}
+
+test('jade is the accent only: no avatar hue and no poster ground is within 25° of it', () => {
+  const jade = hue(TS.accent)
+  assert.equal(Math.round(jade), 169)
+  for (const c of [...AVATAR_HUES.flatMap((h) => [h.from, h.to]), ...POSTER_WAYS.map((w) => w.bg)]) {
+    const d = Math.abs(hue(c) - jade)
+    assert.ok(Math.min(d, 360 - d) >= 25, c)
+  }
 })

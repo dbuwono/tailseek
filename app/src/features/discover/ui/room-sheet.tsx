@@ -4,12 +4,12 @@ import { View } from 'react-native'
 
 import { formatDistance } from '@/features/discover/util/format-distance'
 import { useJoinedRoom } from '@/features/rooms/data-access/use-joined-room'
+import { TsBlip } from '@/features/ui/ui/ts-blip'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
 import { TsSheet } from '@/features/ui/ui/ts-sheet'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { tapLight } from '@/features/ui/util/haptics'
-import { TS } from '@/features/ui/util/ts-colors'
 
 /** About how tall the sheet is above the tab bar; the map centres the room in the space above it. */
 export const SHEET_HEIGHT = 280
@@ -52,7 +52,7 @@ export function RoomSheet({ distanceM, inside, onAllowLocation, onClose, onJoin,
   return (
     <TsSheet leading={<TsRoomPoster name={room.name} roomId={room.id} size={72} />} onClose={onClose} title={room.name}>
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
-        <View style={{ backgroundColor: TS.up, borderRadius: 4, height: 8, width: 8 }} />
+        <TsBlip />
         <TsText className="text-ts-text-2" numberOfLines={1} style={{ flexShrink: 1, lineHeight: 20 }}>
           {['Live', `${room.memberCount} here`, where].filter(Boolean).join(' · ')}
         </TsText>
