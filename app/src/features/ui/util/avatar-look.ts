@@ -2,12 +2,16 @@ import { tsHash } from './ts-hash.ts'
 
 type Spot = readonly [x: number, y: number]
 
-/** The face drawn on the orb: which eyes, where they look (in a 100-unit box), which mouth, and whether it blushes. */
+/**
+ * The face drawn on the orb: a hat or none, which eyes, where they look (in a 100-unit box), which mouth, and whether
+ * it blushes. The eyes, the mouth or both are always a degen part.
+ */
 export type AvatarFace = {
+  accessory: (typeof AVATAR_ACCESSORIES)[number] | null
   cheeks: boolean
-  eyes: (typeof AVATAR_EYES)[number]
+  eyes: (typeof AVATAR_EYES)[number] | (typeof AVATAR_DEGEN_EYES)[number]
   look: Spot
-  mouth: (typeof AVATAR_MOUTHS)[number]
+  mouth: (typeof AVATAR_MOUTHS)[number] | (typeof AVATAR_DEGEN_MOUTHS)[number]
 }
 
 /**
@@ -18,6 +22,11 @@ export type AvatarLook = { face: AvatarFace; from: string; glow: string; spot: S
 
 export const AVATAR_EYES = ['dots', 'dots', 'dots', 'happy', 'wink'] as const
 export const AVATAR_MOUTHS = ['smile', 'o', 'flat', 'grin'] as const
+export const AVATAR_DEGEN_EYES = ['shades', 'laser', 'diamond', 'hypno', 'rekt'] as const
+export const AVATAR_DEGEN_MOUTHS = ['tongue', 'smirk', 'gm'] as const
+export const AVATAR_ACCESSORIES = ['cap', 'party'] as const
+/** The fills of the degen parts. The laser is red, not jade: jade means live. */
+export const AVATAR_PART_FILLS = { diamond: '#EAFBFF', laser: '#FF3B30', tongue: '#FF5C7A' } as const
 const LOOKS: readonly Spot[] = [
   [0, 0],
   [-2.5, 0],
@@ -64,12 +73,25 @@ export function avatarLook(address: string, demo = false): AvatarLook {
   const h = tsHash(address)
   // A second hash, so the face never moves with the hue or the layout.
   const f = tsHash(`${address}|face`)
+  // One salt per degen slot, so the slots move apart. The low bits of FNV follow the low bits of the address hash, so drop them.
+  const pick = (salt: string, n: number) => (tsHash(`${address}|${salt}`) >>> 8) % n
+  // Degen eyes, a degen mouth, or both: never neither. The other slot keeps its classic part.
+  const slot = pick('degen', 3)
+  // Of 16: one party hat, three caps.
+  const hat = pick('hat', 16)
   return {
     face: {
+      accessory: hat === 0 ? 'party' : hat < 4 ? 'cap' : null,
       cheeks: (f >>> 12) % 2 === 0,
-      eyes: AVATAR_EYES[f % AVATAR_EYES.length]!,
+      eyes:
+        slot === 1
+          ? AVATAR_EYES[f % AVATAR_EYES.length]!
+          : AVATAR_DEGEN_EYES[pick('degen-eyes', AVATAR_DEGEN_EYES.length)]!,
       look: LOOKS[(f >>> 4) % LOOKS.length]!,
-      mouth: AVATAR_MOUTHS[(f >>> 8) % AVATAR_MOUTHS.length]!,
+      mouth:
+        slot === 0
+          ? AVATAR_MOUTHS[(f >>> 8) % AVATAR_MOUTHS.length]!
+          : AVATAR_DEGEN_MOUTHS[pick('degen-mouth', AVATAR_DEGEN_MOUTHS.length)]!,
     },
     ...(demo ? AVATAR_DEMO_HUE : AVATAR_HUES[h % AVATAR_HUES.length]),
     ...AVATAR_SPOTS[(h >>> 8) % AVATAR_SPOTS.length],

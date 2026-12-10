@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { AVATAR_DEMO_HUE, AVATAR_EYES, AVATAR_HUES, AVATAR_MOUTHS, AVATAR_SPOTS, avatarLook } from './avatar-look.ts'
+import {
+  AVATAR_ACCESSORIES,
+  AVATAR_DEGEN_EYES,
+  AVATAR_DEGEN_MOUTHS,
+  AVATAR_DEMO_HUE,
+  AVATAR_EYES,
+  AVATAR_HUES,
+  AVATAR_MOUTHS,
+  AVATAR_PART_FILLS,
+  AVATAR_SPOTS,
+  avatarLook,
+} from './avatar-look.ts'
 import {
   POSTER_CAST,
   POSTER_MOTIFS,
@@ -16,6 +27,7 @@ import { TS } from './ts-colors.ts'
 import { tsHash } from './ts-hash.ts'
 
 const ids = Array.from({ length: 500 }, (_, i) => `So1anaAddre55${i * 7919}`)
+const many = Array.from({ length: 2000 }, (_, i) => `So1anaAddre55${i * 7919}`)
 
 test('hash: stable, unsigned, 32 bit', () => {
   assert.equal(tsHash(''), 0x811c9dc5)
@@ -37,11 +49,31 @@ test('avatar look: every hue and every layout is reachable', () => {
   assert.equal(new Set(ids.map((id) => avatarLook(id).spot)).size, AVATAR_SPOTS.length)
 })
 
-test('avatar look: every face is reachable, and a demo person keeps the face of the address', () => {
-  assert.equal(new Set(ids.map((id) => avatarLook(id).face.eyes)).size, new Set(AVATAR_EYES).size)
-  assert.equal(new Set(ids.map((id) => avatarLook(id).face.mouth)).size, AVATAR_MOUTHS.length)
-  assert.equal(new Set(ids.map((id) => avatarLook(id).face.cheeks)).size, 2)
+test('avatar look: every part is reachable, classic and degen, and a demo person keeps the face of the address', () => {
+  const faces = many.map((id) => avatarLook(id).face)
+  assert.deepEqual(new Set(faces.map((f) => f.eyes)), new Set([...AVATAR_EYES, ...AVATAR_DEGEN_EYES]))
+  assert.deepEqual(new Set(faces.map((f) => f.mouth)), new Set([...AVATAR_MOUTHS, ...AVATAR_DEGEN_MOUTHS]))
+  assert.deepEqual(new Set(faces.map((f) => f.accessory)), new Set([...AVATAR_ACCESSORIES, null]))
+  assert.equal(new Set(faces.map((f) => f.cheeks)).size, 2)
   for (const id of ids.slice(0, 20)) assert.deepEqual(avatarLook(id, true).face, avatarLook(id).face)
+})
+
+test('avatar look: every address gets a degen part, the same one each time', () => {
+  const eyes: readonly string[] = AVATAR_DEGEN_EYES
+  const mouths: readonly string[] = AVATAR_DEGEN_MOUTHS
+  for (const id of many) {
+    const { face } = avatarLook(id)
+    assert.ok(eyes.includes(face.eyes) || mouths.includes(face.mouth), id)
+    assert.deepEqual(avatarLook(id).face, face)
+  }
+})
+
+test('avatar look: a cap on about 3 in 16 and a party hat on about 1 in 16, on every hue', () => {
+  const count = (kind: string) => many.filter((id) => avatarLook(id).face.accessory === kind).length / many.length
+  assert.ok(Math.abs(count('cap') - 3 / 16) < 0.03, `cap ${count('cap')}`)
+  assert.ok(Math.abs(count('party') - 1 / 16) < 0.02, `party ${count('party')}`)
+  const hatted = many.map((id) => avatarLook(id)).filter((look) => look.face.accessory === 'party')
+  assert.equal(new Set(hatted.map((look) => look.from)).size, AVATAR_HUES.length)
 })
 
 test('avatar look: grey is for demo people only', () => {
@@ -145,10 +177,11 @@ function hue(hex: string): number {
   return (h * 60 + 360) % 360
 }
 
-test('jade is the accent only: no avatar hue and no poster ground is within 25° of it', () => {
+test('jade is the accent only: no avatar hue, face fill or poster ground is within 25° of it', () => {
   const jade = hue(TS.accent)
   assert.equal(Math.round(jade), 169)
-  for (const c of [...AVATAR_HUES.flatMap((h) => [h.from, h.to]), ...POSTER_WAYS.map((w) => w.bg)]) {
+  const faces = [AVATAR_PART_FILLS.laser, AVATAR_PART_FILLS.tongue]
+  for (const c of [...AVATAR_HUES.flatMap((h) => [h.from, h.to]), ...POSTER_WAYS.map((w) => w.bg), ...faces]) {
     const d = Math.abs(hue(c) - jade)
     assert.ok(Math.min(d, 360 - d) >= 25, c)
   }
