@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { memo, useId, useMemo } from 'react'
 import { View } from 'react-native'
 import Svg, {
   Circle,
@@ -174,8 +174,8 @@ type TsAvatarProps = {
  * mouth and sometimes a hat, always the same for the same address. No letters are ever written inside it. It is decoration: the name next
  * to it speaks for screen readers.
  */
-export function TsAvatar({ address, demo, ring, size = 40 }: TsAvatarProps) {
-  const { face, from, glow, spot, to, tone } = avatarLook(address, demo)
+export const TsAvatar = memo(function TsAvatar({ address, demo, ring, size = 40 }: TsAvatarProps) {
+  const { face, from, glow, spot, to, tone } = useMemo(() => avatarLook(address, demo), [address, demo])
   // One set of gradient ids per avatar, so no orb can pick up the gradient of another. useId gives ":r1:"; SVG ids take no colon.
   const id = useId().replace(/:/g, '')
   const d = ring ? size - 4 : size
@@ -212,9 +212,11 @@ export function TsAvatar({ address, demo, ring, size = 40 }: TsAvatarProps) {
             <Stop offset="0" stopColor={glow} stopOpacity="1" />
             <Stop offset="1" stopColor={glow} stopOpacity="0" />
           </RadialGradient>
-          <ClipPath id={`${id}orb`}>
-            <Circle {...orb} />
-          </ClipPath>
+          {face.accessory ? (
+            <ClipPath id={`${id}orb`}>
+              <Circle {...orb} />
+            </ClipPath>
+          ) : null}
         </Defs>
         <Circle {...orb} fill={`url(#${id}base)`} />
         <Circle {...orb} fill={`url(#${id}tone)`} />
@@ -234,7 +236,7 @@ export function TsAvatar({ address, demo, ring, size = 40 }: TsAvatarProps) {
       </Svg>
     </View>
   )
-}
+})
 
 /** Up to `max` small avatars that overlap by a third, each with a ring in the colour of the ground they sit on. */
 export function TsAvatarStack({

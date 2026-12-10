@@ -26,7 +26,7 @@ export const AVATAR_DEGEN_EYES = ['shades', 'laser', 'diamond', 'hypno', 'rekt']
 export const AVATAR_DEGEN_MOUTHS = ['tongue', 'smirk', 'gm'] as const
 export const AVATAR_ACCESSORIES = ['cap', 'party'] as const
 /** The fills of the degen parts. The laser is red, not jade: jade means live. */
-export const AVATAR_PART_FILLS = { diamond: '#EAFBFF', laser: '#FF3B30', tongue: '#FF5C7A' } as const
+export const AVATAR_PART_FILLS = { diamond: '#F2F4F8', laser: '#FF3B30', tongue: '#FF5C7A' } as const
 const LOOKS: readonly Spot[] = [
   [0, 0],
   [-2.5, 0],

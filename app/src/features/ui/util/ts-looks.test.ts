@@ -180,7 +180,7 @@ function hue(hex: string): number {
 test('jade is the accent only: no avatar hue, face fill or poster ground is within 25° of it', () => {
   const jade = hue(TS.accent)
   assert.equal(Math.round(jade), 169)
-  const faces = [AVATAR_PART_FILLS.laser, AVATAR_PART_FILLS.tongue]
+  const faces = Object.values(AVATAR_PART_FILLS)
   for (const c of [...AVATAR_HUES.flatMap((h) => [h.from, h.to]), ...POSTER_WAYS.map((w) => w.bg), ...faces]) {
     const d = Math.abs(hue(c) - jade)
     assert.ok(Math.min(d, 360 - d) >= 25, c)
