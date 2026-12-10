@@ -175,7 +175,7 @@ test('dip buyer: a buy today never counts, the day has no close yet', () => {
 
 test('narrative DNA maps raw categories to a short list and sums to 100 with Other', () => {
   const dna = narrativeDna([
-    { token: 'a', categories: ['Donald Trump', 'Charms Character'], weight: 40 },
+    { token: 'a', categories: ['Donald Trump', 'Charms Character', 'Solana Ecosystem'], weight: 40 },
     { token: 'b', categories: ['Smart Contract Platform', 'Layer 1 (L1)'], weight: 30 },
     { token: 'c', categories: ['Zebra Things'], weight: 20 },
     { token: 'd', categories: ['Gaming'], weight: 5 },
@@ -183,6 +183,7 @@ test('narrative DNA maps raw categories to a short list and sums to 100 with Oth
     { token: 'f', categories: ['NFT'], weight: 2 },
   ])
   expect(dna.map((s) => s.category)).toEqual(['Meme', 'Layer 1', 'Gaming', 'Other'])
+  expect(dna[0]).toEqual({ category: 'Meme', pct: 40 })
   expect(dna.reduce((sum, s) => sum + s.pct, 0)).toBe(100)
 })
 
