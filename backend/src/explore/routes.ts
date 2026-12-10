@@ -1,12 +1,14 @@
-import type { Aggregates, TopToken, TopTokensResponse } from '@tailseek/sdk'
+import type { Aggregates, TopToken, TopTokensResponse, TrendingResponse } from '@tailseek/sdk'
 import { Hono } from 'hono'
 
 import type { Deps } from '../app'
 import { iso } from '../http'
+import { STABLE_MINTS } from '../metrics/holdings'
 
 const WINDOW_MS = 7 * 86_400_000
 const CACHE_MS = 5 * 60_000
 const MAX_TOKENS = 10
+const MAX_TRENDING = 5
 
 /**
  * `GET /explore/top-tokens` (spec 4.3, no session): the Shared Bag tokens of public rooms recorded in the last 7 days.
@@ -17,9 +19,8 @@ export function exploreRoutes({ db, now, metrics }: Deps) {
   const app = new Hono()
   let cached: { until: number; body: TopTokensResponse } | undefined
 
-  app.get('/explore/top-tokens', async (c) => {
-    if (cached && now() < cached.until) return c.json(cached.body)
-    const since = iso(now() - WINDOW_MS)
+  /** The Shared Bag tokens of public rooms recorded since `since`, with the rooms and holders of each. */
+  function bagTotals(since: string) {
     const rows = db
       .query(
         `select s.data from room_snapshots s join rooms r on r.id = s.room_id
@@ -34,6 +35,13 @@ export function exploreRoutes({ db, now, metrics }: Deps) {
         total.holders += holders
         totals.set(token, total)
       }
+    return totals
+  }
+
+  app.get('/explore/top-tokens', async (c) => {
+    if (cached && now() < cached.until) return c.json(cached.body)
+    const since = iso(now() - WINDOW_MS)
+    const totals = bagTotals(since)
     const top = [...totals.values()]
       .sort(
         (a, b) =>
@@ -45,6 +53,28 @@ export function exploreRoutes({ db, now, metrics }: Deps) {
     const body: TopTokensResponse = { tokens, since }
     cached = { until: now() + CACHE_MS, body }
     return c.json(body)
+  })
+
+  let trending: { until: number; body: TrendingResponse } | undefined
+
+  /** `GET /explore/trending` (no session): see `TrendingResponse`. A failure is logged and is not cached. */
+  app.get('/explore/trending', async (c) => {
+    if (trending && now() < trending.until) return c.json(trending.body)
+    try {
+      const mints = [...new Set(await metrics.trendingTokens())]
+        .filter((m) => !STABLE_MINTS.has(m))
+        .slice(0, MAX_TRENDING)
+      const held = bagTotals(iso(now() - WINDOW_MS))
+      const quotes = await metrics.quotes(mints.map((token) => ({ token, symbol: held.get(token)?.symbol ?? '' })))
+      const body: TrendingResponse = {
+        tokens: quotes.map((q) => ({ ...q, heldAtEvents: held.get(q.token)?.events ?? 0 })),
+      }
+      trending = { until: now() + CACHE_MS, body }
+      return c.json(body)
+    } catch (error) {
+      console.error(`trending failed: ${error instanceof Error ? error.name : 'unknown'}`)
+      return c.json<TrendingResponse>({ tokens: [] })
+    }
   })
 
   return app

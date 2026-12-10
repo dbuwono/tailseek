@@ -302,6 +302,8 @@ export function createMetrics({
         ),
       )
     },
+    /** The base token addresses of the trending Solana pools. It throws on a CoinGecko failure; the route catches. */
+    trendingTokens: () => coingecko.trendingPools(),
     fearGreed: () => cache('global', GLOBAL_TTL_MS, () => coingecko.global()).then((global) => global.fearGreed),
   }
 }
