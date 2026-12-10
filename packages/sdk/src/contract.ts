@@ -67,8 +67,9 @@ export type VerifyRequest = { signInInput: SignInInput; signInOutput: SignInOutp
 export type VerifyResponse = { token: string; profile: Profile }
 /**
  * `GET /me`. `DELETE /me` answers 204 and deletes the account: profile, sessions, waves, handshake rows, the reports
- * and blocks the user made, badges, quest progress, the cached wallet metrics and token list, push tokens, and sign-in requests. The user leaves
- * its room, its open rooms close, and its sockets close with `WS_CLOSE.sessionExpired`, which can come before the 204:
+ * and blocks the user made, badges, quest progress, the cached wallet metrics and token list, push tokens, and
+ * sign-in requests. The user leaves its room, its open rooms close, and its sockets close with
+ * `WS_CLOSE.sessionExpired`, which can come before the 204:
  * sign out in the app, and do not start a new sign-in for it. A second `DELETE /me` with the same token, also after
  * a lost 204, gets 401 `unauthorized`: the account is gone. A request that waits for its body while the account is
  * deleted also gets 401. Reports and blocks that other people made about the address stay, so a new sign-in with the
@@ -268,9 +269,10 @@ export const DM_LIMITS = { maxChars: 1000, maxClientIdLength: 64, page: 50, maxT
 export type DmMessage = { id: number; from: string; text: string; at: string; clientId: string }
 /**
  * A thread in the inbox. `peer` is a member of the caller's network (the Contact name rule). `unread` counts the
- * messages from the peer after the caller's read mark.
+ * messages from the peer after the caller's read mark. `peerReadUpTo` is the peer's read mark: the caller's messages
+ * with an `id` up to it are seen. 0 when the peer read nothing.
  */
-export type DmThread = { peer: FeedActor; last: DmMessage; unread: number }
+export type DmThread = { peer: FeedActor; last: DmMessage; unread: number; peerReadUpTo: number }
 /**
  * `GET /dm`: the caller's threads, newest message first, at most `DM_LIMITS.maxThreads`. A thread with a block in
  * either direction is not in the list. A thread goes when either person deletes the account.
@@ -279,16 +281,23 @@ export type DmInboxResponse = { threads: DmThread[] }
 /**
  * `GET /dm/:address?before=<id>`: the messages with the person, newest first, `DM_LIMITS.page` per page, only messages
  * with an `id` below `before`. `nextBefore` is the `before` of the next page, or null on the last page. A network
- * member with no messages yet gives `[]`. Errors: 400 `bad_request` (`before` is not a whole number), 404 `not_found`
+ * member with no messages yet gives `[]`. `peerReadUpTo` is the peer's read mark, as in `DmThread`. Errors: 400
+ * `bad_request` (`before` is not a whole number), 404 `not_found`
  * (no profile with this address, the caller's own address, or a block in either direction; the same 404 for all
  * three), 403 `not_in_network` (no complete handshake with the person, as `GET /me/network` counts it), 401
  * `unauthorized` (the caller's account went while the request waited).
  */
-export type DmHistoryResponse = { peer: FeedActor; messages: DmMessage[]; nextBefore: number | null }
+export type DmHistoryResponse = {
+  peer: FeedActor
+  messages: DmMessage[]
+  nextBefore: number | null
+  peerReadUpTo: number
+}
 /**
  * `POST /dm/:address`: sends `text` to a member of the caller's network. 201 with the new message; the same `clientId`
  * with the same text again gives 200 with the stored message and sends nothing. After the commit, both people's
- * sockets get `dm`, and the peer's phones get a push (`PushData`). With the demo crew on, a demo person answers once per message, about 2 s later. Errors: 400
+ * sockets get `dm`, and the peer's phones get a push (`PushData`). With the demo crew on, a demo person answers once
+ * per message, about 2 s later. Errors: 400
  * `bad_request` (text with nothing that shows, more than `DM_LIMITS.maxChars`, a control character other than a tab,
  * a line feed or a carriage return, a bidi embedding, override or isolate, a lone surrogate, more than 10 combining
  * marks in a row, a bad `clientId`, or a `clientId` already used for another text), then the errors of
@@ -298,8 +307,9 @@ export type DmSendRequest = { text: string; clientId: string }
 export type DmSendResponse = { message: DmMessage }
 /**
  * `PUT /dm/:address/read`: moves the caller's read mark of the thread up to `upTo`, never past the newest message and
- * never down. 204, also when there is no thread yet. Errors: 400 `bad_request` (`upTo` is not a whole number), then
- * the errors of `DmHistoryResponse`.
+ * never down. 204, also when there is no thread yet. When the mark moves up, the peer's sockets get `dm_read`. A demo
+ * person reads up to the newest message just before it answers. Errors: 400 `bad_request` (`upTo` is not a whole
+ * number), then the errors of `DmHistoryResponse`.
  */
 export type DmReadRequest = { upTo: number }
 
@@ -550,6 +560,12 @@ export type WsServerMessage =
    * message does not come again: `GET /dm/:address` gives the thread.
    */
   | { t: 'dm'; peer: string; message: DmMessage }
+  /**
+   * The read mark of `peer` (the reader's address) moved up to `upTo`: the receiver's messages in that thread with an
+   * `id` up to it are seen. Only to the other person's sockets. A lost message does not come again:
+   * `GET /dm/:address` gives `peerReadUpTo`.
+   */
+  | { t: 'dm_read'; peer: string; upTo: number }
 
 /** A person in a recap: the name follows the Contact rule (a completed handshake with the caller). */
 export type RecapPerson = FeedActor
