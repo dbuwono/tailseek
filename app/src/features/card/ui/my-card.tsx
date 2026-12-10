@@ -96,12 +96,14 @@ export function MyCard() {
             {data.metricsStatus === 'partial' ? (
               <PixelText variant="small">Some numbers still loading.</PixelText>
             ) : null}
-            <PixelButton
-              accessibilityLabel="Share my card"
-              label="SHARE"
-              onPress={() => void shareMessage(cardShareText(data))}
-              variant="secondary"
-            />
+            {data.holdings.length > 0 ? (
+              <PixelButton
+                accessibilityLabel="Share my card"
+                label="SHARE"
+                onPress={() => void shareMessage(cardShareText(data))}
+                variant="secondary"
+              />
+            ) : null}
             <CoingeckoAttribution />
           </>
         ) : null}
