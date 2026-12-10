@@ -36,3 +36,7 @@ test('the row label leaves out what CoinGecko does not know', () => {
     'Unknown token, held at 2 events, no change in 24 hours',
   )
 })
+
+test('the row label leaves out zero events, for a trending token no room holds', () => {
+  assert.equal(topTokenLabel({ events: 0, quote: quote(2, null), symbol: 'WIF' }), 'WIF, $2.00')
+})
