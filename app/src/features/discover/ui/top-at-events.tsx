@@ -33,7 +33,7 @@ const CARD = { alignItems: 'stretch', flexDirection: 'column', gap: 0, height: C
 
 /**
  * One token of the hero: its rank as a big numeral with the logo across from it, the symbol, how many people hold it at
- * how many events, and the price with the 24 h change when CoinGecko knows them. The whole card is one button that
+ * how many events, the 24 h change across from the symbol and the price under them, when CoinGecko knows them. The whole card is one button that
  * opens the token; a screen reader hears it as one line.
  */
 function TokenCard({ rank, token }: { rank: number; token: TopToken }) {
@@ -57,17 +57,18 @@ function TokenCard({ rank, token }: { rank: number; token: TopToken }) {
           <TsTokenLogo size={44} uri={imageUrl} />
         </View>
         <View style={{ flex: 1 }} />
-        <TsText numberOfLines={1} style={{ fontSize: 17, lineHeight: 22 }} variant="rowTitle">
-          {token.symbol || 'Unknown token'}
-        </TsText>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
+          <TsText numberOfLines={1} style={{ flexShrink: 1, fontSize: 17, lineHeight: 22 }} variant="rowTitle">
+            {token.symbol || 'Unknown token'}
+          </TsText>
+          <View style={{ flex: 1 }} />
+          {change24hPct != null ? <TsChange pct={change24hPct} /> : null}
+        </View>
         <TsText numberOfLines={1} variant="meta">
           {heldLine(token)}
         </TsText>
         {/* The line keeps its height with no quote, so the symbols of all cards stand on one line. */}
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8, height: 20, marginTop: 8 }}>
-          {priceUsd != null ? <TsPrice usd={priceUsd} /> : null}
-          {change24hPct != null ? <TsChange pct={change24hPct} /> : null}
-        </View>
+        <View style={{ height: 20, marginTop: 8 }}>{priceUsd != null ? <TsPrice usd={priceUsd} /> : null}</View>
       </TsCard>
     </TsPressScale>
   )
