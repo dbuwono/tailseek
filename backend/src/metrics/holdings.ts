@@ -4,6 +4,8 @@ import type { Cached } from './cache'
 import type { Balance, CoinGecko } from './coingecko'
 
 const PICKER_SIZE = 10
+/** A balance worth less is dust, often an airdrop: it never reaches the picker, the card or the room. */
+export const DUST_USD = 1
 const CACHE_TTL_MS = 15 * 60_000
 
 /** USDC, USDT and PYUSD on Solana. The picker shows them off and locked (spec C1); metrics skip them. */
@@ -13,9 +15,15 @@ export const STABLE_MINTS = new Set([
   '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo',
 ])
 
-/** The top 10 balances by USD value: the tokens of the picker and of the metrics. */
-export const topBalances = <T extends Pick<Balance, 'valueUsd'>>(balances: T[]) =>
-  balances.toSorted((a, b) => b.valueUsd - a.valueUsd).slice(0, PICKER_SIZE)
+/**
+ * The top 10 balances by USD value: the tokens of the picker and of the metrics. Dust (under $1) and tokens without a
+ * symbol are left out first, so spam airdrops do not fill the empty slots.
+ */
+export const topBalances = <T extends Pick<Balance, 'symbol' | 'valueUsd'>>(balances: T[]) =>
+  balances
+    .filter((balance) => balance.valueUsd >= DUST_USD && balance.symbol.trim() !== '')
+    .toSorted((a, b) => b.valueUsd - a.valueUsd)
+    .slice(0, PICKER_SIZE)
 
 /** The picker rows, without amounts or values, and with `holdDays` null: the reader adds it from the latest scan. */
 export function pickerHoldings(balances: Pick<Balance, 'address' | 'symbol' | 'valueUsd'>[]): PickerHolding[] {

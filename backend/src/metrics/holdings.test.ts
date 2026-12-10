@@ -29,6 +29,16 @@ test('picker: top 10 by value, USDC isStable, holdDays null before the trade sca
   expect(picked[0]).toEqual({ token: 'mint11', symbol: 'T11', holdDays: null, isStable: false })
 })
 
+test('picker: a $0 airdrop, dust under $1 and a token without a symbol are left out', () => {
+  const picked = pickerHoldings([
+    { address: 'bonkmint', symbol: 'BONK', valueUsd: 20 },
+    { address: 'airdrop', symbol: 'ROCK', valueUsd: 0 },
+    { address: 'dust', symbol: 'DUST', valueUsd: 0.99 },
+    { address: 'unnamed', symbol: '', valueUsd: 500 },
+  ])
+  expect(picked.map((holding) => holding.token)).toEqual(['bonkmint'])
+})
+
 /** An app whose CoinGecko client answers with `reply` and records every request. */
 function setup(reply: () => Response) {
   const requests: Request[] = []
