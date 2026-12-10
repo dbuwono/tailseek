@@ -19,7 +19,7 @@ import { ellipsify } from '@/features/core/util/ellipsify'
 import { DmMessagesCard } from '@/features/dm/ui/dm-messages-card'
 import { useNetwork } from '@/features/network/data-access/use-network'
 import { NetworkPanel } from '@/features/network/ui/network-panel'
-import { CoverButton, ProfileHeader } from '@/features/profile/ui/profile-header'
+import { CoverButton, ProfileHeader, useStatusScrim } from '@/features/profile/ui/profile-header'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsCard } from '@/features/ui/ui/ts-card'
@@ -52,6 +52,7 @@ export function ProfileFeature() {
   const wallet = useRefreshWallet()
   const network = useNetwork().data
   const [sharing, setSharing] = useState(false)
+  const { scrim, ...scroll } = useStatusScrim()
   // The server reads the Genesis Token and .skr name again on /me after an hour; this carries them into the session.
   const me = useQuery({
     enabled: !!session,
@@ -76,6 +77,7 @@ export function ProfileFeature() {
   return (
     <TsScreen bottom={false} top={false}>
       <ScrollView
+        {...scroll}
         contentContainerStyle={{ paddingBottom: tabBarSpace }}
         refreshControl={
           <RefreshControl
@@ -115,7 +117,7 @@ export function ProfileFeature() {
             people
               ? [
                   { label: people.length === 1 ? 'Connection' : 'Connections', value: people.length },
-                  { label: handshakes === 1 ? 'Handshake' : 'Handshakes', value: handshakes },
+                  { label: handshakes === 1 ? 'handshake' : 'handshakes', value: handshakes },
                 ]
               : []
           }
@@ -178,6 +180,7 @@ export function ProfileFeature() {
           </View>
         ) : null}
       </ScrollView>
+      {scrim}
       {wallet.toast ? <TsToast text={wallet.toast} title="Wallet" top={8} /> : null}
       {sharing && shown && people ? (
         <ShareSheet

@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { Pressable, View } from 'react-native'
+import { type ReactNode, useCallback, useState } from 'react'
+import { type NativeScrollEvent, type NativeSyntheticEvent, Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
@@ -43,6 +43,26 @@ export function CoverButton({
       {children}
     </Pressable>
   )
+}
+
+/**
+ * A page ground behind the status bar once the cover band has scrolled away, so content never runs under the clock.
+ * Spread `onScroll` on the ScrollView (with `scrollEventThrottle={16}`) and put `scrim` inside the screen, after it.
+ */
+export function useStatusScrim() {
+  const insets = useSafeAreaInsets()
+  const [on, setOn] = useState(false)
+  const onScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => setOn(e.nativeEvent.contentOffset.y > 116),
+    [],
+  )
+  const scrim = on ? (
+    <View
+      pointerEvents="none"
+      style={{ backgroundColor: TS.bg, height: insets.top, left: 0, position: 'absolute', right: 0, top: 0 }}
+    />
+  ) : null
+  return { onScroll, scrollEventThrottle: 16, scrim }
 }
 
 type ProfileHeaderProps = {

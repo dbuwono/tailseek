@@ -1,4 +1,5 @@
 import { LEGAL_PATHS } from '@tailseek/sdk'
+import Constants from 'expo-constants'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Linking, Pressable, ScrollView } from 'react-native'
@@ -14,8 +15,9 @@ import { TsLargeTitle } from '@/features/ui/ui/ts-large-title'
 import { TsRow } from '@/features/ui/ui/ts-row'
 import { TsScreen } from '@/features/ui/ui/ts-screen'
 import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
+import { TsText } from '@/features/ui/ui/ts-text'
 import { tapLight } from '@/features/ui/util/haptics'
-import { TS } from '@/features/ui/util/ts-colors'
+import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 const openLegal = (path: string) => void Linking.openURL(`${API_URL}${path}`).catch(() => undefined)
 
@@ -103,6 +105,9 @@ export function SettingsFeature() {
           title={signingOut ? 'Signing out…' : 'Sign out'}
         />
         <DeleteAccount />
+        <TsText style={{ paddingHorizontal: TS_GUTTER, paddingTop: 16, textAlign: 'center' }} variant="meta">
+          {`Tailseek ${Constants.expoConfig?.version ?? ''}`.trim()}
+        </TsText>
       </ScrollView>
     </TsScreen>
   )
