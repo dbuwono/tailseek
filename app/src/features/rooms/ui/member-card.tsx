@@ -159,7 +159,7 @@ export function MemberCard({ address, cached, onClose, roomId, roomName, waves }
                     paddingVertical: 12,
                   }}
                 >
-                  <Holding h={h} />
+                  <Holding h={h} onOpen={onClose} />
                 </View>
               ))}
               <TsCoingeckoAttribution />

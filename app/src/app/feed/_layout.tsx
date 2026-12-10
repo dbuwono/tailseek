@@ -7,6 +7,7 @@ export default function FeedLayout() {
       <Stack.Screen name="profile/[address]" />
       <Stack.Screen name="dm/[address]" />
       <Stack.Screen name="recap/[roomId]" />
+      <Stack.Screen name="token/[mint]" />
     </Stack>
   )
 }

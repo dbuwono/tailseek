@@ -4,6 +4,8 @@ import { Pressable, View } from 'react-native'
 import { badgeLabel } from '@/features/card/util/card-view'
 import { actorName, eventLine, feedPostLabel, feedSay, heldLine, timeAgo } from '@/features/feed/util/feed-line'
 import { useOpenProfile } from '@/features/network/data-access/use-open-profile'
+import { useOpenToken } from '@/features/token/data-access/use-open-token'
+import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
 import { TsCard } from '@/features/ui/ui/ts-card'
 import { TsChange } from '@/features/ui/ui/ts-change'
@@ -29,26 +31,34 @@ const BADGE_ICONS: Record<BadgeId, TsIconName> = {
 
 /** The object of a post as an embedded card: the token with its price, the room with its poster, or the badge. */
 function Embed({ ago, item }: { ago: string; item: FeedItem }) {
+  const openToken = useOpenToken()
   if (item.kind === 'holding') {
     const { change24hPct = null, imageUrl, priceUsd = null } = item.quote ?? {}
     return (
-      <TsCard>
-        <TsTokenLogo uri={imageUrl} />
-        <View style={{ flex: 1 }}>
-          <TsText numberOfLines={1} variant="rowTitle">
-            {item.symbol || 'Unknown token'}
-          </TsText>
-          <TsText numberOfLines={1} variant="meta">
-            {heldLine(item.holdDays)}
-          </TsText>
-        </View>
-        {priceUsd != null || change24hPct != null ? (
-          <View style={{ alignItems: 'flex-end' }}>
-            {priceUsd != null ? <TsPrice usd={priceUsd} /> : null}
-            {change24hPct != null ? <TsChange pct={change24hPct} /> : null}
+      <TsPressScale
+        accessibilityHint="Opens the token"
+        accessibilityRole="button"
+        onPress={() => openToken(item.token)}
+        scale={0.98}
+      >
+        <TsCard>
+          <TsTokenLogo uri={imageUrl} />
+          <View style={{ flex: 1 }}>
+            <TsText numberOfLines={1} variant="rowTitle">
+              {item.symbol || 'Unknown token'}
+            </TsText>
+            <TsText numberOfLines={1} variant="meta">
+              {heldLine(item.holdDays)}
+            </TsText>
           </View>
-        ) : null}
-      </TsCard>
+          {priceUsd != null || change24hPct != null ? (
+            <View style={{ alignItems: 'flex-end' }}>
+              {priceUsd != null ? <TsPrice usd={priceUsd} /> : null}
+              {change24hPct != null ? <TsChange pct={change24hPct} /> : null}
+            </View>
+          ) : null}
+        </TsCard>
+      </TsPressScale>
     )
   }
   if (item.kind === 'event') {

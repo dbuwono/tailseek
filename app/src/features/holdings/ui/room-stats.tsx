@@ -5,7 +5,9 @@ import { fearGreedBand } from '@/features/holdings/util/fear-greed'
 import type { SocketStatus } from '@/features/rooms/data-access/use-room-socket'
 import { formatDays, formatSignedPct, formatWhole } from '@/features/rooms/util/format-stat'
 import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
+import { useOpenToken } from '@/features/token/data-access/use-open-token'
 import { TsDivider } from '@/features/ui/ui/ts-divider'
+import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsRow } from '@/features/ui/ui/ts-row'
 import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
 import { TsTag } from '@/features/ui/ui/ts-tag'
@@ -36,11 +38,12 @@ function Waiting() {
 
 /**
  * The Bag tab, and the numbers of a room you watch: Room vs market, the Room Pulse, the Shared Bag, and Fear & Greed.
- * The room numbers carry no price and no logo, so the Shared Bag is symbols with holders and average hold.
+ * The room numbers carry no price and no logo, so the Shared Bag is symbols with holders and average hold; a symbol opens its token.
  */
 export function RoomStats({ aggregates, status }: { aggregates: Aggregates; status: SocketStatus }) {
   const { fearGreed, ghostCount, memberCount, pulsePct, roomPnlPct, sharedBag } = aggregates
   const band = fearGreed === null ? null : fearGreedBand(fearGreed)
+  const openToken = useOpenToken()
   return (
     <View>
       <View style={{ gap: 4, paddingBottom: 16, paddingHorizontal: TS_GUTTER, paddingTop: 20 }}>
@@ -78,12 +81,20 @@ export function RoomStats({ aggregates, status }: { aggregates: Aggregates; stat
         </TsText>
       ) : (
         sharedBag.map((t, i) => (
-          <TsRow
+          <TsPressScale
+            accessibilityHint="Opens the token"
+            accessibilityRole="button"
             key={t.token}
-            last={i === sharedBag.length - 1}
-            subtitle={`${t.holders} of ${memberCount} hold · avg ${formatDays(t.avgHoldDays)}d`}
-            title={t.symbol}
-          />
+            onPress={() => openToken(t.token)}
+            scale={0.98}
+          >
+            <TsRow
+              chevron
+              last={i === sharedBag.length - 1}
+              subtitle={`${t.holders} of ${memberCount} hold · avg ${formatDays(t.avgHoldDays)}d`}
+              title={t.symbol}
+            />
+          </TsPressScale>
         ))
       )}
       {fearGreed !== null && band ? (

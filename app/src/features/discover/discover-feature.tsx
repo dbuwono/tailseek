@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useLocationFix } from '@/features/discover/data-access/use-location-fix'
 import { useMapRooms, usePublishFix, useSharedFix } from '@/features/discover/data-access/use-public-rooms'
+import { useTopTokens } from '@/features/discover/data-access/use-top-tokens'
 import { DiscoverMap } from '@/features/discover/ui/discover-map'
 import { NearestPeek } from '@/features/discover/ui/nearest-peek'
 import { PRESET_SHEET_HEIGHT, PresetSheet } from '@/features/discover/ui/preset-sheet'
@@ -17,14 +18,16 @@ import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsBlip } from '@/features/ui/ui/ts-blip'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsLineIcon } from '@/features/ui/ui/ts-line-icon'
+import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsRoundButton } from '@/features/ui/ui/ts-round-button'
 import { TsScreen } from '@/features/ui/ui/ts-screen'
 import { TsText } from '@/features/ui/ui/ts-text'
-import { tapLight } from '@/features/ui/util/haptics'
+import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
+import { tapLight, tapSelection } from '@/features/ui/util/haptics'
 import { TS, TS_GLASS_SHADOW, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-/** The title, the gap and the live pill: the map fit and the notes start below them. */
-const HEADER = 12 + 36 + 12 + 34
+/** The title, the gap, the live pill and the top-token pill under it: the map fit and the notes start below them. */
+const HEADER = 12 + 36 + 12 + 34 + 8 + 34
 /** About how tall the bottom panel is above the tab bar; the map fit always keeps clear of it, so it never jumps when the panel comes or goes. */
 const PANEL = 190
 
@@ -68,7 +71,7 @@ function PillText({ children }: { children: string }) {
 
 /**
  * The Discover tab: the map is the screen, under the status bar and the tab bar. Over it are the title with the live
- * count, short notes, and at the bottom one white panel: the nearest room, or the ask for your location. A tapped
+ * count, a pill with the top token at events that opens Explore, short notes, and at the bottom one white panel: the nearest room, or the ask for your location. A tapped
  * room opens its preview sheet in place of the panel.
  */
 export function DiscoverFeature() {
@@ -78,6 +81,7 @@ export function DiscoverFeature() {
   const loc = useLocationFix()
   const [bbox, setBbox] = useState<Bbox | null>(null)
   const rooms = useMapRooms(bbox)
+  const topToken = useTopTokens().data?.tokens.find((t) => t.symbol)
   const [openId, setOpenId] = useState<string | null>(null)
   const [joining, setJoining] = useState(false)
   const [joinBusy, setJoinBusy] = useState(false)
@@ -142,14 +146,33 @@ export function DiscoverFeature() {
           pointerEvents="box-none"
           style={{ alignItems: 'flex-start', flexDirection: 'row', justifyContent: 'space-between' }}
         >
-          <View pointerEvents="none" style={{ gap: 12 }}>
-            <TsText accessibilityRole="header" variant="title">
-              Discover
-            </TsText>
-            {rooms.isSuccess ? (
-              <Pill dot>
-                <PillText>{`${list.length} ${list.length === 1 ? 'room' : 'rooms'} live`}</PillText>
-              </Pill>
+          <View pointerEvents="box-none" style={{ gap: 8 }}>
+            <View pointerEvents="none" style={{ gap: 12 }}>
+              <TsText accessibilityRole="header" variant="title">
+                Discover
+              </TsText>
+              {rooms.isSuccess ? (
+                <Pill dot>
+                  <PillText>{`${list.length} ${list.length === 1 ? 'room' : 'rooms'} live`}</PillText>
+                </Pill>
+              ) : null}
+            </View>
+            {topToken ? (
+              <TsPressScale
+                accessibilityHint="Opens Explore"
+                accessibilityLabel={`Top at events: ${topToken.symbol}`}
+                accessibilityRole="button"
+                onPress={() => {
+                  tapSelection()
+                  router.navigate('/(explore)/explore')
+                }}
+                style={{ alignSelf: 'flex-start' }}
+              >
+                <Pill>
+                  <TsTokenLogo size={20} uri={topToken.quote?.imageUrl} />
+                  <PillText>{`Top at events · ${topToken.symbol}`}</PillText>
+                </Pill>
+              </TsPressScale>
             ) : null}
           </View>
           <View style={{ alignItems: 'flex-end', gap: 8 }}>
