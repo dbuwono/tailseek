@@ -6,17 +6,17 @@ import { Pressable, View } from 'react-native'
 import { ApiError } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { useMyHoldings } from '@/features/auth/data-access/use-my-holdings'
+import { Holding } from '@/features/holdings/ui/holding'
 import { SharedTokens } from '@/features/holdings/ui/shared-tokens'
 import { useOpenProfile } from '@/features/network/data-access/use-open-profile'
 import type { RoomWaves } from '@/features/rooms/data-access/use-room-waves'
 import { HandshakeAction } from '@/features/rooms/ui/handshake-action'
 import { MeetingDetails } from '@/features/rooms/ui/meeting-details'
-import { MemberHolding } from '@/features/rooms/ui/member-holding'
-import { MemberSafety } from '@/features/rooms/ui/member-safety'
 import { presetLine } from '@/features/rooms/util/member-line'
 import { memberName } from '@/features/rooms/util/member-name'
 import { sharedTokens } from '@/features/rooms/util/shared-tokens'
 import { waveErrorMessage } from '@/features/rooms/util/waves'
+import { SafetyActions } from '@/features/safety/ui/safety-actions'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
@@ -144,14 +144,24 @@ export function MemberCard({ address, cached, onClose, roomId, roomName, waves }
               <TsText style={{ fontSize: 17, lineHeight: 22 }} variant="rowTitle">
                 Holdings
               </TsText>
+              {/* `Holding` is a bare row: the hairline between rows comes from here, the side padding from the sheet. */}
               {m.holdings.map((h, i) => (
-                <MemberHolding h={h} key={h.token ?? i} last={i === m.holdings.length - 1} />
+                <View
+                  key={h.token ?? i}
+                  style={{
+                    borderBottomColor: TS.line,
+                    borderBottomWidth: i === m.holdings.length - 1 ? 0 : 1,
+                    paddingVertical: 12,
+                  }}
+                >
+                  <Holding h={h} />
+                </View>
               ))}
               <TsCoingeckoAttribution />
             </View>
           ) : null}
           {reporting ? null : <WaveSection address={address} roomName={roomName} waves={waves} />}
-          <MemberSafety address={address} name={name} onBlocked={onClose} onOpen={setReporting} roomId={roomId} />
+          <SafetyActions address={address} name={name} onBlocked={onClose} onOpen={setReporting} roomId={roomId} />
         </>
       ) : null}
     </TsSheet>

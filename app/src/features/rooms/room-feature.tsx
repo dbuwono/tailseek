@@ -24,6 +24,7 @@ import { RoomIdentity } from '@/features/rooms/ui/room-identity'
 import { RoomMet } from '@/features/rooms/ui/room-met'
 import { RoomPeople } from '@/features/rooms/ui/room-people'
 import { RoomQuests } from '@/features/rooms/ui/room-quests'
+import { RoomTabs } from '@/features/rooms/ui/room-tabs'
 import { formatClosesIn } from '@/features/rooms/util/format-closes-in'
 import { hereLine } from '@/features/rooms/util/member-line'
 import { memberName } from '@/features/rooms/util/member-name'
@@ -35,7 +36,6 @@ import { TsHeader } from '@/features/ui/ui/ts-header'
 import { TsIcon } from '@/features/ui/ui/ts-icon'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsScreen } from '@/features/ui/ui/ts-screen'
-import { TsTabs } from '@/features/ui/ui/ts-tabs'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TsToast } from '@/features/ui/ui/ts-toast'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
@@ -247,7 +247,7 @@ export function RoomFeature() {
           </TsText>
         </View>
       ) : null}
-      <TsTabs accessibilityLabel="Room" onChange={setTab} options={TABS} value={tab} />
+      <RoomTabs accessibilityLabel="Room" onChange={setTab} options={TABS} value={tab} />
       {/* The wave card floats over the list. An absolute child ignores the screen's padding, so this box, which ends above
           the tab bar, is what it hangs on. */}
       <View style={{ flex: 1 }}>

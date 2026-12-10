@@ -4,7 +4,7 @@ import { TsText } from '@/features/ui/ui/ts-text'
 import { tapSelection } from '@/features/ui/util/haptics'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-type TsTabsProps<T extends string> = {
+type RoomTabsProps<T extends string> = {
   /** What the tabs switch, for screen readers ("Room"). */
   accessibilityLabel?: string
   onChange: (v: T) => void
@@ -14,10 +14,10 @@ type TsTabsProps<T extends string> = {
 
 /**
  * Text tabs over a hairline, at the page gutter: the picked one is in the text colour with a 2 dp ice underline, the
- * others are grey. For the sections of one screen (People / Bag / Quests); `TsSegmented` is for a setting. A tap that
- * changes the tab ticks.
+ * others are grey. A tap that changes the tab ticks.
+ * ponytail: local twin of the kit's `TsTextTabs`, which lands with another branch; swap to it after the merge.
  */
-export function TsTabs<T extends string>({ accessibilityLabel, onChange, options, value }: TsTabsProps<T>) {
+export function RoomTabs<T extends string>({ accessibilityLabel, onChange, options, value }: RoomTabsProps<T>) {
   return (
     <View
       accessibilityLabel={accessibilityLabel}
