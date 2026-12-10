@@ -616,6 +616,7 @@ test('the privacy policy and the terms are HTML pages that need no session', asy
     'devnet',
     'Direct messages',
     'not end-to-end encrypted',
+    'how far you have read the thread, and when you read it',
     'direct message threads',
     'does not overwrite a deleted value',
     'any database backup',

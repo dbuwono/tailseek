@@ -105,16 +105,22 @@ async function store(tx: Tx, sender: string, peer: string, text: string, clientI
 }
 
 /**
- * Moves the read mark of `reader` in its thread with `other` up to `upTo`, never past the newest message and never
- * down. The new mark, or null when it did not move or there is no thread.
+ * Moves the read mark of `reader` in its thread with `other` up to `upTo`, never down and never past the newest
+ * message of `other`, so the mark is always one of the messages that `reader` received. The new mark, or null when it
+ * did not move or there is no thread.
  */
 async function readUp(tx: Tx, reader: string, other: string, upTo: number) {
   const [low, high] = pairOf(reader, other)
   const column = tx(low === reader ? 'low_read_id' : 'high_read_id')
   const [row] = await tx<{ mark: number }[]>`
-    update dm_threads set ${column} = least(${upTo}::bigint, last_message_id)
-    where profile_low = ${low} and profile_high = ${high} and ${column} < least(${upTo}::bigint, last_message_id)
-    returning ${column} as mark`
+    with target as (
+      select t.id, least(${upTo}::bigint, coalesce(max(m.id), 0)) as mark
+      from dm_threads t left join dm_messages m on m.thread_id = t.id and m.sender_id = ${other}
+      where t.profile_low = ${low} and t.profile_high = ${high}
+      group by t.id)
+    update dm_threads t set ${column} = target.mark from target
+    where t.id = target.id and t.${column} < target.mark
+    returning t.${column} as mark`
   return row?.mark ?? null
 }
 
@@ -204,15 +210,13 @@ export function dmRoutes({ db, write, env, now, hub, later, push }: Deps) {
     if (typeof peer === 'string') return refuse(c, peer)
     const [low, high] = pairOf(me, peer.id)
     const below = Math.min(before === undefined ? Infinity : Number(before), Number.MAX_SAFE_INTEGER)
-    const [rows, [thread]] = await Promise.all([
-      db<MessageRow[]>`
-        ${messages(db)} join dm_threads t on t.id = m.thread_id
-        where t.profile_low = ${low} and t.profile_high = ${high} and m.id < ${below}::bigint
-        order by m.id desc limit ${DM_LIMITS.page + 1}`,
-      db<{ peer_read: number }[]>`
-        select case when profile_low = ${me} then high_read_id else low_read_id end as peer_read
-        from dm_threads where profile_low = ${low} and profile_high = ${high}`,
-    ])
+    const rows = await db<MessageRow[]>`
+      ${messages(db)} join dm_threads t on t.id = m.thread_id
+      where t.profile_low = ${low} and t.profile_high = ${high} and m.id < ${below}::bigint
+      order by m.id desc limit ${DM_LIMITS.page + 1}`
+    const [thread] = await db<{ peer_read: number }[]>`
+      select case when profile_low = ${me} then high_read_id else low_read_id end as peer_read
+      from dm_threads where profile_low = ${low} and profile_high = ${high}`
     const page = rows.slice(0, DM_LIMITS.page).map(messageOf)
     const nextBefore = rows.length > DM_LIMITS.page ? page.at(-1)!.id : null
     const peerReadUpTo = thread?.peer_read ?? 0

@@ -269,8 +269,9 @@ export const DM_LIMITS = { maxChars: 1000, maxClientIdLength: 64, page: 50, maxT
 export type DmMessage = { id: number; from: string; text: string; at: string; clientId: string }
 /**
  * A thread in the inbox. `peer` is a member of the caller's network (the Contact name rule). `unread` counts the
- * messages from the peer after the caller's read mark. `peerReadUpTo` is the peer's read mark: the caller's messages
- * with an `id` up to it are seen. 0 when the peer read nothing.
+ * messages from the peer after the caller's read mark. `peerReadUpTo` is the peer's read mark, always the `id` of one
+ * of the caller's messages: the caller's messages with an `id` up to it are seen. 0 when the peer read nothing. The
+ * mark only moves up: keep the highest value from this field and from `dm_read`.
  */
 export type DmThread = { peer: FeedActor; last: DmMessage; unread: number; peerReadUpTo: number }
 /**
@@ -306,10 +307,10 @@ export type DmHistoryResponse = {
 export type DmSendRequest = { text: string; clientId: string }
 export type DmSendResponse = { message: DmMessage }
 /**
- * `PUT /dm/:address/read`: moves the caller's read mark of the thread up to `upTo`, never past the newest message and
- * never down. 204, also when there is no thread yet. When the mark moves up, the peer's sockets get `dm_read`. A demo
- * person reads up to the newest message just before it answers. Errors: 400 `bad_request` (`upTo` is not a whole
- * number), then the errors of `DmHistoryResponse`.
+ * `PUT /dm/:address/read`: moves the caller's read mark of the thread up to `upTo`, never past the newest message from
+ * the person and never down. 204, also when there is no thread yet. When the mark moves up, the peer's sockets get
+ * `dm_read`. A demo person reads up to the newest message just before it answers. Errors: 400 `bad_request` (`upTo`
+ * is not a whole number), then the errors of `DmHistoryResponse`.
  */
 export type DmReadRequest = { upTo: number }
 
@@ -563,7 +564,7 @@ export type WsServerMessage =
   /**
    * The read mark of `peer` (the reader's address) moved up to `upTo`: the receiver's messages in that thread with an
    * `id` up to it are seen. Only to the other person's sockets. A lost message does not come again:
-   * `GET /dm/:address` gives `peerReadUpTo`.
+   * `GET /dm/:address` gives `peerReadUpTo`. Keep the highest value: a slower HTTP answer can hold an older mark.
    */
   | { t: 'dm_read'; peer: string; upTo: number }
 

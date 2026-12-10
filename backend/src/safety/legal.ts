@@ -55,7 +55,7 @@ export const PRIVACY_PAGE = page(
 </ul>
 
 <h2>Who sees what</h2>
-<p>Other members see only what your preset and your switches show. A Ghost shows no card. But we read the wallet of a Ghost too, and a Ghost counts in the member count, the Ghost count and the room PnL, which show only for a group of 3 or more. When a wave is accepted, both people see the address, the .skr name and the meet point of the other. You can send a direct message only to a person you completed a handshake with, and only the two of you see it. The other person sees how far you have read the thread. A block stops it at once and hides the thread from both of you.</p>
+<p>Other members see only what your preset and your switches show, and in a direct message thread, how far you have read. A Ghost shows no card. But we read the wallet of a Ghost too, and a Ghost counts in the member count, the Ghost count and the room PnL, which show only for a group of 3 or more. When a wave is accepted, both people see the address, the .skr name and the meet point of the other. You can send a direct message only to a person you completed a handshake with, and only the two of you see it. The other person sees how far you have read the thread, and when you read it, also with the preset Ghost. A block stops it at once and hides the thread from both of you.</p>
 
 <h2>Other services</h2>
 <ul>
