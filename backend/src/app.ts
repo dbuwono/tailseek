@@ -8,10 +8,12 @@ import { readSession, sessionToken } from './auth/sessions'
 import type { Chain } from './chain'
 import type { Env } from './env'
 import { fail, gone } from './http'
+import { exploreRoutes } from './explore/routes'
 import { UpstreamError } from './metrics/coingecko'
 import type { Metrics } from './metrics/engine'
 import type { Live } from './rooms/live'
 import { questRoutes } from './quests/routes'
+import { recapRoutes } from './rooms/recap'
 import { roomRoutes } from './rooms/routes'
 import { safetyRoutes } from './safety/routes'
 import { networkRoutes } from './network/routes'
@@ -102,6 +104,8 @@ export function createApp(deps: Deps) {
   app.get('/health', (c) => c.json({ ok: true }))
   app.route('/', authRoutes(deps))
   app.route('/', roomRoutes(deps))
+  app.route('/', recapRoutes(deps))
+  app.route('/', exploreRoutes(deps))
   app.route('/', socialRoutes(deps))
   app.route('/', networkRoutes(deps))
   app.route('/', profileRoutes(deps))
