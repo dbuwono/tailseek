@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { mock } from 'node:test'
 
-import { ApiError, apiFetch, errorCode, resolveApiUrl } from './api-fetch.ts'
+import { API_TIMEOUT_MS, ApiError, apiFetch, errorCode, resolveApiUrl } from './api-fetch.ts'
 
 function stubFetch(handler: (url: string, init: RequestInit) => Response | Promise<Response>) {
   const calls: { url: string; init: RequestInit }[] = []
@@ -73,4 +73,19 @@ test('the API URL: dev falls back to the emulator host, a release needs https', 
   assert.equal(resolveApiUrl('', true), 'http://10.0.2.2:8787')
   assert.throws(() => resolveApiUrl(undefined, false), /not set/)
   assert.throws(() => resolveApiUrl('http://api.test', false), /https/)
+})
+
+test('a request that never answers is dropped as a network error after the timeout', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] })
+  try {
+    stubFetch(
+      (_url, init) =>
+        new Promise((_resolve, reject) => init.signal?.addEventListener('abort', () => reject(new Error('aborted')))),
+    )
+    const pending = apiFetch('/rooms/public')
+    mock.timers.tick(API_TIMEOUT_MS)
+    await assert.rejects(pending, { code: 'network' })
+  } finally {
+    mock.timers.reset()
+  }
 })

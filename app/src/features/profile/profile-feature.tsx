@@ -9,23 +9,18 @@ import { SvgXml } from 'react-native-svg'
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { MyCard } from '@/features/card/ui/my-card'
 import { NightSky } from '@/features/pixel/ui/night-sky'
-import { PixelIcon } from '@/features/pixel/ui/pixel-art'
+import { PixelArt, PixelIcon } from '@/features/pixel/ui/pixel-art'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
+import { VERIFIED_SEAL, VERIFIED_SEAL_PALETTE } from '@/features/pixel/util/pixel-art'
 import { PX } from '@/features/pixel/util/pixel-colors'
 import { ellipsify } from '@/features/core/util/ellipsify'
 
-/** The Genesis Token mark beside the name: a white check on a blue pixel square. */
+/** The Genesis Token seal beside the name. */
 function VerifiedMark() {
   return (
-    <View
-      accessibilityLabel="Verified Seeker"
-      accessible
-      style={{ alignItems: 'center', backgroundColor: PX.blue, height: 22, justifyContent: 'center', width: 22 }}
-    >
-      <PixelIcon color={PX.white} name="check" />
-    </View>
+    <PixelArt accessibilityLabel="Verified Seeker" grid={VERIFIED_SEAL} palette={VERIFIED_SEAL_PALETTE} scale={2} />
   )
 }
 
