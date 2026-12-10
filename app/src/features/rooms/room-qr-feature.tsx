@@ -7,6 +7,7 @@ import QRCode from 'react-native-qrcode-svg'
 import { errorCode } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { useBackOrHome } from '@/features/core/data-access/use-back-or-home'
+import { useOpenRecap } from '@/features/network/data-access/use-open-profile'
 import { PresetSheet } from '@/features/discover/ui/preset-sheet'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
@@ -25,8 +26,9 @@ const QUIET = 32
 /**
  * The QR of a room you host, with share, join and close. The QR is the only way into a private room. Dark modules on a
  * white square, because scanners read inverted codes unreliably; the quiet zone is inside the white. Once the room is
- * closed, or is not yours or already gone, it is dropped from this phone and the app goes back to the map, because a
- * room screen under this one would show a dead room.
+ * closed, it is dropped from this phone and its recap takes the place of every screen above the tab's first one. When
+ * it is not yours or already gone, the app goes back to the map instead, because a room screen under this one would
+ * show a dead room.
  */
 export function RoomQrFeature() {
   const { id } = useLocalSearchParams<{ id: string }>()
@@ -37,18 +39,29 @@ export function RoomQrFeature() {
   const [joining, setJoining] = useState(false)
   const [joinBusy, setJoinBusy] = useState(false)
   const leave = useBackOrHome()
+  const openRecap = useOpenRecap()
 
-  function gone() {
+  function forget() {
     removeHosted(id)
     clearJoined(id)
     client.removeQueries({ queryKey: ['room', id] })
     void client.invalidateQueries({ queryKey: ['rooms'] })
+  }
+  function gone() {
+    forget()
     router.dismissTo('/')
+  }
+  /** Back from the recap goes to the tab's first screen, not to the closed room. */
+  function closed() {
+    forget()
+    const stacked = router.canDismiss()
+    if (stacked) router.dismissAll()
+    openRecap(id, stacked ? 'push' : 'replace')
   }
 
   const close = useMutation({
     mutationFn: () => authFetch(`/rooms/${id}/close`, { method: 'POST' }),
-    onSuccess: gone,
+    onSuccess: closed,
     onError: (error) => {
       const code = errorCode(error)
       if (code === 'forbidden' || code === 'not_found') gone()

@@ -32,7 +32,7 @@ export function leaderboardShareText(roomName: string, leaders: LeaderboardEntry
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 /**
- * The share text of a room recap: "Solana Jakarta on Tailseek: 24 people, 9 handshakes. Top token: JUP. Data by
+ * The share text of a room recap: "Solana Jakarta on Irbis: 24 people, 9 handshakes. Top token: JUP. Data by
  * CoinGecko." Only the room's name and counts: no person, no address, no amount, no location and no room URL. The
  * people count is left out when the room never recorded one, and the token part when there is no top token.
  */
@@ -44,5 +44,5 @@ export function recapShareText(
     count(recap.handshakes, 'handshake', 'handshakes'),
   ].filter(Boolean)
   const top = recap.topTokens[0]?.symbol
-  return `${recap.room.name} on Tailseek: ${counts.join(', ')}.${top ? ` Top token: ${top}. Data by CoinGecko.` : ''}`
+  return `${recap.room.name} on Irbis: ${counts.join(', ')}.${top ? ` Top token: ${top}. Data by CoinGecko.` : ''}`
 }
