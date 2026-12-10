@@ -6,6 +6,7 @@ import { toProfile, type ProfileRow } from '../auth/profiles'
 import { requireSession, type AuthEnv } from '../auth/sessions'
 import { fail } from '../http'
 import { networkOf } from '../network/routes'
+import { seesOpenFields } from '../rooms/view'
 import { createQuests } from '../quests/quests'
 import { cardOf } from './card'
 import { isBlocked } from './lookup'
@@ -35,7 +36,11 @@ export function profileRoutes(deps: Deps) {
     const view: ProfileView = {
       address: row.address,
       verified: row.sgt_mint !== null,
-      skrName: person ? person.skrName : preset !== 'ghost' && toggles.skrName ? row.skr_name : null,
+      skrName: person
+        ? person.skrName
+        : seesOpenFields({ preset }, me.sgt_mint !== null) && toggles.skrName
+          ? row.skr_name
+          : null,
       connections,
       inNetwork: !!person,
       card: null,
@@ -56,7 +61,7 @@ export function profileRoutes(deps: Deps) {
       .all(row.id, MAX_EVENTS) as ProfileView['events']
 
     const read = metrics.read(row.address)
-    if (read.status === 'pending') metrics.start(row.address)
+    if (read.status === 'pending' && preset !== 'ghost' && toggles.token) metrics.start(row.address)
     view.card = cardOf(row, read, quests.badges(row.id, read.status, read.metrics?.holdings ?? []))
     const shown =
       view.card?.holdings.flatMap(({ token, symbol }) => (token ? [{ token, symbol: symbol ?? '' }] : [])) ?? []

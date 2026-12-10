@@ -92,6 +92,10 @@ export function visibleHolding(holding: TokenMetrics, toggles: Member['toggles']
   return shown
 }
 
+/** The Open fields (name, meet point, pin) need an Open target and a verified viewer (spec section 5.3). */
+export const seesOpenFields = (target: Pick<Member, 'preset'>, viewerVerified: boolean) =>
+  target.preset === 'open' && viewerVerified
+
 /**
  * The target as the viewer sees it, or null when the viewer sees nothing: the viewer itself, a Ghost, or a pair where
  * either side blocked the other. The Open fields need an Open target and a verified viewer (spec section 5.3).
@@ -109,7 +113,7 @@ export function visibleMember(viewer: Member, target: Member): VisibleMember | n
   }
   if (toggles.narrativeDna && metrics)
     shown.narrativeDna = narrativeDna(metrics.dna.filter((item) => !hidden.has(item.token)))
-  if (target.preset === 'open' && viewer.verified) {
+  if (seesOpenFields(target, viewer.verified)) {
     if (toggles.skrName) shown.skrName = target.skrName
     if (toggles.meetPoint && target.meetPoint !== null) shown.meetPoint = target.meetPoint
     if (toggles.pin) shown.pinOn = target.pinAt !== null

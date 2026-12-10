@@ -178,19 +178,14 @@ test('a person of the network shows the card, the shared tokens, the events, the
   ])
 })
 
-test('a person outside the network shows no card and no detail, and the name only with the name switch on', async () => {
+test('a person outside the network shows no card and no detail', async () => {
   const t = setup()
-  const me = t.user()
-  const hidden = t.user({ skrName: 'a.skr', verified: true })
-  const shown = t.user({ skrName: 'b.skr', toggles: { skrName: true } })
-  const ghost = t.user({ skrName: 'c.skr', preset: 'ghost', toggles: { skrName: true } })
-  const r = t.room('Jakarta')
-  for (const who of [hidden, shown, ghost]) {
-    t.visit(who, r)
-    t.metrics(who, [holding('wif')])
-  }
+  const me = t.user({ verified: true })
+  const other = t.user({ skrName: 'a.skr', verified: true, preset: 'open' })
+  t.visit(other, t.room('Jakarta'))
+  t.metrics(other, [holding('wif')])
   t.callerHolds(me, ['wif'])
-  const base = {
+  expect(await t.view(other.address, me.token)).toEqual({
     inNetwork: false,
     card: null,
     sharedTokens: [],
@@ -198,20 +193,41 @@ test('a person outside the network shows no card and no detail, and the name onl
     handshakes: [],
     quotes: [],
     connections: 0,
-  }
-  expect(await t.view(hidden.address, me.token)).toEqual({
-    ...base,
-    address: hidden.address,
+    address: other.address,
     verified: true,
-    skrName: null,
+    skrName: 'a.skr',
   })
-  expect(await t.view(shown.address, me.token)).toEqual({
-    ...base,
-    address: shown.address,
-    verified: false,
-    skrName: 'b.skr',
-  })
-  expect((await t.view(ghost.address, me.token)).skrName).toBeNull()
+})
+
+test('outside the network the name follows the room rule: Open person, switch on, verified viewer', async () => {
+  const t = setup()
+  const verified = t.user({ verified: true })
+  const plain = t.user()
+  const name = async (person: { address: string }, viewer: { token: string }) =>
+    (await t.view(person.address, viewer.token)).skrName
+  const open = t.user({ skrName: 'o.skr', preset: 'open' })
+  const social = t.user({ skrName: 's.skr', preset: 'social', toggles: { skrName: true } })
+  const off = t.user({ skrName: 'f.skr', preset: 'open', toggles: { skrName: false } })
+  const ghost = t.user({ skrName: 'g.skr', preset: 'ghost', toggles: { skrName: true } })
+  expect(await name(open, verified)).toBe('o.skr')
+  expect(await name(open, plain)).toBeNull()
+  expect(await name(social, verified)).toBeNull()
+  expect(await name(off, verified)).toBeNull()
+  expect(await name(ghost, verified)).toBeNull()
+})
+
+test('no background metrics build starts for a Ghost or a person with the token switch off', async () => {
+  const { coingecko, state } = pricing()
+  const t = setup(coingecko)
+  const me = t.user()
+  const ghost = t.user({ preset: 'ghost' })
+  const noToken = t.user({ toggles: { token: false } })
+  for (const who of [ghost, noToken]) {
+    t.shake(me, who, t.room('Jakarta'), 1)
+    await t.view(who.address, me.token)
+  }
+  await Bun.sleep(20)
+  expect(state.calls).toBe(0)
 })
 
 test('a waiting handshake does not make the network, and connections count distinct people', async () => {
