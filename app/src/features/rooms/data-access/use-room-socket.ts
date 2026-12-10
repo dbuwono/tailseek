@@ -36,6 +36,11 @@ import { applyAccepted, applyWave } from '@/features/rooms/util/waves'
 
 const HEARTBEAT_MS = 30_000
 const STABLE_MS = 5000
+/**
+ * React Native's OkHttp socket has no read timeout, so a handshake on a dead connection waits until the kernel drops
+ * it, about 15 minutes. A socket that is not open after this long is dropped and tried again.
+ */
+const OPEN_TIMEOUT_MS = 10_000
 
 /** React Native's WebSocket takes headers as a third argument; the DOM typing the app compiles against has no such slot. */
 const NativeWebSocket = WebSocket as unknown as new (
@@ -210,7 +215,16 @@ export function useRoomSocket(
         headers: { authorization: `Bearer ${token}` },
       })
       socket.current = ws
+      // A socket closed before it opened fires no close event in React Native, so the timeout retries by itself.
+      const opening = setTimeout(() => {
+        if (socket.current !== ws) return
+        socket.current = null
+        ws.close()
+        retry = setTimeout(connect, backoffMs(attempt++))
+      }, OPEN_TIMEOUT_MS)
       ws.onopen = () => {
+        clearTimeout(opening)
+        if (socket.current !== ws) return ws.close()
         stable = setTimeout(() => (attempt = 0), STABLE_MS)
         setStatus('open')
         heartbeat()
@@ -221,10 +235,13 @@ export function useRoomSocket(
         if (msg) handle(msg)
       }
       ws.onclose = (event) => {
+        clearTimeout(opening)
+        // A socket dropped before this one must not stop the timers of the one after it.
+        if (socket.current !== ws) return
         clearInterval(beat)
         clearTimeout(stable)
-        if (socket.current === ws) setStatus('closed')
-        if (stopped || paused || socket.current !== ws) return
+        setStatus('closed')
+        if (stopped || paused) return
         const step = closeStep(event.code, WS_CLOSE)
         if (step === 'sign_out') {
           latest.current.setSession(null)
