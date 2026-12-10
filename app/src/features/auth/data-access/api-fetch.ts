@@ -48,10 +48,13 @@ const isApiErrorCode = (value: string | undefined): value is ApiErrorCode =>
 /** `network`: the server could not be reached at all. Every other code comes from the server. */
 export class ApiError extends Error {
   readonly code: ApiErrorCode | 'network'
+  /** The seconds to wait, when a `rate_limited` answer says. */
+  readonly retryAfter?: number
 
-  constructor(code: ApiErrorCode | 'network', message: string) {
+  constructor(code: ApiErrorCode | 'network', message: string, retryAfter?: number) {
     super(message)
     this.code = code
+    this.retryAfter = retryAfter
   }
 }
 
@@ -84,19 +87,24 @@ export async function apiFetch<T>(
     clearTimeout(timer)
   }
   if (!res.ok) {
-    const { error, message } = errorBody(data)
-    throw new ApiError(isApiErrorCode(error) ? error : 'internal', message ?? `The server answered ${res.status}.`)
+    const { error, message, retryAfter } = errorBody(data)
+    throw new ApiError(
+      isApiErrorCode(error) ? error : 'internal',
+      message ?? `The server answered ${res.status}.`,
+      retryAfter,
+    )
   }
   return data as T
 }
 
-/** The `{ error, message }` of a failed response; anything of another shape is nothing. */
-function errorBody(data: unknown): { error?: string; message?: string } {
+/** The `{ error, message, retryAfter }` of a failed response; anything of another shape is nothing. */
+function errorBody(data: unknown): { error?: string; message?: string; retryAfter?: number } {
   if (!data || typeof data !== 'object') return {}
-  const { error, message } = data as Record<string, unknown>
+  const { error, message, retryAfter } = data as Record<string, unknown>
   return {
     error: typeof error === 'string' ? error : undefined,
     message: typeof message === 'string' ? message : undefined,
+    retryAfter: typeof retryAfter === 'number' && retryAfter > 0 ? retryAfter : undefined,
   }
 }
 

@@ -151,8 +151,10 @@ function setup(
   const app = createApp(deps)
   const get = async (path: string) =>
     (await app.request(path, { headers: { authorization: `Bearer ${token}` } })).json()
+  const post = (path: string, on = app) =>
+    on.request(path, { method: 'POST', headers: { authorization: `Bearer ${token}` } })
   const count = (pattern: RegExp) => paths.filter((path) => pattern.test(path)).length
-  return { state, deps, paths, get, count, timers }
+  return { state, deps, paths, get, post, count, timers }
 }
 
 /** Waits up to 200 ms for `done`, because a background build ends on its own. */
@@ -424,4 +426,74 @@ test('a scan window of more than 10 pages leaves hold days unknown, with the red
     ['JUP', null, 'paper'],
     ['NEW', null, 'rock'],
   ])
+})
+
+const TRUMP = '6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN'
+const tokens = (card: { holdings: { token: string }[] }) => card.holdings.map((holding) => holding.token)
+
+test('a token bought shows on My card within 2 minutes; an unchanged list costs one list read and no scan', async () => {
+  const wallet = structuredClone(FULL)
+  const t = setup(wallet)
+  await t.deps.metrics.load(OWNER)
+  const scans = t.count(/\/trades$/)
+  t.state.clock += 2 * 60_000
+  expect((await t.get('/me/card')).metricsStatus).toBe('ready')
+  expect(t.count(/\/balances$/)).toBe(2)
+  expect(t.count(/\/trades$/)).toBe(scans)
+  wallet.balances.push({ address: TRUMP, symbol: 'TRUMP', value_usd: '80', price_usd: '10' })
+  t.state.clock += 60_000
+  expect(tokens(await t.get('/me/card'))).not.toContain(TRUMP)
+  expect(t.count(/\/balances$/)).toBe(2)
+  t.state.clock += 60_000
+  const stale = await t.get('/me/card')
+  expect(stale.metricsStatus).toBe('pending')
+  expect(tokens(stale)).toEqual([BONK, WSOL, JUP, NEW])
+  await until(() => t.deps.metrics.read(OWNER).status === 'ready')
+  expect(tokens(await t.get('/me/card'))).toEqual([BONK, WSOL, JUP, TRUMP, NEW])
+  expect(t.count(/\/trades$/)).toBe(scans * 2)
+})
+
+test("POST /me/holdings/refresh rebuilds the caller's card and clears only the caller's rows", async () => {
+  const t = setup(FULL)
+  const other = 'Stake11111111111111111111111111111111111111'
+  t.deps.db.run("insert into profiles (id, address, created_at) values ('p2', ?, 'now')", [other])
+  t.deps.db.run("insert into wallet_metrics_cache (address, status, data, fetched_at) values (?, 'ready', '{}', ?)", [
+    other,
+    new Date(START).toISOString(),
+  ])
+  t.deps.db.run("insert into token_cache (key, data, expires_at) values (?, '[]', '2999-01-01T00:00:00.000Z')", [
+    `holdings:${other}`,
+  ])
+  await t.deps.metrics.load(OWNER)
+  await t.get('/me/holdings')
+  const keys = () =>
+    (t.deps.db.query('select key from token_cache order by key').all() as { key: string }[]).map((row) => row.key)
+  const before = keys()
+  expect(before).toContain(`holdings:${OWNER}`)
+  const scans = t.count(/\/trades$/)
+  t.state.clock += 1000
+  expect((await t.post('/me/holdings/refresh')).status).toBe(204)
+  expect(t.count(/\/trades$/)).toBe(scans * 2)
+  expect(keys()).toEqual(before.filter((key) => key !== `holdings:${OWNER}`))
+  const rows = t.deps.db.query('select address, data, fetched_at from wallet_metrics_cache order by address').all()
+  expect(rows).toEqual([
+    { address: OWNER, data: expect.any(String), fetched_at: new Date(START + 1000).toISOString() },
+    { address: other, data: '{}', fetched_at: new Date(START).toISOString() },
+  ])
+  expect((await t.get('/me/card')).metricsStatus).toBe('ready')
+})
+
+test('POST /me/holdings/refresh: once per minute per profile, still after a restart, with the seconds left', async () => {
+  const t = setup(FULL)
+  expect((await t.post('/me/holdings/refresh')).status).toBe(204)
+  t.state.clock += 18_000
+  const limited = await t.post('/me/holdings/refresh')
+  expect(limited.status).toBe(429)
+  expect(limited.headers.get('retry-after')).toBe('42')
+  expect(await limited.json()).toEqual({ error: 'rate_limited', message: 'Try again in 42 s.', retryAfter: 42 })
+  const restarted = createApp(makeDeps({ db: t.deps.db, now: () => t.state.clock }))
+  expect((await t.post('/me/holdings/refresh', restarted)).status).toBe(429)
+  t.state.clock += 42_000
+  expect((await t.post('/me/holdings/refresh')).status).toBe(204)
+  expect((await t.post('/me/holdings/refresh')).status).toBe(429)
 })

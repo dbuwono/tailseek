@@ -107,12 +107,12 @@ test('a CoinGecko error or an unknown body shape gives 502 upstream_error', asyn
   }
 })
 
-test('GET /me/holdings answers from the cache for 15 minutes, with one CoinGecko call for requests at once', async () => {
+test('GET /me/holdings answers from the cache for 2 minutes, with one CoinGecko call for requests at once', async () => {
   const { state, requests, get } = setup(balancesReply)
   const [first, second] = await Promise.all([get(), get()])
   expect([first.status, second.status]).toEqual([200, 200])
   expect(requests).toHaveLength(1)
-  state.clock += 15 * 60_000 - 1
+  state.clock += 2 * 60_000 - 1
   expect((await (await get()).json()).holdings).toHaveLength(2)
   expect(requests).toHaveLength(1)
   state.clock += 1

@@ -14,7 +14,7 @@ import {
   type Trade,
   type Transfer,
 } from './coingecko'
-import { createHoldingsReader, STABLE_MINTS, topBalances } from './holdings'
+import { createHoldingsReader, holdingsKey, LIST_TTL_MS, STABLE_MINTS, topBalances } from './holdings'
 import {
   dipBuyer,
   drawdownSurvived,
@@ -66,7 +66,9 @@ function logFailure(error: unknown) {
  * CoinGecko failure does not stop a build: the build keeps what it has and stores `partial` for 1 minute, so the next
  * read tries again. A partial build does not replace ready metrics of the last day: they stay, and the next build
  * waits 1 minute. Without the scan, `holdDays` is null and the tiers use the reduced set. Rows older than a day are
- * deleted. A demo profile has fixed metrics and is never read from CoinGecko. `later` runs the one retry after a partial build; tests pass their own.
+ * deleted. A demo profile has fixed metrics and is never read from CoinGecko. The token list of ready metrics is checked
+ * every 2 minutes (`recheck`): a token bought or sold makes them stale, so the expensive scan runs only on a change.
+ * `later` runs the one retry after a partial build; tests pass their own.
  */
 export function createMetrics({
   db,
@@ -84,6 +86,8 @@ export function createMetrics({
   const inflight = new Map<string, Promise<WalletMetrics>>()
   const retryAt = new Map<string, number>()
   const retrying = new Set<string>()
+  // ponytail: in memory, so a restart costs one list read per wallet; the row's fetched_at stands in until then.
+  const checkedAt = new Map<string, number>()
   const waiting = (address: string) => (retryAt.get(address) ?? 0) > now()
 
   function stored(address: string) {
@@ -92,10 +96,12 @@ export function createMetrics({
       .get(address) as Row | null
     if (!row) return null
     const ttl = row.status === 'ready' ? READY_TTL_MS : PARTIAL_TTL_MS
+    const fetched = Date.parse(row.fetched_at)
     return {
       status: row.status,
       metrics: JSON.parse(row.data) as WalletMetrics,
-      fresh: Date.parse(row.fetched_at) + ttl > now(),
+      fresh: fetched + ttl > now(),
+      listChecked: Math.max(fetched, checkedAt.get(address) ?? 0),
     }
   }
 
@@ -252,15 +258,44 @@ export function createMetrics({
     return { status, metrics: row?.metrics ?? null }
   }
 
+  /**
+   * Checks the token list of ready metrics once per 2 minutes, from the picker read (cached 2 minutes). When the tokens
+   * differ (a token bought or sold), the metrics become stale: the next read is `pending`, and the caller starts a
+   * build. The metrics stay shown meanwhile. A failed read changes nothing until the next check.
+   */
+  async function recheck(address: string) {
+    const row = stored(address)
+    if (!row?.fresh || row.status !== 'ready' || row.listChecked + LIST_TTL_MS > now() || inflight.has(address)) return
+    checkedAt.set(address, now())
+    const list = await picker(address).catch(() => null)
+    if (!list) return
+    const key = (tokens: string[]) => tokens.toSorted().join()
+    const listed = key(list.filter((item) => !item.isStable).map((item) => item.token))
+    if (listed !== key(row.metrics.holdings.map((holding) => holding.token)))
+      db.run('update wallet_metrics_cache set fetched_at = ? where address = ?', [iso(now() - READY_TTL_MS), address])
+  }
+
   return {
     load,
     read,
+    recheck,
+    /**
+     * Deletes the cached metrics and picker list of one wallet, so the next read goes to CoinGecko. The per-token
+     * caches (charts, info, quotes) are shared and stay.
+     */
+    forget(address: string) {
+      db.run('delete from wallet_metrics_cache where address = ?', [address])
+      db.run('delete from token_cache where key = ?', [holdingsKey(address)])
+      checkedAt.delete(address)
+      retryAt.delete(address)
+    },
     /**
      * Gives `onMetrics` the stored metrics at once when they are old, then loads in the background and gives it the
      * result. After a partial build it loads once more 1 minute later, with one such retry per wallet at a time, only
-     * while a profile still has the wallet. A failure is logged without the wallet address.
+     * while a profile still has the wallet. A failure is logged without the wallet address. It resolves after the first
+     * load, and never rejects.
      */
-    start(address: string, onMetrics: (metrics: WalletMetrics) => void = () => {}) {
+    start(address: string, onMetrics: (metrics: WalletMetrics) => void = () => {}): Promise<void> {
       const { status, metrics } = read(address)
       if (metrics && status === 'pending') onMetrics(metrics)
       const run = (retry: boolean) =>
@@ -275,7 +310,7 @@ export function createMetrics({
             }, PARTIAL_TTL_MS)
           })
           .catch(logFailure)
-      run(true)
+      return run(true)
     },
     /** The picker list, with `holdDays` from the last stored scan. */
     holdings(address: string): Promise<PickerHolding[]> {

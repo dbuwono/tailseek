@@ -2,11 +2,12 @@ import { useQuery } from '@tanstack/react-query'
 import type { MeResponse, Profile } from '@tailseek/sdk'
 import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { ScrollView, View } from 'react-native'
+import { RefreshControl, ScrollView, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { useMyCard } from '@/features/card/data-access/use-my-card'
+import { useRefreshWallet } from '@/features/card/data-access/use-refresh-wallet'
 import { Badges } from '@/features/card/ui/card-details'
 import { MeShareCard, meLogoCount, meShareSummary } from '@/features/card/ui/me-share-card'
 import { MyCard } from '@/features/card/ui/my-card'
@@ -27,6 +28,7 @@ import { TsIconExtra } from '@/features/ui/ui/ts-icon-extra'
 import { TsScreen } from '@/features/ui/ui/ts-screen'
 import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
 import { TsText } from '@/features/ui/ui/ts-text'
+import { TsToast } from '@/features/ui/ui/ts-toast'
 import { tapLight } from '@/features/ui/util/haptics'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
@@ -47,6 +49,7 @@ export function ProfileFeature() {
   const router = useRouter()
   const tabBarSpace = useTabBarSpace()
   const card = useMyCard()
+  const wallet = useRefreshWallet()
   const network = useNetwork().data
   const [sharing, setSharing] = useState(false)
   // The server reads the Genesis Token and .skr name again on /me after an hour; this carries them into the session.
@@ -72,7 +75,18 @@ export function ProfileFeature() {
 
   return (
     <TsScreen bottom={false} top={false}>
-      <ScrollView contentContainerStyle={{ paddingBottom: tabBarSpace }}>
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: tabBarSpace }}
+        refreshControl={
+          <RefreshControl
+            colors={[TS.accent]}
+            onRefresh={wallet.refresh}
+            progressBackgroundColor={TS.surface}
+            refreshing={wallet.refreshing}
+            tintColor={TS.accent}
+          />
+        }
+      >
         <ProfileHeader
           address={profile.address}
           aside={
@@ -141,7 +155,13 @@ export function ProfileFeature() {
           />
         </TsCard>
 
-        <MyCard data={card.data} isError={card.isError} refetch={card.refetch} />
+        <MyCard
+          data={card.data}
+          isError={card.isError}
+          onRefresh={wallet.refresh}
+          refetch={card.refetch}
+          refreshing={wallet.refreshing}
+        />
 
         <NetworkPanel />
 
@@ -158,6 +178,7 @@ export function ProfileFeature() {
           </View>
         ) : null}
       </ScrollView>
+      {wallet.toast ? <TsToast text={wallet.toast} title="Wallet" top={8} /> : null}
       {sharing && shown && people ? (
         <ShareSheet
           card={(onLogo) => <MeShareCard card={shown} connections={people.length} onLogo={onLogo} profile={profile} />}
