@@ -1,0 +1,31 @@
+/** JS copies of the v3 light tokens (global.css has the same as ts-* classes), for inline styles and SVG fills. */
+export const TS = {
+  accent: '#2A9BD6',
+  bg: '#F6F7F9',
+  bronze: '#B0703C',
+  down: '#C8323A',
+  downSoft: '#FBE9EA',
+  fill: '#EEF0F3',
+  fill2: '#E4E7EB',
+  glass: 'rgba(255,255,255,0.94)',
+  gold: '#D4A017',
+  ice: '#8FD8FF',
+  iceSoft: '#E3F5FF',
+  line: 'rgba(10,11,13,0.08)',
+  primary: '#0A0B0D',
+  silver: '#9AA1AC',
+  surface: '#FFFFFF',
+  tabOn: 'rgba(10,11,13,0.06)',
+  text: '#0A0B0D',
+  text2: '#5C636E',
+  text3: '#8A919C',
+  up: '#0B7A3D',
+  upSoft: '#E3F3EA',
+} as const
+
+/** The soft shadow of an embedded card. */
+export const TS_CARD_SHADOW = '0 1px 2px rgba(10,11,13,0.04), 0 4px 12px rgba(10,11,13,0.05)'
+/** The soft shadow under the floating tab bar. */
+export const TS_GLASS_SHADOW = '0 8px 24px rgba(10,11,13,0.08)'
+/** The page gutter of the v3 screens in dp. */
+export const TS_GUTTER = 20

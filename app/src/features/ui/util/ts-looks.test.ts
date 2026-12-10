@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import { AVATAR_HUES, AVATAR_SPOTS, avatarLook } from './avatar-look.ts'
+import { POSTER_MOTIFS, POSTER_WAYS, posterLines, posterLook } from './poster-look.ts'
+import { tsHash } from './ts-hash.ts'
+
+const ids = Array.from({ length: 500 }, (_, i) => `So1anaAddre55${i * 7919}`)
+
+test('hash: stable, unsigned, 32 bit', () => {
+  assert.equal(tsHash(''), 0x811c9dc5)
+  assert.equal(tsHash('a'), 0xe40c292c)
+  for (const id of ids) assert.ok(Number.isInteger(tsHash(id)) && tsHash(id) >= 0 && tsHash(id) <= 0xffffffff)
+})
+
+test('avatar look: the same address gives the same marble, from the palette', () => {
+  for (const id of ids) {
+    const look = avatarLook(id)
+    assert.deepEqual(avatarLook(id), look)
+    assert.ok(AVATAR_HUES.some((hue) => hue.from === look.from && hue.to === look.to && hue.glow === look.glow))
+    assert.ok(AVATAR_SPOTS.some((s) => s.spot === look.spot && s.tone === look.tone))
+  }
+})
+
+test('avatar look: every hue and every layout is reachable', () => {
+  assert.equal(new Set(ids.map((id) => avatarLook(id).from)).size, AVATAR_HUES.length)
+  assert.equal(new Set(ids.map((id) => avatarLook(id).spot)).size, AVATAR_SPOTS.length)
+})
+
+test('poster look: the same room gives the same poster, from the palette', () => {
+  for (const id of ids) {
+    const look = posterLook(id)
+    assert.deepEqual(posterLook(id), look)
+    assert.ok(POSTER_WAYS.some((w) => w.bg === look.bg && w.ink === look.ink && w.mark === look.mark))
+    assert.ok(POSTER_MOTIFS.includes(look.motif))
+  }
+  assert.equal(new Set(ids.map((id) => posterLook(id).bg)).size, POSTER_WAYS.length)
+  assert.equal(new Set(ids.map((id) => posterLook(id).motif)).size, POSTER_MOTIFS.length)
+})
+
+test('poster lines: the short name, one word a line', () => {
+  assert.deepEqual(posterLines('Solana Jakarta: SCBD'), ['Solana', 'Jakarta'])
+  assert.deepEqual(posterLines('Superteam ID Demo Day'), ['Superteam', 'ID', 'Demo'])
+  assert.deepEqual(posterLines('Seeker Night - Senopati'), ['Seeker', 'Night'])
+  assert.deepEqual(posterLines('  '), [])
+})
