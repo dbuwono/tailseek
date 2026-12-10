@@ -6,8 +6,10 @@ import {
   handshakeErrorMessage,
   isTransientError,
   mayHaveSent,
+  endedByUser,
   memoStep,
   NOT_ON_DEVNET,
+  SIGNING_CANCELLED,
   STILL_CHECKING,
   WALLET_NOT_SENT,
   WALLET_TIMED_OUT,
@@ -111,4 +113,12 @@ test('Seeker Connect codes get the matching line', () => {
     assert.equal(handshakeErrorMessage(err('x', code)), WALLET_TIMED_OUT, code)
   for (const code of ['wallet-error', 'no-wallet-found', 'not-configured', 'no-activity', 'invalid-argument'])
     assert.equal(handshakeErrorMessage(err('x', code)), 'Handshake failed. Try again.', code)
+})
+
+test('a wallet closed or declined by the person counts as a cancel, a timeout does not', () => {
+  for (const code of ['cancelled', 'request-declined', 'session-closed', -3])
+    assert.equal(endedByUser(err('x', code)), true)
+  for (const code of ['Timed out waiting for response', -4, 'EUNSPECIFIED'])
+    assert.equal(endedByUser(err('x', code)), false)
+  assert.equal(handshakeErrorMessage(err(SIGNING_CANCELLED)), SIGNING_CANCELLED)
 })
