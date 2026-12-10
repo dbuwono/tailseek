@@ -133,7 +133,7 @@ export function TopAtEvents() {
               hitSlop={12}
               onPress={() => {
                 tapSelection()
-                router.push('/(explore)/index-week')
+                router.push('/index-week')
               }}
             >
               <TsText className="font-inter-semibold" style={{ color: TS.accent, fontSize: 14, lineHeight: 20 }}>

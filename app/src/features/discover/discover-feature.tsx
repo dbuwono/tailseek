@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocationFix } from '@/features/discover/data-access/use-location-fix'
 import { useMapRooms, usePublishFix, useSharedFix } from '@/features/discover/data-access/use-public-rooms'
 import { useIrlIndex } from '@/features/discover/data-access/use-irl-index'
+import { useTopTokens } from '@/features/discover/data-access/use-top-tokens'
 import { DiscoverMap } from '@/features/discover/ui/discover-map'
 import { NearestPeek } from '@/features/discover/ui/nearest-peek'
 import { PRESET_SHEET_HEIGHT, PresetSheet } from '@/features/discover/ui/preset-sheet'
@@ -77,7 +78,10 @@ export function DiscoverFeature() {
   const loc = useLocationFix()
   const [bbox, setBbox] = useState<Bbox | null>(null)
   const rooms = useMapRooms(bbox)
-  const topToken = useIrlIndex().data?.tokens[0]
+  const index = useIrlIndex()
+  // Like the hero: fall back to the 7-day top tokens when the index is empty (Monday morning) or missing (an older server).
+  const top = useTopTokens(index.isError || (index.isSuccess && index.data.tokens.length === 0))
+  const topToken = index.data?.tokens[0] ?? top.data?.tokens[0]
   const [openId, setOpenId] = useState<string | null>(null)
   const [joining, setJoining] = useState(false)
   const [joinBusy, setJoinBusy] = useState(false)
