@@ -33,6 +33,7 @@ import { TsRow } from '@/features/ui/ui/ts-row'
 import { TsScreen } from '@/features/ui/ui/ts-screen'
 import { TsSeal } from '@/features/ui/ui/ts-seal'
 import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
+import { TsBone, TsSkeleton, TsSkeletonHeading, TsSkeletonRows } from '@/features/ui/ui/ts-skeleton'
 import { TsState } from '@/features/ui/ui/ts-state'
 import { TsTag } from '@/features/ui/ui/ts-tag'
 import { TsText } from '@/features/ui/ui/ts-text'
@@ -317,6 +318,44 @@ function Recap({ onBack, recap }: { onBack: () => void; recap: RecapResponse }) 
   )
 }
 
+/** The page while the recap loads: the big poster, the name and date, the three numbers and the first rows. */
+function RecapSkeleton() {
+  return (
+    <TsSkeleton label="Loading recap" style={{ flex: 1, overflow: 'hidden' }}>
+      <TsBone radius={20} style={{ aspectRatio: 1, marginHorizontal: TS_GUTTER, marginTop: 8 }} />
+      <View style={{ paddingHorizontal: TS_GUTTER, paddingTop: 20 }}>
+        <TsBone line={36} width="64%" />
+        <View style={{ marginTop: 10 }}>
+          <TsBone line={20} width="42%" />
+        </View>
+      </View>
+      <View
+        style={{
+          borderBottomWidth: 1,
+          borderColor: TS.line,
+          borderTopWidth: 1,
+          flexDirection: 'row',
+          marginHorizontal: TS_GUTTER,
+          marginTop: 20,
+          paddingVertical: 12,
+        }}
+      >
+        {[0, 1, 2].map((i) => (
+          <View
+            key={i}
+            style={{ borderLeftColor: TS.line, borderLeftWidth: i ? 1 : 0, flex: 1, paddingLeft: i ? 16 : 0 }}
+          >
+            <TsBone line={28} width={48} />
+            <TsBone line={18} width={64} />
+          </View>
+        ))}
+      </View>
+      <TsSkeletonHeading />
+      <TsSkeletonRows count={3} leading={40} />
+    </TsSkeleton>
+  )
+}
+
 /** The recap of a room you joined: its poster, its numbers, its top tokens and the people you met, with a share. */
 export function RecapFeature() {
   const { roomId } = useLocalSearchParams<{ roomId: string }>()
@@ -334,13 +373,13 @@ export function RecapFeature() {
   }
   return (
     <TsScreen>
-      <TsHeader onBack={back} title="Recap" />
+      <TsHeader onBack={back} title={missing || error ? 'Recap' : undefined} />
       {missing ? (
         <TsState kind="empty" text="No recap for this room." />
       ) : error ? (
         <TsState kind="error" onRetry={() => void refetch()} text="Recap didn't load." />
       ) : (
-        <TsState kind="loading" />
+        <RecapSkeleton />
       )}
     </TsScreen>
   )

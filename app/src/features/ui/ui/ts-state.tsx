@@ -4,14 +4,13 @@ import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsText } from '@/features/ui/ui/ts-text'
 
 type TsStateProps =
-  | { kind: 'loading'; text?: string }
   | { kind: 'error'; onRetry: () => void; text: string }
   | { actionLabel?: string; kind: 'empty'; onAction?: () => void; text: string; title?: string }
 
 /**
  * What a screen or a list shows in place of its content, centred in the room it gets (give the list
- * `contentContainerStyle={{ flexGrow: 1 }}`): `loading` is one grey line, `error` a grey line with a Retry tile, and
- * `empty` a heading, a grey line and at most one primary button. Screen readers hear a change between them.
+ * `contentContainerStyle={{ flexGrow: 1 }}`): `error` is a grey line with a Retry tile, and `empty` a heading, a grey
+ * line and at most one primary button. Screen readers hear a change between them. A first load is a `TsSkeleton`.
  */
 export function TsState(props: TsStateProps) {
   return (
@@ -24,9 +23,7 @@ export function TsState(props: TsStateProps) {
           {props.title}
         </TsText>
       ) : null}
-      <TsText className="text-center text-ts-text-2">
-        {props.kind === 'loading' ? (props.text ?? 'Loading…') : props.text}
-      </TsText>
+      <TsText className="text-center text-ts-text-2">{props.text}</TsText>
       {props.kind === 'error' ? (
         <View style={{ marginTop: 8 }}>
           <TsButton label="Retry" onPress={props.onRetry} small variant="secondary" />

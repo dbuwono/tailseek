@@ -16,6 +16,7 @@ import { TsHeader } from '@/features/ui/ui/ts-header'
 import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
 import { TsRow } from '@/features/ui/ui/ts-row'
 import { TsScreen } from '@/features/ui/ui/ts-screen'
+import { TsBone, TsSkeleton, TsSkeletonHeading, TsSkeletonRows } from '@/features/ui/ui/ts-skeleton'
 import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
 import { TsState } from '@/features/ui/ui/ts-state'
 import { TsTag } from '@/features/ui/ui/ts-tag'
@@ -48,6 +49,27 @@ function EventRow({ last, room }: { last: boolean; room: TokenDetailResponse['ro
   )
 }
 
+/** The page while the token loads: the logo and symbol, the big price, the stat line and three events. */
+function TokenSkeleton() {
+  return (
+    <TsSkeleton label="Loading token" style={{ flex: 1, overflow: 'hidden' }}>
+      <View style={{ gap: 16, paddingHorizontal: TS_GUTTER, paddingTop: 8 }}>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
+          <TsBone size={56} />
+          <TsBone line={28} width={96} />
+        </View>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
+          <TsBone line={44} width={168} />
+          <TsBone line={20} width={56} />
+        </View>
+        <TsBone line={22} width="72%" />
+      </View>
+      <TsSkeletonHeading />
+      <TsSkeletonRows count={3} leading={48} leadingRadius={12} />
+    </TsSkeleton>
+  )
+}
+
 /**
  * A token at events: the logo, the symbol, the price and its 24 h change; how many people hold it at how many events;
  * and those events, each opening its room. For a token you can swap into, a Buy button stays at the bottom above the
@@ -64,9 +86,9 @@ export function TokenFeature() {
     const missing = error instanceof ApiError && error.code === 'not_found'
     return (
       <TsScreen>
-        <TsHeader onBack={back} title="Token" />
+        <TsHeader onBack={back} title={isPending ? undefined : 'Token'} />
         {isPending ? (
-          <TsState kind="loading" />
+          <TokenSkeleton />
         ) : missing ? (
           <TsState kind="empty" text="No one holds this at an event yet." />
         ) : (

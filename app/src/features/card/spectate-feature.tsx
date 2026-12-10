@@ -10,11 +10,51 @@ import { RoomIdentity } from '@/features/rooms/ui/room-identity'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsHeader } from '@/features/ui/ui/ts-header'
+import { TsDivider } from '@/features/ui/ui/ts-divider'
 import { TsScreen } from '@/features/ui/ui/ts-screen'
+import { TsBone, TsSkeleton, TsSkeletonHeading, TsSkeletonRows } from '@/features/ui/ui/ts-skeleton'
 import { TsState } from '@/features/ui/ui/ts-state'
 import { TsText } from '@/features/ui/ui/ts-text'
+import { TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 const POLL_MS = 15_000
+
+/** The page while the room loads: its poster and lines, Room vs market, the pulse and the first of the Shared Bag. */
+function SpectateSkeleton() {
+  return (
+    <TsSkeleton label="Loading room" style={{ flex: 1, overflow: 'hidden' }}>
+      <View
+        style={{
+          alignItems: 'center',
+          flexDirection: 'row',
+          gap: 14,
+          paddingHorizontal: TS_GUTTER,
+          paddingVertical: 8,
+        }}
+      >
+        <TsBone radius={14} size={64} />
+        <View style={{ flex: 1 }}>
+          <TsBone line={28} width="62%" />
+          <TsBone line={20} width="44%" />
+          <TsBone line={20} width="36%" />
+        </View>
+      </View>
+      <View style={{ gap: 4, paddingBottom: 16, paddingHorizontal: TS_GUTTER, paddingTop: 20 }}>
+        <TsBone line={20} width={112} />
+        <TsBone line={48} width={148} />
+        <TsBone line={20} width={136} />
+      </View>
+      <TsDivider />
+      <View style={{ gap: 4, paddingHorizontal: TS_GUTTER, paddingVertical: 16 }}>
+        <TsBone line={22} width={104} />
+        <TsBone line={34} width={112} />
+      </View>
+      <TsDivider />
+      <TsSkeletonHeading />
+      <TsSkeletonRows count={3} />
+    </TsSkeleton>
+  )
+}
 
 /** Spectate a public room without joining: live numbers while it is open, the recorded numbers after it closed. */
 export function SpectateFeature() {
@@ -32,8 +72,8 @@ export function SpectateFeature() {
 
   return (
     <TsScreen>
-      <TsHeader onBack={() => router.back()} title={data && !missing ? undefined : 'Room'} />
-      {isPending ? <TsState kind="loading" /> : null}
+      <TsHeader onBack={() => router.back()} title={isPending || (data && !missing) ? undefined : 'Room'} />
+      {isPending ? <SpectateSkeleton /> : null}
       {missing ? (
         <View style={{ alignItems: 'center', flex: 1, gap: 16, justifyContent: 'center', padding: 32 }}>
           <TsText className="text-center text-ts-text-2">Not public, or no numbers yet.</TsText>

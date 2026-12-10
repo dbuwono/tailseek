@@ -14,6 +14,7 @@ import { errorLine } from '@/features/auth/util/sign-in-error'
 import { TsDivider } from '@/features/ui/ui/ts-divider'
 import { TsNotice } from '@/features/ui/ui/ts-notice'
 import { TsScreen } from '@/features/ui/ui/ts-screen'
+import { TsBone, TsSkeleton, TsSkeletonRows } from '@/features/ui/ui/ts-skeleton'
 import { TsState } from '@/features/ui/ui/ts-state'
 import { TsSwitch } from '@/features/ui/ui/ts-switch'
 import { TsText } from '@/features/ui/ui/ts-text'
@@ -133,7 +134,22 @@ export function AuthFeatureTokenPicker() {
           {step === 'bag' ? (
             <>
               <OnboardTitle sub={'Switched-off tokens stay hidden.\nAmounts never show.'} title="Pick your bag" />
-              {holdings.isPending ? <TsState kind="loading" text="Reading your wallet…" /> : null}
+              {holdings.isPending ? (
+                <TsSkeleton label="Reading your wallet">
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 24 }}>
+                    <TsBone line={18} width={96} />
+                    <TsBone line={18} width={104} />
+                  </View>
+                  <View style={{ marginTop: 8 }}>
+                    <TsSkeletonRows
+                      count={5}
+                      flush
+                      height={65}
+                      trailing={<TsBone height={30} radius={15} width={50} />}
+                    />
+                  </View>
+                </TsSkeleton>
+              ) : null}
               {failed ? (
                 <View style={{ marginTop: 24 }}>
                   <TsNotice text={errorLine(holdings.error)} title="Can't read your wallet" />

@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router'
 import { FlatList, RefreshControl } from 'react-native'
 
 import { useRefreshExplore } from '@/features/discover/data-access/use-public-rooms'
-import { RoomRow, useExploreRows, useRoomOpen } from '@/features/discover/ui/room-row'
+import { RoomRow, RoomRowsSkeleton, useExploreRows, useRoomOpen } from '@/features/discover/ui/room-row'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsHeader } from '@/features/ui/ui/ts-header'
 import { TsLargeTitle } from '@/features/ui/ui/ts-large-title'
@@ -31,7 +31,7 @@ export function RoomsFeature() {
           ) : rooms.isSuccess ? (
             <TsState kind="empty" text="Be the first to open one here." title="No live rooms yet" />
           ) : (
-            <TsState kind="loading" text="Loading rooms…" />
+            <RoomRowsSkeleton count={5} />
           )
         }
         ListFooterComponent={

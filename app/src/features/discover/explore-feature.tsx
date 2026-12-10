@@ -3,7 +3,7 @@ import { RefreshControl, ScrollView, View } from 'react-native'
 import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated'
 
 import { useRefreshExplore } from '@/features/discover/data-access/use-public-rooms'
-import { RoomRow, useExploreRows, useRoomOpen } from '@/features/discover/ui/room-row'
+import { RoomRow, RoomRowsSkeleton, useExploreRows, useRoomOpen } from '@/features/discover/ui/room-row'
 import { TopAtEvents } from '@/features/discover/ui/top-at-events'
 import { nearestRows } from '@/features/discover/util/explore-rows'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
@@ -90,11 +90,13 @@ export function ExploreFeature() {
               title="See all rooms"
             />
           ) : null}
-          {shown.length > 0 ? null : (
+          {shown.length > 0 ? null : rooms.isPending ? (
+            <RoomRowsSkeleton count={MAX_ROOMS} />
+          ) : (
             <View style={{ height: 200 }}>
               {rooms.isError ? (
                 <TsState kind="error" onRetry={() => void rooms.refetch()} text="Can't load rooms." />
-              ) : rooms.isSuccess ? (
+              ) : (
                 <TsState
                   actionLabel="Start one"
                   kind="empty"
@@ -102,8 +104,6 @@ export function ExploreFeature() {
                   text="Be the first to open one here."
                   title="No live rooms yet"
                 />
-              ) : (
-                <TsState kind="loading" text="Loading rooms…" />
               )}
             </View>
           )}

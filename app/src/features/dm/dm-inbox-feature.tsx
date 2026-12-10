@@ -9,6 +9,7 @@ import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsHeader } from '@/features/ui/ui/ts-header'
 import { TsLargeTitle } from '@/features/ui/ui/ts-large-title'
 import { TsScreen } from '@/features/ui/ui/ts-screen'
+import { TsSkeleton, TsSkeletonRows } from '@/features/ui/ui/ts-skeleton'
 import { TsState } from '@/features/ui/ui/ts-state'
 
 /** Your chats, the newest message first. Opened from Messages on Me. */
@@ -33,7 +34,9 @@ export function DmInboxFeature() {
             ) : isError ? (
               <TsState kind="error" onRetry={() => void refetch()} text="Messages didn't load." />
             ) : (
-              <TsState kind="loading" />
+              <TsSkeleton label="Loading messages">
+                <TsSkeletonRows leading={48} />
+              </TsSkeleton>
             )
           }
           contentContainerStyle={{ flexGrow: 1, paddingBottom: tabBarSpace }}
