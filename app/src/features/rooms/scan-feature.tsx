@@ -228,7 +228,7 @@ export function ScanFeature() {
         </View>
       </View>
 
-      <View style={{ bottom: (tabBarSpace || insets.bottom) + 12, gap: 16, left: 20, position: 'absolute', right: 20 }}>
+      <View style={{ bottom: tabBarSpace || insets.bottom + 12, gap: 16, left: 20, position: 'absolute', right: 20 }}>
         <TsText className="text-center" style={{ color: SOFT }} variant="meta">
           Only reads room QR codes. Nothing is saved.
         </TsText>

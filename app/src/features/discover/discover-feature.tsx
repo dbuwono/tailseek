@@ -266,7 +266,7 @@ export function DiscoverFeature() {
                 borderTopRightRadius: 24,
                 borderTopWidth: 1,
                 boxShadow: '0 -4px 20px rgba(10,11,13,0.06)',
-                paddingBottom: tabBarSpace + 8,
+                paddingBottom: tabBarSpace,
               }}
             >
               <View style={{ alignItems: 'center', height: 25, justifyContent: 'center' }}>

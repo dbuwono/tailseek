@@ -17,9 +17,9 @@ const fills = (slots: { width: number; x: number }[], barWidth: number) => {
   })
 }
 
-test('tab bar space: the inset, a 12 dp gap, the 56 dp bar and 8 dp of air', () => {
-  assert.equal(tabBarSpace(0), 76)
-  assert.equal(tabBarSpace(24), 100)
+test('tab bar space: the inset, a 12 dp gap, the 56 dp bar and 16 dp of air', () => {
+  assert.equal(tabBarSpace(0), 84)
+  assert.equal(tabBarSpace(24), 108)
 })
 
 test('tab capsule: the label plus 58 dp, held so that no icon tab falls under the minimum', () => {

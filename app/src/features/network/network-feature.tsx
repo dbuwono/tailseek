@@ -45,7 +45,7 @@ export function NetworkFeature() {
               <TsState kind="loading" />
             )
           }
-          contentContainerStyle={{ flexGrow: 1, paddingBottom: tabBarSpace + 16 }}
+          contentContainerStyle={{ flexGrow: 1, paddingBottom: tabBarSpace }}
           keyExtractor={(person) => person.address}
           renderItem={({ index, item, section }) => (
             <NetworkRow last={index === section.data.length - 1} person={item} />

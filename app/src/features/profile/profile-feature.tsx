@@ -71,7 +71,7 @@ export function ProfileFeature() {
 
   return (
     <TsScreen bottom={false} top={false}>
-      <ScrollView contentContainerStyle={{ paddingBottom: tabBarSpace + 16 }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: tabBarSpace }}>
         <ProfileHeader
           address={profile.address}
           aside={

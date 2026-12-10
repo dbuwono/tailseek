@@ -191,7 +191,7 @@ function Recap({ onBack, recap }: { onBack: () => void; recap: RecapResponse }) 
   }
   return (
     <>
-      <ScrollView contentContainerStyle={{ paddingBottom: tabBarSpace + 16 }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: tabBarSpace }}>
         {/* The one decorative moment: the top of the page takes a light tint of the poster's ground. */}
         <View
           style={{

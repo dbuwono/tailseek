@@ -7,6 +7,7 @@ import { apiFetch, ApiError } from '@/features/auth/data-access/api-fetch'
 import { recordedLine } from '@/features/card/util/card-view'
 import { RoomStats } from '@/features/holdings/ui/room-stats'
 import { RoomIdentity } from '@/features/rooms/ui/room-identity'
+import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsHeader } from '@/features/ui/ui/ts-header'
 import { TsScreen } from '@/features/ui/ui/ts-screen'
@@ -19,6 +20,7 @@ const POLL_MS = 15_000
 export function SpectateFeature() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
+  const tabBarSpace = useTabBarSpace()
   const { data, error, isPending, refetch } = useQuery({
     queryFn: () => apiFetch<SpectateResponse>(`/rooms/${id}/public`),
     queryKey: ['spectate', id],
@@ -42,7 +44,7 @@ export function SpectateFeature() {
         <TsState kind="error" onRetry={() => void refetch()} text="Couldn't load this room." />
       ) : null}
       {data && !missing ? (
-        <ScrollView contentContainerStyle={{ paddingBottom: 16 }}>
+        <ScrollView contentContainerStyle={{ paddingBottom: tabBarSpace }}>
           <RoomIdentity
             lines={
               data.recordedAt === null

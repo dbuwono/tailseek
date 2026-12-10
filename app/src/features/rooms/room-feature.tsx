@@ -31,6 +31,7 @@ import { hereLine } from '@/features/rooms/util/member-line'
 import { memberName } from '@/features/rooms/util/member-name'
 import { storyLine } from '@/features/rooms/util/story-line'
 import { metContacts } from '@/features/rooms/util/waves'
+import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsHeader } from '@/features/ui/ui/ts-header'
@@ -95,6 +96,7 @@ function TopButton({ disabled, icon, label, onPress }: TopButtonProps) {
 export function RoomFeature() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
+  const tabBarSpace = useTabBarSpace()
   const backOrHome = useBackOrHome()
   const client = useQueryClient()
   const { authFetch } = useSession()
@@ -254,11 +256,10 @@ export function RoomFeature() {
         </View>
       ) : null}
       <RoomTabs accessibilityLabel="Room" onChange={setTab} options={TABS} value={tab} />
-      {/* The wave card floats over the list. An absolute child ignores the screen's padding, so this box, which ends above
-          the tab bar, is what it hangs on. */}
+      {/* The list runs to the bottom of the screen, behind the tab bar. The wave card floats over it, just above the bar. */}
       <View style={{ flex: 1 }}>
         <ScrollView
-          contentContainerStyle={{ paddingBottom: 16 + (waves.incoming.length > 0 ? WAVE_CARD : 0) }}
+          contentContainerStyle={{ paddingBottom: tabBarSpace + (waves.incoming.length > 0 ? WAVE_CARD : 0) }}
           style={{ flex: 1 }}
         >
           {tab === 'people' ? (
