@@ -181,7 +181,8 @@ export function ScanFeature() {
       >
         <TsRoundButton icon="back" label="Back" onPress={onBack} tone="dark" />
         <TsRoundButton
-          accessibilityState={{ selected: torch }}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: torch, disabled: false }}
           color={torch ? TS.ice : TS.surface}
           icon="torch"
           label="Torch"

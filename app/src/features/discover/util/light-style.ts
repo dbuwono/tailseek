@@ -27,7 +27,7 @@ function recolour(layer: Layer): Layer {
       break
     case 'fill':
       if (has(id, ['water'])) paint['fill-color'] = MAP.water
-      else if (has(id, ['ice', 'glacier'])) return layer
+      else if (has(id, ['landcover_ice', 'glacier'])) return layer
       else if (has(id, ['park', 'landcover', 'wood', 'grass'])) paint['fill-color'] = MAP.park
       else if (has(id, ['landuse', 'pier'])) paint['fill-color'] = MAP.ground
       else if (has(id, ['building'])) paint['fill-color'] = MAP.building

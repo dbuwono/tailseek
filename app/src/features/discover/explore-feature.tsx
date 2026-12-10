@@ -2,7 +2,7 @@ import type { PublicRoom } from '@tailseek/sdk'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { FlatList, Pressable, RefreshControl, View } from 'react-native'
-import Animated, { FadeInDown } from 'react-native-reanimated'
+import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated'
 
 import {
   useCachedMapRooms,
@@ -86,7 +86,7 @@ function RoomRow({ last, onPress, row }: { last: boolean; onPress: () => void; r
 
 /**
  * The Explore tab: the live public rooms as rows with their posters, newest first and 20 at a time, with the rooms you
- * are inside on top; under them the trending tokens and the tokens of recent events. Pull down to refresh.
+ * are inside on top; under the last room, the trending tokens and the tokens of recent events. Pull down to refresh.
  */
 export function ExploreFeature() {
   const router = useRouter()
@@ -127,7 +127,7 @@ export function ExploreFeature() {
           tone="fill"
         />
       </View>
-      <Animated.View entering={FadeInDown.duration(240)} style={{ flex: 1 }}>
+      <Animated.View entering={FadeInDown.duration(240).reduceMotion(ReduceMotion.System)} style={{ flex: 1 }}>
         <FlatList
           ListEmptyComponent={
             rooms.isError ? (
@@ -151,7 +151,8 @@ export function ExploreFeature() {
                   Loading more…
                 </TsText>
               ) : null}
-              <ExploreTokens />
+              {/* Only after the last page: while pages remain, the rooms end the list, so the next page loads from them. */}
+              {rooms.hasNextPage ? null : <ExploreTokens />}
             </View>
           }
           ListHeaderComponent={

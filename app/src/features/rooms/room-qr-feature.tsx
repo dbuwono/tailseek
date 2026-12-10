@@ -15,7 +15,6 @@ import { formatClosesIn } from '@/features/rooms/util/format-closes-in'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsHeader } from '@/features/ui/ui/ts-header'
 import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
-import { TsRoundButton } from '@/features/ui/ui/ts-round-button'
 import { TsScreen } from '@/features/ui/ui/ts-screen'
 import { TsState } from '@/features/ui/ui/ts-state'
 import { TsTag } from '@/features/ui/ui/ts-tag'
@@ -96,10 +95,7 @@ export function RoomQrFeature() {
 
   return (
     <TsScreen>
-      <TsHeader
-        onBack={leave}
-        right={<TsRoundButton disabled={busy} icon="share" label="Share link" onPress={share} size={40} tone="fill" />}
-      />
+      <TsHeader onBack={leave} />
       <ScrollView
         contentContainerStyle={{ paddingBottom: 16, paddingHorizontal: TS_GUTTER, paddingTop: 12 }}
         style={{ flex: 1 }}

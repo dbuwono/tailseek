@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router'
 import { useState, type ReactNode } from 'react'
 import { Alert, Linking, Pressable, StyleSheet, View } from 'react-native'
-import Animated, { FadeInDown } from 'react-native-reanimated'
+import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useLocationFix } from '@/features/discover/data-access/use-location-fix'
@@ -151,14 +151,36 @@ export function DiscoverFeature() {
               </Pill>
             ) : null}
           </View>
-          <TsRoundButton
-            icon="plus"
-            label="Create a room"
-            onPress={() => {
-              tapLight()
-              router.push('/create')
-            }}
-          />
+          <View style={{ alignItems: 'flex-end', gap: 8 }}>
+            <TsRoundButton
+              icon="plus"
+              label="Create a room"
+              onPress={() => {
+                tapLight()
+                router.push('/create')
+              }}
+            />
+            {/* Up here no sheet covers it: the map credit must show whenever the map does. */}
+            <Pressable
+              accessibilityLabel="Map credits"
+              accessibilityRole="button"
+              hitSlop={{ bottom: 14, left: 12, right: 8, top: 10 }}
+              onPress={showCredits}
+              style={{
+                backgroundColor: TS.glass,
+                borderColor: TS.line,
+                borderRadius: 10,
+                borderWidth: 1,
+                height: 20,
+                justifyContent: 'center',
+                paddingHorizontal: 8,
+              }}
+            >
+              <TsText className="font-inter-medium text-ts-text-2" style={{ fontSize: 10, lineHeight: 14 }}>
+                © OpenStreetMap
+              </TsText>
+            </Pressable>
+          </View>
         </View>
         {truncated ? (
           <Pill>
@@ -219,24 +241,8 @@ export function DiscoverFeature() {
         <View pointerEvents="box-none" style={{ bottom: 0, left: 0, position: 'absolute', right: 0 }}>
           <View
             pointerEvents="box-none"
-            style={{
-              alignItems: 'flex-end',
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              paddingBottom: 12,
-              paddingHorizontal: 16,
-            }}
+            style={{ alignItems: 'flex-end', minHeight: 12, paddingBottom: 12, paddingHorizontal: 16 }}
           >
-            <Pressable
-              accessibilityLabel="Map credits"
-              accessibilityRole="button"
-              hitSlop={{ bottom: 12, left: 16, right: 16, top: 18 }}
-              onPress={showCredits}
-            >
-              <TsText className="text-ts-text-3" style={{ fontSize: 10, lineHeight: 14 }}>
-                © OpenStreetMap
-              </TsText>
-            </Pressable>
             {fix ? (
               <TsRoundButton
                 color={TS.accent}
@@ -251,7 +257,7 @@ export function DiscoverFeature() {
           </View>
           {noPermission || nearest ? (
             <Animated.View
-              entering={FadeInDown.springify().damping(18).stiffness(220)}
+              entering={FadeInDown.springify().damping(18).stiffness(220).reduceMotion(ReduceMotion.System)}
               style={{
                 backgroundColor: TS.surface,
                 borderColor: TS.line,
