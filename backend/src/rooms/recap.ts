@@ -24,16 +24,16 @@ export function recapRoutes({ db, now, live, metrics }: Deps) {
         `select p.*, v.last_preset, count(*) as n
          from handshakes h join profiles p on p.id in (h.profile_a, h.profile_b)
          join room_visits v on v.profile_id = p.id and v.room_id = h.room_id
-         where h.room_id = ? and h.status = 'complete' and v.last_preset != 'ghost'
+         where h.room_id = ? and h.status = 'complete' and v.last_preset != 'ghost' and p.preset != 'ghost'
          group by p.id order by n desc, p.address`,
       )
       .all(roomId) as (ProfileRow & { last_preset: 'social' | 'open'; n: number })[]
     // ponytail: address order here is SQLite's byte order, the same as the leaderboard's code-unit order for base58
     const top = rows.find((row) => !isBlocked(db, viewer.id, row.id))
     if (!top) return null
+    const { preset, toggles } = toProfile(top)
     const shown =
-      seesOpenFields({ preset: top.last_preset }, viewer.sgt_mint !== null) &&
-      toProfile({ ...top, preset: top.last_preset }).toggles.skrName
+      seesOpenFields({ preset: top.last_preset }, viewer.sgt_mint !== null) && preset === 'open' && toggles.skrName
     return { address: top.address, skrName: shown ? top.skr_name : null, handshakes: top.n }
   }
 

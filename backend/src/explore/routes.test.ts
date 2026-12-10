@@ -97,6 +97,10 @@ test('sorts by events, holders, then symbol, and keeps 10', async () => {
   t.snap(bag(['c', 4], ['b', 4], ['a', 1]))
   t.snap(bag(['c', 1]))
   expect((await t.get()).tokens.map((x) => x.token)).toEqual(['c', 'a', 'b'])
+  // equal events: holders decide; equal events and holders: symbol decides
+  const ties = setup()
+  ties.snap(bag(['m', 2], ['n', 5], ['z', 3], ['y', 3]))
+  expect((await ties.get()).tokens.map((x) => x.token)).toEqual(['n', 'y', 'z', 'm'])
   const many = setup()
   many.snap(bag(...Array.from({ length: 12 }, (_, i): [string, number] => [`t${String(i).padStart(2, '0')}`, 1])))
   expect((await many.get()).tokens).toHaveLength(10)
