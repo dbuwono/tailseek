@@ -1,0 +1,35 @@
+/** Wrapped SOL: the mint Jupiter swaps from, so there is nothing to buy it with here. */
+export const SOL_MINT = 'So11111111111111111111111111111111111111112'
+
+// ponytail: a fixed list of the big Solana stablecoins. Take `isStable` from the endpoint if it ever sends one.
+const STABLE_MINTS = new Set([
+  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', // USDC
+  'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', // USDT
+  '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo', // PYUSD
+  'USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA', // USDS
+  '2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH', // USDG
+  '9zNQRsGLjNKwCUU5Gq5LR8beUCPzQMVMqKAi3SSZh54u', // FDUSD
+])
+const STABLE_SYMBOLS = new Set(['USDC', 'USDT', 'PYUSD', 'USDS', 'USDG', 'FDUSD', 'USDE', 'DAI', 'USD1'])
+
+/** A token the Buy button makes sense for: not SOL itself, and not a stablecoin (by mint, or by symbol for one the list misses). */
+export function canBuy(mint: string, symbol: string): boolean {
+  return mint !== SOL_MINT && !STABLE_MINTS.has(mint) && !STABLE_SYMBOLS.has(symbol.trim().toUpperCase())
+}
+
+/** Jupiter's swap page from SOL to the token. It opens in the browser, which signs through the phone's wallet. */
+export function jupiterSwapUrl(mint: string): string {
+  return `https://jup.ag/swap/SOL-${encodeURIComponent(mint)}`
+}
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+/** The line under the price: "Held at 4 events · 16 holders". */
+export function tokenStatLine({ events, holders }: { events: number; holders: number }): string {
+  return `Held at ${count(events, 'event', 'events')} · ${count(holders, 'holder', 'holders')}`
+}
+
+/** The grey line of one event: "6 holders · 12 Nov". */
+export function tokenRoomLine(holders: number, when: string): string {
+  return `${count(holders, 'holder', 'holders')} · ${when}`
+}

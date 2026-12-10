@@ -5,6 +5,7 @@ import { fearGreedBand } from '@/features/holdings/util/fear-greed'
 import type { SocketStatus } from '@/features/rooms/data-access/use-room-socket'
 import { formatDays, formatSignedPct, formatWhole } from '@/features/rooms/util/format-stat'
 import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
+import { useOpenToken } from '@/features/token/data-access/use-open-token'
 import { TsDivider } from '@/features/ui/ui/ts-divider'
 import { TsRow } from '@/features/ui/ui/ts-row'
 import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
@@ -36,11 +37,12 @@ function Waiting() {
 
 /**
  * The Bag tab, and the numbers of a room you watch: Room vs market, the Room Pulse, the Shared Bag, and Fear & Greed.
- * The room numbers carry no price and no logo, so the Shared Bag is symbols with holders and average hold.
+ * The room numbers carry no price and no logo, so the Shared Bag is symbols with holders and average hold; a symbol opens its token.
  */
 export function RoomStats({ aggregates, status }: { aggregates: Aggregates; status: SocketStatus }) {
   const { fearGreed, ghostCount, memberCount, pulsePct, roomPnlPct, sharedBag } = aggregates
   const band = fearGreed === null ? null : fearGreedBand(fearGreed)
+  const openToken = useOpenToken()
   return (
     <View>
       <View style={{ gap: 4, paddingBottom: 16, paddingHorizontal: TS_GUTTER, paddingTop: 20 }}>
@@ -79,8 +81,10 @@ export function RoomStats({ aggregates, status }: { aggregates: Aggregates; stat
       ) : (
         sharedBag.map((t, i) => (
           <TsRow
+            chevron
             key={t.token}
             last={i === sharedBag.length - 1}
+            onPress={() => openToken(t.token)}
             subtitle={`${t.holders} of ${memberCount} hold · avg ${formatDays(t.avgHoldDays)}d`}
             title={t.symbol}
           />

@@ -13,9 +13,11 @@ import Animated, {
 
 import { useTopTokens } from '@/features/discover/data-access/use-top-tokens'
 import { heldLine, topCardLabel } from '@/features/discover/util/top-token-label'
+import { useOpenToken } from '@/features/token/data-access/use-open-token'
 import { TsBlip } from '@/features/ui/ui/ts-blip'
 import { TsCard } from '@/features/ui/ui/ts-card'
 import { TsChange } from '@/features/ui/ui/ts-change'
+import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsPrice } from '@/features/ui/ui/ts-price'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
@@ -30,35 +32,42 @@ const CARD = { alignItems: 'stretch', flexDirection: 'column', gap: 0, height: C
 
 /**
  * One token of the hero: its rank as a big numeral with the logo across from it, the symbol, how many people hold it at
- * how many events, and the price with the 24 h change when CoinGecko knows them. It opens nothing, so it has no press
- * state; a screen reader hears it as one line.
+ * how many events, and the price with the 24 h change when CoinGecko knows them. The whole card is one button that
+ * opens the token; a screen reader hears it as one line.
  */
 function TokenCard({ rank, token }: { rank: number; token: TopToken }) {
   const { change24hPct = null, imageUrl, priceUsd = null } = token.quote ?? {}
+  const openToken = useOpenToken()
   return (
-    <TsCard accessibilityLabel={topCardLabel(rank, token)} accessible style={[CARD, { width: CARD_WIDTH }]}>
-      <View style={{ alignItems: 'flex-start', flexDirection: 'row', justifyContent: 'space-between' }}>
-        <TsText
-          className="font-display-extrabold"
-          style={{ color: rank === 1 ? TS.accent : TS.text, fontSize: 40, letterSpacing: -1.4, lineHeight: 44 }}
-        >
-          {rank}
+    <TsPressScale
+      accessibilityLabel={topCardLabel(rank, token)}
+      accessibilityRole="button"
+      onPress={() => openToken(token.token)}
+    >
+      <TsCard style={[CARD, { width: CARD_WIDTH }]}>
+        <View style={{ alignItems: 'flex-start', flexDirection: 'row', justifyContent: 'space-between' }}>
+          <TsText
+            className="font-display-extrabold"
+            style={{ color: rank === 1 ? TS.accent : TS.text, fontSize: 40, letterSpacing: -1.4, lineHeight: 44 }}
+          >
+            {rank}
+          </TsText>
+          <TsTokenLogo size={44} uri={imageUrl} />
+        </View>
+        <View style={{ flex: 1 }} />
+        <TsText numberOfLines={1} style={{ fontSize: 17, lineHeight: 22 }} variant="rowTitle">
+          {token.symbol || 'Unknown token'}
         </TsText>
-        <TsTokenLogo size={44} uri={imageUrl} />
-      </View>
-      <View style={{ flex: 1 }} />
-      <TsText numberOfLines={1} style={{ fontSize: 17, lineHeight: 22 }} variant="rowTitle">
-        {token.symbol || 'Unknown token'}
-      </TsText>
-      <TsText numberOfLines={1} variant="meta">
-        {heldLine(token)}
-      </TsText>
-      {/* The line keeps its height with no quote, so the symbols of all cards stand on one line. */}
-      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8, height: 20, marginTop: 8 }}>
-        {priceUsd != null ? <TsPrice style={{ fontSize: 15, lineHeight: 20 }} usd={priceUsd} /> : null}
-        {change24hPct != null ? <TsChange pct={change24hPct} /> : null}
-      </View>
-    </TsCard>
+        <TsText numberOfLines={1} variant="meta">
+          {heldLine(token)}
+        </TsText>
+        {/* The line keeps its height with no quote, so the symbols of all cards stand on one line. */}
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8, height: 20, marginTop: 8 }}>
+          {priceUsd != null ? <TsPrice usd={priceUsd} /> : null}
+          {change24hPct != null ? <TsChange pct={change24hPct} /> : null}
+        </View>
+      </TsCard>
+    </TsPressScale>
   )
 }
 

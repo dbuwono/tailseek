@@ -1,7 +1,8 @@
 import type { Tier, TokenMetrics, TokenQuote } from '@tailseek/sdk'
-import { View } from 'react-native'
+import { Pressable, View } from 'react-native'
 
 import { holdingFacts, pnlLabel, pnlPct } from '@/features/holdings/util/holding-facts'
+import { useOpenToken } from '@/features/token/data-access/use-open-token'
 import { TsChange } from '@/features/ui/ui/ts-change'
 import { TsPrice } from '@/features/ui/ui/ts-price'
 import { TsText } from '@/features/ui/ui/ts-text'
@@ -34,16 +35,31 @@ function TierTag({ tier }: { tier: Tier }) {
 /**
  * One token of a card as a list row: the logo, the symbol with its tier, and a grey line with the numbers behind it
  * (days held, share of the bag, drawdown, dip buyer, never sold). At the right, the gain since entry as "PnL"; for a
- * token with no entry price, the market price with its 24 h change. Never an amount. The parent gives the side
- * padding and the hairlines.
+ * token with no entry price, the market price with its 24 h change. Never an amount. A row with a mint is a
+ * button that opens the token. The parent gives the side padding and the hairlines.
  */
 export function Holding({ h, quote }: { h: Partial<TokenMetrics>; quote?: TokenQuote }) {
   const facts = holdingFacts(h)
   const pnl = pnlPct(h.vsEntry)
   const named = !!(h.symbol || h.token)
+  const openToken = useOpenToken()
   if (!named && !h.tier && facts.length === 0) return null
+  const { token } = h
   return (
-    <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 68, paddingVertical: 10 }}>
+    <Pressable
+      accessibilityHint={token ? 'Opens the token' : undefined}
+      accessibilityRole={token ? 'button' : undefined}
+      disabled={!token}
+      onPress={() => token && openToken(token)}
+      style={({ pressed }) => ({
+        alignItems: 'center',
+        flexDirection: 'row',
+        gap: 12,
+        minHeight: 68,
+        opacity: pressed ? 0.6 : 1,
+        paddingVertical: 10,
+      })}
+    >
       <TsTokenLogo size={40} uri={quote?.imageUrl} />
       <View style={{ flex: 1 }}>
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 5 }}>
@@ -71,6 +87,6 @@ export function Holding({ h, quote }: { h: Partial<TokenMetrics>; quote?: TokenQ
           {quote.change24hPct != null ? <TsChange pct={quote.change24hPct} /> : null}
         </View>
       ) : null}
-    </View>
+    </Pressable>
   )
 }
