@@ -5,7 +5,7 @@ import type { FeedItem } from '@tailseek/sdk'
 
 import { feedItems, feedSentence, timeAgo } from './feed-line.ts'
 
-const base = { actor: { address: 'a', skrName: null, verified: false }, at: '2026-12-10T00:00:00.000Z', id: 'x' }
+const base = { actor: { address: 'a', skrName: null, verified: false, demo: false }, at: '2026-12-10T00:00:00.000Z', id: 'x' }
 const holding = (holdDays: number, symbol = 'JUP'): FeedItem => ({
   ...base,
   holdDays,

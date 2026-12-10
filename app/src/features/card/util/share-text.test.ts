@@ -80,7 +80,7 @@ const recap = (over: Partial<RecapResponse> = {}): RecapResponse => ({
       token: MINT,
     },
   ],
-  you: { handshakes: 1, met: [{ address: 'BBBB2222', skrName: 'bob.skr', verified: true }] },
+  you: { handshakes: 1, met: [{ address: 'BBBB2222', skrName: 'bob.skr', verified: true, demo: false }] },
   ...over,
 })
 

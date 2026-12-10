@@ -472,8 +472,8 @@ export type ConfigResponse = { demoCrew: boolean }
  * `POST /rooms/:id/demo-crew` (session): adds three demo people to an open room the caller is in, once per room; a
  * second call answers the same crew. `members` are their addresses. A wave to a demo person is accepted after 2 s, one
  * of them waves at the caller about 8 s after they join, and a handshake with one completes on the caller's memo alone.
- * The room becomes a demo room: it is left out of `GET /rooms/public`, `GET /explore/top-tokens`
- * and the `heldAtEvents` of `GET /explore/trending`. Errors: 404
- * `not_found` (no room, room closed, caller not a member, or the feature is off).
+ * The room becomes a demo room: it is left out of `GET /rooms/public`, `GET /explore/top-tokens` and the
+ * `heldAtEvents` of `GET /explore/trending`. Errors: 404 `not_found` (no room, room closed, caller not a member, or the
+ * feature is off).
  */
 export type DemoCrewResponse = { members: string[] }
