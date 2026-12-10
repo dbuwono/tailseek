@@ -69,7 +69,7 @@ export function useCachedMapRooms(): PublicRoom[] {
   return useSyncExternalStore(subscribe, () => latestMapRooms(cache))?.rooms ?? []
 }
 
-/** Pull-to-refresh on Explore: back to page one; the pinned map rooms, the top tokens and the trending are read again too. */
+/** Pull-to-refresh on Explore: back to page one; the pinned map rooms and the top tokens are read again too. */
 export function useRefreshExplore(refetch: () => unknown) {
   const client = useQueryClient()
   return () => {
@@ -79,7 +79,6 @@ export function useRefreshExplore(refetch: () => unknown) {
     )
     void client.invalidateQueries({ queryKey: ['rooms', 'map'] })
     void client.invalidateQueries({ queryKey: ['top-tokens'] })
-    void client.invalidateQueries({ queryKey: ['trending'] })
     void refetch()
   }
 }
