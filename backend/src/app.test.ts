@@ -27,6 +27,17 @@ test('health answers ok', async () => {
   expect(await response.json()).toEqual({ ok: true })
 })
 
+test('the root is a page about the app and the icon the wallet shows is a png', async () => {
+  const app = makeApp()
+  const page = await app.request('/')
+  expect(page.status).toBe(200)
+  expect(await page.text()).toContain('Tailseek')
+  const icon = await app.request('/icon.png')
+  expect(icon.status).toBe(200)
+  expect(icon.headers.get('content-type')).toBe('image/png')
+  expect((await icon.arrayBuffer()).byteLength).toBeGreaterThan(1000)
+})
+
 test('120 requests from one IP in one minute pass and the 121st gets 429 rate_limited', async () => {
   const app = makeApp()
   for (let i = 0; i < 120; i++) expect((await app.request('/health', fromIp('1.2.3.4'))).status).toBe(200)

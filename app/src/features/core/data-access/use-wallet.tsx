@@ -18,8 +18,12 @@ type Wallet = {
   signIn: (input: SignInInput) => Promise<{ address: string; signature: Uint8Array; signedMessage: Uint8Array }>
 }
 
-/** The Seeker wallet ends the session for a custom-scheme URI, so both paths name the app by its https backend URL. */
-const identity = { name: 'Tailseek', uri: API_URL }
+/**
+ * The Seeker wallet ends the session for a custom-scheme URI, so both paths name the app by its https backend URL. The
+ * wallet shows that domain and checks it for scams before a sign: it must be our own domain, never a shared host's
+ * subdomain. The icon is served at the domain's root.
+ */
+const identity = { icon: 'icon.png', name: 'Tailseek', uri: API_URL }
 const seekerConfig = { chain: APP_CLUSTER.id, identity }
 
 type Probe = { path: 'mwa' } | { path: 'seeker'; restored: StoredAuthorization | null }
