@@ -70,6 +70,7 @@ test('the network lists a person with every complete handshake, newest first, an
       address: b.address,
       skrName: 'bee.skr',
       verified: true,
+      demo: false,
       metAt: at(5),
       handshakes: [
         { roomId: r2, roomName: 'Bali', at: at(9), signature: sig(h2, 'signature_b') },

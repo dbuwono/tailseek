@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite'
+import type { ConfigResponse } from '@tailseek/sdk'
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { routePath } from 'hono/route'
@@ -13,6 +14,7 @@ import { UpstreamError } from './metrics/coingecko'
 import type { Metrics } from './metrics/engine'
 import type { Live } from './rooms/live'
 import { questRoutes } from './quests/routes'
+import { demoRoutes } from './rooms/demo'
 import { recapRoutes } from './rooms/recap'
 import { roomRoutes } from './rooms/routes'
 import { safetyRoutes } from './safety/routes'
@@ -32,6 +34,8 @@ export type Deps = {
   hub: Hub
   live: Live
   memos: MemoCheck
+  /** Runs `run` once after `ms`: the demo crew's waves. Tests pass their own. */
+  later: (run: () => void, ms: number) => void
 }
 
 type Server = {
@@ -102,8 +106,10 @@ export function createApp(deps: Deps) {
   )
 
   app.get('/health', (c) => c.json({ ok: true }))
+  app.get('/config', (c) => c.json({ demoCrew: deps.env.demoCrew } satisfies ConfigResponse))
   app.route('/', authRoutes(deps))
   app.route('/', roomRoutes(deps))
+  app.route('/', demoRoutes(deps))
   app.route('/', recapRoutes(deps))
   app.route('/', exploreRoutes(deps))
   app.route('/', socialRoutes(deps))

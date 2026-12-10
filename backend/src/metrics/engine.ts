@@ -3,6 +3,7 @@ import type { MetricsStatus, PickerHolding, TokenMetrics, TokenQuote } from '@ta
 
 import { iso } from '../http'
 import { createCache } from './cache'
+import { demoMetrics } from './demo'
 import {
   UpstreamError,
   WSOL,
@@ -65,7 +66,7 @@ function logFailure(error: unknown) {
  * CoinGecko failure does not stop a build: the build keeps what it has and stores `partial` for 1 minute, so the next
  * read tries again. A partial build does not replace ready metrics of the last day: they stay, and the next build
  * waits 1 minute. Without the scan, `holdDays` is null and the tiers use the reduced set. Rows older than a day are
- * deleted. `later` runs the one retry after a partial build; tests pass their own.
+ * deleted. A demo profile has fixed metrics and is never read from CoinGecko. `later` runs the one retry after a partial build; tests pass their own.
  */
 export function createMetrics({
   db,
@@ -221,6 +222,8 @@ export function createMetrics({
    * that is not from CoinGecko is logged and stored as an empty partial build, so a poll does not build again at once.
    */
   function load(address: string): Promise<WalletMetrics> {
+    const demo = demoMetrics(db, address)
+    if (demo) return Promise.resolve(demo)
     const row = stored(address)
     if (row?.fresh) return Promise.resolve(row.metrics)
     if (row && waiting(address)) return Promise.resolve(row.metrics)
@@ -242,6 +245,8 @@ export function createMetrics({
    * retry wait is on, so a poll of My card does not start a build that the wait stops.
    */
   function read(address: string): { status: MetricsStatus; metrics: WalletMetrics | null } {
+    const demo = demoMetrics(db, address)
+    if (demo) return { status: 'ready', metrics: demo }
     const row = stored(address)
     const status = row?.fresh ? row.status : row && waiting(address) ? 'partial' : 'pending'
     return { status, metrics: row?.metrics ?? null }

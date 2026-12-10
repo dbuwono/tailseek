@@ -42,14 +42,16 @@ export function networkOf(db: Database, me: string, only: string | null = null):
     if (person === undefined) {
       const found = isBlocked(db, me, other)
         ? null
-        : (db.query('select skr_name, sgt_mint from profiles where id = ?').get(other) as {
+        : (db.query('select skr_name, sgt_mint, demo from profiles where id = ?').get(other) as {
             skr_name: string | null
             sgt_mint: string | null
+            demo: number
           } | null)
       person = found && {
         address: addressOfProfile(db, other),
         skrName: found.skr_name,
         verified: found.sgt_mint !== null,
+        demo: found.demo === 1,
         metAt: row.created_at,
         handshakes: [],
       }

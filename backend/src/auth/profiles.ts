@@ -14,6 +14,7 @@ export type ProfileRow = {
   toggles: string
   auto_approve: number
   hidden_tokens: string
+  demo: number
 }
 
 const MAX_HIDDEN_TOKENS = 200

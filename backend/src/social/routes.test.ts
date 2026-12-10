@@ -173,12 +173,20 @@ test('auto-approve only when the target turned it on and the requester is verifi
   expect((await (await t.wave(roomId, plain, auto)).json()).status).toBe('pending')
   const { waveId, status, contact } = await (await t.wave(roomId, a, auto)).json()
   expect(status).toBe('accepted')
-  expect(contact).toEqual({ address: auto.address, skrName: 'bob.skr', meetPoint: 'at the bar' })
+  expect(contact).toEqual({ address: auto.address, skrName: 'bob.skr', meetPoint: 'at the bar', demo: false })
   expect(t.messages(a, 'wave_accepted')).toEqual([
-    { t: 'wave_accepted', waveId, contact: { address: auto.address, skrName: 'bob.skr', meetPoint: 'at the bar' } },
+    {
+      t: 'wave_accepted',
+      waveId,
+      contact: { address: auto.address, skrName: 'bob.skr', meetPoint: 'at the bar', demo: false },
+    },
   ])
   expect(t.messages(auto, 'wave_accepted')).toEqual([
-    { t: 'wave_accepted', waveId, contact: { address: a.address, skrName: 'alice.skr', meetPoint: 'by the stage' } },
+    {
+      t: 'wave_accepted',
+      waveId,
+      contact: { address: a.address, skrName: 'alice.skr', meetPoint: 'by the stage', demo: false },
+    },
   ])
 })
 
@@ -188,9 +196,16 @@ test('only the target accepts; both get the contact of the other; a second accep
   const { waveId } = await (await t.wave(roomId, a, b)).json()
   expect(await errorOf(await t.send('POST', `/waves/${waveId}/accept`, undefined, a.token))).toEqual([404, 'not_found'])
   const accepted = await json(await t.send('POST', `/waves/${waveId}/accept`, undefined, b.token))
-  expect(accepted).toEqual([200, { contact: { address: a.address, skrName: null, meetPoint: 'by the stage' } }])
+  expect(accepted).toEqual([
+    200,
+    { contact: { address: a.address, skrName: null, meetPoint: 'by the stage', demo: false } },
+  ])
   expect(t.messages(a, 'wave_accepted')).toEqual([
-    { t: 'wave_accepted', waveId, contact: { address: b.address, skrName: null, meetPoint: 'at the bar' } },
+    {
+      t: 'wave_accepted',
+      waveId,
+      contact: { address: b.address, skrName: null, meetPoint: 'at the bar', demo: false },
+    },
   ])
   expect((await t.send('POST', `/waves/${waveId}/decline`, undefined, b.token)).status).toBe(204)
   expect(await json(await t.send('POST', `/waves/${waveId}/accept`, undefined, b.token))).toEqual(accepted)
@@ -198,7 +213,7 @@ test('only the target accepts; both get the contact of the other; a second accep
   expect(await (await t.wave(roomId, a, b)).json()).toEqual({
     waveId,
     status: 'accepted',
-    contact: { address: b.address, skrName: null, meetPoint: 'at the bar' },
+    contact: { address: b.address, skrName: null, meetPoint: 'at the bar', demo: false },
   })
   expect(t.messages(b, 'wave')).toHaveLength(1)
   t.state.clock += 10 * MINUTE
@@ -437,10 +452,18 @@ test('a wave back to someone whose wave waits accepts that wave; after it, a wav
   const { waveId } = await (await t.wave(roomId, a, b)).json()
   expect(await json(await t.wave(roomId, b, a))).toEqual([
     200,
-    { waveId, status: 'accepted', contact: { address: a.address, skrName: null, meetPoint: 'by the stage' } },
+    {
+      waveId,
+      status: 'accepted',
+      contact: { address: a.address, skrName: null, meetPoint: 'by the stage', demo: false },
+    },
   ])
   expect(t.messages(a, 'wave_accepted')).toEqual([
-    { t: 'wave_accepted', waveId, contact: { address: b.address, skrName: null, meetPoint: 'at the bar' } },
+    {
+      t: 'wave_accepted',
+      waveId,
+      contact: { address: b.address, skrName: null, meetPoint: 'at the bar', demo: false },
+    },
   ])
   expect(t.messages(a, 'wave')).toEqual([])
   expect((await (await t.wave(roomId, a, b)).json()).waveId).toBe(waveId)
@@ -465,10 +488,10 @@ test('the target cannot accept while the sender is a Ghost or out of the room; a
   expect(t.messages(a, 'wave_accepted')).toHaveLength(1)
   const contactOfA = async () =>
     (await (await t.send('GET', `/rooms/${roomId}/waves`, undefined, b.token)).json()).waves[0].contact
-  expect(await contactOfA()).toEqual({ address: a.address, skrName: null, meetPoint: 'by the stage' })
+  expect(await contactOfA()).toEqual({ address: a.address, skrName: null, meetPoint: 'by the stage', demo: false })
   t.deps.db.run("update profiles set preset = 'ghost' where id = ?", [a.id])
   t.deps.live.refresh(a.id)
-  expect(await contactOfA()).toEqual({ address: a.address, skrName: null, meetPoint: null })
+  expect(await contactOfA()).toEqual({ address: a.address, skrName: null, meetPoint: null, demo: false })
 })
 
 test('a member lists its open waves in the room, with the contact once accepted, and never sees a decline', async () => {
@@ -497,7 +520,7 @@ test('a member lists its open waves in the room, with the contact once accepted,
     200,
     {
       waves: [
-        { ...accepted, contact: { address: c.address, skrName: null, meetPoint: 'near the door' } },
+        { ...accepted, contact: { address: c.address, skrName: null, meetPoint: 'near the door', demo: false } },
         { waveId: ab, from: a.address, to: b.address, status: 'pending', contact: null },
       ],
     },
@@ -507,6 +530,8 @@ test('a member lists its open waves in the room, with the contact once accepted,
   expect((await list(a))[1].waves.map(({ waveId }: { waveId: string }) => waveId)).toEqual([ca])
   expect(await list(c)).toEqual([
     200,
-    { waves: [{ ...accepted, contact: { address: a.address, skrName: null, meetPoint: 'by the stage' } }] },
+    {
+      waves: [{ ...accepted, contact: { address: a.address, skrName: null, meetPoint: 'by the stage', demo: false } }],
+    },
   ])
 })

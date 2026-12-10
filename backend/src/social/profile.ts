@@ -36,6 +36,7 @@ export function profileRoutes(deps: Deps) {
     const view: ProfileView = {
       address: row.address,
       verified: row.sgt_mint !== null,
+      demo: row.demo === 1,
       skrName: person
         ? person.skrName
         : seesOpenFields({ preset }, me.sgt_mint !== null) && toggles.skrName

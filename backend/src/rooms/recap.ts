@@ -34,7 +34,7 @@ export function recapRoutes({ db, now, live, metrics }: Deps) {
     const { preset, toggles } = toProfile(top)
     const shown =
       seesOpenFields({ preset: top.last_preset }, viewer.sgt_mint !== null) && preset === 'open' && toggles.skrName
-    return { address: top.address, skrName: shown ? top.skr_name : null, handshakes: top.n }
+    return { address: top.address, skrName: shown ? top.skr_name : null, handshakes: top.n, demo: top.demo === 1 }
   }
 
   app.get('/rooms/:id/recap', requireSession(db, now), async (c) => {
@@ -79,6 +79,7 @@ export function recapRoutes({ db, now, live, metrics }: Deps) {
           address: person.address,
           skrName: person.skrName,
           verified: person.verified,
+          demo: person.demo,
         })),
       },
     } satisfies RecapResponse)

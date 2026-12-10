@@ -6,6 +6,7 @@ export type Env = {
   devnetTipMint: string | null
   dbPath: string
   port: number
+  demoCrew: boolean
 }
 
 /** The SIWS domain and URI come from this URL, so a value without http or https stops the server at startup. */
@@ -32,5 +33,6 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     devnetTipMint: source.DEVNET_TIP_MINT || null,
     dbPath: source.DB_PATH || './data/tailseek.db',
     port,
+    demoCrew: source.DEMO_CREW === '1',
   }
 }

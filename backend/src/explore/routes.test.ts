@@ -53,11 +53,11 @@ function setup(coingecko?: ReturnType<typeof pricing>['coingecko']) {
   let clock = START
   const deps = makeDeps({ now: () => clock, coingecko })
   const app = createApp(deps)
-  const snap = (sharedBag: object[], patch: { isPublic?: boolean; ageMs?: number } = {}) => {
+  const snap = (sharedBag: object[], patch: { isPublic?: boolean; ageMs?: number; demo?: boolean } = {}) => {
     const id = crypto.randomUUID()
     deps.db.run(
-      `insert into rooms (id, host_profile_id, name, radius_m, is_public, created_at, closes_at) values (?, 'h', 'r', 50, ?, 'n', 'l')`,
-      [id, patch.isPublic === false ? 0 : 1],
+      `insert into rooms (id, host_profile_id, name, radius_m, is_public, demo, created_at, closes_at) values (?, 'h', 'r', 50, ?, ?, 'n', 'l')`,
+      [id, patch.isPublic === false ? 0 : 1, patch.demo ? 1 : 0],
     )
     deps.db.run('insert into room_snapshots (room_id, recorded_at, data) values (?, ?, ?)', [
       id,
@@ -167,6 +167,17 @@ test('trending: dedupes pools, drops stables, keeps the top 5 in order, counts t
     change24hPct: 3,
     heldAtEvents: 2,
   })
+})
+
+test('a demo room counts neither in top tokens nor in the heldAtEvents of trending', async () => {
+  const t = setup(pricing(['a', 'b']).coingecko)
+  t.snap(bag(['a', 3]))
+  t.snap(bag(['a', 3], ['b', 3]), { demo: true })
+  expect((await t.get()).tokens.map((x) => [x.token, x.events])).toEqual([['a', 1]])
+  expect((await t.trending()).tokens.map((x) => [x.token, x.heldAtEvents])).toEqual([
+    ['a', 1],
+    ['b', 0],
+  ])
 })
 
 test('trending: cached for 5 minutes', async () => {

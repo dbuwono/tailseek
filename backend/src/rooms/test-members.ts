@@ -22,6 +22,7 @@ export function member(profileId: string, patch: Partial<Member> = {}): Member {
     profileId,
     address: `addr-${profileId}`,
     verified: false,
+    demo: false,
     skrName: `${profileId}.skr`,
     preset,
     toggles: PRESET_TOGGLES[preset],

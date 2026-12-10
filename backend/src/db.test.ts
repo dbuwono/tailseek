@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test'
+import { rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 
 import { openDb } from './db'
 
@@ -17,4 +19,18 @@ test('a room radius outside 50 to 500 m is refused by the database', () => {
   expect(() => insert(49)).toThrow()
   expect(() => insert(501)).toThrow()
   expect(() => insert(50)).not.toThrow()
+})
+
+test('openDb adds the demo columns to a database made before them', () => {
+  const path = `${tmpdir()}/tailseek-${crypto.randomUUID()}.db`
+  const old = openDb(path)
+  old.run("insert into profiles (id, address, created_at) values ('p', 'a', 'now')")
+  old.run('alter table profiles drop column demo')
+  old.run('alter table rooms drop column demo')
+  old.close()
+  const db = openDb(path)
+  expect(db.query('select demo from profiles').get()).toEqual({ demo: 0 })
+  expect(db.query("select name from pragma_table_info('rooms') where name = 'demo'").get()).toEqual({ name: 'demo' })
+  db.close()
+  rmSync(path, { force: true })
 })
