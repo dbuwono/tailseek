@@ -1,60 +1,68 @@
 import { type ReactNode, useState } from 'react'
-import { Image, type TextProps, View } from 'react-native'
+import { Image, Text, type TextProps, View } from 'react-native'
+import Svg, { Circle, Path } from 'react-native-svg'
 
-import { PixelLogo, PixelWordmark } from '@/features/pixel/ui/pixel-art'
-import { PixelText, type PixelTextVariant } from '@/features/pixel/ui/pixel-text'
-import { NIGHT_GLOW, PX } from '@/features/pixel/util/pixel-colors'
+import { ShareMark } from '@/features/card/ui/share-mark'
 
 /** The layout box of a share image, in dp. It is 4:5, so the capture scales to 1080×1350 on any phone. */
-export const SHARE_W = 320
-export const SHARE_H = 400
+export const SHARE_W = 432
+export const SHARE_H = 540
 
-const STARS = [
-  [36, 60],
-  [92, 28],
-  [148, 76],
-  [236, 44],
-  [288, 96],
-  [28, 196],
-  [296, 232],
-  [52, 328],
-  [264, 348],
-] as const
+/** The Snow dark tokens. The share images are the only dark surfaces of the app: a posted image reads better dark. */
+export const SHARE = {
+  accent: '#8FD8FF',
+  bg: '#0E1014',
+  down: '#FF5A4A',
+  fill: '#1E232B',
+  line: 'rgba(255,255,255,0.08)',
+  text: '#FFFFFF',
+  text2: '#9AA1AC',
+  text3: '#6B727D',
+  up: '#2FD66B',
+} as const
 
-/** Text of a share image: it ignores the phone's font size, so nothing clips in the fixed box. */
-export function ShareText(props: TextProps & { variant?: PixelTextVariant }) {
-  return <PixelText allowFontScaling={false} {...props} />
-}
+const FONT = { bold: 'Inter-Bold', medium: 'Inter-Medium', regular: 'Inter-Regular', semibold: 'Inter-SemiBold' }
 
-const CHIP = { coral: PX.coral, gold: PX.sun, green: PX.green, plain: PX.gold } as const
-
-export function ShareChip({ label, tone = 'plain' }: { label: string; tone?: keyof typeof CHIP }) {
+/** Text of a share image, in Inter and white: it ignores the phone's font size, so nothing clips in the fixed box. */
+export function ShareText({ style, weight = 'regular', ...props }: TextProps & { weight?: keyof typeof FONT }) {
   return (
-    <View
-      style={{
-        backgroundColor: PX.raised,
-        borderColor: PX.ink,
-        borderWidth: 2,
-        height: 20,
-        justifyContent: 'center',
-        paddingHorizontal: 6,
-      }}
-    >
-      <ShareText style={{ color: CHIP[tone], fontSize: 10, lineHeight: 12 }} variant="button">
-        {label}
-      </ShareText>
-    </View>
+    <Text
+      allowFontScaling={false}
+      style={[
+        { color: SHARE.text, fontFamily: FONT[weight], fontVariant: ['tabular-nums'], includeFontPadding: false },
+        style,
+      ]}
+      {...props}
+    />
   )
 }
 
-/** A 20 dp token logo. `onSettled` fires once it has loaded or failed; with no URL or a failure, a pixel square. */
+/** The small grey capitals over a block ("CONNECTIONS"). */
+export function ShareLabel({ children }: { children: string }) {
+  return (
+    <ShareText
+      style={{ color: SHARE.text2, fontSize: 12, letterSpacing: 0.96, lineHeight: 16, textTransform: 'uppercase' }}
+      weight="semibold"
+    >
+      {children}
+    </ShareText>
+  )
+}
+
+/** A small triangle, up in green or down in red, `size` dp wide. */
+export function ShareTriangle({ size, tone }: { size: number; tone: 'down' | 'up' }) {
+  return (
+    <Svg height={size} viewBox="0 0 8 8" width={size}>
+      <Path d={tone === 'up' ? 'M0 7h8L4 1z' : 'M0 1h8L4 7z'} fill={SHARE[tone]} />
+    </Svg>
+  )
+}
+
+/** A round 32 dp token logo. `onSettled` fires once it has loaded or failed; with no URL or a failure, a plain disc. */
 export function ShareLogo({ onSettled, uri }: { onSettled: () => void; uri?: string | null }) {
   const [failed, setFailed] = useState(false)
-  if (!uri || failed) {
-    return (
-      <View style={{ backgroundColor: PX.raised, borderColor: PX.edgeLight, borderWidth: 2, height: 20, width: 20 }} />
-    )
-  }
+  const shape = { backgroundColor: SHARE.fill, borderRadius: 16, height: 32, width: 32 }
+  if (!uri || failed) return <View style={shape} />
   return (
     <Image
       accessibilityIgnoresInvertColors
@@ -64,83 +72,101 @@ export function ShareLogo({ onSettled, uri }: { onSettled: () => void; uri?: str
       }}
       onLoad={onSettled}
       source={{ uri }}
-      style={{ height: 20, width: 20 }}
+      style={shape}
     />
   )
 }
 
-/** One token row of a share image: logo, symbol and a chip. 24 dp high. */
-export function ShareTokenRow({ chip, logo, symbol }: { chip?: ReactNode; logo: ReactNode; symbol: string }) {
+/** One token row of a share image: the logo, the symbol, and something at the right (a tier, a change). */
+export function ShareTokenRow({
+  height,
+  logo,
+  right,
+  symbol,
+}: {
+  height: number
+  logo: ReactNode
+  right?: ReactNode
+  symbol: string
+}) {
   return (
-    <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8, height: 24 }}>
+    <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12, height }}>
       {logo}
-      <ShareText numberOfLines={1} style={{ flex: 1 }}>
+      <ShareText numberOfLines={1} style={{ flex: 1, fontSize: 17, lineHeight: 22 }} weight="semibold">
         {symbol}
       </ShareText>
-      {chip}
-    </View>
-  )
-}
-
-/** The one big number of a share image with its label above it. 64 dp high. */
-export function ShareBigNumber({ color = PX.amber, label, value }: { color?: string; label: string; value: string }) {
-  return (
-    <View>
-      <ShareText style={{ lineHeight: 12 }} variant="label">
-        {label}
-      </ShareText>
-      <ShareText
-        adjustsFontSizeToFit
-        numberOfLines={1}
-        style={{ color, fontSize: 52, lineHeight: 52 }}
-        variant="number"
-      >
-        {value}
-      </ShareText>
+      {right}
     </View>
   )
 }
 
 /**
- * The frame of every share image: the night sky with a few pixel stars, an amber pixel border, the Tailseek mark on top
- * and the CoinGecko line at the bottom. A fixed 320×400 box; the children fill the 280×296 between the bars.
+ * The one big number of a share image, 88 dp, under its label. With a `tone` it is green or red behind a triangle,
+ * and the value comes without its sign. A long value shrinks to stay on one line.
  */
-export function ShareFrame({ children }: { children: ReactNode }) {
+export function ShareBigNumber({ label, tone, value }: { label: string; tone?: 'down' | 'up'; value: string }) {
   return (
-    <View
-      style={{
-        backgroundColor: PX.night,
-        backgroundImage: NIGHT_GLOW,
-        borderColor: PX.amber,
-        borderWidth: 4,
-        height: SHARE_H,
-        overflow: 'hidden',
-        padding: 16,
-        width: SHARE_W,
-      }}
-    >
-      {STARS.map(([left, top], i) => (
-        <View
-          key={i}
+    <View style={{ flexShrink: 1 }}>
+      <ShareLabel>{label}</ShareLabel>
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
+        {tone ? <ShareTriangle size={36} tone={tone} /> : null}
+        <ShareText
+          adjustsFontSizeToFit
+          numberOfLines={1}
           style={{
-            backgroundColor: PX.lilacLight,
-            height: 2,
-            left,
-            opacity: i % 2 ? 0.4 : 0.7,
-            position: 'absolute',
-            top,
-            width: 2,
+            color: tone ? SHARE[tone] : SHARE.text,
+            flexShrink: 1,
+            fontSize: 88,
+            letterSpacing: -3.5,
+            lineHeight: 88,
           }}
-        />
-      ))}
-      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8, height: 24 }}>
-        <PixelLogo size={24} />
-        <PixelWordmark scale={2} />
+          weight="bold"
+        >
+          {tone ? value.replace(/^[+-]/, '') : value}
+        </ShareText>
       </View>
-      <View style={{ flex: 1, justifyContent: 'space-between', paddingVertical: 12 }}>{children}</View>
-      <ShareText style={{ color: PX.dim, fontSize: 11, lineHeight: 16 }} variant="small">
-        Data by CoinGecko · tailseek
-      </ShareText>
+    </View>
+  )
+}
+
+/**
+ * The frame of every share image: a flat near-black ground with three faint ice arcs from the top right corner, the
+ * Seek mark and the wordmark on top with what the image is ("My card"), and the tagline and the CoinGecko line at the
+ * bottom. A fixed 432×540 box with 28 dp of padding; the children stack between the two bars.
+ */
+export function ShareFrame({ children, label }: { children: ReactNode; label: string }) {
+  return (
+    <View style={{ backgroundColor: SHARE.bg, height: SHARE_H, overflow: 'hidden', padding: 28, width: SHARE_W }}>
+      <Svg height={SHARE_H} style={{ left: 0, position: 'absolute', top: 0 }} width={SHARE_W}>
+        {[110, 180, 250].map((r) => (
+          <Circle
+            cx={SHARE_W}
+            cy={0}
+            fill="none"
+            key={r}
+            r={r}
+            stroke={SHARE.accent}
+            strokeOpacity={0.14}
+            strokeWidth={1.5}
+          />
+        ))}
+      </Svg>
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8, height: 28 }}>
+        <ShareMark size={28} />
+        <ShareText style={{ flex: 1, fontSize: 24, letterSpacing: -0.96, lineHeight: 28 }} weight="bold">
+          tailseek
+        </ShareText>
+        <ShareText style={{ color: SHARE.text2, fontSize: 14, lineHeight: 20 }} weight="medium">
+          {label}
+        </ShareText>
+      </View>
+      <View style={{ flex: 1 }}>{children}</View>
+      <View style={{ alignItems: 'center', flexDirection: 'row', height: 18, justifyContent: 'space-between' }}>
+        <ShareText style={{ color: SHARE.text2, fontSize: 13, lineHeight: 18 }}>
+          Spot your people at any event.
+        </ShareText>
+        <ShareText style={{ color: SHARE.text3, fontSize: 12, lineHeight: 18 }}>Data by CoinGecko</ShareText>
+      </View>
     </View>
   )
 }

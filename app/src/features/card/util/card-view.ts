@@ -1,5 +1,7 @@
 import type { BadgeId, Card } from '@tailseek/sdk'
 
+import type { TsIconName } from '@/features/ui/ui/ts-icon'
+
 const BADGE_LABELS: Record<BadgeId, string> = {
   'different-dna': 'Different DNA',
   'diamond-hands': 'Diamond hands',
@@ -9,6 +11,22 @@ const BADGE_LABELS: Record<BadgeId, string> = {
   'met-diamond-hand': 'Met a diamond hand',
   'shake-25': '25 handshakes',
   'top-token-trio': 'Top token trio',
+}
+
+const BADGE_ICONS: Record<BadgeId, TsIconName> = {
+  'different-dna': 'star',
+  'diamond-hands': 'diamond',
+  'dip-buyer': 'dip',
+  'first-handshake': 'handshake',
+  'five-hands': 'handshake',
+  'met-diamond-hand': 'diamond',
+  'shake-25': 'handshake',
+  'top-token-trio': 'star',
+}
+
+/** The line icon of a badge. */
+export function badgeIcon(id: BadgeId): TsIconName {
+  return BADGE_ICONS[id]
 }
 
 /** The readable name of a badge. */
