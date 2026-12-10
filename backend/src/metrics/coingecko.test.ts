@@ -343,6 +343,23 @@ test('quotes ask the price call with the 24 h change (100 tokens) and the multi 
   })
 })
 
+test('a 24 h change of 0 or one that is not a number is unknown, not 0.0%', async () => {
+  const { coingecko } = client((url) =>
+    url.pathname.includes('/token_price/')
+      ? {
+          data: {
+            attributes: {
+              token_prices: { a: '1', b: '1', c: '1' },
+              h24_price_change_percentage: { a: '0', b: 'n/a', c: '2.5' },
+            },
+          },
+        }
+      : { data: [] },
+  )
+  const quotes = await coingecko.quotes(['a', 'b', 'c'])
+  expect([...quotes.values()].map((q) => q.change24hPct)).toEqual([null, null, 2.5])
+})
+
 test('a token that CoinGecko does not know gets null fields, and a failed call is an UpstreamError', async () => {
   const known = client((url) =>
     url.pathname.includes('/token_price/') ? { data: { attributes: { token_prices: {} } } } : { data: [] },
