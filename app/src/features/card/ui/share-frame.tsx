@@ -3,6 +3,7 @@ import { Image, Text, type TextProps, View } from 'react-native'
 import Svg, { Circle, Path } from 'react-native-svg'
 
 import { ShareMark } from '@/features/card/ui/share-mark'
+import { CoingeckoLockup } from '@/features/ui/ui/ts-coingecko-attribution'
 
 /** The layout box of a share image, in dp. It is 4:5, so the capture scales to 1080×1350 on any phone. */
 export const SHARE_W = 432
@@ -171,7 +172,10 @@ export function ShareFrame({ children, label }: { children: ReactNode; label: st
         <ShareText style={{ color: SHARE.text2, fontSize: 13, lineHeight: 18 }}>
           Spot your people at any event.
         </ShareText>
-        <ShareText style={{ color: SHARE.text3, fontSize: 12, lineHeight: 18 }}>Data by CoinGecko</ShareText>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+          <ShareText style={{ color: SHARE.text3, fontSize: 12, lineHeight: 18 }}>Data by</ShareText>
+          <CoingeckoLockup height={14} onDark />
+        </View>
       </View>
     </View>
   )
