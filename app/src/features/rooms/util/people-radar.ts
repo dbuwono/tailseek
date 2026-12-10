@@ -10,6 +10,8 @@ export const RADAR_BEST_MAX = 5
 export const RADAR_FACES_MAX = 12
 /** The dots of the outer ring. */
 export const RADAR_DOTS_MAX = 24
+/** Up to this many people with nothing in common, the outer ring shows them as small faces, not dots: a small room is people, not a crowd. */
+export const RADAR_ROOM_FACES_MAX = 10
 
 export type RadarPerson = {
   address: string
@@ -30,11 +32,11 @@ export function radarRing(p: RadarPerson): RadarRing {
  * Who the radar draws, however full the room is: up to 5 faces on the best ring, faces on the some ring up to 12 in
  * all, up to 24 dots, and `more` for everyone left over. The strongest go first: a wave, then the most tokens in
  * common, then the hash of the address, so the pick never depends on the order people arrive in. Best matches past the
- * 5 keep a face on the some ring.
+ * 5 keep a face on the some ring. A small room's outer ring is faces (`room`) instead of dots.
  */
 export function radarPick<T extends RadarPerson>(
   people: readonly T[],
-): { best: T[]; dots: T[]; more: number; some: T[] } {
+): { best: T[]; dots: T[]; more: number; room: T[]; some: T[] } {
   const ranked = people
     .map((person) => ({ hash: tsHash(person.address), person }))
     .sort(
@@ -48,8 +50,10 @@ export function radarPick<T extends RadarPerson>(
   const best = ranked.filter((p) => radarRing(p) === 'best').slice(0, RADAR_BEST_MAX)
   const rest = ranked.filter((p) => !best.includes(p))
   const faces = rest.filter((p) => radarRing(p) !== 'room').slice(0, RADAR_FACES_MAX - best.length)
-  const dots = rest.filter((p) => !faces.includes(p)).slice(0, RADAR_DOTS_MAX)
-  return { best, dots, more: people.length - best.length - faces.length - dots.length, some: faces }
+  const outer = rest.filter((p) => !faces.includes(p))
+  const room = outer.length <= RADAR_ROOM_FACES_MAX ? outer : []
+  const dots = room.length > 0 ? [] : outer.slice(0, RADAR_DOTS_MAX)
+  return { best, dots, more: people.length - best.length - faces.length - room.length - dots.length, room, some: faces }
 }
 
 /** Where an address sits on its ring, in radians: a hash, so it is always the same and says nothing about where they stand. */

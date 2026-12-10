@@ -43,6 +43,7 @@ import { TsScreen } from '@/features/ui/ui/ts-screen'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TsToast } from '@/features/ui/ui/ts-toast'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
+import { withoutDemoPrefix } from '@/features/ui/util/poster-look'
 
 const TABS = [
   { label: 'People', value: 'people' },
@@ -217,6 +218,8 @@ export function RoomFeature() {
     }).then((ok) => ok && leave.mutate())
   const { aggregates, members } = state
   const open = state.status === 'open'
+  // The room carries no demo flag: a seeded room is known by its "DEMO ·" prefix, shown as a line instead.
+  const title = withoutDemoPrefix(room.name)
   return (
     <TsScreen>
       <TsHeader
@@ -236,11 +239,11 @@ export function RoomFeature() {
       <RoomIdentity
         description={room.description}
         lines={[
-          `${open ? 'Live · ' : ''}${aggregates.memberCount} here · ${formatClosesIn(room.closesAt)}`,
+          `${title !== room.name ? 'Demo · ' : ''}${open ? 'Live · ' : ''}${aggregates.memberCount} here · ${formatClosesIn(room.closesAt)}`,
           storyLine(aggregates),
         ]}
         live={open}
-        name={room.name}
+        name={title}
         roomId={room.id}
       />
       {members.length > 0 ? (

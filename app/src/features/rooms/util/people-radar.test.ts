@@ -24,7 +24,7 @@ test('a wave or 3 tokens in common is a best match, 1 or 2 is some, none is the 
 
 test('a small room shows everyone and no +N', () => {
   const people = [person('a', 4), person('b', 1), person('c'), person('d', 0, true)]
-  const { best, dots, more, some } = radarPick(people)
+  const { best, dots, more, room, some } = radarPick(people)
   assert.deepEqual(
     best.map((p) => p.address),
     ['d', 'a'],
@@ -34,15 +34,21 @@ test('a small room shows everyone and no +N', () => {
     ['b'],
   )
   assert.deepEqual(
-    dots.map((p) => p.address),
+    room.map((p) => p.address),
     ['c'],
   )
+  assert.equal(dots.length, 0)
   assert.equal(more, 0)
 })
 
-test('nobody in common still fills the outer ring', () => {
-  const { best, dots, more, some } = radarPick(crowd(10))
-  assert.deepEqual([best.length, some.length, dots.length, more], [0, 0, 10, 0])
+test('a small room with nobody in common shows faces on the outer ring', () => {
+  const { best, dots, more, room, some } = radarPick(crowd(10))
+  assert.deepEqual([best.length, some.length, room.length, dots.length, more], [0, 0, 10, 0, 0])
+})
+
+test('past 10 people with nothing in common, the outer ring turns to dots', () => {
+  const { dots, more, room } = radarPick(crowd(11))
+  assert.deepEqual([room.length, dots.length, more], [0, 11, 0])
 })
 
 test('a crowd is capped at 12 faces and 24 dots, the rest is the +N', () => {

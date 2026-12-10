@@ -11,6 +11,7 @@ import { TsSheet } from '@/features/ui/ui/ts-sheet'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { tapLight, tapSelection, tapSuccess } from '@/features/ui/util/haptics'
 import { TS } from '@/features/ui/util/ts-colors'
+import { roomTitle } from '@/features/ui/util/poster-look'
 
 /** About how tall the sheet is above the tab bar; the map centres the room in the space above it. */
 export const PRESET_SHEET_HEIGHT = 430
@@ -96,7 +97,7 @@ export function PresetSheet({ onBusy, onClose, onJoined, room }: Props) {
   const picked = CHOICES.find((c) => c.preset === preset) ?? CHOICES[0]
 
   return (
-    <TsSheet closeDisabled={busy} onClose={onClose} subtitle={room.name} title="Join as…">
+    <TsSheet closeDisabled={busy} onClose={onClose} subtitle={roomTitle(room)} title="Join as…">
       <View accessibilityRole="radiogroup" style={{ gap: 8 }}>
         {CHOICES.map((c) => (
           <Option

@@ -53,6 +53,11 @@ export function withoutDemoPrefix(roomName: string): string {
   return roomName.replace(/^\s*demo\s*·\s*/i, '')
 }
 
+/** The name to show for a room: a demo room loses the seed's "DEMO ·" prefix, since a DEMO tag or line says it. */
+export function roomTitle(room: { demo?: boolean; name: string }): string {
+  return room.demo ? withoutDemoPrefix(room.name) : room.name
+}
+
 /**
  * The short name on a poster, one word a line: the part before a colon or dash, at most three words. A leading
  * "DEMO ·" is left off: the DEMO tag next to the poster says it.
