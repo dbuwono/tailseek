@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { indexPill, movementLabel, movementSpoken, shareBarWidth, totalsLine, weekChip } from './irl-index.ts'
+import { indexPill, movementLabel, movementSpoken, totalsLine, weekChip } from './irl-index.ts'
 
 test('the movement label is the places moved, NEW, or a dash', () => {
   assert.equal(movementLabel({ delta: 3, movement: 'up' }), '3')
@@ -18,22 +18,13 @@ test('the spoken movement names the direction', () => {
 })
 
 test('the week chip names the week and the reset day', () => {
-  assert.equal(weekChip(50), 'Week 50 · resets Monday')
+  assert.equal(weekChip(50), 'Week 50')
 })
 
 test('the totals leave out the people of a small week', () => {
   assert.equal(totalsLine({ events: 9, people: 214 }), '214 people · 9 events')
   assert.equal(totalsLine({ events: 1, people: 1 }), '1 person · 1 event')
   assert.equal(totalsLine({ events: 2, people: null }), '2 events')
-})
-
-test('the share bar stays inside its track, and is missing with no share', () => {
-  assert.equal(shareBarWidth(61.2), 61.2)
-  assert.equal(shareBarWidth(0), 0)
-  assert.equal(shareBarWidth(140), 100)
-  assert.equal(shareBarWidth(-3), 0)
-  assert.equal(shareBarWidth(null), null)
-  assert.equal(shareBarWidth(Number.NaN), null)
 })
 
 test('the map pill names the first token', () => {

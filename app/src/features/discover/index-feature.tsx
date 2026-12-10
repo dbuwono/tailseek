@@ -5,7 +5,7 @@ import { RefreshControl, ScrollView, View } from 'react-native'
 
 import { useIrlIndex } from '@/features/discover/data-access/use-irl-index'
 import { MovementBadge } from '@/features/discover/ui/movement-badge'
-import { movementSpoken, shareBarWidth, totalsLine, weekChip } from '@/features/discover/util/irl-index'
+import { movementSpoken, totalsLine, weekChip } from '@/features/discover/util/irl-index'
 import { heldLine, holdersLabel, topCardLabel } from '@/features/discover/util/top-token-label'
 import { useOpenEventRoom } from '@/features/token/data-access/use-open-event-room'
 import { useOpenToken } from '@/features/token/data-access/use-open-token'
@@ -19,7 +19,6 @@ import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsPrice } from '@/features/ui/ui/ts-price'
 import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
 import { TsScreen } from '@/features/ui/ui/ts-screen'
-import { TsSeal } from '@/features/ui/ui/ts-seal'
 import { TsBone, TsSkeleton } from '@/features/ui/ui/ts-skeleton'
 import { TsState } from '@/features/ui/ui/ts-state'
 import { TsTag } from '@/features/ui/ui/ts-tag'
@@ -68,7 +67,7 @@ function Section({ note, title }: { note?: string; title: string }) {
   )
 }
 
-/** What never changes: the big title, the line under it and the trust line. It shows while the index loads too. */
+/** What never changes: the big title and the line under it. It shows while the index loads too. */
 function Intro() {
   return (
     <View style={{ paddingHorizontal: TS_GUTTER, paddingTop: 16 }}>
@@ -80,19 +79,13 @@ function Intro() {
         IRL Index
       </TsText>
       <TsText className="text-ts-text-2" style={{ marginTop: 6 }}>
-        What people at Solana events actually hold.
+        What Solana events hold this week.
       </TsText>
-      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6, marginTop: 10 }}>
-        <TsSeal />
-        <TsText className="font-inter-medium" style={[SMALL, { color: TS.accentInk, flexShrink: 1 }]}>
-          Verified Seeker wallets · real rooms · this week
-        </TsText>
-      </View>
     </View>
   )
 }
 
-/** The jade chip in the bar: "Week 50 · resets Monday". */
+/** The jade chip in the bar: "Week 50". */
 function WeekChip({ week }: { week: number }) {
   return (
     <View
@@ -146,14 +139,12 @@ function Totals({ totals }: { totals: IndexResponse['totals'] }) {
 }
 
 /**
- * One token of the ranking: its rank over how it moved, the logo, the symbol over its holders and events with a thin
- * bar for its share of the week's people (no bar in a small week), and the price over its 24 h change. The whole row is
- * one button that opens the token.
+ * One token of the ranking: its rank over how it moved, the logo, the symbol over its holders and events, and the
+ * price over its 24 h change. The whole row is one button that opens the token.
  */
 function TokenRow({ index, token }: { index: number; token: IndexToken }) {
   const openToken = useOpenToken()
   const { change24hPct = null, imageUrl, priceUsd = null } = token.quote ?? {}
-  const share = shareBarWidth(token.sharePct)
   return (
     <TsPressScale
       accessibilityLabel={`${topCardLabel(token.rank, token)}, ${movementSpoken(token)}`}
@@ -179,20 +170,6 @@ function TokenRow({ index, token }: { index: number; token: IndexToken }) {
         <TsText numberOfLines={1} style={SMALL} variant="meta">
           {heldLine(token)}
         </TsText>
-        {share == null ? null : (
-          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6, marginTop: 2 }}>
-            <View style={{ backgroundColor: TS.fill, borderRadius: 2, flex: 1, height: 4, overflow: 'hidden' }}>
-              <View style={{ backgroundColor: TS.accent, borderRadius: 2, height: 4, width: `${share}%` }} />
-            </View>
-            <TsText
-              className="font-inter-semibold"
-              style={{ fontSize: 10, lineHeight: 12, textAlign: 'right', width: 28 }}
-              variant="meta"
-            >
-              {`${Math.round(share)}%`}
-            </TsText>
-          </View>
-        )}
       </View>
       <View style={{ alignItems: 'flex-end', maxWidth: 104 }}>
         {priceUsd != null ? <TsPrice style={{ fontSize: 14 }} usd={priceUsd} /> : null}
@@ -318,7 +295,7 @@ function Ranking({ data }: { data: IndexResponse }) {
           Includes demo data
         </TsText>
       ) : null}
-      <Section note={data.totals.people == null ? undefined : 'bar = share of people'} title="Top 25" />
+      <Section title="Top 25" />
       <TsCard style={GROUP}>
         {data.tokens.map((token, i) => (
           <TokenRow index={i} key={token.token} token={token} />
@@ -331,7 +308,7 @@ function Ranking({ data }: { data: IndexResponse }) {
       ) : null}
       {fresh.length > 0 ? (
         <>
-          <Section note={`${fresh.length} entered the top 25`} title="New this week" />
+          <Section title="New this week" />
           <ScrollView
             contentContainerStyle={{ gap: 10, paddingBottom: 8, paddingHorizontal: TS_GUTTER, paddingTop: 2 }}
             horizontal
@@ -345,7 +322,7 @@ function Ranking({ data }: { data: IndexResponse }) {
       ) : null}
       {heldAt.length > 0 ? (
         <>
-          <Section note={`${symbol} · #1`} title="Most held at" />
+          <Section title={`Where ${symbol} is held`} />
           <TsCard style={GROUP}>
             {heldAt.map((room, i) => (
               <HeldAtRow first={i === 0} key={room.id} room={room} symbol={symbol} />
@@ -357,7 +334,7 @@ function Ranking({ data }: { data: IndexResponse }) {
                 onPress={() => openToken(first.token)}
               >
                 <TsText className="font-inter-medium" style={{ flex: 1 }}>
-                  {`+ ${moreEvents} more ${moreEvents === 1 ? 'event' : 'events'}`}
+                  {`${moreEvents} more ${moreEvents === 1 ? 'event' : 'events'}`}
                 </TsText>
               </OpenRow>
             ) : null}

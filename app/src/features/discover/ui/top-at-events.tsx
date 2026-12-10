@@ -143,7 +143,7 @@ export function TopAtEvents() {
           ) : null}
         </View>
         <TsText variant="meta">
-          {`Held by people at events this week${data?.demo && tokens.length > 0 ? ' · Includes demo data' : ''}`}
+          {`This week at Solana events${data?.demo && tokens.length > 0 ? ' · Includes demo data' : ''}`}
         </TsText>
       </View>
       {isPending ? (
