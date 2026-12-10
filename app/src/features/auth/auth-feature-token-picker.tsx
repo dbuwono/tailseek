@@ -1,10 +1,11 @@
-import { type HoldingsResponse, type MeResponse, PRESET_TOGGLES, type PrivacyUpdate, type Profile } from '@tailseek/sdk'
+import { type MeResponse, PRESET_TOGGLES, type PrivacyUpdate, type Profile } from '@tailseek/sdk'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { rememberPicked, useSession } from '@/features/auth/data-access/session-provider'
+import { useMyHoldings } from '@/features/auth/data-access/use-my-holdings'
 import { errorLine } from '@/features/auth/util/sign-in-error'
 import { ownToggles } from '@/features/auth/util/own-toggles'
 import { pickerHiddenTokens } from '@/features/auth/util/picker-hidden-tokens'
@@ -42,12 +43,7 @@ export function AuthFeatureTokenPicker() {
     retry: false,
   })
   const pending = me.data?.metricsStatus === 'pending'
-  const holdings = useQuery({
-    queryFn: () => authFetch<HoldingsResponse>('/me/holdings'),
-    queryKey: ['holdings', address],
-    refetchInterval: pending ? POLL_MS : false,
-    retry: false,
-  })
+  const holdings = useMyHoldings({ refetchInterval: pending ? POLL_MS : false })
   const save = useMutation({
     mutationFn: (update: PrivacyUpdate) =>
       authFetch<{ profile: Profile }>('/me/privacy', { body: update, method: 'PUT' }),

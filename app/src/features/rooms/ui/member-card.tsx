@@ -5,6 +5,7 @@ import { View } from 'react-native'
 
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { ApiError } from '@/features/auth/data-access/api-fetch'
+import { useMyHoldings } from '@/features/auth/data-access/use-my-holdings'
 import { PixelAvatar } from '@/features/pixel/ui/pixel-avatar'
 import { CoingeckoAttribution } from '@/features/pixel/ui/coingecko-attribution'
 import { VerifiedSeal } from '@/features/pixel/ui/pixel-art'
@@ -17,6 +18,7 @@ import { MeetingDetails } from '@/features/rooms/ui/meeting-details'
 import { waveErrorMessage } from '@/features/rooms/util/waves'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { memberName } from '@/features/rooms/util/member-name'
+import { sharedTokenChips, sharedTokens, sharedTokensLabel } from '@/features/rooms/util/shared-tokens'
 import { SafetyActions } from '@/features/safety/ui/safety-actions'
 import { Holding } from '@/features/holdings/ui/holding'
 
@@ -58,6 +60,25 @@ function WaveSection({ address, waves }: { address: string; waves: RoomWaves }) 
   )
 }
 
+/** The icebreaker row: the tokens of this card that you hold too. Nothing shows while your tokens load, or with no match. */
+function SharedTokens({ holdings }: { holdings: VisibleMember['holdings'] }) {
+  const mine = useMyHoldings({ staleTime: 60_000 }).data?.holdings
+  const symbols = mine ? sharedTokens(mine, holdings) : []
+  if (symbols.length === 0) return null
+  const { more, shown } = sharedTokenChips(symbols)
+  return (
+    <View accessibilityLabel={sharedTokensLabel(symbols)} accessible className="gap-2">
+      <PixelText variant="label">YOU BOTH HOLD</PixelText>
+      <View className="flex-row flex-wrap gap-2">
+        {shown.map((symbol, i) => (
+          <PixelChip key={i} label={symbol} tone="green" />
+        ))}
+        {more > 0 ? <PixelChip label={`+${more}`} /> : null}
+      </View>
+    </View>
+  )
+}
+
 /** The card of one member: the cached card first, then what the server answers. WAVE comes below the holdings. */
 export function MemberCard({ address, cached, onClose, roomId, waves }: Props) {
   const { authFetch } = useSession()
@@ -87,6 +108,7 @@ export function MemberCard({ address, cached, onClose, roomId, waves }: Props) {
           <View className="flex-row gap-2">
             <PixelChip label={m.preset.toUpperCase()} tone="violet" />
           </View>
+          <SharedTokens holdings={m.holdings} />
           {m.meetPoint ? <PixelText variant="small">{`Meet point: ${m.meetPoint}`}</PixelText> : null}
           {m.holdings.map((h, i) => (
             <Holding h={h} key={h.token ?? i} />
