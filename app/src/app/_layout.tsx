@@ -13,6 +13,7 @@ import { ConnectFeature } from '@/features/connect/connect-feature'
 import { AppProviders } from '@/features/core/data-access/app-providers'
 import { useWallet } from '@/features/core/data-access/use-wallet'
 import { clearFix } from '@/features/discover/data-access/use-public-rooms'
+import { usePushTap, usePushToken } from '@/features/push/data-access/use-push'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { tabBarSpace, TabBarSpaceProvider } from '@/features/ui/data-access/use-tab-bar-space'
@@ -60,6 +61,8 @@ function AppTabs() {
   const client = useQueryClient()
   const signedIn = !!session
   const insets = useSafeAreaInsets()
+  usePushToken()
+  usePushTap(signedIn && !!session.pickerDone)
   useEffect(() => {
     if (signedIn) return
     client.removeQueries({ predicate: (q) => ROOM_KEYS.has(String(q.queryKey[0])) })

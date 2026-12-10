@@ -5,6 +5,7 @@ import { ApiError, apiFetch } from '@/features/auth/data-access/api-fetch'
 import { createSession, hasPickedIn, parsePicked, restoreSession, type Session } from '@/features/auth/util/session'
 import { createJsonCache } from '@/features/core/data-access/storage'
 import { useWallet } from '@/features/core/data-access/use-wallet'
+import { forgetPushToken } from '@/features/push/data-access/push-token'
 import { clearHandshakes } from '@/features/rooms/data-access/handshake-store'
 import { clearJoined } from '@/features/rooms/data-access/joined-store'
 
@@ -100,6 +101,7 @@ export function useSession() {
     setDeleting,
     setSession,
     signOut: async () => {
+      await forgetPushToken()
       setSession(null)
       await disconnect()
     },
