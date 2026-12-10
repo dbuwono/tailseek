@@ -149,14 +149,14 @@ function TokenRow({ last, token }: { last: boolean; token: RecapResponse['topTok
   )
 }
 
-/** Room vs market as one big number: a triangle and the percent in green or red; plain when flat. */
+/** Room PnL as one big number: a triangle and the percent in green or red; plain when flat. */
 function RoomVsMarket({ pct }: { pct: number }) {
   const text = formatSignedPct(pct, 1)
   const up = text.startsWith('+')
   const flat = !up && !text.startsWith('-')
   const color = flat ? TS.text : up ? TS.up : TS.down
   return (
-    <View accessibilityLabel={`Room vs market: ${text}`} accessible style={{ paddingHorizontal: TS_GUTTER }}>
+    <View accessibilityLabel={`Room PnL: ${text}`} accessible style={{ paddingHorizontal: TS_GUTTER }}>
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
         {flat ? null : (
           <Svg height={20} viewBox="0 0 8 8" width={20}>
@@ -263,7 +263,7 @@ function Recap({ onBack, recap }: { onBack: () => void; recap: RecapResponse }) 
           </View>
           {roomPnlPct !== null ? (
             <>
-              <TsSectionHeader title="Room vs market" />
+              <TsSectionHeader title="Room PnL" />
               <RoomVsMarket pct={roomPnlPct} />
             </>
           ) : null}

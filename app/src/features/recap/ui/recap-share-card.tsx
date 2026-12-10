@@ -22,12 +22,12 @@ const top3 = (recap: RecapResponse) => recap.topTokens.slice(0, 3)
 /** How many remote logos the card loads; the share waits for that many. */
 export const recapLogoCount = (recap: RecapResponse) => top3(recap).filter((t) => t.quote?.imageUrl).length
 
-/** The one big number: room vs market, or the handshakes when the room has no such number. */
+/** The one big number: room PnL, or the handshakes when the room has no such number. */
 function bigNumber(recap: RecapResponse): { label: string; tone?: 'down' | 'up'; value: string } {
   if (recap.roomPnlPct === null) return { label: 'HANDSHAKES', value: String(recap.handshakes) }
   const value = formatSignedPct(recap.roomPnlPct, 1)
   return {
-    label: 'ROOM VS MARKET',
+    label: 'ROOM PNL',
     tone: value.startsWith('+') ? 'up' : value.startsWith('-') ? 'down' : undefined,
     value,
   }

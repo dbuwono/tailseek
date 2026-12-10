@@ -22,7 +22,7 @@ function formatHold(value: number): string {
 }
 
 /**
- * The line under the room name ("Avg hold 4 mo · room +12% vs market"), from the room numbers alone. A part without
+ * The line under the room name ("Avg hold 4 mo · room PnL +12%"), from the room numbers alone. A part without
  * a value is left out. Null below 3 members or when no part has a value.
  */
 export function storyLine(aggregates: Pick<Aggregates, 'memberCount' | 'roomPnlPct' | 'sharedBag'>): string | null {
@@ -31,7 +31,7 @@ export function storyLine(aggregates: Pick<Aggregates, 'memberCount' | 'roomPnlP
   const hold = avgHoldDays(aggregates.sharedBag)
   if (hold !== null) parts.push(`Avg hold ${formatHold(hold)}`)
   if (aggregates.roomPnlPct !== null) {
-    parts.push(`room ${formatSignedPct(aggregates.roomPnlPct, 0).replace('-', '−')} vs market`)
+    parts.push(`room PnL ${formatSignedPct(aggregates.roomPnlPct, 0).replace('-', '−')}`)
   }
   if (parts.length === 0) return null
   const line = parts.join(' · ')

@@ -19,7 +19,7 @@ import { TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 const POLL_MS = 15_000
 
-/** The page while the room loads: its poster and lines, Room vs market, the pulse and the first of the Shared Bag. */
+/** The page while the room loads: its poster and lines, Room PnL, the pulse and the first of the Shared Bag. */
 function SpectateSkeleton() {
   return (
     <TsSkeleton label="Loading room" style={{ flex: 1, overflow: 'hidden' }}>
