@@ -24,8 +24,8 @@ import { GUTTER } from '@/features/pixel/util/pixel-layout'
 const EDGE = GUTTER
 const TOP_BAR = 44
 const STATE_GAP = EDGE + TOP_BAR + 8
-/** The bottom stack (recenter, inside chip, explore button) is about 130 dp; the map fit keeps clear of it. */
-const BOTTOM_STACK = 130
+/** The bottom stack (recenter, inside chip) is about 90 dp; the map fit keeps clear of it. */
+const BOTTOM_STACK = 90
 
 const showCredits = () =>
   Alert.alert('Map credits', '© OpenStreetMap contributors · © OpenMapTiles · OpenFreeMap · MapLibre', [
@@ -37,7 +37,7 @@ function Glass({ children }: { children: ReactNode }) {
   return <PixelPanel fill={`${PX.panel}E6`}>{children}</PixelPanel>
 }
 
-/** The Discover tab: the map is the screen. Overlays carry the live count, the selected room and the way to Explore. */
+/** The Discover tab: the map is the screen. Overlays carry the live count and the selected room. */
 export function DiscoverFeature() {
   const insets = useSafeAreaInsets()
   const router = useRouter()
@@ -266,7 +266,6 @@ export function DiscoverFeature() {
               </Glass>
             </Pressable>
           ) : null}
-          <PixelButton label="EXPLORE ALL ROOMS →" onPress={() => router.push('/explore')} variant="secondary" />
         </View>
       )}
     </NightSky>

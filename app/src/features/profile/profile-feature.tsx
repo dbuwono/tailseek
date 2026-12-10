@@ -1,20 +1,18 @@
-import { avatarSvg, LEGAL_PATHS, type Profile } from '@tailseek/sdk'
-import { useState } from 'react'
-import { Linking, ScrollView, View } from 'react-native'
+import { avatarSvg, type Profile } from '@tailseek/sdk'
+import { useRouter } from 'expo-router'
+import { Pressable, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SvgXml } from 'react-native-svg'
 
-import { API_URL } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { MyCard } from '@/features/card/ui/my-card'
 import { NightSky } from '@/features/pixel/ui/night-sky'
+import { PixelIcon } from '@/features/pixel/ui/pixel-art'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
 import { PixelChip } from '@/features/pixel/ui/pixel-chip'
-import { PixelLink } from '@/features/pixel/ui/pixel-link'
 import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
 import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
-import { DeleteAccount } from '@/features/safety/ui/delete-account'
 import { ellipsify } from '@/features/core/util/ellipsify'
 
 const PRESET_LINES: Record<Profile['preset'], string> = {
@@ -23,11 +21,11 @@ const PRESET_LINES: Record<Profile['preset'], string> = {
   social: 'Tokens and tiers.',
 }
 
-/** The Me tab: who you are, what you share, a slot for My card, and the way out. */
+/** The Me tab: who you are, what you share and My card. Sign out and delete live in Settings, behind the gear. */
 export function ProfileFeature() {
-  const { session, setSession, signOut } = useSession()
+  const { session, setSession } = useSession()
   const insets = useSafeAreaInsets()
-  const [signingOut, setSigningOut] = useState(false)
+  const router = useRouter()
   if (!session) return null
   const { profile } = session
   const hidden = profile.hiddenTokens.length
@@ -36,10 +34,19 @@ export function ProfileFeature() {
     <NightSky>
       <ScrollView
         contentContainerClassName="gap-5 px-4"
-        contentContainerStyle={{ paddingBottom: 16, paddingTop: 32 }}
+        contentContainerStyle={{ paddingBottom: 24, paddingTop: 32 }}
         style={{ marginTop: insets.top }}
       >
         <View className="items-center gap-3">
+          <Pressable
+            accessibilityLabel="Settings"
+            accessibilityRole="button"
+            hitSlop={12}
+            onPress={() => router.push('/me/settings')}
+            style={{ position: 'absolute', right: 0, top: -16 }}
+          >
+            <PixelIcon color={PX.dim} name="gear" />
+          </Pressable>
           <View
             accessibilityLabel="Your avatar"
             accessibilityRole="image"
@@ -78,31 +85,6 @@ export function ProfileFeature() {
         </PixelPanel>
 
         <MyCard />
-
-        <View className="gap-2">
-          <PixelButton
-            disabled={signingOut}
-            label="SIGN OUT"
-            onPress={() => {
-              setSigningOut(true)
-              void signOut()
-                .catch(() => undefined)
-                .finally(() => setSigningOut(false))
-            }}
-            variant="secondary"
-          />
-          <View className="flex-row justify-center gap-6">
-            <PixelLink
-              label="Privacy policy"
-              onPress={() => void Linking.openURL(`${API_URL}${LEGAL_PATHS.privacy}`).catch(() => undefined)}
-            />
-            <PixelLink
-              label="Terms"
-              onPress={() => void Linking.openURL(`${API_URL}${LEGAL_PATHS.terms}`).catch(() => undefined)}
-            />
-          </View>
-          <DeleteAccount />
-        </View>
       </ScrollView>
     </NightSky>
   )

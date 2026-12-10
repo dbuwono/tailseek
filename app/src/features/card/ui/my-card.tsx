@@ -45,7 +45,11 @@ export function MyCard() {
         {empty ? (
           <>
             <PixelText>Nothing to show yet.</PixelText>
-            <PixelButton label="SEE PUBLIC ROOMS" onPress={() => router.push('/explore')} variant="secondary" />
+            <PixelButton
+              label="SEE PUBLIC ROOMS"
+              onPress={() => router.navigate('/(explore)/explore')}
+              variant="secondary"
+            />
           </>
         ) : null}
         {shown ? (
