@@ -1,4 +1,4 @@
-import type { Badge, MetricsStatus, ProfileCard } from '@tailseek/sdk'
+import type { Badge, BadgeId, MetricsStatus, ProfileCard } from '@tailseek/sdk'
 
 import { toProfile, type ProfileRow } from '../auth/profiles'
 import type { WalletMetrics } from '../metrics/engine'
@@ -33,4 +33,15 @@ export function cardOf(
     badges: badges.filter(earnedNow),
     metricsStatus: status,
   }
+}
+
+/** The badges that holdings earn: card data, so only the card rule shows them. The others (handshakes, quests) are not. */
+const WALLET_BADGES: ReadonlySet<BadgeId> = new Set(['diamond-hands', 'dip-buyer'])
+
+/**
+ * The badges of a person that show outside a room: the wallet badges as the card shows them (none for a Ghost, whose
+ * card is null), and every handshake or quest badge, a Ghost included.
+ */
+export function shownBadges(card: ProfileCard | null, badges: Badge[]): Badge[] {
+  return badges.filter((badge) => !WALLET_BADGES.has(badge.id) || card?.badges.some(({ id }) => id === badge.id))
 }
