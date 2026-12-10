@@ -14,6 +14,7 @@ import { UNKNOWN_ACCURACY_M } from '@/features/discover/util/fix-accuracy'
 import type { Bbox } from '@/features/discover/util/map-bbox'
 import { pickRoom } from '@/features/discover/util/pick-room'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
+import { TsBlip } from '@/features/ui/ui/ts-blip'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsLineIcon } from '@/features/ui/ui/ts-line-icon'
 import { TsRoundButton } from '@/features/ui/ui/ts-round-button'
@@ -51,7 +52,7 @@ function Pill({ children, dot }: { children: ReactNode; dot?: boolean }) {
         paddingHorizontal: 14,
       }}
     >
-      {dot ? <View style={{ backgroundColor: TS.up, borderRadius: 4, height: 8, width: 8 }} /> : null}
+      {dot ? <TsBlip /> : null}
       {children}
     </View>
   )
@@ -265,7 +266,7 @@ export function DiscoverFeature() {
                 borderTopRightRadius: 24,
                 borderTopWidth: 1,
                 boxShadow: '0 -4px 20px rgba(10,11,13,0.06)',
-                paddingBottom: tabBarSpace + 8,
+                paddingBottom: tabBarSpace,
               }}
             >
               <View style={{ alignItems: 'center', height: 25, justifyContent: 'center' }}>

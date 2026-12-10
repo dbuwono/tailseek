@@ -15,7 +15,7 @@ type TsSwitchProps = {
 }
 
 /**
- * An on/off row: the label, an optional grey line, and a 50 × 30 dp switch at the right that is ice when on. The whole
+ * An on/off row: the label, an optional grey line, and a 50 × 30 dp switch at the right that is jade when on. The whole
  * row is the touch target. Same props as PixelToggle, plus the subtitle and the boxed look.
  */
 export function TsSwitch({ boxed, disabled, label, onChange, subtitle, value }: TsSwitchProps) {

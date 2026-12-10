@@ -40,7 +40,7 @@ function QuestRow({ quest }: { quest: Quest }) {
       <View
         style={{
           alignItems: 'center',
-          backgroundColor: done ? TS.upSoft : TS.iceSoft,
+          backgroundColor: done ? TS.upSoft : TS.accentSoft,
           borderRadius: 22,
           height: 44,
           justifyContent: 'center',
@@ -63,7 +63,10 @@ function QuestRow({ quest }: { quest: Quest }) {
           <TsText className="font-inter-medium" style={{ color: done ? TS.up : TS.text }} variant="meta">
             {done ? 'Done' : `${quest.progress} of ${quest.target}`}
           </TsText>
-          <TsTag label={`${done ? 'Earned' : 'Badge'} · ${badgeLabel(quest.badge)}`} tone={done ? 'ice' : 'neutral'} />
+          <TsTag
+            label={`${done ? 'Earned' : 'Badge'} · ${badgeLabel(quest.badge)}`}
+            tone={done ? 'accent' : 'neutral'}
+          />
         </View>
       </View>
     </View>
@@ -105,7 +108,7 @@ export function RoomQuests({
                 key={l.address}
                 style={{
                   alignItems: 'center',
-                  backgroundColor: l.address === me ? TS.iceSoft : undefined,
+                  backgroundColor: l.address === me ? TS.accentSoft : undefined,
                   borderBottomColor: TS.line,
                   borderBottomWidth: i === leaders.length - 1 ? 0 : 1,
                   flexDirection: 'row',

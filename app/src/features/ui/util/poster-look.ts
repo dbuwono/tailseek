@@ -10,22 +10,22 @@ export type PosterLook = { bg: string; ink: string; mark: string; motif: PosterM
 export const POSTER_CAST: readonly (PosterLook & { name: string })[] = [
   { bg: '#2B1463', ink: '#FFFFFF', mark: '#19D3A2', motif: 'circle', name: 'solana jakarta' },
   { bg: '#FFD60A', ink: '#0A0B0D', mark: '#0A0B0D', motif: 'stripes', name: 'superteam id demo day' },
-  { bg: '#0A0B0D', ink: '#FFFFFF', mark: '#8FD8FF', motif: 'arcs', name: 'seeker night senopati' },
+  { bg: '#0A0B0D', ink: '#FFFFFF', mark: '#5FE0C2', motif: 'arcs', name: 'seeker night senopati' },
 ]
 
 /**
- * Colourways for every other room: eight saturated grounds that stay strong at 56 dp and stand clearly apart (deep
- * green, magenta, cobalt, orange, forest, plum red, teal, ink navy). None repeats a cast poster, and no two
- * neighbours in the list are close in hue.
+ * Colourways for every other room: eight saturated grounds that stay strong at 56 dp and stand clearly apart (grass
+ * green, magenta, cobalt, orange, moss, plum red, cyan, ink navy). None repeats a cast poster, none is near the jade
+ * accent, and no two neighbours in the list are close in hue.
  */
 export const POSTER_WAYS = [
-  { bg: '#0B7A3D', ink: '#FFFFFF', mark: '#B8F5C9' },
+  { bg: '#27801B', ink: '#FFFFFF', mark: '#C9F5B8' },
   { bg: '#D6246E', ink: '#FFFFFF', mark: '#FFD6E5' },
   { bg: '#2F6FE0', ink: '#FFFFFF', mark: '#FFD60A' },
   { bg: '#F76707', ink: '#FFFFFF', mark: '#0A0B0D' },
-  { bg: '#1B4332', ink: '#FFFFFF', mark: '#95D5B2' },
+  { bg: '#2D4A1E', ink: '#FFFFFF', mark: '#B7DB95' },
   { bg: '#9B1B4B', ink: '#FFFFFF', mark: '#FFB3C7' },
-  { bg: '#0E9C8F', ink: '#FFFFFF', mark: '#0A0B0D' },
+  { bg: '#0B7FA6', ink: '#FFFFFF', mark: '#0A0B0D' },
   { bg: '#14213D', ink: '#FFFFFF', mark: '#FCA311' },
 ] as const
 
@@ -61,7 +61,7 @@ export function posterLines(roomName: string): string[] {
 /** The poster's inner margin, as a part of its side. */
 export const POSTER_PAD = 0.11
 
-/** About how wide a word sets in Inter Bold with the poster's tight tracking, in em: m and w are wide, i and l narrow. */
+/** About how wide a word sets in the display face with the poster's tight tracking, in em: m and w are wide, i and l narrow. */
 export function posterWordEm(word: string): number {
   let em = 0
   for (const c of word) {

@@ -59,8 +59,8 @@ export function MeShareCard({
               adjustsFontSizeToFit
               minimumFontScale={0.6}
               numberOfLines={1}
-              style={{ flexShrink: 1, fontSize: 22, letterSpacing: -0.22, lineHeight: 28 }}
-              weight="semibold"
+              style={{ flexShrink: 1, fontSize: 22, letterSpacing: -0.77, lineHeight: 28 }}
+              weight="display"
             >
               {profile.skrName ?? ellipsify(profile.address, 4)}
             </ShareText>

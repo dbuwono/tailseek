@@ -7,7 +7,7 @@ import { TsText } from '@/features/ui/ui/ts-text'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 /** One colour per slice, strongest first, each clear on the page ground; the last one repeats for a long tail. */
-const DNA_COLORS = [TS.text, TS.accent, TS.text3, TS.ice, TS.gold, TS.bronze] as const
+const DNA_COLORS = [TS.text, TS.accent, TS.text3, TS.accentOn, TS.gold, TS.bronze] as const
 const dnaColor = (i: number) => DNA_COLORS[Math.min(i, DNA_COLORS.length - 1)]
 
 /** The Narrative DNA of a card: one bar split by category, with a legend under it. Nothing shows with no slice. */
@@ -46,7 +46,7 @@ export function NarrativeDna({ slices }: { slices: readonly NarrativeSlice[] }) 
   )
 }
 
-/** The badges of a card as ice pills with a line icon. A screen reader also hears the day each was earned. */
+/** The badges of a card as jade pills with a line icon. A screen reader also hears the day each was earned. */
 export function Badges({ badges }: { badges: readonly Badge[] }) {
   if (badges.length === 0) return null
   return (
@@ -58,7 +58,7 @@ export function Badges({ badges }: { badges: readonly Badge[] }) {
           key={b.id}
           style={{
             alignItems: 'center',
-            backgroundColor: TS.iceSoft,
+            backgroundColor: TS.accentSoft,
             borderRadius: 17,
             flexDirection: 'row',
             gap: 6,

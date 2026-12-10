@@ -136,9 +136,9 @@ export function ProfileHeader({
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6, minHeight: 32 }}>
           <TsText
             accessibilityRole="header"
-            className="font-inter-semibold"
+            className="font-display-extrabold"
             numberOfLines={1}
-            style={{ flexShrink: 1, fontSize: 24, letterSpacing: -0.48, lineHeight: 32 }}
+            style={{ flexShrink: 1, fontSize: 24, letterSpacing: -0.84, lineHeight: 32 }}
           >
             {name}
           </TsText>

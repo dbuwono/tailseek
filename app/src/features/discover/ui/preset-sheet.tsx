@@ -23,7 +23,7 @@ const CHOICES: { label: string; line: string; preset: Preset }[] = [
 
 type OptionProps = { disabled: boolean; label: string; line: string; onPress: () => void; selected: boolean }
 
-/** One preset as a large selectable row: the picked one has an ice edge, an ice tint and a filled radio dot. */
+/** One preset as a large selectable row: the picked one has a jade edge, a jade tint and a filled radio dot. */
 function Option({ disabled, label, line, onPress, selected }: OptionProps) {
   return (
     <TsPressScale
@@ -34,7 +34,7 @@ function Option({ disabled, label, line, onPress, selected }: OptionProps) {
       onPress={onPress}
       style={{
         alignItems: 'center',
-        backgroundColor: selected ? TS.iceSoft : TS.surface,
+        backgroundColor: selected ? TS.accentSoft : TS.surface,
         borderColor: selected ? TS.accent : TS.line,
         borderRadius: 16,
         borderWidth: 1,

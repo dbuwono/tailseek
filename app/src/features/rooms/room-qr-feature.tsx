@@ -12,6 +12,8 @@ import { useOpenRecap } from '@/features/network/data-access/use-open-profile'
 import { readHosted, removeHosted } from '@/features/rooms/data-access/hosted-store'
 import { clearJoined } from '@/features/rooms/data-access/joined-store'
 import { formatClosesIn } from '@/features/rooms/util/format-closes-in'
+import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
+import { TsBlip } from '@/features/ui/ui/ts-blip'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsHeader } from '@/features/ui/ui/ts-header'
 import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
@@ -36,6 +38,7 @@ const QUIET = 32
 export function RoomQrFeature() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
+  const tabBarSpace = useTabBarSpace()
   const client = useQueryClient()
   const { authFetch } = useSession()
   const [hosted] = useState(() => readHosted().find((r) => r.roomId === id))
@@ -97,7 +100,7 @@ export function RoomQrFeature() {
     <TsScreen>
       <TsHeader onBack={leave} />
       <ScrollView
-        contentContainerStyle={{ paddingBottom: 16, paddingHorizontal: TS_GUTTER, paddingTop: 12 }}
+        contentContainerStyle={{ paddingBottom: tabBarSpace, paddingHorizontal: TS_GUTTER, paddingTop: 12 }}
         style={{ flex: 1 }}
       >
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
@@ -112,7 +115,7 @@ export function RoomQrFeature() {
               {hosted.name}
             </TsText>
             <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
-              <View style={{ backgroundColor: TS.up, borderRadius: 4, height: 8, width: 8 }} />
+              <TsBlip />
               <TsText
                 className="text-ts-text-2"
                 numberOfLines={1}
@@ -122,7 +125,7 @@ export function RoomQrFeature() {
               </TsText>
             </View>
           </View>
-          <TsTag label="Host" tone="ice" />
+          <TsTag label="Host" tone="accent" />
         </View>
         <View
           style={{

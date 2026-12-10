@@ -67,7 +67,7 @@ function RoomRow({ last, onPress, row }: { last: boolean; onPress: () => void; r
             {member ? (
               <TsTag label="Joined" tone="up" />
             ) : inside ? (
-              <TsTag label="Inside" tone="ice" />
+              <TsTag label="Inside" tone="accent" />
             ) : distanceM !== null ? (
               <TsTag label={formatDistance(distanceM).replace(' away', '')} tone="neutral" />
             ) : null}

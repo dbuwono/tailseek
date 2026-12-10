@@ -1,5 +1,6 @@
 import { View } from 'react-native'
 
+import { TsBlip } from '@/features/ui/ui/ts-blip'
 import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
@@ -7,7 +8,7 @@ import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 type RoomIdentityProps = {
   /** The grey lines under the name; an empty one is left out. */
   lines: readonly (string | null | undefined)[]
-  /** A dot before the first line: green while the room is live, grey while it is not. Leave out for no dot. */
+  /** Before the first line: the jade blip while the room is live, a grey dot while it is not. Leave out for no dot. */
   live?: boolean
   name: string
   roomId: string
@@ -28,7 +29,11 @@ export function RoomIdentity({ lines, live, name, roomId }: RoomIdentityProps) {
         {shown.map((line, i) => (
           <View key={i} style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
             {i === 0 && live !== undefined ? (
-              <View style={{ backgroundColor: live ? TS.up : TS.text3, borderRadius: 4, height: 8, width: 8 }} />
+              live ? (
+                <TsBlip />
+              ) : (
+                <View style={{ backgroundColor: TS.text3, borderRadius: 4, height: 8, width: 8 }} />
+              )
             ) : null}
             <TsText
               className="text-ts-text-2"

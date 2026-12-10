@@ -8,6 +8,7 @@ import { useLocationFix } from '@/features/discover/data-access/use-location-fix
 import { usePublishFix } from '@/features/discover/data-access/use-public-rooms'
 import { RadiusMap } from '@/features/discover/ui/radius-map'
 import { useCreateRoom } from '@/features/rooms/data-access/use-create-room'
+import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsField } from '@/features/ui/ui/ts-field'
 import { TsHeader } from '@/features/ui/ui/ts-header'
@@ -86,6 +87,7 @@ function RadiusPicker({ disabled, onChange, value }: RadiusPickerProps) {
  */
 export function CreateRoomFeature() {
   const router = useRouter()
+  const tabBarSpace = useTabBarSpace()
   const { profile } = useSession()
   const loc = useLocationFix()
   usePublishFix(loc.fix, loc.accuracyM, loc.at)
@@ -165,7 +167,7 @@ export function CreateRoomFeature() {
           </TsText>
         </View>
       </ScrollView>
-      <View style={{ paddingHorizontal: TS_GUTTER, paddingVertical: 12 }}>
+      <View style={{ paddingBottom: tabBarSpace, paddingHorizontal: TS_GUTTER, paddingTop: 12 }}>
         {ready ? (
           <TsButton
             disabled={pending || name.trim().length === 0}

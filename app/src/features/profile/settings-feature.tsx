@@ -7,6 +7,7 @@ import { API_URL } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { ellipsify } from '@/features/core/util/ellipsify'
 import { DeleteAccount } from '@/features/safety/ui/delete-account'
+import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsHeader } from '@/features/ui/ui/ts-header'
 import { TsIconExtra, type TsIconExtraName } from '@/features/ui/ui/ts-icon-extra'
 import { TsLargeTitle } from '@/features/ui/ui/ts-large-title'
@@ -50,6 +51,7 @@ function LinkRow({
  */
 export function SettingsFeature() {
   const router = useRouter()
+  const tabBarSpace = useTabBarSpace()
   const { session, setSession, signOut } = useSession()
   const [signingOut, setSigningOut] = useState(false)
   const profile = session?.profile
@@ -59,7 +61,7 @@ export function SettingsFeature() {
   return (
     <TsScreen>
       <TsHeader onBack={() => router.back()} />
-      <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: tabBarSpace }}>
         <TsLargeTitle
           subtitle={profile ? `Signed in as ${profile.skrName ?? ellipsify(profile.address, 4)}` : null}
           title="Settings"

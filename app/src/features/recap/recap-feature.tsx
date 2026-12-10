@@ -162,7 +162,10 @@ function RoomVsMarket({ pct }: { pct: number }) {
             <Path d={up ? 'M0 7h8L4 1z' : 'M0 1h8L4 7z'} fill={color} />
           </Svg>
         )}
-        <TsText className="font-inter-semibold" style={{ color, fontSize: 44, letterSpacing: -1.32, lineHeight: 48 }}>
+        <TsText
+          className="font-display-extrabold"
+          style={{ color, fontSize: 44, letterSpacing: -1.54, lineHeight: 48 }}
+        >
           {text.replace(/^[+-]/, '')}
         </TsText>
       </View>
@@ -188,7 +191,7 @@ function Recap({ onBack, recap }: { onBack: () => void; recap: RecapResponse }) 
   }
   return (
     <>
-      <ScrollView contentContainerStyle={{ paddingBottom: tabBarSpace + 16 }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: tabBarSpace }}>
         {/* The one decorative moment: the top of the page takes a light tint of the poster's ground. */}
         <View
           style={{

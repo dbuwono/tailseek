@@ -156,7 +156,7 @@ export function ScanFeature() {
       <Animated.View
         pointerEvents="none"
         style={{
-          backgroundColor: TS.ice,
+          backgroundColor: TS.accentOn,
           borderRadius: 1,
           height: 2,
           left: x + 24,
@@ -183,7 +183,7 @@ export function ScanFeature() {
         <TsRoundButton
           accessibilityRole="switch"
           accessibilityState={{ checked: torch, disabled: false }}
-          color={torch ? TS.ice : TS.surface}
+          color={torch ? TS.accentOn : TS.surface}
           icon="torch"
           label="Torch"
           onPress={() => {
@@ -221,14 +221,14 @@ export function ScanFeature() {
             paddingHorizontal: 14,
           }}
         >
-          <View style={{ backgroundColor: note ? '#FF8A8F' : TS.ice, borderRadius: 4, height: 8, width: 8 }} />
+          <View style={{ backgroundColor: note ? '#FF8A8F' : TS.accentOn, borderRadius: 4, height: 8, width: 8 }} />
           <TsText className="font-inter-medium text-ts-surface" style={{ fontSize: 14, lineHeight: 20 }}>
             {note ? 'Not a room QR. Try again.' : 'Looking for a room QR'}
           </TsText>
         </View>
       </View>
 
-      <View style={{ bottom: (tabBarSpace || insets.bottom) + 12, gap: 16, left: 20, position: 'absolute', right: 20 }}>
+      <View style={{ bottom: tabBarSpace || insets.bottom + 12, gap: 16, left: 20, position: 'absolute', right: 20 }}>
         <TsText className="text-center" style={{ color: SOFT }} variant="meta">
           Only reads room QR codes. Nothing is saved.
         </TsText>

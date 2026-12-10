@@ -3,7 +3,7 @@
     "android": {
       "allowBackup": false,
       "adaptiveIcon": {
-        "backgroundColor": "#0A0B0D",
+        "backgroundColor": "#0B7A65",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -42,7 +42,7 @@
             "image": "./assets/images/splash-icon.png",
             "imageWidth": 160
           },
-          "backgroundColor": "#F6F7F9"
+          "backgroundColor": "#F6F7F6"
         }
       ],
       "expo-status-bar",
@@ -59,7 +59,8 @@
             "./assets/fonts/Inter-Regular.ttf",
             "./assets/fonts/Inter-Medium.ttf",
             "./assets/fonts/Inter-SemiBold.ttf",
-            "./assets/fonts/Inter-Bold.ttf"
+            "./assets/fonts/Inter-Bold.ttf",
+            "./assets/fonts/PlusJakartaSans-ExtraBold.ttf"
           ]
         }
       ],

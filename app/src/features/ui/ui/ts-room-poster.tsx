@@ -24,7 +24,7 @@ type TsRoomPosterProps = {
 
 /**
  * A room as a typographic poster: a flat colour block with one geometric motif, always the same for the same room.
- * Up to 56 dp it is colour and motif only; larger, it carries the room's short name in Inter Bold. It is decoration:
+ * Up to 56 dp it is colour and motif only; larger, it carries the room's short name in Plus Jakarta Sans ExtraBold. It is decoration:
  * the room name next to it speaks for screen readers.
  */
 export function TsRoomPoster({ name, radius = 12, roomId, size }: TsRoomPosterProps) {
@@ -50,7 +50,7 @@ export function TsRoomPoster({ name, radius = 12, roomId, size }: TsRoomPosterPr
           style={{
             bottom: pad,
             color: ink,
-            fontFamily: 'Inter-Bold',
+            fontFamily: 'PlusJakartaSans-ExtraBold',
             fontSize,
             includeFontPadding: false,
             left: pad,

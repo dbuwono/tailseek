@@ -10,7 +10,7 @@ import { Uniwind } from 'uniwind'
 
 import { SessionProvider } from '@/features/auth/data-access/session-provider'
 import { WalletProvider } from '@/features/core/data-access/use-wallet'
-import { PX } from '@/features/pixel/util/pixel-colors'
+import { TS } from '@/features/ui/util/ts-colors'
 
 const queryClient = new QueryClient()
 AppState.addEventListener('change', (state) => focusManager.setFocused(state === 'active'))
@@ -19,7 +19,7 @@ Uniwind.setTheme('dark')
 
 export function AppProviders({ children }: { children: ReactNode }) {
   useEffect(() => {
-    SystemUI.setBackgroundColorAsync(PX.night).catch(() => undefined)
+    SystemUI.setBackgroundColorAsync(TS.bg).catch(() => undefined)
   }, [])
 
   return (
@@ -28,9 +28,10 @@ export function AppProviders({ children }: { children: ReactNode }) {
         <QueryClientProvider client={queryClient}>
           <WalletProvider>
             <SessionProvider>
-              <View className="flex-1 bg-background">
+              {/* The light ground also shows under the floating tab bar and the gesture area. */}
+              <View style={{ backgroundColor: TS.bg, flex: 1 }}>
                 {children}
-                <StatusBar animated style="light" />
+                <StatusBar animated style="dark" />
               </View>
             </SessionProvider>
           </WalletProvider>

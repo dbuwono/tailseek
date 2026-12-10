@@ -84,7 +84,7 @@ export function ConnectFeature() {
         <View style={{ gap: 12, paddingBottom: 28 }}>
           <TsText
             accessibilityRole="header"
-            style={{ fontSize: 34, letterSpacing: -0.85, lineHeight: 40 }}
+            style={{ fontSize: 34, letterSpacing: -1.19, lineHeight: 40 }}
             variant="title"
           >
             {'Spot your people\nat any event.'}
