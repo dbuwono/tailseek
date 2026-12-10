@@ -2,11 +2,11 @@ import { SeekerConnect, type StoredAuthorization } from '@solana-mobile/seeker-c
 import { getTransactionEncoder, type Address, type SignatureBytes, type TransactionSendingSigner } from '@solana/kit'
 import type { SignInInput } from '@tailseek/sdk'
 import { MobileWalletProvider, useMobileWallet } from '@wallet-ui/react-native-kit'
-import { createContext, type PropsWithChildren, use, useEffect, useState } from 'react'
+import { createContext, type PropsWithChildren, use, useEffect, useMemo, useState } from 'react'
 
 import { API_URL } from '@/features/auth/data-access/api-fetch'
 import { APP_CLUSTER } from '@/features/cluster/data-access/cluster-store'
-import { walletPath } from '@/features/core/util/wallet-path'
+import { probeOr, walletPath } from '@/features/core/util/wallet-path'
 
 export type WalletAccount = { address: Address }
 
@@ -25,22 +25,18 @@ const seekerConfig = { chain: APP_CLUSTER.id, identity }
 type Probe = { path: 'mwa' } | { path: 'seeker'; restored: StoredAuthorization | null }
 
 async function probe(): Promise<Probe> {
-  try {
-    await SeekerConnect.configure(seekerConfig)
-    if (walletPath(await SeekerConnect.walletAvailability()) === 'mwa') return { path: 'mwa' }
-    return { path: 'seeker', restored: await SeekerConnect.restore() }
-  } catch {
-    return { path: 'mwa' }
-  }
+  await SeekerConnect.configure(seekerConfig)
+  if (walletPath(await SeekerConnect.walletAvailability()) === 'mwa') return { path: 'mwa' }
+  return { path: 'seeker', restored: await SeekerConnect.restore() }
 }
 
 const WalletContext = createContext<Wallet | null>(null)
 
-/** Picks the wallet path once on start (see `walletPath`) and renders nothing until it is known. */
+/** Picks the wallet path once on start (see `walletPath`); a failed or late probe keeps MWA (`probeOr`). */
 export function WalletProvider({ children }: PropsWithChildren) {
   const [picked, setPicked] = useState<Probe>()
   useEffect(() => {
-    void probe().then(setPicked)
+    void probeOr<Probe>(probe(), { path: 'mwa' }).then(setPicked)
   }, [])
 
   if (!picked) return null
@@ -54,43 +50,62 @@ export function WalletProvider({ children }: PropsWithChildren) {
 
 function MwaWallet({ children }: PropsWithChildren) {
   const { account, connect, disconnect, getTransactionSigner, signIn } = useMobileWallet()
-  const value: Wallet = {
-    account,
-    connect,
-    disconnect,
-    getTransactionSigner,
-    signIn: async (input) => {
-      const output = await signIn(input)
-      return { address: output.account.address, signature: output.signature, signedMessage: output.signedMessage }
-    },
-  }
+  const value = useMemo<Wallet>(
+    () => ({
+      account,
+      connect,
+      disconnect,
+      getTransactionSigner,
+      signIn: async (input) => {
+        const output = await signIn(input)
+        return { address: output.account.address, signature: output.signature, signedMessage: output.signedMessage }
+      },
+    }),
+    [account, connect, disconnect, getTransactionSigner, signIn],
+  )
   return <WalletContext value={value}>{children}</WalletContext>
 }
 
 function SeekerWallet({ children, restored }: PropsWithChildren<{ restored: StoredAuthorization | null }>) {
   const [authorization, setAuthorization] = useState(restored)
-  const address = authorization?.accounts[0]?.address as Address | undefined
-  const value: Wallet = {
-    account: address ? { address } : undefined,
-    connect: async () => setAuthorization(await SeekerConnect.connect()),
-    disconnect: async () => {
-      await SeekerConnect.disconnect()
-      setAuthorization(null)
-    },
-    getTransactionSigner: (signer, minContextSlot) => ({
-      address: signer,
-      signAndSendTransactions: async (transactions) =>
-        (await SeekerConnect.signAndSendTransactions(
-          transactions.map((transaction) => new Uint8Array(getTransactionEncoder().encode(transaction))),
-          { minContextSlot: Number(minContextSlot) },
-        )) as SignatureBytes[],
-    }),
-    signIn: async (input) => {
-      const output = await SeekerConnect.signIn(input)
-      setAuthorization(await SeekerConnect.restore())
-      return output
-    },
-  }
+  const value = useMemo<Wallet>(() => {
+    /** The SDK may forget the authorization when a call fails (a revoked token), so re-read it before rethrowing. */
+    async function seeker<T>(call: () => Promise<T>): Promise<T> {
+      try {
+        return await call()
+      } catch (error) {
+        setAuthorization(await SeekerConnect.restore().catch(() => null))
+        throw error
+      }
+    }
+    const address = authorization?.accounts[0]?.address as Address | undefined
+    return {
+      account: address ? { address } : undefined,
+      connect: () => seeker(async () => setAuthorization(await SeekerConnect.connect())),
+      disconnect: () =>
+        seeker(async () => {
+          await SeekerConnect.disconnect()
+          setAuthorization(null)
+        }),
+      getTransactionSigner: (signer, minContextSlot) => ({
+        address: signer,
+        signAndSendTransactions: (transactions) =>
+          seeker(
+            async () =>
+              (await SeekerConnect.signAndSendTransactions(
+                transactions.map((transaction) => new Uint8Array(getTransactionEncoder().encode(transaction))),
+                { minContextSlot: Number(minContextSlot) },
+              )) as SignatureBytes[],
+          ),
+      }),
+      signIn: (input) =>
+        seeker(async () => {
+          const output = await SeekerConnect.signIn(input)
+          setAuthorization(await SeekerConnect.restore())
+          return output
+        }),
+    }
+  }, [authorization])
   return <WalletContext value={value}>{children}</WalletContext>
 }
 
