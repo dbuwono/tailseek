@@ -61,7 +61,7 @@ function RoomRow({ onPress, row }: { onPress: () => void; row: ExploreRow }) {
         <PixelButton
           accessibilityLabel={`${member ? 'Open' : inside ? 'Join' : 'Watch'} ${room.name}`}
           label={member ? 'OPEN' : inside ? 'JOIN' : 'WATCH'}
-          onPress={member ? () => router.push({ params: { id: room.id }, pathname: '/room/[id]' }) : onPress}
+          onPress={member ? () => router.push({ params: { id: room.id }, pathname: '/(explore)/room/[id]' }) : onPress}
           size="sm"
           variant={member || inside ? 'primary' : 'secondary'}
         />
@@ -116,12 +116,11 @@ export function ExploreFeature() {
 
   const paged = rooms.data?.pages.flatMap((page) => page.rooms) ?? []
   const rows = exploreRows(paged, mapRooms, shared?.fix ?? null, shared?.accuracyM ?? UNKNOWN_ACCURACY_M)
-  const create = () => router.push('/create')
+  const create = () => router.push('/(explore)/create')
 
   return (
     <NightSky>
       <PixelHeader
-        onBack={() => router.back()}
         right={
           rooms.isSuccess ? (
             <PixelText style={{ color: PX.dim, lineHeight: 24 }} variant="label">
@@ -171,7 +170,9 @@ export function ExploreFeature() {
         }
         renderItem={({ item }) => (
           <RoomRow
-            onPress={() => !joinBusy && (item.inside ? setJoining(item.room) : router.push(`/watch/${item.room.id}`))}
+            onPress={() =>
+              !joinBusy && (item.inside ? setJoining(item.room) : router.push(`/(explore)/watch/${item.room.id}`))
+            }
             row={item}
           />
         )}

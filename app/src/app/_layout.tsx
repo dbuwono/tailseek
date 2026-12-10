@@ -25,8 +25,8 @@ export default function Layout() {
   )
 }
 
-/** Discover is a pathless group so its index owns "/": the app opens on it. */
-const TAB_ICONS = { '(discover)': 'rooms', me: 'me' } as const
+/** Discover and Explore share one route folder; Discover's index owns "/", so the app opens on it. */
+const TAB_ICONS = { '(discover)': 'rooms', '(explore)': 'search', me: 'me' } as const
 
 /** Caches that belong to the signed-in account's room. */
 const ROOM_KEYS = new Set(['handshake', 'leaderboard', 'member', 'quests', 'room', 'waves'])
@@ -71,6 +71,7 @@ function AppTabs() {
       tabBar={(props) => <PixelTabBar {...props} icons={TAB_ICONS} />}
     >
       <Tabs.Screen name="(discover)" options={{ title: 'Discover' }} />
+      <Tabs.Screen name="(explore)" options={{ title: 'Explore' }} />
       <Tabs.Screen name="me" options={{ title: 'Me' }} />
     </Tabs>
   )

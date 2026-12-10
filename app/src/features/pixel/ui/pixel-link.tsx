@@ -9,7 +9,7 @@ type PixelLinkProps = {
   onPress: () => void
 }
 
-/** Underlined small text that acts: legal links, credits, a quiet DELETE ACCOUNT. 44 dp tall to tap. */
+/** Underlined small text that acts, e.g. credits. 44 dp tall to tap. */
 export function PixelLink({ accessibilityRole = 'link', color, label, onPress }: PixelLinkProps) {
   return (
     <Pressable

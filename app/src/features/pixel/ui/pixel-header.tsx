@@ -10,7 +10,8 @@ import { GUTTER } from '@/features/pixel/util/pixel-layout'
 type PixelHeaderProps = {
   /** Disables the back arrow, e.g. while a create runs. */
   backDisabled?: boolean
-  onBack: () => void
+  /** Leave out on a tab's root screen: there is nothing to go back to. */
+  onBack?: () => void
   /** Pass for headers drawn over a camera or map, so taps outside the controls go through. */
   overlay?: boolean
   right?: ReactNode
@@ -18,7 +19,7 @@ type PixelHeaderProps = {
   title: string
 }
 
-/** The screen header with a back arrow: the arrow sits on the title's line, the subtitle below the title. */
+/** The screen header with an optional back arrow: the arrow sits on the title's line, the subtitle below the title. */
 export function PixelHeader({ backDisabled, onBack, overlay, right, subtitle, title }: PixelHeaderProps) {
   const insets = useSafeAreaInsets()
   return (
@@ -33,17 +34,19 @@ export function PixelHeader({ backDisabled, onBack, overlay, right, subtitle, ti
         paddingTop: insets.top + 16,
       }}
     >
-      <Pressable
-        accessibilityLabel="Back"
-        accessibilityRole="button"
-        accessibilityState={{ disabled: backDisabled }}
-        disabled={backDisabled}
-        hitSlop={{ bottom: 12, left: 16, right: 16, top: 12 }}
-        onPress={onBack}
-        style={{ height: 24, justifyContent: 'center', marginTop: 2 }}
-      >
-        <PixelIcon color={PX.cream} name="back" />
-      </Pressable>
+      {onBack ? (
+        <Pressable
+          accessibilityLabel="Back"
+          accessibilityRole="button"
+          accessibilityState={{ disabled: backDisabled }}
+          disabled={backDisabled}
+          hitSlop={{ bottom: 12, left: 16, right: 16, top: 12 }}
+          onPress={onBack}
+          style={{ height: 24, justifyContent: 'center', marginTop: 2 }}
+        >
+          <PixelIcon color={PX.cream} name="back" />
+        </Pressable>
+      ) : null}
       <View className="flex-1 gap-1">
         <PixelText
           accessibilityRole="header"
