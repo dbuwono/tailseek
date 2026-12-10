@@ -3,7 +3,6 @@ import { RefreshControl, ScrollView, View } from 'react-native'
 import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated'
 
 import { useRefreshExplore } from '@/features/discover/data-access/use-public-rooms'
-import { ExploreTokens } from '@/features/discover/ui/explore-tokens'
 import { RoomRow, useExploreRows, useRoomOpen } from '@/features/discover/ui/room-row'
 import { TopAtEvents } from '@/features/discover/ui/top-at-events'
 import { nearestRows } from '@/features/discover/util/explore-rows'
@@ -21,8 +20,8 @@ const MAX_ROOMS = 3
 
 /**
  * The Explore tab, kept short so the hero stays in view: first the tokens people hold at the most events; then the 3
- * nearest live rooms (the ones you are inside first) with "See all rooms", which opens the full list; then the
- * trending tokens. Pull down to refresh.
+ * nearest live rooms (the ones you are inside first) with "See all rooms", which opens the full list. Pull down to
+ * refresh.
  */
 export function ExploreFeature() {
   const router = useRouter()
@@ -108,7 +107,6 @@ export function ExploreFeature() {
               )}
             </View>
           )}
-          <ExploreTokens />
         </ScrollView>
       </Animated.View>
       {sheet}

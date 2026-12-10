@@ -24,7 +24,7 @@ export function topCardLabel(rank: number, token: Pick<TopToken, 'events' | 'hol
 }
 
 /**
- * What a screen reader says for one row: "JUP, held at 5 events, $1.23, up 3.2% in 24 hours". Zero events (a trending token no
+ * What a screen reader says for one row: "JUP, held at 5 events, $1.23, up 3.2% in 24 hours". Zero events (a token no
  * room holds) and a part CoinGecko does not know are left out. The change follows the chip: one decimal, and "no change" when it rounds to zero.
  */
 export function topTokenLabel({ events, quote, symbol }: Pick<TopToken, 'events' | 'quote' | 'symbol'>): string {
