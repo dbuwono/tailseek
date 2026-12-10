@@ -15,7 +15,7 @@ const average = (values: number[]) =>
  * The holdings a member shows in its card to every viewer who may see it: none from a Ghost or with the token switch
  * off, and never a hidden token or a stablecoin.
  */
-function shownHoldings(member: Member): TokenMetrics[] {
+export function shownHoldings(member: Pick<Member, 'preset' | 'toggles' | 'hiddenTokens' | 'metrics'>): TokenMetrics[] {
   if (member.preset === 'ghost' || !member.toggles.token) return []
   const hidden = new Set(member.hiddenTokens)
   return (member.metrics?.holdings ?? []).filter(
@@ -86,11 +86,15 @@ export function computeAggregates(members: Member[]): Aggregates {
 }
 
 /** The fields of one holding that the owner's switches allow. The token switch is checked by the caller. */
-function visibleHolding(holding: TokenMetrics, toggles: Member['toggles']): Partial<TokenMetrics> {
+export function visibleHolding(holding: TokenMetrics, toggles: Member['toggles']): Partial<TokenMetrics> {
   const shown: Partial<TokenMetrics> = { token: holding.token, symbol: holding.symbol }
   for (const field of METRIC_FIELDS) if (toggles[field]) Object.assign(shown, { [field]: holding[field] })
   return shown
 }
+
+/** The Open fields (name, meet point, pin) need an Open target and a verified viewer (spec section 5.3). */
+export const seesOpenFields = (target: Pick<Member, 'preset'>, viewerVerified: boolean) =>
+  target.preset === 'open' && viewerVerified
 
 /**
  * The target as the viewer sees it, or null when the viewer sees nothing: the viewer itself, a Ghost, or a pair where
@@ -109,7 +113,7 @@ export function visibleMember(viewer: Member, target: Member): VisibleMember | n
   }
   if (toggles.narrativeDna && metrics)
     shown.narrativeDna = narrativeDna(metrics.dna.filter((item) => !hidden.has(item.token)))
-  if (target.preset === 'open' && viewer.verified) {
+  if (seesOpenFields(target, viewer.verified)) {
     if (toggles.skrName) shown.skrName = target.skrName
     if (toggles.meetPoint && target.meetPoint !== null) shown.meetPoint = target.meetPoint
     if (toggles.pin) shown.pinOn = target.pinAt !== null

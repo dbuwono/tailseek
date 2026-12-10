@@ -16,6 +16,7 @@ import { roomRoutes } from './rooms/routes'
 import { safetyRoutes } from './safety/routes'
 import { networkRoutes } from './network/routes'
 import type { MemoCheck } from './social/memo'
+import { profileRoutes } from './social/profile'
 import { socialRoutes } from './social/routes'
 import type { Hub, SocketData } from './ws/hub'
 
@@ -102,6 +103,7 @@ export function createApp(deps: Deps) {
   app.route('/', roomRoutes(deps))
   app.route('/', socialRoutes(deps))
   app.route('/', networkRoutes(deps))
+  app.route('/', profileRoutes(deps))
   app.route('/', safetyRoutes(deps))
   app.route('/', questRoutes(deps))
 

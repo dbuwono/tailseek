@@ -185,6 +185,39 @@ export type NetworkPerson = {
  * not in it. `handshakes` run newest first.
  */
 export type NetworkResponse = { people: NetworkPerson[] }
+
+/**
+ * The price of one token and its logo, from CoinGecko. A field is null when CoinGecko does not know it or did not
+ * answer: the app then shows the symbol only.
+ */
+export type TokenQuote = {
+  token: string
+  symbol: string
+  imageUrl: string | null
+  priceUsd: number | null
+  change24hPct: number | null
+}
+/** The card of another person, as their card rule shows it now: a holding has only the fields their switches allow. */
+export type ProfileCard = Omit<Card, 'holdings'> & { holdings: Partial<TokenMetrics>[] }
+/**
+ * `GET /profiles/:address`. `connections` counts the people with whom this person has a complete handshake. Outside
+ * the network of the caller (rule 3.2) `card` is null, `sharedTokens`, `events`, `handshakes` and `quotes` are empty,
+ * and `skrName` shows only when the person has their name switch on and is no Ghost. `events` are closed public rooms
+ * where the person was not a Ghost, newest first, at most 20. `handshakes` are those with the caller, newest first.
+ * Errors: 404 `not_found` for an unknown address, a block in either direction, and the address of the caller.
+ */
+export type ProfileView = {
+  address: string
+  verified: boolean
+  skrName: string | null
+  connections: number
+  inNetwork: boolean
+  card: ProfileCard | null
+  sharedTokens: string[]
+  events: { roomId: string; roomName: string; at: string }[]
+  handshakes: NetworkHandshake[]
+  quotes: TokenQuote[]
+}
 export type QuestId = 'top-token' | 'diamond-hand' | 'other-dna' | 'five-hands'
 /**
  * One room quest of the caller. `progress` counts different people met by a completed handshake in this room, at most
