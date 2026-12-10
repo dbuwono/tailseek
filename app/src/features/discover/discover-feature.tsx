@@ -1,31 +1,31 @@
 import { useRouter } from 'expo-router'
 import { useState, type ReactNode } from 'react'
 import { Alert, Linking, Pressable, StyleSheet, View } from 'react-native'
+import Animated, { FadeInDown } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { useSession } from '@/features/auth/data-access/session-provider'
 import { useLocationFix } from '@/features/discover/data-access/use-location-fix'
 import { useMapRooms, usePublishFix, useSharedFix } from '@/features/discover/data-access/use-public-rooms'
 import { DiscoverMap } from '@/features/discover/ui/discover-map'
+import { NearestPeek } from '@/features/discover/ui/nearest-peek'
 import { PRESET_SHEET_HEIGHT, PresetSheet } from '@/features/discover/ui/preset-sheet'
 import { RoomSheet, SHEET_HEIGHT } from '@/features/discover/ui/room-sheet'
-import type { Bbox } from '@/features/discover/util/map-bbox'
 import { UNKNOWN_ACCURACY_M } from '@/features/discover/util/fix-accuracy'
+import type { Bbox } from '@/features/discover/util/map-bbox'
 import { pickRoom } from '@/features/discover/util/pick-room'
-import { NightSky } from '@/features/pixel/ui/night-sky'
-import { PixelLogo } from '@/features/pixel/ui/pixel-art'
-import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
-import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { PX } from '@/features/pixel/util/pixel-colors'
-import { GUTTER } from '@/features/pixel/util/pixel-layout'
+import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
+import { TsButton } from '@/features/ui/ui/ts-button'
+import { TsLineIcon } from '@/features/ui/ui/ts-line-icon'
+import { TsRoundButton } from '@/features/ui/ui/ts-round-button'
+import { TsScreen } from '@/features/ui/ui/ts-screen'
+import { TsText } from '@/features/ui/ui/ts-text'
+import { tapLight } from '@/features/ui/util/haptics'
+import { TS, TS_GLASS_SHADOW, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-/** The screen ends above the floating tab bar (NightSky leaves the room), so overlays only need a small margin from the bottom. */
-const EDGE = GUTTER
-const TOP_BAR = 44
-const STATE_GAP = EDGE + TOP_BAR + 8
-/** The bottom stack (recenter, inside chip) is about 90 dp; the map fit keeps clear of it. */
-const BOTTOM_STACK = 90
+/** The title, the gap and the live pill: the map fit and the notes start below them. */
+const HEADER = 12 + 36 + 12 + 34
+/** About how tall the bottom panel is above the tab bar; the map fit always keeps clear of it, so it never jumps when the panel comes or goes. */
+const PANEL = 190
 
 const showCredits = () =>
   Alert.alert('Map credits', '© OpenStreetMap contributors · © OpenMapTiles · OpenFreeMap · MapLibre', [
@@ -33,15 +33,47 @@ const showCredits = () =>
     { style: 'cancel', text: 'OK' },
   ])
 
-function Glass({ children }: { children: ReactNode }) {
-  return <PixelPanel fill={`${PX.panel}E6`}>{children}</PixelPanel>
+/** A 34 dp glass pill over the map: the live count, or a short note. */
+function Pill({ children, dot }: { children: ReactNode; dot?: boolean }) {
+  return (
+    <View
+      style={{
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        backgroundColor: TS.glass,
+        borderColor: TS.line,
+        borderRadius: 17,
+        borderWidth: 1,
+        boxShadow: TS_GLASS_SHADOW,
+        flexDirection: 'row',
+        gap: 8,
+        height: 34,
+        paddingHorizontal: 14,
+      }}
+    >
+      {dot ? <View style={{ backgroundColor: TS.up, borderRadius: 4, height: 8, width: 8 }} /> : null}
+      {children}
+    </View>
+  )
 }
 
-/** The Discover tab: the map is the screen. Overlays carry the live count and the selected room. */
+function PillText({ children }: { children: string }) {
+  return (
+    <TsText className="font-inter-semibold" numberOfLines={1} style={{ fontSize: 14, lineHeight: 20 }}>
+      {children}
+    </TsText>
+  )
+}
+
+/**
+ * The Discover tab: the map is the screen, under the status bar and the tab bar. Over it are the title with the live
+ * count, short notes, and at the bottom one white panel: the nearest room, or the ask for your location. A tapped
+ * room opens its preview sheet in place of the panel.
+ */
 export function DiscoverFeature() {
   const insets = useSafeAreaInsets()
+  const tabBarSpace = useTabBarSpace()
   const router = useRouter()
-  const { session } = useSession()
   const loc = useLocationFix()
   const [bbox, setBbox] = useState<Bbox | null>(null)
   const rooms = useMapRooms(bbox)
@@ -62,9 +94,8 @@ export function DiscoverFeature() {
   const distances = new Map(picked?.ranked.map((r) => [r.room.id, r.distanceM]))
 
   const open = list.find((r) => r.id === openId) ?? null
-  const insideRooms = picked?.ranked.filter((r) => insideIds.has(r.room.id)).map((r) => r.room) ?? []
-  const insideLabel =
-    insideRooms.length === 1 ? `You're inside ${insideRooms[0].name}` : `You're inside ${insideRooms.length} rooms`
+  // The room the panel offers: the closest one you are inside, else the closest one.
+  const nearest = picked?.ranked.find((r) => insideIds.has(r.room.id)) ?? picked?.ranked[0] ?? null
   const truncated = rooms.data?.truncated === true
 
   const select = (id: string) => {
@@ -84,137 +115,83 @@ export function DiscoverFeature() {
   const noPermission = loc.status === 'needs' || loc.status === 'blocked'
 
   return (
-    <NightSky>
+    <TsScreen bottom={false} top={false}>
       <View style={StyleSheet.absoluteFill}>
         <DiscoverMap
           fix={fix ?? null}
           insideIds={insideIds}
           onBoundsChange={setBbox}
-          onFailed={setMapOffline}
           onClose={close}
+          onFailed={setMapOffline}
           onSelect={select}
           openId={openId}
-          padding={{ bottom: BOTTOM_STACK, top: insets.top + STATE_GAP }}
+          padding={{ bottom: tabBarSpace + PANEL, top: insets.top + HEADER + 16 }}
           recenter={recenter}
           rooms={list}
-          seed={session?.address ?? 'me'}
           selected={picked?.nearest ?? null}
-          sheetHeight={joining ? PRESET_SHEET_HEIGHT : SHEET_HEIGHT}
+          sheetHeight={tabBarSpace + (joining ? PRESET_SHEET_HEIGHT : SHEET_HEIGHT)}
         />
       </View>
 
       <View
         pointerEvents="box-none"
-        style={{ gap: 8, left: EDGE, position: 'absolute', right: EDGE, top: insets.top + EDGE }}
+        style={{ gap: 8, left: TS_GUTTER, position: 'absolute', right: 16, top: insets.top + 12 }}
       >
-        <View style={{ alignItems: 'center', flexDirection: 'row', height: TOP_BAR, justifyContent: 'space-between' }}>
-          {rooms.isSuccess ? (
-            <Glass>
-              <View
-                accessibilityRole="header"
-                className="flex-row items-center gap-2 px-3"
-                style={{ height: TOP_BAR - 6 }}
-              >
-                <View style={{ backgroundColor: PX.magenta, height: 8, width: 8 }} />
-                <PixelText variant="label">{`${list.length} ${list.length === 1 ? 'ROOM' : 'ROOMS'} LIVE`}</PixelText>
-              </View>
-            </Glass>
-          ) : (
-            <View />
-          )}
-          <View className="flex-row gap-2">
-            <PixelButton accessibilityLabel="Map credits" icon="info" onPress={showCredits} variant="secondary" />
-            <PixelButton
-              accessibilityLabel="Create a room"
-              icon="plus"
-              onPress={() => router.push('/create')}
-              variant="secondary"
-            />
-            <PixelButton
-              accessibilityLabel="Scan a room QR"
-              icon="qr"
-              onPress={() => router.push('/scan')}
-              variant="secondary"
-            />
-          </View>
-        </View>
-        {truncated ? (
-          <View style={{ alignSelf: 'center' }}>
-            <Glass>
-              <PixelText className="px-3 py-2" variant="small">
-                Zoom in for more rooms
-              </PixelText>
-            </Glass>
-          </View>
-        ) : null}
-      </View>
-
-      <View
-        pointerEvents="box-none"
-        style={{ gap: 8, left: EDGE, position: 'absolute', right: EDGE, top: insets.top + STATE_GAP }}
-      >
-        {loc.status === 'asking' ? (
-          <Glass>
-            <PixelText className="px-3 py-2" variant="small">
-              Finding you…
-            </PixelText>
-          </Glass>
-        ) : null}
-        {loc.status === 'error' ? (
-          <Glass>
-            <View className="gap-2 p-3">
-              <PixelText variant="small">{"Couldn't find you."}</PixelText>
-              <PixelButton label="RETRY" onPress={loc.refresh} variant="secondary" />
-            </View>
-          </Glass>
-        ) : null}
-        {mapOffline ? (
-          <Glass>
-            <PixelText className="px-3 py-2" variant="small">
-              Map offline · Explore still works
-            </PixelText>
-          </Glass>
-        ) : null}
-      </View>
-
-      {noPermission && !open ? (
         <View
           pointerEvents="box-none"
-          style={{
-            alignItems: 'center',
-            justifyContent: 'center',
-            left: EDGE,
-            position: 'absolute',
-            right: EDGE,
-            bottom: 0,
-            top: 0,
-          }}
+          style={{ alignItems: 'flex-start', flexDirection: 'row', justifyContent: 'space-between' }}
         >
-          <PixelPanel>
-            <View className="items-center gap-3 p-5">
-              <View style={{ filter: `drop-shadow(0 0 12px ${PX.magenta}99)` }}>
-                <PixelLogo size={64} />
-              </View>
-              <PixelText accessibilityRole="header" className="text-center" variant="title">
-                SEE ROOMS AROUND YOU
-              </PixelText>
-              <PixelText className="text-center" variant="small">
-                {'Shared only when you join or create.'}
-              </PixelText>
-              <PixelButton
-                label={loc.status === 'blocked' ? 'OPEN SETTINGS' : 'ALLOW LOCATION'}
-                onPress={allow}
-                variant="primary"
-              />
-              {loc.status === 'blocked' ? (
-                <PixelText className="text-center" variant="small">
-                  Location is off. Turn it on in Settings.
-                </PixelText>
-              ) : null}
-            </View>
-          </PixelPanel>
+          <View pointerEvents="none" style={{ gap: 12 }}>
+            <TsText accessibilityRole="header" variant="title">
+              Discover
+            </TsText>
+            {rooms.isSuccess ? (
+              <Pill dot>
+                <PillText>{`${list.length} ${list.length === 1 ? 'room' : 'rooms'} live`}</PillText>
+              </Pill>
+            ) : null}
+          </View>
+          <TsRoundButton
+            icon="plus"
+            label="Create a room"
+            onPress={() => {
+              tapLight()
+              router.push('/create')
+            }}
+          />
         </View>
-      ) : null}
+        {truncated ? (
+          <Pill>
+            <PillText>Zoom in for more rooms</PillText>
+          </Pill>
+        ) : null}
+        {loc.status === 'asking' ? (
+          <Pill>
+            <PillText>Finding you…</PillText>
+          </Pill>
+        ) : null}
+        {loc.status === 'error' ? (
+          <Pill>
+            <PillText>{"Couldn't find you."}</PillText>
+            <Pressable
+              accessibilityLabel="Retry"
+              accessibilityRole="button"
+              hitSlop={12}
+              onPress={loc.refresh}
+              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+            >
+              <TsText className="font-inter-semibold text-ts-accent" style={{ fontSize: 14, lineHeight: 20 }}>
+                Retry
+              </TsText>
+            </Pressable>
+          </Pill>
+        ) : null}
+        {mapOffline ? (
+          <Pill>
+            <PillText>Map offline · Explore still works</PillText>
+          </Pill>
+        ) : null}
+      </View>
 
       {open && joining ? (
         <PresetSheet
@@ -239,35 +216,101 @@ export function DiscoverFeature() {
           room={open}
         />
       ) : (
-        <View pointerEvents="box-none" style={{ bottom: EDGE, gap: 8, left: EDGE, position: 'absolute', right: EDGE }}>
-          {fix ? (
-            <View style={{ alignItems: 'flex-end' }}>
-              <PixelButton
-                accessibilityLabel="Recenter"
-                icon="radar"
-                onPress={() => setRecenter((n) => n + 1)}
-                variant="secondary"
-              />
-            </View>
-          ) : null}
-          {insideRooms.length > 0 ? (
+        <View pointerEvents="box-none" style={{ bottom: 0, left: 0, position: 'absolute', right: 0 }}>
+          <View
+            pointerEvents="box-none"
+            style={{
+              alignItems: 'flex-end',
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              paddingBottom: 12,
+              paddingHorizontal: 16,
+            }}
+          >
             <Pressable
-              accessibilityLabel={insideLabel}
+              accessibilityLabel="Map credits"
               accessibilityRole="button"
-              onPress={() => setOpenId(insideRooms[0].id)}
+              hitSlop={{ bottom: 12, left: 16, right: 16, top: 18 }}
+              onPress={showCredits}
             >
-              <Glass>
-                <View className="flex-row items-center gap-2 px-3" style={{ height: 36 }}>
-                  <View style={{ backgroundColor: PX.magenta, height: 8, width: 8 }} />
-                  <PixelText numberOfLines={1} variant="label">
-                    {insideLabel}
-                  </PixelText>
-                </View>
-              </Glass>
+              <TsText className="text-ts-text-3" style={{ fontSize: 10, lineHeight: 14 }}>
+                © OpenStreetMap
+              </TsText>
             </Pressable>
-          ) : null}
+            {fix ? (
+              <TsRoundButton
+                color={TS.accent}
+                icon="locate"
+                label="Recenter"
+                onPress={() => {
+                  tapLight()
+                  setRecenter((n) => n + 1)
+                }}
+              />
+            ) : null}
+          </View>
+          {noPermission || nearest ? (
+            <Animated.View
+              entering={FadeInDown.springify().damping(18).stiffness(220)}
+              style={{
+                backgroundColor: TS.surface,
+                borderColor: TS.line,
+                borderTopLeftRadius: 24,
+                borderTopRightRadius: 24,
+                borderTopWidth: 1,
+                boxShadow: '0 -4px 20px rgba(10,11,13,0.06)',
+                paddingBottom: tabBarSpace + 8,
+              }}
+            >
+              <View style={{ alignItems: 'center', height: 25, justifyContent: 'center' }}>
+                <View style={{ backgroundColor: TS.fill2, borderRadius: 3, height: 5, width: 36 }} />
+              </View>
+              {nearest && !noPermission ? (
+                <NearestPeek
+                  distanceM={nearest.distanceM}
+                  inside={insideIds.has(nearest.room.id)}
+                  onJoin={() => {
+                    setOpenId(nearest.room.id)
+                    setJoining(true)
+                  }}
+                  onOpen={() => select(nearest.room.id)}
+                  room={nearest.room}
+                />
+              ) : (
+                <View style={{ gap: 12, paddingHorizontal: TS_GUTTER }}>
+                  <TsText accessibilityRole="header" variant="heading">
+                    See rooms around you
+                  </TsText>
+                  {loc.status === 'blocked' ? (
+                    <TsText className="text-ts-text-2">Location is off. Turn it on in Settings.</TsText>
+                  ) : null}
+                  <TsButton
+                    label={loc.status === 'blocked' ? 'Open settings' : 'Allow location'}
+                    onPress={() => {
+                      tapLight()
+                      allow()
+                    }}
+                  />
+                </View>
+              )}
+              <View
+                style={{
+                  alignItems: 'center',
+                  flexDirection: 'row',
+                  gap: 6,
+                  paddingHorizontal: TS_GUTTER,
+                  paddingTop: 12,
+                }}
+              >
+                <TsLineIcon color={TS.text3} name="lock" size={14} />
+                <TsText variant="meta">Shared only when you join or create.</TsText>
+              </View>
+            </Animated.View>
+          ) : (
+            <View style={{ height: tabBarSpace }} />
+          )}
         </View>
       )}
-    </NightSky>
+    </TsScreen>
   )
 }

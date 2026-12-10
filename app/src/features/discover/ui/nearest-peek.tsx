@@ -1,0 +1,90 @@
+import type { PublicRoom } from '@tailseek/sdk'
+import { useRouter } from 'expo-router'
+import { Pressable, View } from 'react-native'
+
+import { formatDistance } from '@/features/discover/util/format-distance'
+import { useJoinedRoom } from '@/features/rooms/data-access/use-joined-room'
+import { TsButton } from '@/features/ui/ui/ts-button'
+import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
+import { TsText } from '@/features/ui/ui/ts-text'
+import { tapLight } from '@/features/ui/util/haptics'
+import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
+
+type Props = {
+  distanceM: number
+  inside: boolean
+  /** Opens the join sheet of the room. */
+  onJoin: () => void
+  /** Opens the room's preview sheet. */
+  onOpen: () => void
+  room: PublicRoom
+}
+
+/**
+ * The nearest room, at the bottom of the map: "Nearest / 40 m", then the room as one row. A tap on the row opens its
+ * preview; the button joins when you are inside, opens the room when you are already in it, and else opens the preview.
+ */
+export function NearestPeek({ distanceM, inside, onJoin, onOpen, room }: Props) {
+  const router = useRouter()
+  const member = useJoinedRoom(room.id).data !== undefined
+  const here = room.memberCount > 0 ? `${room.memberCount} here` : 'Be the first here'
+  const line = member ? `You're in · ${here}` : inside ? `You're inside · ${here}` : here
+  const action = member ? 'Open' : inside ? 'Join' : 'View'
+  return (
+    <View>
+      <TsText accessibilityRole="header" style={{ paddingBottom: 8, paddingHorizontal: TS_GUTTER }} variant="heading">
+        Nearest
+        <TsText
+          className="text-ts-text-2"
+          variant="heading"
+        >{` / ${formatDistance(distanceM).replace(' away', '')}`}</TsText>
+      </TsText>
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12, paddingHorizontal: TS_GUTTER }}>
+        <Pressable
+          accessibilityHint="Opens the room preview"
+          accessibilityLabel={`${room.name}. ${line}`}
+          accessibilityRole="button"
+          onPress={onOpen}
+          style={({ pressed }) => ({
+            alignItems: 'center',
+            flex: 1,
+            flexDirection: 'row',
+            gap: 12,
+            minHeight: 76,
+            opacity: pressed ? 0.7 : 1,
+          })}
+        >
+          <TsRoomPoster name={room.name} roomId={room.id} size={64} />
+          <View style={{ flex: 1, gap: 4 }}>
+            <TsText numberOfLines={1} variant="rowTitle">
+              {room.name}
+            </TsText>
+            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+              {member || inside ? (
+                <View style={{ backgroundColor: TS.up, borderRadius: 4, height: 8, width: 8 }} />
+              ) : null}
+              <TsText
+                className="text-ts-text-2"
+                numberOfLines={1}
+                style={{ flexShrink: 1, fontSize: 14, lineHeight: 20 }}
+              >
+                {line}
+              </TsText>
+            </View>
+          </View>
+        </Pressable>
+        <TsButton
+          accessibilityLabel={`${action} ${room.name}`}
+          label={action}
+          onPress={() => {
+            tapLight()
+            if (member) router.push({ params: { id: room.id }, pathname: '/room/[id]' })
+            else if (inside) onJoin()
+            else onOpen()
+          }}
+          small
+        />
+      </View>
+    </View>
+  )
+}
