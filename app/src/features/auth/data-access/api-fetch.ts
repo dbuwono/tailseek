@@ -25,6 +25,7 @@ const API_ERROR_CODES: Record<ApiErrorCode, true> = {
   nonce_expired: true,
   nonce_used: true,
   not_found: true,
+  not_in_network: true,
   not_verified: true,
   outside_radius: true,
   payload_too_large: true,

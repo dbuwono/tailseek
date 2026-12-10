@@ -232,6 +232,50 @@ export type FeedItem =
  */
 export type FeedResponse = { items: FeedItem[]; nextCursor: string | null }
 
+/**
+ * Direct message limits. `maxChars` counts code points after the server trims the ends. `clientId` is the sender's
+ * retry key: 1 to 64 of `A-Z a-z 0-9 _ -`. `page` is the size of one history page.
+ */
+export const DM_LIMITS = { maxChars: 1000, maxClientIdLength: 64, page: 50, maxThreads: 100 } as const
+/**
+ * One direct message. `id` grows on the server with every message, so it orders a thread and is the history cursor.
+ * `from` is the sender's address. `clientId` is the key that the sender gave, so a sender can match its own message.
+ */
+export type DmMessage = { id: number; from: string; text: string; at: string; clientId: string }
+/**
+ * A thread in the inbox. `peer` is a member of the caller's network (the Contact name rule). `unread` counts the
+ * messages from the peer after the caller's read mark.
+ */
+export type DmThread = { peer: FeedActor; last: DmMessage; unread: number }
+/**
+ * `GET /dm`: the caller's threads, newest message first, at most `DM_LIMITS.maxThreads`. A thread with a block in
+ * either direction is not in the list. A thread goes when either person deletes the account.
+ */
+export type DmInboxResponse = { threads: DmThread[] }
+/**
+ * `GET /dm/:address?before=<id>`: the messages with the person, newest first, `DM_LIMITS.page` per page, only messages
+ * with an `id` below `before`. `nextBefore` is the `before` of the next page, or null on the last page. A network
+ * member with no messages yet gives `[]`. Errors: 400 `bad_request` (`before` is not a whole number), 404 `not_found`
+ * (no profile with this address, the caller's own address, or a block in either direction; the same 404 for all
+ * three), 403 `not_in_network` (no complete handshake with the person).
+ */
+export type DmHistoryResponse = { peer: FeedActor; messages: DmMessage[]; nextBefore: number | null }
+/**
+ * `POST /dm/:address`: sends `text` to a member of the caller's network. 201 with the new message; the same `clientId`
+ * again gives 200 with the stored message and sends nothing. After the commit, both people's sockets get `dm`. A demo
+ * person answers once per message, about 2 s later. Errors: 400 `bad_request` (empty text, more than
+ * `DM_LIMITS.maxChars`, a control character other than a tab or a new line, or a bad `clientId`), then the errors of
+ * `DmHistoryResponse`.
+ */
+export type DmSendRequest = { text: string; clientId: string }
+export type DmSendResponse = { message: DmMessage }
+/**
+ * `PUT /dm/:address/read`: moves the caller's read mark of the thread up to `upTo`, never past the newest message and
+ * never down. 204, also when there is no thread yet. Errors: 400 `bad_request` (`upTo` is not a whole number), then
+ * the errors of `DmHistoryResponse`.
+ */
+export type DmReadRequest = { upTo: number }
+
 /** The card of another person, as their card rule shows it now: a holding has only the fields their switches allow. */
 export type ProfileCard = Omit<Card, 'holdings' | 'quotes'> & { holdings: Partial<TokenMetrics>[] }
 /**
@@ -335,6 +379,7 @@ export type ApiErrorCode =
   | 'forbidden'
   | 'not_verified'
   | 'not_found'
+  | 'not_in_network'
   | 'payload_too_large'
   | 'rate_limited'
   | 'too_many_waves'
@@ -429,6 +474,11 @@ export type WsServerMessage =
    * None after the target. A lost message does not come again: `GET /rooms/:id/quests` gives the progress.
    */
   | { t: 'quest'; roomId: string; questId: QuestId; progress: number }
+  /**
+   * A new direct message in the thread with `peer` (the other person's address), to both people's sockets. A lost
+   * message does not come again: `GET /dm/:address` gives the thread.
+   */
+  | { t: 'dm'; peer: string; message: DmMessage }
 
 /** A person in a recap: the name follows the Contact rule (a completed handshake with the caller). */
 export type RecapPerson = FeedActor
