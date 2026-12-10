@@ -4,6 +4,7 @@ import { useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { ApiError } from '@/features/auth/data-access/api-fetch'
 import { Badges, NarrativeDna } from '@/features/card/ui/card-details'
@@ -28,6 +29,7 @@ import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
 import { TsRow } from '@/features/ui/ui/ts-row'
 import { TsScreen } from '@/features/ui/ui/ts-screen'
 import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
+import { TsBone, TsSkeleton, TsSkeletonRows } from '@/features/ui/ui/ts-skeleton'
 import { TsState } from '@/features/ui/ui/ts-state'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TsTextTabs } from '@/features/ui/ui/ts-text-tabs'
@@ -208,6 +210,47 @@ function NetworkSections({ profile }: { profile: ProfileView }) {
   )
 }
 
+/** The page while the profile loads: the cover band with the avatar on its edge, the name, the stats and the first rows. Back works. */
+function ProfileSkeleton({ onBack }: { onBack: () => void }) {
+  const insets = useSafeAreaInsets()
+  const cover = insets.top + 116
+  return (
+    <View style={{ flex: 1 }}>
+      <TsSkeleton label="Loading profile" style={{ flex: 1, overflow: 'hidden' }}>
+        <TsBone height={cover} radius={0} />
+        <View
+          style={{
+            alignItems: 'center',
+            backgroundColor: TS.bg,
+            borderRadius: 38,
+            height: 76,
+            justifyContent: 'center',
+            left: TS_GUTTER,
+            position: 'absolute',
+            top: cover - 38,
+            width: 76,
+          }}
+        >
+          <TsBone size={68} />
+        </View>
+        <View style={{ paddingHorizontal: TS_GUTTER, paddingTop: 50 }}>
+          <TsBone line={32} width="48%" />
+          <View style={{ marginTop: 12 }}>
+            <TsBone line={20} width="58%" />
+          </View>
+        </View>
+        <View style={{ height: 28 }} />
+        <TsSkeletonRows count={4} leading={44} />
+      </TsSkeleton>
+      <View style={{ left: TS_GUTTER, position: 'absolute', top: insets.top + 12 }}>
+        <CoverButton accessibilityLabel="Back" onPress={onBack}>
+          <TsIcon name="back" size={18} strokeWidth={2} />
+        </CoverButton>
+      </View>
+    </View>
+  )
+}
+
 /** The profile of another person. Your network sees the card; anyone else sees the header and one line. */
 export function PersonProfileFeature() {
   const { address } = useLocalSearchParams<{ address: string }>()
@@ -218,16 +261,21 @@ export function PersonProfileFeature() {
   const missing = error instanceof ApiError && error.code === 'not_found'
   const profile = missing ? undefined : data
 
+  if (!profile && !missing && !error) {
+    return (
+      <TsScreen bottom={false} top={false}>
+        <ProfileSkeleton onBack={back} />
+      </TsScreen>
+    )
+  }
   if (!profile) {
     return (
       <TsScreen>
         <TsHeader onBack={back} title="Profile" />
         {missing ? (
           <TsState kind="empty" text="Profile not found." />
-        ) : error ? (
-          <TsState kind="error" onRetry={() => void refetch()} text="Profile didn't load." />
         ) : (
-          <TsState kind="loading" />
+          <TsState kind="error" onRetry={() => void refetch()} text="Profile didn't load." />
         )}
       </TsScreen>
     )

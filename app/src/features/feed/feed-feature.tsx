@@ -15,15 +15,47 @@ import {
 } from '@/features/feed/util/feed-sections'
 import { useNetwork } from '@/features/network/data-access/use-network'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
+import { TsCard } from '@/features/ui/ui/ts-card'
 import { TsChip } from '@/features/ui/ui/ts-chip'
 import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
 import { TsDivider } from '@/features/ui/ui/ts-divider'
 import { TsLargeTitle } from '@/features/ui/ui/ts-large-title'
 import { TsScreen } from '@/features/ui/ui/ts-screen'
 import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
+import { TsBone, TsSkeleton, TsSkeletonHeading } from '@/features/ui/ui/ts-skeleton'
 import { TsState } from '@/features/ui/ui/ts-state'
 import { TsText } from '@/features/ui/ui/ts-text'
-import { TS } from '@/features/ui/util/ts-colors'
+import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
+
+/** The place of a day of posts while the feed loads: the day heading, then avatars, two lines and the embedded card. */
+function FeedSkeleton() {
+  return (
+    <TsSkeleton label="Loading feed">
+      <TsSkeletonHeading />
+      {[0, 1, 2].map((i) => (
+        <View key={i}>
+          {i > 0 ? <TsDivider /> : null}
+          <View
+            style={{ flexDirection: 'row', gap: 12, paddingBottom: 16, paddingHorizontal: TS_GUTTER, paddingTop: 14 }}
+          >
+            <TsBone size={40} />
+            <View style={{ flex: 1 }}>
+              <TsBone line={20} width={i % 2 ? '52%' : '40%'} />
+              <TsBone line={22} width={i % 2 ? '48%' : '64%'} />
+              <TsCard style={{ boxShadow: undefined, marginTop: 12 }}>
+                <TsBone size={36} />
+                <View style={{ flex: 1 }}>
+                  <TsBone line={20} width="42%" />
+                  <TsBone line={18} width="58%" />
+                </View>
+              </TsCard>
+            </View>
+          </View>
+        </View>
+      ))}
+    </TsSkeleton>
+  )
+}
 
 /**
  * The Feed tab: what the people in your network did, newest first, as posts under day headings. The chips filter the
@@ -72,7 +104,7 @@ export function FeedFeature() {
         ListEmptyComponent={
           all.length > 0 ? (
             wantsMore ? (
-              <TsState kind="loading" />
+              <FeedSkeleton />
             ) : hasNextPage ? (
               <TsState kind="error" onRetry={() => void fetchNextPage()} text="Feed didn't load." />
             ) : (
@@ -89,7 +121,7 @@ export function FeedFeature() {
           ) : isError ? (
             <TsState kind="error" onRetry={() => void refetch()} text="Feed didn't load." />
           ) : (
-            <TsState kind="loading" />
+            <FeedSkeleton />
           )
         }
         ListFooterComponent={

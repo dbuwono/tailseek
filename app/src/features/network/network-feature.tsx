@@ -10,6 +10,7 @@ import { TsHeader } from '@/features/ui/ui/ts-header'
 import { TsLargeTitle } from '@/features/ui/ui/ts-large-title'
 import { TsScreen } from '@/features/ui/ui/ts-screen'
 import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
+import { TsBone, TsSkeleton, TsSkeletonHeading, TsSkeletonRows } from '@/features/ui/ui/ts-skeleton'
 import { TsState } from '@/features/ui/ui/ts-state'
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
@@ -42,7 +43,10 @@ export function NetworkFeature() {
             ) : isError ? (
               <TsState kind="error" onRetry={() => void refetch()} text="Network didn't load." />
             ) : (
-              <TsState kind="loading" />
+              <TsSkeleton label="Loading network">
+                <TsSkeletonHeading />
+                <TsSkeletonRows height={64} leading={44} trailing={<TsBone size={40} />} />
+              </TsSkeleton>
             )
           }
           contentContainerStyle={{ flexGrow: 1, paddingBottom: tabBarSpace }}

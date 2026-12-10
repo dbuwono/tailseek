@@ -19,12 +19,54 @@ import { TsHeader } from '@/features/ui/ui/ts-header'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsScreen } from '@/features/ui/ui/ts-screen'
 import { TsSeal } from '@/features/ui/ui/ts-seal'
+import { TsBone, TsSkeleton } from '@/features/ui/ui/ts-skeleton'
 import { TsState } from '@/features/ui/ui/ts-state'
 import { TsTag } from '@/features/ui/ui/ts-tag'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { tapSelection } from '@/features/ui/util/haptics'
+import { TS } from '@/features/ui/util/ts-colors'
 
 const QUICK_REPLIES = ['gm 👋', 'Where are you?', 'Meet at the entrance?']
+
+/** Theirs at the left, yours at the right, newest last, as wide as short messages are. */
+const BUBBLES = [
+  { mine: false, width: '52%' },
+  { mine: false, width: '34%' },
+  { mine: true, width: '46%' },
+  { mine: false, width: '60%' },
+  { mine: true, width: '38%' },
+  { mine: true, width: '56%' },
+] as const
+/** A white shape with a hairline, as their bubbles and the field are. */
+const WHITE = { backgroundColor: TS.surface, borderColor: TS.line, borderWidth: 1 }
+
+/** The thread while it loads: bubbles at both sides above the place of the composer. */
+function ThreadSkeleton() {
+  return (
+    <TsSkeleton label="Loading chat" style={{ flex: 1 }}>
+      <View style={{ flex: 1, justifyContent: 'flex-end', overflow: 'hidden', paddingBottom: 12 }}>
+        {BUBBLES.map(({ mine, width }, i) => (
+          <View
+            key={i}
+            style={{
+              alignItems: mine ? 'flex-end' : 'flex-start',
+              paddingHorizontal: 16,
+              paddingTop: BUBBLES[i - 1]?.mine === mine ? 4 : 12,
+            }}
+          >
+            <TsBone height={40} radius={20} style={mine ? undefined : WHITE} width={width} />
+          </View>
+        ))}
+      </View>
+      <DmFooter>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <TsBone height={40} radius={20} style={[WHITE, { flex: 1 }]} />
+          <TsBone size={40} />
+        </View>
+      </DmFooter>
+    </TsSkeleton>
+  )
+}
 
 /**
  * The chat with one person of your network, in the stack of the tab it was opened from; the tab bar steps away here.
@@ -85,15 +127,21 @@ export function DmThreadFeature() {
   )
 
   if (missing || (!thread.data && !closed)) {
+    if (!missing && !thread.isError) {
+      return (
+        <TsScreen bottom={false}>
+          {header}
+          <ThreadSkeleton />
+        </TsScreen>
+      )
+    }
     return (
       <TsScreen>
         {header}
         {missing ? (
           <TsState kind="empty" text="This chat isn't available." />
-        ) : thread.isError ? (
-          <TsState kind="error" onRetry={() => void thread.refetch()} text="Chat didn't load." />
         ) : (
-          <TsState kind="loading" />
+          <TsState kind="error" onRetry={() => void thread.refetch()} text="Chat didn't load." />
         )}
       </TsScreen>
     )

@@ -11,6 +11,7 @@ import { formatDistance } from '@/features/discover/util/format-distance'
 import { useJoinedRoom } from '@/features/rooms/data-access/use-joined-room'
 import { TsLineIcon } from '@/features/ui/ui/ts-line-icon'
 import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
+import { TsBone, TsSkeleton } from '@/features/ui/ui/ts-skeleton'
 import { TsTag } from '@/features/ui/ui/ts-tag'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { tapLight } from '@/features/ui/util/haptics'
@@ -76,6 +77,38 @@ export function RoomRow({ last, onPress, row }: { last: boolean; onPress: () => 
         </View>
       </View>
     </Pressable>
+  )
+}
+
+/** The place of `count` room rows while the rooms load. */
+export function RoomRowsSkeleton({ count }: { count: number }) {
+  return (
+    <TsSkeleton label="Loading rooms">
+      {Array.from({ length: count }, (_, i) => (
+        <View
+          key={i}
+          style={{
+            alignItems: 'center',
+            borderBottomColor: TS.line,
+            borderBottomWidth: i === count - 1 ? 0 : 1,
+            flexDirection: 'row',
+            gap: 14,
+            height: 112,
+            marginHorizontal: TS_GUTTER,
+          }}
+        >
+          <TsBone radius={12} size={88} />
+          <View style={{ flex: 1, gap: 6 }}>
+            <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+              <TsBone line={22} width={i % 2 ? '44%' : '58%'} />
+              <TsBone height={20} radius={10} width={52} />
+            </View>
+            <TsBone line={20} width={i % 2 ? '82%' : '70%'} />
+            <TsBone line={20} width="32%" />
+          </View>
+        </View>
+      ))}
+    </TsSkeleton>
   )
 }
 

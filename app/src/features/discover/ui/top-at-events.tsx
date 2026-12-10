@@ -1,15 +1,7 @@
 import type { TopToken } from '@tailseek/sdk'
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
 import { ScrollView, View } from 'react-native'
-import Animated, {
-  FadeInDown,
-  ReduceMotion,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from 'react-native-reanimated'
+import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated'
 
 import { useTopTokens } from '@/features/discover/data-access/use-top-tokens'
 import { heldLine, topCardLabel } from '@/features/discover/util/top-token-label'
@@ -20,6 +12,7 @@ import { TsChange } from '@/features/ui/ui/ts-change'
 import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsPrice } from '@/features/ui/ui/ts-price'
+import { TsBone, TsSkeleton } from '@/features/ui/ui/ts-skeleton'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
 import { tapSelection } from '@/features/ui/util/haptics'
@@ -74,34 +67,26 @@ function TokenCard({ rank, token }: { rank: number; token: TopToken }) {
   )
 }
 
-/** Three grey cards while the tokens load. They breathe slowly; with Reduce Motion they stand still. */
+/** Three grey cards while the tokens load. */
 function Skeleton() {
-  const reduce = useReducedMotion()
-  const dim = useSharedValue(1)
-  useEffect(() => {
-    if (!reduce) dim.set(withRepeat(withTiming(0.5, { duration: 800 }), -1, true))
-  }, [dim, reduce])
-  const breathing = useAnimatedStyle(() => ({ opacity: dim.get() }))
-  const bar = { backgroundColor: TS.fill2, borderRadius: 6 }
   return (
-    <Animated.View
-      accessibilityLabel="Loading top tokens"
-      accessible
-      style={[{ flexDirection: 'row', gap: GAP, overflow: 'hidden', paddingHorizontal: TS_GUTTER }, breathing]}
+    <TsSkeleton
+      label="Loading top tokens"
+      style={{ flexDirection: 'row', gap: GAP, overflow: 'hidden', paddingHorizontal: TS_GUTTER }}
     >
       {[0, 1, 2].map((i) => (
         <TsCard key={i} style={[CARD, { boxShadow: undefined, width: CARD_WIDTH }]}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <View style={[bar, { height: 40, width: 28 }]} />
-            <View style={[bar, { borderRadius: 22, height: 44, width: 44 }]} />
+            <TsBone height={40} width={28} />
+            <TsBone size={44} />
           </View>
           <View style={{ flex: 1 }} />
-          <View style={[bar, { height: 16, width: 72 }]} />
-          <View style={[bar, { height: 12, marginTop: 8, width: 112 }]} />
-          <View style={[bar, { height: 12, marginBottom: 4, marginTop: 12, width: 88 }]} />
+          <TsBone height={16} width={72} />
+          <TsBone height={12} style={{ marginTop: 8 }} width={112} />
+          <TsBone height={12} style={{ marginBottom: 4, marginTop: 12 }} width={88} />
         </TsCard>
       ))}
-    </Animated.View>
+    </TsSkeleton>
   )
 }
 
