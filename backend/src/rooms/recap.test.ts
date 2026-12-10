@@ -237,7 +237,11 @@ test('the top handshaker shows a name only when Open then and now, with the swit
   const r = t.room('Pitch')
   for (const p of [me, bob]) t.visit(p, r, p === bob ? 'open' : 'social')
   t.shake(me, bob, r, 5)
-  expect((await t.view(r, me.token)).topHandshaker).toEqual({ address: bob.address, skrName: 'bob.skr', handshakes: 1 })
+  // a second handshake so bob leads; a tie would be ordered by the random test addresses
+  const carol = t.user()
+  t.visit(carol, r)
+  t.shake(carol, bob, r, 4)
+  expect((await t.view(r, me.token)).topHandshaker).toEqual({ address: bob.address, skrName: 'bob.skr', handshakes: 2 })
   t.deps.db.run('update profiles set toggles = \'{"skrName":false}\' where id = ?', [bob.id])
   expect((await t.view(r, me.token)).topHandshaker?.skrName).toBeNull()
   t.deps.db.run("update profiles set toggles = '{}' where id = ?", [bob.id])
@@ -247,7 +251,7 @@ test('the top handshaker shows a name only when Open then and now, with the swit
   expect((await t.view(r, unverified.token)).topHandshaker?.skrName).toBeNull()
   // was Open in the room, now Social with no explicit toggle saved
   t.deps.db.run("update profiles set preset = 'social' where id = ?", [bob.id])
-  expect((await t.view(r, me.token)).topHandshaker).toEqual({ address: bob.address, skrName: null, handshakes: 2 })
+  expect((await t.view(r, me.token)).topHandshaker).toEqual({ address: bob.address, skrName: null, handshakes: 3 })
 })
 
 test('a member who is a Ghost now is skipped, even when the visit says Social', async () => {
@@ -259,6 +263,9 @@ test('a member who is a Ghost now is skipped, even when the visit says Social', 
   for (const p of [me, bob, ghost]) t.visit(p, r)
   t.shake(ghost, bob, r, 5)
   t.shake(ghost, me, r, 6)
+  const carol = t.user()
+  t.visit(carol, r)
+  t.shake(carol, bob, r, 7)
   t.deps.db.run("update profiles set preset = 'ghost' where id = ?", [ghost.id])
-  expect((await t.view(r, me.token)).topHandshaker).toMatchObject({ address: bob.address, handshakes: 1 })
+  expect((await t.view(r, me.token)).topHandshaker).toMatchObject({ address: bob.address, handshakes: 2 })
 })
