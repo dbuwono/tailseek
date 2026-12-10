@@ -160,7 +160,7 @@ export function RoomFeature() {
         ) : tab === 'stats' ? (
           <RoomStats aggregates={state.aggregates} status={state.status} />
         ) : (
-          <RoomQuests leaders={leaders.data?.handshakes} me={waves.me} quests={quests.data} />
+          <RoomQuests leaders={leaders.data?.handshakes} me={waves.me} quests={quests.data} roomName={room.name} />
         )}
       </ScrollView>
       {selected ? (
