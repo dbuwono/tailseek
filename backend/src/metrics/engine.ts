@@ -330,9 +330,9 @@ export function createMetrics({
     /**
      * Gives `onMetrics` the stored metrics at once when they are old, then loads in the background and gives it the
      * result. After a partial build it loads once more 1 minute later, with one such retry per wallet at a time, only
-     * while a profile still has the wallet. A failure is logged without the wallet address. The first load starts at
-     * once, so a read right after joins it; `restart` passes to it. The rest runs through `tasks`, so the caller does
-     * not wait.
+     * while a profile still has the wallet. A failure is logged without the wallet address. It runs through `tasks`, so
+     * the caller does not wait. A `restart` load starts at once, so a read right after joins it and does not build
+     * again.
      */
     start(address: string, onMetrics: (metrics: WalletMetrics) => void = () => {}, restart = false) {
       const run = async (retry: boolean, loading = load(address)) => {
@@ -346,12 +346,12 @@ export function createMetrics({
           if (found.length > 0) await run(false).catch(logFailure)
         }, PARTIAL_TTL_MS)
       }
-      const first = load(address, restart)
-      first.catch(() => {})
+      const restarted = restart ? load(address, true) : undefined
+      restarted?.catch(() => {})
       tasks.run('metrics', async () => {
         const { status, metrics } = await read(address)
         if (metrics && status === 'pending') onMetrics(metrics)
-        await run(true, first).catch(logFailure)
+        await run(true, restarted ?? load(address)).catch(logFailure)
       })
     },
     /** The picker list, with `holdDays` from the last stored scan. */
