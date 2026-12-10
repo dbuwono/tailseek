@@ -29,8 +29,8 @@ import { tapLight } from '@/features/ui/util/haptics'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 /**
- * One live room as a row: the poster, the name with a tag at the right ("Joined", "Inside", or how far it is), and the
- * head count. The whole row is one button: it opens a room you are in, joins one you are inside, and watches any other.
+ * One live room as a row: the poster, the name with a tag at the right ("Joined", "Inside", or how far it is, after
+ * "DEMO" on a seeded room), and the head count. The whole row is one button: it opens a room you are in, joins one you are inside, and watches any other.
  */
 function RoomRow({ last, onPress, row }: { last: boolean; onPress: () => void; row: ExploreRow }) {
   const { distanceM, inside, room } = row
@@ -64,6 +64,7 @@ function RoomRow({ last, onPress, row }: { last: boolean; onPress: () => void; r
             <TsText numberOfLines={2} style={{ flex: 1, fontSize: 17, lineHeight: 22 }} variant="rowTitle">
               {room.name}
             </TsText>
+            {room.demo ? <TsTag label="DEMO" tone="outline" /> : null}
             {member ? (
               <TsTag label="Joined" tone="up" />
             ) : inside ? (
