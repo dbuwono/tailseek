@@ -23,3 +23,19 @@ export function exploreRows(
   const insideIds = new Set(inside.map((room) => room.id))
   return list.map((room) => ({ distanceM: distances.get(room.id) ?? null, inside: insideIds.has(room.id), room }))
 }
+
+/**
+ * The few rooms Explore shows: the ones you are inside, then the nearest. A room with no distance (no fix yet) comes
+ * last, and rooms that tie keep the order of the list.
+ */
+export function nearestRows(rows: ExploreRow[], max: number): ExploreRow[] {
+  const rank = (row: ExploreRow) => (row.inside ? -1 : (row.distanceM ?? Infinity))
+  return rows
+    .map((row, i) => ({ i, row }))
+    .sort((a, b) => {
+      const d = rank(a.row) - rank(b.row)
+      return Number.isNaN(d) || d === 0 ? a.i - b.i : d
+    })
+    .slice(0, max)
+    .map(({ row }) => row)
+}

@@ -1,4 +1,5 @@
 import type { TokenQuote } from '@tailseek/sdk'
+import { useState } from 'react'
 import { View } from 'react-native'
 
 import { useTopTokens } from '@/features/discover/data-access/use-top-tokens'
@@ -10,6 +11,9 @@ import { TsPrice } from '@/features/ui/ui/ts-price'
 import { TsRow } from '@/features/ui/ui/ts-row'
 import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
+import { tapSelection } from '@/features/ui/util/haptics'
+
+const MAX_TRENDING = 5
 
 type TokenRowProps = {
   events: number
@@ -43,12 +47,15 @@ function TokenRow({ events, last, line, quote, symbol }: TokenRowProps) {
 }
 
 /**
- * Under the rooms on Explore: CoinGecko's trending Solana tokens, then "Data by CoinGecko" once, for these prices and
+ * Under the rooms on Explore: CoinGecko's trending Solana tokens, 5 of them until "See all" opens the rest, then "Data by CoinGecko" once, for these prices and
  * for the ones in the "Top at events" hero above the rooms. The list shows nothing while it loads, on an error, or with
  * no tokens, so it never holds the rooms back.
  */
 export function ExploreTokens() {
-  const trending = useTrending().data?.tokens ?? []
+  const [all, setAll] = useState(false)
+  const tokens = useTrending().data?.tokens ?? []
+  const trending = all ? tokens : tokens.slice(0, MAX_TRENDING)
+  const more = tokens.length > trending.length
   const quoted = useTopTokens().data?.tokens.some((t) => t.quote) ?? false
   if (trending.length === 0 && !quoted) return null
   return (
@@ -58,12 +65,23 @@ export function ExploreTokens() {
         <TokenRow
           events={t.heldAtEvents}
           key={t.token}
-          last={i === trending.length - 1}
+          last={i === trending.length - 1 && !more}
           line={t.heldAtEvents > 0 ? `Held at ${eventsLabel(t.heldAtEvents)}` : null}
           quote={t}
           symbol={t.symbol}
         />
       ))}
+      {more ? (
+        <TsRow
+          chevron
+          last
+          onPress={() => {
+            tapSelection()
+            setAll(true)
+          }}
+          title="See all"
+        />
+      ) : null}
       <TsCoingeckoAttribution />
     </View>
   )

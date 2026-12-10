@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { exploreRows } from './explore-rows.ts'
+import { exploreRows, nearestRows } from './explore-rows.ts'
 
 const room = (id: string, lat: number, radiusM = 100) => ({
   description: null,
@@ -41,4 +41,21 @@ test('with no fix the order is the paged order and none are inside', () => {
   const rows = exploreRows([room('a', 0), room('b', 0)], [room('a', 0)], null, 0)
   assert.deepEqual(ids(rows), ['a', 'b'])
   assert.ok(rows.every((r) => r.distanceM === null && !r.inside))
+})
+
+test('the nearest rows: inside first, then by distance, and no more than asked', () => {
+  const rows = exploreRows(
+    [room('far', 0.02), room('mid', 0.01), room('in', 0.0001, 500), room('near', 0.005)],
+    [],
+    { lat: 0, lng: 0 },
+    0,
+  )
+  assert.deepEqual(ids(nearestRows(rows, 3)), ['in', 'near', 'mid'])
+  assert.deepEqual(ids(nearestRows(rows, 10)), ['in', 'near', 'mid', 'far'])
+  assert.deepEqual(nearestRows([], 3), [])
+})
+
+test('the nearest rows: with no fix the newest come first, in list order', () => {
+  const rows = exploreRows([room('a', 0.02), room('b', 0), room('c', 0.01), room('d', 0)], [], null, 0)
+  assert.deepEqual(ids(nearestRows(rows, 3)), ['a', 'b', 'c'])
 })
