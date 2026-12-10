@@ -13,7 +13,7 @@ import { scheduleOnRN } from 'react-native-worklets'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TS_SPRING } from '@/features/ui/ui/ts-press-scale'
 import { TsText } from '@/features/ui/ui/ts-text'
-import { tapLight, tapSelection, tapSuccess, tapWarning } from '@/features/ui/util/haptics'
+import { tapLight, tapSelection, tapWarning } from '@/features/ui/util/haptics'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 const SCRIM = 'rgba(10,11,13,0.45)'
@@ -71,7 +71,7 @@ export function TsConfirm({
     answered.current = true
     if (!ok) tapSelection()
     else if (tone === 'danger') tapWarning()
-    else tapSuccess()
+    else tapLight()
     onResult(ok)
     if (reduce) return onClosed()
     shown.set(
@@ -142,7 +142,7 @@ export function TsConfirm({
  * the screen:
  *
  *     const [confirm, confirmSheet] = useTsConfirm()
- *     confirm({ action: 'Leave', title: 'Leave this room?', tone: 'danger' }).then((ok) => ok && leave.mutate())
+ *     confirm({ action: 'End', title: 'End this room?', tone: 'danger' }).then((ok) => ok && end.mutate())
  */
 export function useTsConfirm(): [(options: TsConfirmOptions) => Promise<boolean>, ReactNode] {
   const [options, setOptions] = useState<TsConfirmOptions | null>(null)

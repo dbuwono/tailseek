@@ -214,7 +214,6 @@ export function RoomFeature() {
       action: 'Leave',
       body: 'You can walk back in while it is open.',
       title: 'Leave this room?',
-      tone: 'danger',
     }).then((ok) => ok && leave.mutate())
   const { aggregates, members } = state
   const open = state.status === 'open'
