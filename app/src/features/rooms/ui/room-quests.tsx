@@ -1,40 +1,72 @@
-import type { LeaderboardEntry, Quest } from '@tailseek/sdk'
+import type { BadgeId, LeaderboardEntry, Quest } from '@tailseek/sdk'
 import { View } from 'react-native'
 
+import { badgeLabel } from '@/features/card/util/card-view'
 import { shareMessage } from '@/features/card/util/share-message'
 import { leaderboardShareText } from '@/features/card/util/share-text'
-import { PixelAvatar } from '@/features/pixel/ui/pixel-avatar'
-import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelChip } from '@/features/pixel/ui/pixel-chip'
-import { PixelIcon } from '@/features/pixel/ui/pixel-art'
-import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
-import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { PX } from '@/features/pixel/util/pixel-colors'
-import { isDone } from '@/features/rooms/util/quests'
 import { memberName } from '@/features/rooms/util/member-name'
+import { isDone } from '@/features/rooms/util/quests'
+import { TsAvatar } from '@/features/ui/ui/ts-avatar'
+import { TsButton } from '@/features/ui/ui/ts-button'
+import { TsIcon, type TsIconName } from '@/features/ui/ui/ts-icon'
+import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
+import { TsTag } from '@/features/ui/ui/ts-tag'
+import { TsText } from '@/features/ui/ui/ts-text'
+import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
+
+const QUEST_ICONS: Partial<Record<BadgeId, TsIconName>> = {
+  'different-dna': 'star',
+  'five-hands': 'handshake',
+  'met-diamond-hand': 'diamond',
+  'top-token-trio': 'star',
+}
 
 function QuestRow({ quest }: { quest: Quest }) {
   const done = isDone(quest)
   const pct = Math.min(100, (quest.progress / Math.max(quest.target, 1)) * 100)
   return (
-    <PixelPanel>
+    <View
+      accessibilityLabel={`${quest.title}, ${quest.progress} of ${quest.target}${done ? ', done' : ''}`}
+      accessible
+      style={{
+        borderBottomColor: TS.line,
+        borderBottomWidth: 1,
+        flexDirection: 'row',
+        gap: 12,
+        paddingHorizontal: TS_GUTTER,
+        paddingVertical: 16,
+      }}
+    >
       <View
-        accessibilityLabel={`${quest.title}, ${quest.progress} of ${quest.target}${done ? ', done' : ''}`}
-        accessible
-        className="gap-2 p-3"
+        style={{
+          alignItems: 'center',
+          backgroundColor: done ? TS.upSoft : TS.iceSoft,
+          borderRadius: 22,
+          height: 44,
+          justifyContent: 'center',
+          width: 44,
+        }}
       >
-        <PixelText variant="label">{quest.title}</PixelText>
-        <View style={{ backgroundColor: PX.sunk, height: 8 }}>
-          <View style={{ backgroundColor: done ? PX.green : PX.amber, height: 8, width: `${pct}%` }} />
+        <TsIcon
+          color={done ? TS.up : TS.accent}
+          name={done ? 'check' : (QUEST_ICONS[quest.badge] ?? 'star')}
+          size={22}
+          strokeWidth={done ? 2.25 : 1.75}
+        />
+      </View>
+      <View style={{ flex: 1, gap: 10 }}>
+        <TsText variant="rowTitle">{quest.title}</TsText>
+        <View style={{ backgroundColor: TS.fill2, borderRadius: 3, height: 6, overflow: 'hidden' }}>
+          <View style={{ backgroundColor: done ? TS.up : TS.accent, height: 6, width: `${pct}%` }} />
         </View>
-        <View className="flex-row items-center gap-2">
-          {done ? <PixelIcon color={PX.green} name="check" /> : null}
-          <PixelText className="flex-1" variant="small">
-            {done ? 'Done' : `${quest.progress}/${quest.target}`}
-          </PixelText>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8, justifyContent: 'space-between' }}>
+          <TsText className="font-inter-medium" style={{ color: done ? TS.up : TS.text }} variant="meta">
+            {done ? 'Done' : `${quest.progress} of ${quest.target}`}
+          </TsText>
+          <TsTag label={`${done ? 'Earned' : 'Badge'} · ${badgeLabel(quest.badge)}`} tone={done ? 'ice' : 'neutral'} />
         </View>
       </View>
-    </PixelPanel>
+    </View>
   )
 }
 
@@ -51,54 +83,58 @@ export function RoomQuests({
   roomName: string
 }) {
   return (
-    <View style={{ gap: 12 }}>
+    <View>
+      {quests ? (
+        <TsSectionHeader secondary={`${quests.filter(isDone).length} of ${quests.length} done`} title="Quests" />
+      ) : null}
       {quests?.map((q) => (
         <QuestRow key={q.id} quest={q} />
       ))}
       {leaders ? (
-        <PixelPanel>
-          <View className="gap-2 p-3">
-            <PixelText variant="label">LEADERBOARD</PixelText>
-            {leaders.length === 0 || leaders.every((l) => l.handshakes === 0) ? (
-              <PixelText variant="small">No handshakes yet.</PixelText>
-            ) : (
-              leaders.map((l, i) => (
-                <View
-                  accessibilityLabel={`${i + 1}, ${memberName(l)}, ${l.handshakes} ${l.handshakes === 1 ? 'handshake' : 'handshakes'}${l.address === me ? ', you' : ''}`}
-                  accessible
-                  className="flex-row items-center gap-2"
-                  key={l.address}
-                  style={{
-                    backgroundColor: l.address === me ? PX.raised : undefined,
-                    minHeight: 44,
-                    paddingHorizontal: 4,
-                  }}
-                >
-                  <PixelText style={{ width: 24 }} variant="small">{`${i + 1}`}</PixelText>
-                  <PixelAvatar seed={l.address} size={28} />
-                  <PixelText className="flex-1" numberOfLines={1}>
+        <>
+          <TsSectionHeader secondary="handshakes" title="Leaderboard" />
+          {leaders.length === 0 || leaders.every((l) => l.handshakes === 0) ? (
+            <TsText style={{ paddingHorizontal: TS_GUTTER, paddingVertical: 8 }} variant="meta">
+              No handshakes yet.
+            </TsText>
+          ) : (
+            leaders.map((l, i) => (
+              <View
+                accessibilityLabel={`${i + 1}, ${memberName(l)}, ${l.handshakes} ${l.handshakes === 1 ? 'handshake' : 'handshakes'}${l.address === me ? ', you' : ''}`}
+                accessible
+                key={l.address}
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: l.address === me ? TS.surface : undefined,
+                  borderBottomColor: TS.line,
+                  borderBottomWidth: i === leaders.length - 1 ? 0 : 1,
+                  flexDirection: 'row',
+                  gap: 12,
+                  minHeight: 60,
+                  paddingHorizontal: TS_GUTTER,
+                }}
+              >
+                <TsText className="font-inter-semibold text-ts-text-2" style={{ minWidth: 16 }}>{`${i + 1}`}</TsText>
+                <TsAvatar address={l.address} demo={l.demo} size={36} />
+                <View style={{ alignItems: 'center', flex: 1, flexDirection: 'row', gap: 4 }}>
+                  <TsText numberOfLines={1} style={{ flexShrink: 1 }} variant="rowTitle">
                     {memberName(l)}
-                  </PixelText>
-                  {l.address === me ? (
-                    <View style={{ alignSelf: 'center' }}>
-                      <PixelChip label="YOU" tone="gold" />
-                    </View>
-                  ) : null}
-                  <PixelText
-                    style={{ color: PX.amber }}
-                    variant="small"
-                  >{`${l.handshakes} ${l.handshakes === 1 ? 'shake' : 'shakes'}`}</PixelText>
+                  </TsText>
+                  {l.demo ? <TsTag label="DEMO" tone="outline" /> : null}
+                  {l.address === me ? <TsTag label="YOU" tone="neutral" /> : null}
                 </View>
-              ))
-            )}
-            <PixelButton
-              accessibilityLabel="Share my rank"
-              label="SHARE"
+                <TsText className="font-inter-medium">{`${l.handshakes} ${l.handshakes === 1 ? 'shake' : 'shakes'}`}</TsText>
+              </View>
+            ))
+          )}
+          <View style={{ paddingHorizontal: TS_GUTTER, paddingVertical: 12 }}>
+            <TsButton
+              label="Share my rank"
               onPress={() => void shareMessage(leaderboardShareText(roomName, leaders, me))}
               variant="secondary"
             />
           </View>
-        </PixelPanel>
+        </>
       ) : null}
     </View>
   )
