@@ -4,7 +4,7 @@ import { TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { draftOf } from '@/features/dm/util/dm-thread'
-import { useKeyboardOpen } from '@/features/pixel/ui/pixel-sheet'
+import { useKeyboardOpen } from '@/features/ui/data-access/use-keyboard-open'
 import { TsLineIcon } from '@/features/ui/ui/ts-line-icon'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsText } from '@/features/ui/ui/ts-text'

@@ -2,7 +2,15 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { tabBarSpace } from '../data-access/use-tab-bar-space.ts'
-import { tabLayout, tabOnWidth, tabSlots, TS_TAB_LABEL_SCALE, TS_TAB_MIN, TS_TAB_ON_PAD } from './tab-slots.ts'
+import {
+  isChatPath,
+  tabLayout,
+  tabOnWidth,
+  tabSlots,
+  TS_TAB_LABEL_SCALE,
+  TS_TAB_MIN,
+  TS_TAB_ON_PAD,
+} from './tab-slots.ts'
 
 /** The tab row on a 360 dp phone: 16 dp gaps, the 56 dp scan button and its 8 dp gap, 4 dp of pill edge each side. */
 const BAR = 360 - 32 - 56 - 8 - 8
@@ -63,4 +71,10 @@ test('tab layout: none until the bar and every label are measured', () => {
     layout?.onWidths,
     LABELS.map((w) => TS_TAB_ON_PAD + w),
   )
+})
+
+test('the bar hides on a chat thread in any stack, and nowhere else', () => {
+  for (const path of ['/dm/Ab12', '/feed/dm/Ab12', '/me/dm/Ab12']) assert.equal(isChatPath(path), true, path)
+  for (const path of ['/', '/me', '/me/messages', '/me/profile/Ab12', '/dm', '/dm/', '/me/dm/Ab12/x'])
+    assert.equal(isChatPath(path), false, path)
 })

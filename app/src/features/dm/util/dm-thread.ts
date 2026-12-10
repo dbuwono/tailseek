@@ -6,18 +6,62 @@ import { shortDate } from '../../network/util/met-line.ts'
 /** Messages of one sender this close together share a group: tighter spacing, one time under the last. */
 const GROUP_MS = 2 * 60_000
 
-/** A message you sent that the server has not stored yet: on its way, or `failed` and waiting for a retry. */
-export type Outgoing = { at: string; clientId: string; failed: boolean; text: string }
+/**
+ * A message you sent that the server has not stored yet. `after` is the newest server id in the thread when it went
+ * out, so it stays above anything that comes later. `failure` is null while on its way; `retry` when the same send may
+ * still work (no connection, the server busy, the session gone); `final` when it never will (the text refused, the
+ * chat closed).
+ */
+export type Outgoing = { after: number; at: string; clientId: string; failure: 'final' | 'retry' | null; text: string }
 
 export type OutboxAction =
-  { message: Omit<Outgoing, 'failed'>; type: 'send' } | { clientId: string; type: 'confirm' | 'fail' | 'retry' }
+  | { message: Omit<Outgoing, 'failure'>; type: 'send' }
+  | { clientId: string; type: 'confirm' | 'dismiss' }
+  | { clientId: string; failure: 'final' | 'retry'; type: 'fail' }
+  | { after: number; clientId: string; type: 'retry' }
+  | { stored: ReadonlySet<string>; type: 'prune' }
 
-/** The outbox of one thread after `action`: a send joins the end, a confirm leaves, a fail and a retry flip the mark. */
-export function outbox(list: readonly Outgoing[], action: OutboxAction): Outgoing[] {
-  if (action.type === 'send') return [...list, { ...action.message, failed: false }]
-  if (action.type === 'confirm') return list.filter((o) => o.clientId !== action.clientId)
-  return list.map((o) => (o.clientId === action.clientId ? { ...o, failed: action.type === 'fail' } : o))
+/**
+ * The outbox of one thread after `action`. A send joins the end; a confirm or a dismiss leaves; a fail marks it; a
+ * retry clears the mark and moves it after the newest message; a prune drops what the server already holds (a send
+ * whose answer was lost). It gives back the same list when nothing changes.
+ */
+export function outbox(list: readonly Outgoing[], action: OutboxAction): readonly Outgoing[] {
+  switch (action.type) {
+    case 'send':
+      return [...list, { ...action.message, failure: null }]
+    case 'confirm':
+    case 'dismiss':
+      return list.filter((o) => o.clientId !== action.clientId)
+    case 'prune':
+      return list.some((o) => action.stored.has(o.clientId)) ? list.filter((o) => !action.stored.has(o.clientId)) : list
+    case 'fail':
+      return list.map((o) => (o.clientId === action.clientId ? { ...o, failure: action.failure } : o))
+    case 'retry':
+      return list.map((o) => (o.clientId === action.clientId ? { ...o, after: action.after, failure: null } : o))
+  }
 }
+
+/** Codes that a later try of the same send can get past; every other answer (a 4xx) will come again. */
+const PASSING = new Set(['internal', 'network', 'rate_limited', 'session_expired', 'unauthorized', 'upstream_error'])
+
+/** How a failed send is marked, from the error code: `retry` when trying again can work, else `final`. */
+export const sendFailure = (code: string | undefined): 'final' | 'retry' =>
+  code === undefined || PASSING.has(code) ? 'retry' : 'final'
+
+/** No such chat (or a block), or no handshake yet: answers that a refetch will not change. */
+export const isClosedCode = (code: string | undefined) => code === 'not_found' || code === 'not_in_network'
+
+/** The thread poll: every `ms` while the screen is on top, and never once the chat is closed. */
+export const threadPoll = (focused: boolean, code: string | undefined, ms: number) =>
+  focused && !isClosedCode(code) ? ms : false
+
+/** Whether to move the read mark to `upTo`: only forward, only on screen, only while the app is in front. */
+export const shouldMark = (upTo: number | null, marked: number, visible: boolean): upTo is number =>
+  visible && upTo !== null && upTo > marked
+
+/** The newest server id of a thread, 0 when it has none. */
+export const newestId = (messages: readonly DmMessage[]) => messages.reduce((n, m) => Math.max(n, m.id), 0)
 
 /** The history pages as the cache holds them, with the confirmed `message` at the front, unless it is already there. */
 export function withSent<T extends { pages: { messages: DmMessage[] }[] }>(data: T | undefined, message: DmMessage) {
@@ -47,7 +91,8 @@ export type ChatRow = {
   /** Stable from pending to sent, so a confirmed message keeps its cell: the sender and the client ID. */
   key: string
   mine: boolean
-  status: 'failed' | 'pending' | 'sent'
+  /** `failed` can be sent again; `rejected` never goes and can only be deleted. */
+  status: 'failed' | 'pending' | 'rejected' | 'sent'
   text: string
 }
 
@@ -69,19 +114,22 @@ export function clockTime(iso: string) {
 
 type Item = Omit<ChatRow, 'day' | 'groupEnd' | 'groupStart'>
 
-/** One sender, the same day, at most two minutes apart, and neither failed (a failed one carries its own line). */
+const unsent = (item: Item) => item.status === 'failed' || item.status === 'rejected'
+
+/** One sender, the same day, at most two minutes apart, and neither unsent (an unsent one carries its own line). */
 const joins = (a: Item | undefined, b: Item | undefined) =>
   !!a &&
   !!b &&
   a.mine === b.mine &&
-  a.status !== 'failed' &&
-  b.status !== 'failed' &&
+  !unsent(a) &&
+  !unsent(b) &&
   sameDay(a.at, b.at) &&
   Math.abs(Date.parse(b.at) - Date.parse(a.at)) <= GROUP_MS
 
 /**
- * The rows of a thread, newest first for an inverted list: the server's messages by id (one of each), then your
- * outgoing ones that the server does not have yet in the order you sent them, with the groups and day labels.
+ * The rows of a thread, newest first for an inverted list, with the groups and day labels. The server's messages go by
+ * id, one of each. Each outgoing one the server does not hold yet goes right after the message that was newest when you
+ * sent it (`after`), so a reply that lands first shows under it, and the server's id later puts it in the same place.
  */
 export function chatRows(
   messages: readonly DmMessage[],
@@ -89,30 +137,42 @@ export function chatRows(
   me: string,
   now = new Date(),
 ): ChatRow[] {
-  const sent = [...new Map(messages.map((m) => [m.id, m])).values()].sort((a, b) => a.id - b.id)
+  const sent = [...new Map(messages.map((m) => [m.id, m])).values()]
   const stored = new Set(sent.filter((m) => m.from === me).map((m) => m.clientId))
   const items: Item[] = [
     ...sent.map((m) => ({
-      at: m.at,
-      clientId: m.clientId,
-      id: m.id,
-      key: `${m.from}:${m.clientId}`,
-      mine: m.from === me,
-      status: 'sent' as const,
-      text: m.text,
+      item: {
+        at: m.at,
+        clientId: m.clientId,
+        id: m.id,
+        key: `${m.from}:${m.clientId}`,
+        mine: m.from === me,
+        status: 'sent' as const,
+        text: m.text,
+      },
+      rank: m.id,
+      tier: 0,
     })),
     ...pending
       .filter((o) => !stored.has(o.clientId))
       .map((o) => ({
-        at: o.at,
-        clientId: o.clientId,
-        id: null,
-        key: `${me}:${o.clientId}`,
-        mine: true,
-        status: o.failed ? ('failed' as const) : ('pending' as const),
-        text: o.text,
+        item: {
+          at: o.at,
+          clientId: o.clientId,
+          id: null,
+          key: `${me}:${o.clientId}`,
+          mine: true,
+          status:
+            o.failure === 'final' ? ('rejected' as const) : o.failure ? ('failed' as const) : ('pending' as const),
+          text: o.text,
+        },
+        rank: o.after,
+        tier: 1,
       })),
   ]
+    // Stable: outgoing messages with the same `after` keep the order you sent them in.
+    .sort((a, b) => a.rank - b.rank || a.tier - b.tier)
+    .map(({ item }) => item)
   return items
     .map((item, i) => {
       const prev = items[i - 1]

@@ -1,5 +1,5 @@
 import type { DmThread } from '@tailseek/sdk'
-import { Pressable, View } from 'react-native'
+import { View } from 'react-native'
 import Animated, { ZoomIn } from 'react-native-reanimated'
 
 import { inboxPreview } from '@/features/dm/util/dm-thread'
@@ -7,6 +7,7 @@ import { timeAgo } from '@/features/feed/util/feed-line'
 import { useOpenChat } from '@/features/network/data-access/use-open-profile'
 import { memberName } from '@/features/rooms/util/member-name'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
+import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsSeal } from '@/features/ui/ui/ts-seal'
 import { TsTag } from '@/features/ui/ui/ts-tag'
 import { TsText } from '@/features/ui/ui/ts-text'
@@ -39,7 +40,8 @@ export function DmUnreadBadge({ count }: { count: number }) {
 
 /**
  * One thread of the inbox: the orb, the name with the seal, the last message on one line ("You: " when yours), how
- * long ago, and the unread count. Unread threads have the line in the text colour. A tap opens the chat.
+ * long ago, and the unread count. Unread threads have the line in the text colour. It shrinks a little while pressed,
+ * and a tap ticks and opens the chat.
  */
 export function DmInboxRow({ last, me, thread }: { last: boolean; me: string; thread: DmThread }) {
   const openChat = useOpenChat()
@@ -48,7 +50,7 @@ export function DmInboxRow({ last, me, thread }: { last: boolean; me: string; th
   const preview = inboxPreview(thread.last, me)
   const ago = timeAgo(thread.last.at)
   return (
-    <Pressable
+    <TsPressScale
       accessibilityHint="Opens the chat"
       accessibilityLabel={[name, preview, ago, unread > 0 ? `${unread} unread` : null].filter(Boolean).join('. ')}
       accessibilityRole="button"
@@ -56,7 +58,7 @@ export function DmInboxRow({ last, me, thread }: { last: boolean; me: string; th
         tapSelection()
         openChat(peer.address)
       }}
-      style={({ pressed }) => ({ backgroundColor: pressed ? TS.tabOn : undefined })}
+      scale={0.98}
     >
       <View
         style={{
@@ -94,6 +96,6 @@ export function DmInboxRow({ last, me, thread }: { last: boolean; me: string; th
           </View>
         </View>
       </View>
-    </Pressable>
+    </TsPressScale>
   )
 }

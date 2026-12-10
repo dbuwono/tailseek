@@ -17,7 +17,7 @@ import { TsIcon, type TsIconName } from '@/features/ui/ui/ts-icon'
 import { TS_SPRING, TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { tapLight, tapSelection } from '@/features/ui/util/haptics'
-import { tabLayout, type TabSlot, TS_TAB_LABEL_SCALE } from '@/features/ui/util/tab-slots'
+import { isChatPath, tabLayout, type TabSlot, TS_TAB_LABEL_SCALE } from '@/features/ui/util/tab-slots'
 import { TS, TS_GLASS_SHADOW } from '@/features/ui/util/ts-colors'
 
 // ponytail: no blur library in the app, so the bar is solid white (0.98). Go back to glass if a blur view is added.
@@ -27,8 +27,6 @@ const ICON = 22
 const TAB_HEIGHT = TS_TAB_BAR_HEIGHT - 8
 const LABEL = { className: 'font-inter-semibold', maxFontSizeMultiplier: TS_TAB_LABEL_SCALE, numberOfLines: 1 } as const
 const LABEL_STYLE = { fontSize: 14, lineHeight: 20 } as const
-/** The route of a chat thread in any tab's stack. */
-const CHAT = /\/dm\/[^/]+$/
 const CAPSULE = { backgroundColor: TS.primary, borderRadius: TAB_HEIGHT / 2 } as const
 
 /**
@@ -148,7 +146,7 @@ export function TsTabBar({
   const pathname = usePathname()
   const reduce = useReducedMotion()
   // A chat (`…/dm/<address>`) keeps its composer at the bottom, so the bar slides away there.
-  const hidden = CHAT.test(pathname)
+  const hidden = isChatPath(pathname)
   const away = useSharedValue(hidden ? 1 : 0)
   useEffect(() => {
     away.set(reduce ? Number(hidden) : withTiming(Number(hidden), { duration: 200 }))

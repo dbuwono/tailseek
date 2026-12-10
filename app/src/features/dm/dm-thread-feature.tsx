@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { FlatList, KeyboardAvoidingView, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 
@@ -36,10 +36,10 @@ export function DmThreadFeature() {
   const openProfile = useOpenProfile()
   const me = useSession().session?.address ?? ''
   const thread = useThread(address)
-  const { queued, retry, send } = useSendDm(address)
+  const messages = useMemo(() => thread.data?.pages.flatMap((p) => p.messages) ?? [], [thread.data])
+  const { dismiss, queued, retry, send } = useSendDm(address, messages)
   const peer = thread.data?.pages[0]?.peer
   const name = peer ? memberName(peer) : ellipsify(address ?? '', 4)
-  const messages = thread.data?.pages.flatMap((p) => p.messages) ?? []
   const rows = chatRows(messages, queued, me)
   useMarkRead(address, messages.find((m) => m.from !== me)?.id ?? null)
 
@@ -127,6 +127,7 @@ export function DmThreadFeature() {
               <DmBubble
                 fresh={baseline !== null && (item.id === null || item.id > baseline)}
                 name={name}
+                onDismiss={() => dismiss(item.clientId)}
                 onRetry={() => retry(item)}
                 row={item}
               />

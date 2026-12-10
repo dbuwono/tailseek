@@ -16,21 +16,34 @@ type Props = {
   fresh: boolean
   /** The other person, for screen readers. */
   name: string
+  /** Takes an unsent message out of the thread. */
+  onDismiss: () => void
   onRetry: () => void
   row: ChatRow
 }
 
 /**
  * One message of a thread: yours black at the right, theirs white with a hairline at the left. A day label above the
- * first of a day, the time under the last of a group. Pending shows faded and failed in red with the retry line; the
- * box keeps its size through both, so nothing moves when a message is confirmed.
+ * first of a day, the time under the last of a group. Pending shows faded, so nothing moves when it is confirmed. An
+ * unsent one shows in red with Delete: `failed` sends again on a tap, `rejected` never can. A long press deletes either.
  */
-export function DmBubble({ fresh, name, onRetry, row }: Props) {
+export function DmBubble({ fresh, name, onDismiss, onRetry, row }: Props) {
   const reduce = useReducedMotion()
   const { mine, status } = row
-  const failed = status === 'failed'
+  const retryable = status === 'failed'
+  const failed = retryable || status === 'rejected'
+  const dismiss = () => {
+    tapLight()
+    onDismiss()
+  }
+  const retry = () => {
+    tapLight()
+    onRetry()
+  }
   const footer = failed
-    ? 'Not sent · Tap to retry'
+    ? retryable
+      ? 'Not sent · Tap to retry'
+      : 'Not sent'
     : row.groupEnd
       ? status === 'pending'
         ? 'Sending…'
@@ -72,13 +85,15 @@ export function DmBubble({ fresh, name, onRetry, row }: Props) {
       >
         {failed ? (
           <TsPressScale
-            accessibilityHint="Sends it again"
+            accessibilityActions={[
+              ...(retryable ? [{ label: 'Send again', name: 'activate' as const }] : []),
+              { label: 'Delete', name: 'delete' },
+            ]}
             accessibilityLabel={`Not sent: ${row.text}`}
-            accessibilityRole="button"
-            onPress={() => {
-              tapLight()
-              onRetry()
-            }}
+            accessibilityRole={retryable ? 'button' : undefined}
+            onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'delete' ? dismiss() : retry())}
+            onLongPress={dismiss}
+            onPress={retryable ? retry : undefined}
             style={{ alignItems: 'flex-end', maxWidth: '80%' }}
           >
             {bubble}
@@ -93,13 +108,28 @@ export function DmBubble({ fresh, name, onRetry, row }: Props) {
           </View>
         )}
         {footer ? (
-          <TsText
-            accessibilityElementsHidden
-            importantForAccessibility="no"
-            style={{ color: failed ? TS.down : TS.text3, fontSize: 12, lineHeight: 16, marginTop: 4 }}
-          >
-            {footer}
-          </TsText>
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8, marginTop: 4 }}>
+            <TsText
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+              style={{ color: failed ? TS.down : TS.text3, fontSize: 12, lineHeight: 16 }}
+            >
+              {footer}
+            </TsText>
+            {failed ? (
+              <TsPressScale
+                accessibilityLabel="Delete message"
+                accessibilityRole="button"
+                hitSlop={{ bottom: 14, left: 8, right: 8, top: 14 }}
+                onPress={dismiss}
+                scale={0.94}
+              >
+                <TsText className="font-inter-semibold" style={{ color: TS.text2, fontSize: 12, lineHeight: 16 }}>
+                  Delete
+                </TsText>
+              </TsPressScale>
+            ) : null}
+          </View>
         ) : null}
       </Animated.View>
     </View>

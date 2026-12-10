@@ -3,7 +3,20 @@ import test from 'node:test'
 
 import type { DmMessage } from '@tailseek/sdk'
 
-import { chatRows, clockTime, dayLabel, draftOf, inboxPreview, outbox, withSent } from './dm-thread.ts'
+import {
+  chatRows,
+  clockTime,
+  dayLabel,
+  draftOf,
+  inboxPreview,
+  isClosedCode,
+  newestId,
+  outbox,
+  sendFailure,
+  shouldMark,
+  threadPoll,
+  withSent,
+} from './dm-thread.ts'
 
 const now = new Date(2026, 11, 20, 12)
 // Local times, so the days are the same in every time zone the test runs in.
@@ -63,13 +76,32 @@ test('a day label sits on the first message of each day, and a new day breaks a 
   )
 })
 
-test('a message that comes twice (two pages, or a send and a poll) shows once', () => {
-  const rows = chatRows([msg(1, 'peer', at(20, 9)), msg(1, 'peer', at(20, 9))], [], 'me', now)
-  assert.equal(rows.length, 1)
+test('a message the cache holds after the send and a poll also brought shows once, as sent', () => {
+  const peer = msg(1, 'peer', at(20, 9))
+  const sent = { ...msg(2, 'me', at(20, 9, 1), 'gm'), clientId: 'k1' }
+  const box = outbox([], { message: { after: 1, at: at(20, 9, 1), clientId: 'k1', text: 'gm' }, type: 'send' })
+  // withSent put it at the front of page 1; then a refetch shifted the pages, so page 2 starts with it too.
+  const cached = withSent({ pages: [{ messages: [peer] }] }, sent)!
+  const polled = { pages: [cached.pages[0], { messages: [{ ...sent }, { ...peer }] }] }
+  // The poll first, then the late confirm: withSent finds it and changes nothing.
+  assert.equal(withSent(polled, sent), polled)
+  const rows = chatRows(
+    polled.pages.flatMap((p) => p.messages),
+    box,
+    'me',
+    now,
+  )
+  assert.deepEqual(
+    rows.map((r) => [r.key, r.status, r.id]),
+    [
+      ['me:k1', 'sent', 2],
+      ['peer:c1', 'sent', 1],
+    ],
+  )
 })
 
 test('optimistic send: pending, confirmed by clientId, then a failure and a retry', () => {
-  const sending = { at: at(20, 9, 1), clientId: 'k1', text: 'gm' }
+  const sending = { after: 1, at: at(20, 9, 1), clientId: 'k1', text: 'gm' }
   let box = outbox([], { message: sending, type: 'send' })
   let rows = chatRows([msg(1, 'peer', at(20, 9))], box, 'me', now)
   assert.deepEqual(
@@ -94,8 +126,8 @@ test('optimistic send: pending, confirmed by clientId, then a failure and a retr
   assert.deepEqual(box, [])
 
   // A second one fails, stands alone with its retry line, then goes again with the same clientId.
-  box = outbox(box, { message: { at: at(20, 9, 2), clientId: 'k2', text: 'there?' }, type: 'send' })
-  box = outbox(box, { clientId: 'k2', type: 'fail' })
+  box = outbox(box, { message: { after: 2, at: at(20, 9, 2), clientId: 'k2', text: 'there?' }, type: 'send' })
+  box = outbox(box, { clientId: 'k2', failure: 'retry', type: 'fail' })
   rows = chatRows([stored], box, 'me', now)
   assert.deepEqual(
     rows.map((r) => [r.key, r.status, r.groupStart, r.groupEnd]),
@@ -104,9 +136,52 @@ test('optimistic send: pending, confirmed by clientId, then a failure and a retr
       ['me:k1', 'sent', true, true],
     ],
   )
-  box = outbox(box, { clientId: 'k2', type: 'retry' })
-  assert.deepEqual(box, [{ at: at(20, 9, 2), clientId: 'k2', failed: false, text: 'there?' }])
+  box = outbox(box, { after: 2, clientId: 'k2', type: 'retry' })
+  assert.deepEqual(box, [{ after: 2, at: at(20, 9, 2), clientId: 'k2', failure: null, text: 'there?' }])
   assert.equal(chatRows([stored], box, 'me', now)[0].status, 'pending')
+
+  // A refused one can only be deleted; a delete or a prune empties the outbox, and a no-op keeps the same list.
+  box = outbox(box, { clientId: 'k2', failure: 'final', type: 'fail' })
+  assert.equal(chatRows([stored], box, 'me', now)[0].status, 'rejected')
+  assert.deepEqual(outbox(box, { clientId: 'k2', type: 'dismiss' }), [])
+  assert.deepEqual(outbox(box, { stored: new Set(['k2']), type: 'prune' }), [])
+  assert.equal(outbox(box, { stored: new Set(['other']), type: 'prune' }), box)
+})
+
+test('a pending message stays above a reply that lands before its confirm, and keeps its place after', () => {
+  const box = outbox([], { message: { after: 1, at: at(20, 9, 1), clientId: 'k1', text: 'gm' }, type: 'send' })
+  const first = msg(1, 'peer', at(20, 9))
+  const reply = msg(3, 'peer', at(20, 9, 2))
+  const order = (rows: ReturnType<typeof chatRows>) => rows.map((r) => r.key).reverse()
+  assert.deepEqual(order(chatRows([reply, first], box, 'me', now)), ['peer:c1', 'me:k1', 'peer:c3'])
+  const confirmed = { ...msg(2, 'me', at(20, 9, 1), 'gm'), clientId: 'k1' }
+  assert.deepEqual(order(chatRows([reply, confirmed, first], [], 'me', now)), ['peer:c1', 'me:k1', 'peer:c3'])
+  assert.equal(newestId([reply, first]), 3)
+  assert.equal(newestId([]), 0)
+})
+
+test('a failed send can be retried only when a later try can work', () => {
+  for (const code of [undefined, 'network', 'rate_limited', 'internal', 'upstream_error', 'unauthorized'])
+    assert.equal(sendFailure(code), 'retry', code)
+  for (const code of ['bad_request', 'not_found', 'not_in_network', 'forbidden', 'payload_too_large'])
+    assert.equal(sendFailure(code), 'final', code)
+})
+
+test('the thread polls while on top, and stops for good once the chat is closed', () => {
+  assert.equal(threadPoll(true, undefined, 3000), 3000)
+  assert.equal(threadPoll(true, 'network', 3000), 3000)
+  assert.equal(threadPoll(false, undefined, 3000), false)
+  assert.equal(threadPoll(true, 'not_found', 3000), false)
+  assert.equal(threadPoll(true, 'not_in_network', 3000), false)
+  assert.equal(isClosedCode('bad_request'), false)
+})
+
+test('the read mark only moves forward, and only while the thread is visible', () => {
+  assert.equal(shouldMark(5, 0, true), true)
+  assert.equal(shouldMark(5, 5, true), false)
+  assert.equal(shouldMark(4, 5, true), false)
+  assert.equal(shouldMark(6, 5, false), false)
+  assert.equal(shouldMark(null, 0, true), false)
 })
 
 test('a confirmed message goes to the front of the first page, once', () => {
