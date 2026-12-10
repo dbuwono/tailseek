@@ -1,5 +1,7 @@
-import { avatarSvg, type Profile } from '@tailseek/sdk'
+import { useQuery } from '@tanstack/react-query'
+import { avatarSvg, type MeResponse, type Profile } from '@tailseek/sdk'
 import { useRouter } from 'expo-router'
+import { useEffect } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SvgXml } from 'react-native-svg'
@@ -23,9 +25,23 @@ const PRESET_LINES: Record<Profile['preset'], string> = {
 
 /** The Me tab: who you are, what you share and My card. Sign out and delete live in Settings, behind the gear. */
 export function ProfileFeature() {
-  const { session, setSession } = useSession()
+  const { authFetch, session, setSession } = useSession()
   const insets = useSafeAreaInsets()
   const router = useRouter()
+  // The server reads the Genesis Token and .skr name again on /me after an hour; this carries them into the session.
+  const me = useQuery({
+    enabled: !!session,
+    queryFn: () => authFetch<MeResponse>('/me'),
+    queryKey: ['me', session?.address],
+    retry: false,
+  })
+  const fresh = me.data?.profile
+  useEffect(() => {
+    if (!session || !fresh) return
+    const { profile: old } = session
+    if (fresh.verified !== old.verified || fresh.skrName !== old.skrName)
+      setSession({ ...session, profile: { ...old, skrName: fresh.skrName, verified: fresh.verified } })
+  }, [fresh, session, setSession])
   if (!session) return null
   const { profile } = session
   const hidden = profile.hiddenTokens.length

@@ -3,6 +3,7 @@ import type { Card, HoldingsResponse, MeResponse, SignInOutputBody, VerifyRespon
 import { Hono } from 'hono'
 
 import type { Deps } from '../app'
+import type { Identity } from '../chain'
 import { fail, gone, readJson } from '../http'
 import { narrativeDna } from '../metrics/metrics'
 import { createQuests } from '../quests/quests'
@@ -33,11 +34,22 @@ function parseOutput(value: unknown): SignInOutputBody | null {
  * `/me/card`). Verify reads only the nonce from `signInInput`; everything else comes from the stored copy. A sign-in
  * starts the wallet scan, so My card is often ready when the app asks. A privacy change reaches the room at once.
  */
+const IDENTITY_TTL_MS = 3_600_000
+
 export function authRoutes(deps: Deps) {
   const { db, env, now, chain, metrics, live } = deps
   const quests = createQuests(deps)
   const app = new Hono<AuthEnv>()
   const session = requireSession(db, now)
+  // ponytail: in memory, so a restart costs each user one extra read; it holds one number per signed-in profile.
+  const identityReadAt = new Map<string, number>()
+  /** Stores what the chain said about a wallet; a field the read failed on keeps its stored value. */
+  const storeIdentity = (address: string, identity: Identity) => {
+    const { profile, displaced } = signInProfile(db, address, identity, now())
+    identityReadAt.set(profile.id, now())
+    for (const id of [profile.id, ...displaced]) live.refresh(id)
+    return profile
+  }
 
   app.post('/auth/nonce', async (c) => {
     const body = await readJson(c)
@@ -56,14 +68,21 @@ export function authRoutes(deps: Deps) {
     if (!stored) return fail(c, 401, 'nonce_used', 'This sign-in request is used or unknown. Start again.')
     if (isExpired(stored, now())) return fail(c, 401, 'nonce_expired', 'This sign-in request is older than 5 minutes.')
     if (!verifySiws(stored, output)) return fail(c, 401, 'bad_signature', 'The signature does not match.')
-    const { profile, displaced } = signInProfile(db, stored.address, await chain.readIdentity(stored.address), now())
-    for (const id of [profile.id, ...displaced]) live.refresh(id)
+    const profile = storeIdentity(stored.address, await chain.readIdentity(stored.address))
     metrics.start(profile.address, (wallet) => live.setMetrics(profile.id, wallet))
     return c.json({ token: createSession(db, profile.id, now()), profile: toProfile(profile) } satisfies VerifyResponse)
   })
 
-  app.get('/me', session, (c) => {
-    const profile = c.var.profile
+  /** A session lasts a day, so /me reads the chain again after an hour: a Genesis Token or name gained (or a failed read at sign-in) shows without signing in again. */
+  app.get('/me', session, async (c) => {
+    const stale = now() - (identityReadAt.get(c.var.profile.id) ?? 0) > IDENTITY_TTL_MS
+    let profile = c.var.profile
+    if (stale) {
+      const identity = await chain.readIdentity(profile.address)
+      // The account may be deleted during the read, and storing would create it again.
+      if (!db.query('select 1 from profiles where id = ?').get(profile.id)) return gone(c)
+      profile = storeIdentity(profile.address, identity)
+    }
     return c.json({
       profile: toProfile(profile),
       metricsStatus: metrics.read(profile.address).status,
