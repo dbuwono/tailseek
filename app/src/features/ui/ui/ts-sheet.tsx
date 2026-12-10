@@ -8,6 +8,7 @@ import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsIcon } from '@/features/ui/ui/ts-icon'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
+import { sheetBottom } from '@/features/ui/util/sheet-bottom'
 
 const SCRIM = 'rgba(10,11,13,0.45)'
 
@@ -48,7 +49,7 @@ export function TsSheet({
   const insets = useSafeAreaInsets()
   const keyboard = useKeyboardOpen()
   const tabBarSpace = useTabBarSpace()
-  const below = keyboard ? 0 : modal ? insets.bottom : tabBarSpace || insets.bottom
+  const below = sheetBottom({ insetBottom: insets.bottom, keyboard, modal: !!modal, tabBarSpace })
   const panel = (
     <View
       style={{

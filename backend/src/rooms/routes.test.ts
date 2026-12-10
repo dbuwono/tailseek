@@ -323,7 +323,7 @@ test('member details: only for members of the same room, never for a ghost', asy
     await errorOf(await t.send('GET', `/rooms/${roomId}/members/${ghost.address}`, undefined, host.token)),
   ).toEqual([404, 'not_found'])
   const shown = await t.send('GET', `/rooms/${roomId}/members/${host.address}`, undefined, ghost.token)
-  expect(await shown.json()).toMatchObject({ address: host.address, preset: 'social', holdings: [] })
+  expect(await shown.json()).toMatchObject({ address: host.address, preset: 'social', holdings: [], quotes: [] })
 })
 
 test('a join body, a pin position and the room ID never reach the log; the join body never reaches the database', async () => {

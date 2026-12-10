@@ -171,7 +171,7 @@ function TokenRow({ index, token }: { index: number; token: IndexToken }) {
           {heldLine(token)}
         </TsText>
       </View>
-      <View style={{ alignItems: 'flex-end', maxWidth: 104 }}>
+      <View style={{ alignItems: 'flex-end', flexShrink: 0 }}>
         {priceUsd != null ? <TsPrice style={{ fontSize: 14 }} usd={priceUsd} /> : null}
         {change24hPct != null ? <TsChange pct={change24hPct} /> : null}
       </View>

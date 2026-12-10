@@ -191,6 +191,9 @@ export type VisibleMember = {
   valueRange?: ValueBucket
 }
 
+/** `GET /rooms/:id/members/:address`: the member and the market quote of each shown holding, for the logos. */
+export type MemberView = VisibleMember & { quotes: TokenQuote[] }
+
 export type Contact = { address: string; skrName: string | null; meetPoint: string | null; demo: boolean }
 /**
  * One complete handshake with a person of the network. `signature` is the caller's own memo signature, or null (also

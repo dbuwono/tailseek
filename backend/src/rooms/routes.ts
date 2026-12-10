@@ -10,7 +10,7 @@ import {
   type PublicRoomsResponse,
   type Room,
   type SpectateResponse,
-  type VisibleMember,
+  type MemberView,
 } from '@tailseek/sdk'
 import { Hono, type Context } from 'hono'
 
@@ -303,11 +303,14 @@ export function roomRoutes({ db, write, env, now, live, metrics }: Deps) {
     return c.body(null, 204)
   })
 
-  app.get('/rooms/:id/members/:address', session, (c) => {
+  app.get('/rooms/:id/members/:address', session, async (c) => {
     const { inRoom, member } = live.view(c.req.param('id'), c.var.profile.id, c.req.param('address'))
     if (!inRoom) return fail(c, 403, 'forbidden', 'Join the room first.')
     if (!member) return fail(c, 404, 'not_found', 'No visible member with this address.')
-    return c.json(member satisfies VisibleMember)
+    // The logos and prices of the shown holdings; a CoinGecko failure gives null fields, never an error.
+    const shown = member.holdings.flatMap(({ token, symbol }) => (token ? [{ token, symbol: symbol ?? '' }] : []))
+    const quotes = shown.length > 0 ? await metrics.quotes(shown) : []
+    return c.json({ ...member, quotes } satisfies MemberView)
   })
 
   return app
