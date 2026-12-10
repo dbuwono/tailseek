@@ -8,6 +8,7 @@ const MAX_PAGES = 10
 const PAGE_SIZE = '300'
 const CANDLE_DAYS = '365'
 const PRICE_BATCH = 100
+const INFO_BATCH = 50
 const NATIVE_SOL = '11111111111111111111111111111111'
 
 /** The wrapped SOL mint. PnL, trades and transfers name SOL by this mint, so balances use it too. */
@@ -36,6 +37,8 @@ export type Window<T> = { rows: T[]; truncated: boolean }
 export type Trade = { at: number; from: string; to: string }
 export type Transfer = { at: number; token: string; inbound: boolean }
 export type Candle = { at: number; close: number }
+/** One token as CoinGecko shows it. `symbol` is empty when CoinGecko does not know the token. */
+export type Quote = { symbol: string; imageUrl: string | null; priceUsd: number | null; change24hPct: number | null }
 export type CoinGecko = ReturnType<typeof createCoinGecko>
 
 /** CoinGecko failed, timed out or sent a body of an unknown shape. Routes answer 502 `upstream_error`. */
@@ -293,6 +296,45 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
         }
       }
       return prices
+    },
+
+    /**
+     * The price, the 24 h change and the logo of each token, on the interactive lane: 100 tokens a call for the price
+     * and 50 for the logo (`image_url` of `tokens/multi`, the limit of the Analyst plan). Every asked token is in the
+     * map; what CoinGecko does not know is null. Any failed call is an UpstreamError, so the caller does not cache it.
+     */
+    async quotes(tokens: string[]): Promise<Map<string, Quote>> {
+      const what = 'token quotes'
+      const quotes = new Map<string, Quote>(
+        tokens.map((token) => [token, { symbol: '', imageUrl: null, priceUsd: null, change24hPct: null }]),
+      )
+      const joined = (batch: string[]) => batch.map(encodeURIComponent).join(',')
+      for (let i = 0; i < tokens.length; i += PRICE_BATCH) {
+        const batch = tokens.slice(i, i + PRICE_BATCH)
+        const query = { include_24hr_price_change: 'true' }
+        const path = `/onchain/simple/networks/solana/token_price/${joined(batch)}`
+        const found = attributes(what, await get(what, path, { query, interactive: true }))
+        const prices = (found.token_prices ?? {}) as Row
+        const changes = (found.h24_price_change_percentage ?? {}) as Row
+        for (const token of batch) {
+          const price = numOrNull(prices[token])
+          quotes.get(token)!.priceUsd = price !== null && price > 0 && Number.isFinite(price) ? price : null
+          const change = numOrNull(changes[token])
+          quotes.get(token)!.change24hPct = change !== null && Number.isFinite(change) ? change : null
+        }
+      }
+      for (let i = 0; i < tokens.length; i += INFO_BATCH) {
+        const path = `/onchain/networks/solana/tokens/multi/${joined(tokens.slice(i, i + INFO_BATCH))}`
+        const body = (await get(what, path, { interactive: true })) as { data?: unknown }
+        for (const row of list(what, body?.data)) {
+          const { address, symbol, image_url } = (row.attributes ?? {}) as Row
+          const quote = typeof address === 'string' ? quotes.get(address) : undefined
+          if (!quote) continue
+          quote.symbol = str(symbol)
+          quote.imageUrl = typeof image_url === 'string' && image_url ? image_url : null
+        }
+      }
+      return quotes
     },
   }
 }

@@ -15,7 +15,7 @@ const average = (values: number[]) =>
  * The holdings a member shows in its card to every viewer who may see it: none from a Ghost or with the token switch
  * off, and never a hidden token or a stablecoin.
  */
-function shownHoldings(member: Member): TokenMetrics[] {
+export function shownHoldings(member: Pick<Member, 'preset' | 'toggles' | 'hiddenTokens' | 'metrics'>): TokenMetrics[] {
   if (member.preset === 'ghost' || !member.toggles.token) return []
   const hidden = new Set(member.hiddenTokens)
   return (member.metrics?.holdings ?? []).filter(
@@ -86,7 +86,7 @@ export function computeAggregates(members: Member[]): Aggregates {
 }
 
 /** The fields of one holding that the owner's switches allow. The token switch is checked by the caller. */
-function visibleHolding(holding: TokenMetrics, toggles: Member['toggles']): Partial<TokenMetrics> {
+export function visibleHolding(holding: TokenMetrics, toggles: Member['toggles']): Partial<TokenMetrics> {
   const shown: Partial<TokenMetrics> = { token: holding.token, symbol: holding.symbol }
   for (const field of METRIC_FIELDS) if (toggles[field]) Object.assign(shown, { [field]: holding[field] })
   return shown

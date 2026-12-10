@@ -1,9 +1,18 @@
 import type { Database } from 'bun:sqlite'
-import type { MetricsStatus, PickerHolding, TokenMetrics } from '@tailseek/sdk'
+import type { MetricsStatus, PickerHolding, TokenMetrics, TokenQuote } from '@tailseek/sdk'
 
 import { iso } from '../http'
 import { createCache } from './cache'
-import { UpstreamError, WSOL, type Balance, type Candle, type CoinGecko, type Trade, type Transfer } from './coingecko'
+import {
+  UpstreamError,
+  WSOL,
+  type Balance,
+  type Candle,
+  type CoinGecko,
+  type Quote,
+  type Trade,
+  type Transfer,
+} from './coingecko'
 import { createHoldingsReader, STABLE_MINTS, topBalances } from './holdings'
 import {
   dipBuyer,
@@ -26,6 +35,7 @@ const KEEP_MS = 24 * 3_600_000
 const OHLCV_TTL_MS = 3_600_000
 const INFO_TTL_MS = 24 * 3_600_000
 const GLOBAL_TTL_MS = 10 * 60_000
+const QUOTE_TTL_MS = 5 * 60_000
 const SOLD_HALF = 0.5
 
 /**
@@ -266,6 +276,31 @@ export function createMetrics({
     holdings(address: string): Promise<PickerHolding[]> {
       const days = new Map(read(address).metrics?.holdings.map((holding) => [holding.token, holding.holdDays]))
       return picker(address, days)
+    },
+    /**
+     * The quote of each token, cached 5 minutes per token. The tokens that miss the cache go to CoinGecko in one batch
+     * (`cache` calls `load` at once, so the batch is read after a microtask). A failed call is not cached and gives
+     * null fields: it never throws. `symbol` is the fallback for a token that CoinGecko does not name.
+     */
+    async quotes(tokens: { token: string; symbol: string }[]): Promise<TokenQuote[]> {
+      const missing: string[] = []
+      let batch: Promise<Map<string, Quote>> | undefined
+      const rows = [...new Map(tokens.map((row) => [row.token, row])).values()]
+      return Promise.all(
+        rows.map(({ token, symbol }) =>
+          cache(`quote:${token}`, QUOTE_TTL_MS, async () => {
+            missing.push(token)
+            batch ??= Promise.resolve().then(() => coingecko.quotes(missing))
+            return { token, ...(await batch).get(token)! }
+          }).then(
+            ({ token, symbol: named, ...rest }): TokenQuote => ({ token, symbol: named || symbol, ...rest }),
+            (error: unknown): TokenQuote => {
+              logFailure(error)
+              return { token, symbol, imageUrl: null, priceUsd: null, change24hPct: null }
+            },
+          ),
+        ),
+      )
     },
     fearGreed: () => cache('global', GLOBAL_TTL_MS, () => coingecko.global()).then((global) => global.fearGreed),
   }

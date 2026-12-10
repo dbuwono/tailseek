@@ -294,3 +294,52 @@ test('token prices use the interactive lane, so a full background minute does no
   expect(await coingecko.tokenPrices(['a'])).toEqual(new Map([['a', 2]]))
   expect(sleeps).toEqual([])
 })
+
+test('quotes ask the price call with the 24 h change (100 tokens) and the multi call for the logo (50 tokens)', async () => {
+  const tokens = Array.from({ length: 101 }, (_, i) => `t${i}`)
+  const asked = (url: URL) => url.pathname.split('/').at(-1)!.split(',')
+  const { coingecko, urls } = client((url) =>
+    url.pathname.includes('/token_price/')
+      ? {
+          data: {
+            attributes: {
+              token_prices: Object.fromEntries(asked(url).map((token) => [token, token === 't0' ? null : '0.5'])),
+              h24_price_change_percentage: Object.fromEntries(asked(url).map((token) => [token, '-1.25'])),
+            },
+          },
+        }
+      : {
+          data: asked(url).map((token) => ({
+            attributes: { address: token, symbol: token.toUpperCase(), image_url: `https://img/${token}.png` },
+          })),
+        },
+  )
+  const quotes = await coingecko.quotes(tokens)
+  const prices = urls.filter((url) => url.pathname.includes('/token_price/'))
+  const multi = urls.filter((url) => url.pathname.includes('/tokens/multi/'))
+  expect(prices.map((url) => asked(url).length)).toEqual([100, 1])
+  expect(prices[0]!.searchParams.get('include_24hr_price_change')).toBe('true')
+  expect(multi.map((url) => asked(url).length)).toEqual([50, 50, 1])
+  expect(multi[0]!.pathname).toStartWith('/api/v3/onchain/networks/solana/tokens/multi/')
+  expect(quotes.get('t1')).toEqual({ symbol: 'T1', imageUrl: 'https://img/t1.png', priceUsd: 0.5, change24hPct: -1.25 })
+  expect(quotes.get('t0')).toEqual({
+    symbol: 'T0',
+    imageUrl: 'https://img/t0.png',
+    priceUsd: null,
+    change24hPct: -1.25,
+  })
+})
+
+test('a token that CoinGecko does not know gets null fields, and a failed call is an UpstreamError', async () => {
+  const known = client((url) =>
+    url.pathname.includes('/token_price/') ? { data: { attributes: { token_prices: {} } } } : { data: [] },
+  )
+  expect((await known.coingecko.quotes(['a'])).get('a')).toEqual({
+    symbol: '',
+    imageUrl: null,
+    priceUsd: null,
+    change24hPct: null,
+  })
+  const failing = client(() => new Response('{}', { status: 500 }))
+  await expect(failing.coingecko.quotes(['a'])).rejects.toBeInstanceOf(UpstreamError)
+})
