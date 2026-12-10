@@ -224,11 +224,14 @@ function OpenRow(props: { children: ReactNode; first: boolean; label: string; on
   )
 }
 
-/** One of the rooms where the first token is held the most: the poster, the name, and how many hold it there. It opens the room. */
-function HeldAtRow({ first, room, symbol }: { first: boolean; room: IndexRoom; symbol: string }) {
+/**
+ * One of the rooms where the first token is held the most: the poster, the name, and its holders in the room's record
+ * of the week. It is not a head count: the map and Explore say who is there now. It opens the room.
+ */
+function HeldAtRow({ first, room }: { first: boolean; room: IndexRoom }) {
   const open = useOpenEventRoom(room.id)
   const name = room.demo ? withoutDemoPrefix(room.name) : room.name
-  const line = `${room.holders} ${room.holders === 1 ? 'holds' : 'hold'} ${symbol}`
+  const line = `${room.holders} ${room.holders === 1 ? 'holder' : 'holders'} this week`
   return (
     <OpenRow first={first} label={`${name}. ${line}`} onPress={open}>
       <TsRoomPoster name={room.name} roomId={room.id} size={40} />
@@ -325,7 +328,7 @@ function Ranking({ data }: { data: IndexResponse }) {
           <Section title={`Where ${symbol} is held`} />
           <TsCard style={GROUP}>
             {heldAt.map((room, i) => (
-              <HeldAtRow first={i === 0} key={room.id} room={room} symbol={symbol} />
+              <HeldAtRow first={i === 0} key={room.id} room={room} />
             ))}
             {moreEvents > 0 ? (
               <OpenRow

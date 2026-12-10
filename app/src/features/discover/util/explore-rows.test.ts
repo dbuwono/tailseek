@@ -25,6 +25,18 @@ test('the map rooms you are inside go first and leave the paged list', () => {
   )
 })
 
+test('a paged room the map also loaded shows the map head count, so the list and the pin agree', () => {
+  const stale = { ...room('a', 0.02), memberCount: 5 }
+  const polled = { ...room('a', 0.02), memberCount: 4 }
+  for (const fix of [{ lat: 0, lng: 0 }, null]) {
+    const rows = exploreRows([stale, room('b', 0.03)], [polled], fix, 0)
+    assert.deepEqual(
+      rows.map((r) => r.room.memberCount),
+      [4, 1],
+    )
+  }
+})
+
 test('the paged order is kept and distances are labels only', () => {
   const rows = exploreRows([room('far', 0.02), room('near', 0.005)], [], { lat: 0, lng: 0 }, 0)
   assert.deepEqual(ids(rows), ['far', 'near'])
