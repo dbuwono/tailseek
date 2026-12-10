@@ -89,3 +89,15 @@ test('a request that never answers is dropped as a network error after the timeo
     mock.timers.reset()
   }
 })
+
+test('a 429 carries the seconds to wait', async () => {
+  stubFetch(() =>
+    Response.json({ error: 'rate_limited', message: 'Try again in 42 s.', retryAfter: 42 }, { status: 429 }),
+  )
+  await assert.rejects(apiFetch('/me/holdings/refresh', { method: 'POST' }), (e) => {
+    assert.ok(e instanceof ApiError)
+    assert.equal(e.code, 'rate_limited')
+    assert.equal(e.retryAfter, 42)
+    return true
+  })
+})

@@ -80,6 +80,11 @@ export const LEGAL_PATHS = { privacy: '/legal/privacy', terms: '/legal/terms' } 
 
 /** One row of the token picker. No amount and no USD value; `holdDays` is null until the trade scan ends. */
 export type PickerHolding = { token: string; symbol: string; holdDays: number | null; isStable: boolean }
+/**
+ * `GET /me/holdings`: the list is cached 2 minutes. `POST /me/holdings/refresh` reads the wallet again and answers 202
+ * at once; `/me/card` is `pending` until the new card is built, and keeps the old one meanwhile. Once per minute per
+ * profile, else 429 `rate_limited` with `retryAfter` in seconds. A token shows only once CoinGecko indexes it.
+ */
 export type HoldingsResponse = { holdings: PickerHolding[] }
 
 export type TokenMetrics = {
@@ -430,8 +435,8 @@ export type ApiErrorCode =
   | 'upstream_error'
   | 'internal'
 
-/** The body of every error response. */
-export type ApiError = { error: ApiErrorCode; message: string }
+/** The body of every error response. `retryAfter` (seconds) comes with the 429 of `POST /me/holdings/refresh`. */
+export type ApiError = { error: ApiErrorCode; message: string; retryAfter?: number }
 
 /** A wave as the caller sees it. A declined wave stays `pending` to its sender until it expires. */
 export type WaveStatus = 'pending' | 'accepted'

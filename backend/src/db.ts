@@ -167,6 +167,8 @@ const COLUMNS: [table: string, column: string, definition: string][] = [
   ['profiles', 'demo', 'integer not null default 0'],
   ['rooms', 'demo', 'integer not null default 0'],
   ['rooms', 'description', 'text'],
+  ['profiles', 'holdings_refreshed_at', 'text'],
+  ['profiles', 'list_rebuilt_at', 'text'],
 ]
 
 /**

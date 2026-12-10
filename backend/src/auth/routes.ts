@@ -1,10 +1,10 @@
 import { isAddress } from '@solana/kit'
-import type { Card, HoldingsResponse, MeResponse, SignInOutputBody, VerifyResponse } from '@tailseek/sdk'
+import type { ApiError, Card, HoldingsResponse, MeResponse, SignInOutputBody, VerifyResponse } from '@tailseek/sdk'
 import { Hono } from 'hono'
 
 import type { Deps } from '../app'
 import type { Identity } from '../chain'
-import { fail, gone, readJson } from '../http'
+import { fail, gone, iso, readJson } from '../http'
 import { narrativeDna } from '../metrics/metrics'
 import { createQuests } from '../quests/quests'
 import { parsePrivacyUpdate, signInProfile, toProfile, updatePrivacy } from './profiles'
@@ -31,10 +31,12 @@ function parseOutput(value: unknown): SignInOutputBody | null {
 
 /**
  * Sign-in (`/auth/nonce`, `/auth/verify`) and the signed-in profile (`/me`, `/me/privacy`, `/me/holdings`,
- * `/me/card`). Verify reads only the nonce from `signInInput`; everything else comes from the stored copy. A sign-in
- * starts the wallet scan, so My card is often ready when the app asks. A privacy change reaches the room at once.
+ * `/me/holdings/refresh`, `/me/card`). Verify reads only the nonce from `signInInput`; everything else comes from the
+ * stored copy. A sign-in starts the wallet scan, so My card is often ready when the app asks. A privacy change reaches
+ * the room at once.
  */
 const IDENTITY_TTL_MS = 3_600_000
+const REFRESH_EVERY_MS = 60_000
 
 export function authRoutes(deps: Deps) {
   const { db, env, now, chain, metrics, live } = deps
@@ -102,8 +104,41 @@ export function authRoutes(deps: Deps) {
     return c.json({ holdings: await metrics.holdings(c.var.profile.address) } satisfies HoldingsResponse)
   })
 
+  /**
+   * Reads the caller's wallet again: makes its cached metrics stale (they stay shown, and a failed build keeps them),
+   * deletes its picker list (never a shared per-token cache), starts a new build that does not join a running one, and
+   * answers 202 at once. `/me/card` is `pending` until the build ends. Once per minute per profile; the time is
+   * stored, so a restart does not reset it.
+   */
+  app.post('/me/holdings/refresh', session, async (c) => {
+    const { id, address } = c.var.profile
+    const at = now()
+    const taken = db
+      .query(
+        'update profiles set holdings_refreshed_at = ? where id = ? and (holdings_refreshed_at is null or holdings_refreshed_at <= ?) returning id',
+      )
+      .get(iso(at), id, iso(at - REFRESH_EVERY_MS))
+    if (!taken) {
+      const row = db.query('select holdings_refreshed_at as last from profiles where id = ?').get(id) as {
+        last: string
+      } | null
+      if (!row) return gone(c)
+      const retryAfter = Math.max(1, Math.ceil((Date.parse(row.last) + REFRESH_EVERY_MS - at) / 1000))
+      c.header('retry-after', String(retryAfter))
+      return c.json(
+        { error: 'rate_limited', message: `Try again in ${retryAfter} s.`, retryAfter } satisfies ApiError,
+        429,
+      )
+    }
+    metrics.expire(address)
+    metrics.start(address, (wallet) => live.setMetrics(id, wallet), true)
+    return c.body(null, 202)
+  })
+
+  /** My card. Once per 2 minutes it first checks the token list, so a token bought shows without a refresh. */
   app.get('/me/card', session, async (c) => {
     const address = c.var.profile.address
+    await metrics.recheck(address)
     const { status, metrics: card } = metrics.read(address)
     if (status === 'pending') metrics.start(address, (wallet) => live.setMetrics(c.var.profile.id, wallet))
     const holdings = card?.holdings ?? []
