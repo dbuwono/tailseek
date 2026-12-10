@@ -34,7 +34,11 @@ export type TokenPnl = {
  * had no valid time.
  */
 export type Window<T> = { rows: T[]; truncated: boolean }
-export type Trade = { at: number; from: string; to: string }
+/**
+ * One swap row. `toAmount` is in whole tokens of `to` (the decimals already applied) and `toPriceUsd` is USD per whole
+ * token, so their product is the USD paid (checked on public BONK trade rows, 5 decimals, in SOL and USDC pools).
+ */
+export type Trade = { at: number; from: string; to: string; toAmount: number; toPriceUsd: number }
 export type Transfer = { at: number; token: string; inbound: boolean }
 export type Candle = { at: number; close: number }
 /** One token as CoinGecko shows it. `symbol` is empty when CoinGecko does not know the token. */
@@ -209,6 +213,8 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
         at: Date.parse(str(row.block_timestamp)),
         from: str(row.from_token_address),
         to: str(row.to_token_address),
+        toAmount: num(row.to_token_amount),
+        toPriceUsd: num(row.price_to_in_usd),
       }))
       return timed({ rows: trades, truncated })
     },

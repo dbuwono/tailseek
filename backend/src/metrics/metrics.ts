@@ -87,6 +87,26 @@ export function drawdownSurvived(candles: Candle[], since: number): number | nul
 export const portfolioPct = (valueUsd: number, totalValueUsd: number) =>
   totalValueUsd > 0 ? round((valueUsd / totalValueUsd) * 100, 1) : 0
 
+/**
+ * The average buy price in USD per whole token. When the scan holds every buy (none older, none cut), it comes from
+ * the trade rows: the sum of USD paid (amount × price of each row) over the sum of tokens received. Else it is the
+ * PnL `average_buy_price_usd`, the only source for buys older than the scan. A buy that PnL has not indexed yet still
+ * counts, so a fresh buy is never an airdrop. Null without buys.
+ */
+export function entryUsd(
+  buys: { toAmount: number; toPriceUsd: number }[],
+  pnl: { buyCount: number; avgBuyUsd: number | null } | undefined,
+  complete: boolean,
+): number | null {
+  const priced = buys.length > 0 && buys.every((buy) => buy.toAmount > 0 && buy.toPriceUsd > 0)
+  if (complete && priced && buys.length >= (pnl?.buyCount ?? 0)) {
+    const paidUsd = buys.reduce((sum, buy) => sum + buy.toAmount * buy.toPriceUsd, 0)
+    const tokens = buys.reduce((sum, buy) => sum + buy.toAmount, 0)
+    return paidUsd / tokens
+  }
+  return pnl && pnl.buyCount > 0 ? pnl.avgBuyUsd : null
+}
+
 /** Current price over the average buy price. Null without buys, which the app shows as "free (airdrop)". */
 export const vsEntry = (priceUsd: number, avgBuyUsd: number | null) =>
   avgBuyUsd !== null && avgBuyUsd > 0 ? round(priceUsd / avgBuyUsd, 3) : null

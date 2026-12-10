@@ -19,6 +19,7 @@ import { createHoldingsReader, holdingsKey, LIST_TTL_MS, STABLE_MINTS, topBalanc
 import {
   dipBuyer,
   drawdownSurvived,
+  entryUsd,
   heldDays,
   neverSold,
   panicSold,
@@ -171,7 +172,8 @@ export function createMetrics({
       const token = balance.address
       const row = pnlByToken.get(token)
       const { candles } = tokens[i]!
-      const buys = found?.trades.filter((trade) => trade.to === token).map((trade) => trade.at) ?? []
+      const bought = found?.trades.filter((trade) => trade.to === token) ?? []
+      const buys = bought.map((trade) => trade.at)
       const sells = found?.trades.filter((trade) => trade.from === token).map((trade) => trade.at) ?? []
       const moves = found?.transfers.filter((move) => move.token === token) ?? []
       const inflows = [...buys, ...moves.filter((move) => move.inbound).map((move) => move.at)]
@@ -199,7 +201,7 @@ export function createMetrics({
         portfolioPct: portfolioPct(balance.valueUsd, totalValueUsd),
         holdDays: days,
         drawdown,
-        vsEntry: vsEntry(balance.priceUsd, row && row.buyCount > 0 ? row.avgBuyUsd : null),
+        vsEntry: vsEntry(balance.priceUsd, entryUsd(bought, row, !!found && !found.truncated)),
         dipBuyer: dipBuyer(buys, candles),
         neverSold: kept,
         tier: tier({ holdDays: days, drawdown, neverSold: kept, paper, buyCount: row?.buyCount ?? 0 }),

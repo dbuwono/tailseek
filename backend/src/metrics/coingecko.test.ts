@@ -172,8 +172,20 @@ test('PnL rows: counts, amounts and a missing average buy price', async () => {
 })
 
 test('trades follow the cursor and stop after 10 pages as truncated; an undated row is dropped as missing', async () => {
-  const dated = { block_timestamp: '2026-11-01T10:00:00Z', from_token_address: WSOL, to_token_address: 'bonkmint' }
-  const parsed = { at: Date.parse('2026-11-01T10:00:00Z'), from: WSOL, to: 'bonkmint' }
+  const dated = {
+    block_timestamp: '2026-11-01T10:00:00Z',
+    from_token_address: WSOL,
+    to_token_address: 'bonkmint',
+    to_token_amount: '1280000.5',
+    price_to_in_usd: '0.0000018668',
+  }
+  const parsed = {
+    at: Date.parse('2026-11-01T10:00:00Z'),
+    from: WSOL,
+    to: 'bonkmint',
+    toAmount: 1_280_000.5,
+    toPriceUsd: 0.0000018668,
+  }
   const undated = client(() => ({
     data: [{ attributes: dated }, { attributes: { ...dated, block_timestamp: 'soon' } }],
     meta: {},
