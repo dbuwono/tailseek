@@ -8,6 +8,7 @@ import { SvgXml } from 'react-native-svg'
 
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { MyCard } from '@/features/card/ui/my-card'
+import { NetworkPanel } from '@/features/network/ui/network-panel'
 import { NightSky } from '@/features/pixel/ui/night-sky'
 import { PixelIcon, VerifiedSeal } from '@/features/pixel/ui/pixel-art'
 import { PixelButton } from '@/features/pixel/ui/pixel-button'
@@ -22,7 +23,7 @@ const PRESET_LINES: Record<Profile['preset'], string> = {
   social: 'Tokens and tiers.',
 }
 
-/** The Me tab: who you are, what you share and My card. Sign out and delete live in Settings, behind the gear. */
+/** The Me tab: who you are, what you share, your network and My card. Sign out and delete live in Settings, behind the gear. */
 export function ProfileFeature() {
   const { authFetch, session, setSession } = useSession()
   const insets = useSafeAreaInsets()
@@ -100,6 +101,8 @@ export function ProfileFeature() {
             />
           </View>
         </PixelPanel>
+
+        <NetworkPanel />
 
         <MyCard />
       </ScrollView>
