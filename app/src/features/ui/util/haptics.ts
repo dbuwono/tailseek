@@ -16,6 +16,13 @@ export function tapLight() {
   } catch {}
 }
 
+/** The buzz before something that cannot be undone goes ahead: a room left or ended. It does nothing where haptics are missing or fail. */
+export function tapWarning() {
+  try {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(quiet)
+  } catch {}
+}
+
 /** The buzz of a success moment: a room created or joined, a handshake sealed. It does nothing where haptics are missing or fail. */
 export function tapSuccess() {
   try {

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, ScrollView, View } from 'react-native'
+import { ScrollView, View } from 'react-native'
 
 import { errorCode } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
@@ -34,6 +34,7 @@ import { metContacts } from '@/features/rooms/util/waves'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
 import { TsButton } from '@/features/ui/ui/ts-button'
+import { useTsConfirm } from '@/features/ui/ui/ts-confirm'
 import { TsHeader } from '@/features/ui/ui/ts-header'
 import { TsIcon } from '@/features/ui/ui/ts-icon'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
@@ -98,6 +99,7 @@ export function RoomFeature() {
   const router = useRouter()
   const tabBarSpace = useTabBarSpace()
   const backOrHome = useBackOrHome()
+  const [confirm, confirmSheet] = useTsConfirm()
   const client = useQueryClient()
   const { authFetch } = useSession()
   const [hosted, setHosted] = useState(false)
@@ -208,10 +210,11 @@ export function RoomFeature() {
 
   const { room } = data
   const confirmLeave = () =>
-    Alert.alert('Leave this room?', 'You can walk back in while it is open.', [
-      { style: 'cancel', text: 'Cancel' },
-      { onPress: () => leave.mutate(), style: 'destructive', text: 'Leave' },
-    ])
+    void confirm({
+      action: 'Leave',
+      body: 'You can walk back in while it is open.',
+      title: 'Leave this room?',
+    }).then((ok) => ok && leave.mutate())
   const { aggregates, members } = state
   const open = state.status === 'open'
   return (
@@ -321,6 +324,7 @@ export function RoomFeature() {
         <MeetingModal meeting={waves.meeting} onClose={waves.dismissMeeting} roomName={room.name} />
       ) : null}
       {badge.toast ? <TsToast text={badge.toast.text} title={badge.toast.title} tone="success" /> : null}
+      {confirmSheet}
     </TsScreen>
   )
 }

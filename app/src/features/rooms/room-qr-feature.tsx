@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Alert, Pressable, ScrollView, Share, View } from 'react-native'
+import { Pressable, ScrollView, Share, View } from 'react-native'
 import QRCode from 'react-native-qrcode-svg'
 
 import { errorCode } from '@/features/auth/data-access/api-fetch'
@@ -15,6 +15,7 @@ import { formatClosesIn } from '@/features/rooms/util/format-closes-in'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsBlip } from '@/features/ui/ui/ts-blip'
 import { TsButton } from '@/features/ui/ui/ts-button'
+import { useTsConfirm } from '@/features/ui/ui/ts-confirm'
 import { TsHeader } from '@/features/ui/ui/ts-header'
 import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
 import { TsScreen } from '@/features/ui/ui/ts-screen'
@@ -45,6 +46,7 @@ export function RoomQrFeature() {
   const [joining, setJoining] = useState(false)
   const [joinBusy, setJoinBusy] = useState(false)
   const leave = useBackOrHome()
+  const [confirm, confirmSheet] = useTsConfirm()
   const openRecap = useOpenRecap()
 
   function forget() {
@@ -89,10 +91,9 @@ export function RoomQrFeature() {
   }
 
   const confirmClose = () =>
-    Alert.alert('End this room?', 'It closes for everyone.', [
-      { style: 'cancel', text: 'Cancel' },
-      { onPress: () => close.mutate(), style: 'destructive', text: 'End room' },
-    ])
+    void confirm({ action: 'End room', body: 'It closes for everyone.', title: 'End this room?', tone: 'danger' }).then(
+      (ok) => ok && close.mutate(),
+    )
   const share = () => void Share.share({ message: hosted.url })
   const busy = close.isPending
 
@@ -196,6 +197,7 @@ export function RoomQrFeature() {
           room={{ id: hosted.roomId, name: hosted.name }}
         />
       ) : null}
+      {confirmSheet}
     </TsScreen>
   )
 }
