@@ -67,7 +67,7 @@ export type VerifyRequest = { signInInput: SignInInput; signInOutput: SignInOutp
 export type VerifyResponse = { token: string; profile: Profile }
 /**
  * `GET /me`. `DELETE /me` answers 204 and deletes the account: profile, sessions, waves, handshake rows, the reports
- * and blocks the user made, badges, quest progress, the cached wallet metrics and token list, and sign-in requests. The user leaves
+ * and blocks the user made, badges, quest progress, the cached wallet metrics and token list, push tokens, and sign-in requests. The user leaves
  * its room, its open rooms close, and its sockets close with `WS_CLOSE.sessionExpired`, which can come before the 204:
  * sign out in the app, and do not start a new sign-in for it. A second `DELETE /me` with the same token, also after
  * a lost 204, gets 401 `unauthorized`: the account is gone. A request that waits for its body while the account is
@@ -288,7 +288,7 @@ export type DmHistoryResponse = { peer: FeedActor; messages: DmMessage[]; nextBe
 /**
  * `POST /dm/:address`: sends `text` to a member of the caller's network. 201 with the new message; the same `clientId`
  * with the same text again gives 200 with the stored message and sends nothing. After the commit, both people's
- * sockets get `dm`. With the demo crew on, a demo person answers once per message, about 2 s later. Errors: 400
+ * sockets get `dm`, and the peer's phones get a push (`PushData`). With the demo crew on, a demo person answers once per message, about 2 s later. Errors: 400
  * `bad_request` (text with nothing that shows, more than `DM_LIMITS.maxChars`, a control character other than a tab,
  * a line feed or a carriage return, a bidi embedding, override or isolate, a lone surrogate, more than 10 combining
  * marks in a row, a bad `clientId`, or a `clientId` already used for another text), then the errors of
@@ -302,6 +302,29 @@ export type DmSendResponse = { message: DmMessage }
  * the errors of `DmHistoryResponse`.
  */
 export type DmReadRequest = { upTo: number }
+
+/**
+ * Push limits. A token is an FCM registration token: `minTokenLength` to `maxTokenLength` of `A-Z a-z 0-9 _ : -`. A
+ * profile keeps its `maxTokens` newest tokens, one per phone.
+ */
+export const PUSH_LIMITS = { minTokenLength: 32, maxTokenLength: 1024, maxTokens: 5 } as const
+/**
+ * `PUT /me/push-token`: keeps the FCM registration token of this phone for the caller, so a new direct message shows
+ * as a notification while the app is closed. A token belongs to one profile: a sign-in with another wallet on the same
+ * phone moves it. Send it at each app start while signed in, after each sign-in, and when FCM gives a new one. 204.
+ * Errors: 400 `bad_request` (not a token as `PUSH_LIMITS` says), 401 `unauthorized` or `session_expired`.
+ * `DELETE /me/push-token` with the same body, at each sign-out, also when the session already ended: it needs no
+ * session, because the token is the proof. 204, also for an unknown token. Errors: 400 `bad_request`.
+ */
+export type PushTokenRequest = { token: string }
+/**
+ * The data of a push. A `dm` push comes when `peer` sends the caller a message: the title is the sender's `.skr` name
+ * or the address shortened to its first and last 4 characters, the body is "Sent you a message.", never the text. It
+ * uses the Android channel `dm` and the tag `dm:<peer>`, so a newer message from one person replaces the older
+ * notification. A tap opens the thread with `peer`. A token that FCM calls dead is deleted; the app sends it again at
+ * its next start.
+ */
+export type PushData = { t: 'dm'; peer: string }
 
 /** The card of another person, as their card rule shows it now: a holding has only the fields their switches allow. */
 export type ProfileCard = Omit<Card, 'holdings' | 'quotes'> & { holdings: Partial<TokenMetrics>[] }
