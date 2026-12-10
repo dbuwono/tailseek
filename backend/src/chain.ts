@@ -1,4 +1,4 @@
-import { getPrimarySkrDomain } from '@solana-mobile/skr-domain'
+import { getPrimarySkrDomain, getSkrDomains } from '@solana-mobile/skr-domain'
 import { getSeekerGenesisTokens } from '@solana-mobile/skr-genesis-token'
 import { address, createSolanaRpc } from '@solana/kit'
 
@@ -7,7 +7,11 @@ export type Identity = { sgtMint: string | null | undefined; skrName: string | n
 export type Chain = { readIdentity(owner: string): Promise<Identity> }
 
 type Rpc = ReturnType<typeof createSolanaRpc>
-type Reads = { genesisTokens: typeof getSeekerGenesisTokens; primarySkrDomain: typeof getPrimarySkrDomain }
+type Reads = {
+  genesisTokens: typeof getSeekerGenesisTokens
+  primarySkrDomain: typeof getPrimarySkrDomain
+  skrDomains: typeof getSkrDomains
+}
 
 const TIMEOUT_MS = 5_000
 
@@ -30,12 +34,17 @@ function settled<T>(result: PromiseSettledResult<T>, what: string): T | undefine
 /**
  * Reads the Seeker Genesis Token and the primary .skr name of a wallet on mainnet. The two reads are independent: a
  * failed name read (for example an NFT-wrapped name, which the library does not support) keeps the Genesis Token
- * result. A wallet with more than one Genesis Token uses the one with the lowest member number. Both reads stop after
+ * result. A wallet with no primary name set uses the first .skr name it owns (the Seeker wallet shows owned names
+ * whether or not one is primary). A wallet with more than one Genesis Token uses the one with the lowest member number. Both reads stop after
  * 5 seconds, so a slow RPC cannot hold a sign-in open. `reads` exists for tests.
  */
 export function createChain(
   rpc: Rpc,
-  reads: Reads = { genesisTokens: getSeekerGenesisTokens, primarySkrDomain: getPrimarySkrDomain },
+  reads: Reads = {
+    genesisTokens: getSeekerGenesisTokens,
+    primarySkrDomain: getPrimarySkrDomain,
+    skrDomains: getSkrDomains,
+  },
 ): Chain {
   return {
     async readIdentity(owner) {
@@ -43,7 +52,10 @@ export function createChain(
       const abortSignal = AbortSignal.timeout(TIMEOUT_MS)
       const [tokens, skrName] = await Promise.allSettled([
         reads.genesisTokens(rpc, wallet, { abortSignal }),
-        reads.primarySkrDomain(rpc, wallet, { abortSignal }),
+        (async () =>
+          (await reads.primarySkrDomain(rpc, wallet, { abortSignal })) ??
+          (await reads.skrDomains(rpc, wallet, { abortSignal }))[0] ??
+          null)(),
       ])
       const sgt = settled(tokens, 'Genesis Token')
       return { sgtMint: sgt === undefined ? undefined : (sgt[0]?.mint ?? null), skrName: settled(skrName, '.skr name') }

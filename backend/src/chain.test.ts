@@ -12,12 +12,17 @@ test('both reads succeed: the first Genesis Token and the name', async () => {
   const chain = createChain(rpc, {
     genesisTokens: async () => [token],
     primarySkrDomain: async () => 'fox.skr',
+    skrDomains: async () => [],
   })
   expect(await chain.readIdentity(OWNER)).toEqual({ sgtMint: MINT, skrName: 'fox.skr' })
 })
 
 test('a wallet with no Genesis Token and no name reads as null, not as a failure', async () => {
-  const chain = createChain(rpc, { genesisTokens: async () => [], primarySkrDomain: async () => null })
+  const chain = createChain(rpc, {
+    genesisTokens: async () => [],
+    primarySkrDomain: async () => null,
+    skrDomains: async () => [],
+  })
   expect(await chain.readIdentity(OWNER)).toEqual({ sgtMint: null, skrName: null })
 })
 
@@ -27,6 +32,7 @@ test('a failed name read keeps the Genesis Token result', async () => {
     primarySkrDomain: async () => {
       throw new Error('NFT-wrapped .skr names are not supported')
     },
+    skrDomains: async () => [],
   })
   expect(await chain.readIdentity(OWNER)).toEqual({ sgtMint: MINT, skrName: undefined })
 })
@@ -37,6 +43,16 @@ test('a failed Genesis Token read keeps the name result', async () => {
       throw new Error('429')
     },
     primarySkrDomain: async () => 'fox.skr',
+    skrDomains: async () => [],
   })
   expect(await chain.readIdentity(OWNER)).toEqual({ sgtMint: undefined, skrName: 'fox.skr' })
+})
+
+test('no primary name: the first .skr name the wallet owns', async () => {
+  const chain = createChain(rpc, {
+    genesisTokens: async () => [token],
+    primarySkrDomain: async () => null,
+    skrDomains: async () => ['drbuwono.skr', 'zed.skr'],
+  })
+  expect(await chain.readIdentity(OWNER)).toEqual({ sgtMint: MINT, skrName: 'drbuwono.skr' })
 })
