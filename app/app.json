@@ -49,6 +49,7 @@
       "expo-status-bar",
       "./plugins/with-release-signing",
       "./plugins/with-light-window",
+      "./plugins/with-http-ping",
       [
         "expo-font",
         {
