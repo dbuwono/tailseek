@@ -25,6 +25,7 @@ import {
   panicSold,
   portfolioPct,
   tier,
+  unrealizedUsd,
   vsEntry,
   type DnaInput,
 } from './metrics'
@@ -191,9 +192,11 @@ export function createMetrics({
       const kept = neverSold(row)
       const soldHalf = !!row && row.boughtAmount > 0 && row.soldAmount / row.boughtAmount >= SOLD_HALF
       const paper = soldHalf && (!found || panicSold(sells, candles))
-      if (row?.unrealizedPnlUsd != null) {
+      const entry = entryUsd({ buys: bought, pnl: row, complete: !!found && !found.truncated, candles, inflows })
+      const unrealized = unrealizedUsd(balance.valueUsd, balance.priceUsd, entry)
+      if (unrealized !== null) {
         valueUsd += balance.valueUsd
-        unrealizedPnlUsd += row.unrealizedPnlUsd
+        unrealizedPnlUsd += unrealized
       }
       return {
         token,
@@ -201,7 +204,7 @@ export function createMetrics({
         portfolioPct: portfolioPct(balance.valueUsd, totalValueUsd),
         holdDays: days,
         drawdown,
-        vsEntry: vsEntry(balance.priceUsd, entryUsd(bought, row, !!found && !found.truncated)),
+        vsEntry: vsEntry(balance.priceUsd, entry),
         dipBuyer: dipBuyer(buys, candles),
         neverSold: kept,
         tier: tier({ holdDays: days, drawdown, neverSold: kept, paper, buyCount: row?.buyCount ?? 0 }),

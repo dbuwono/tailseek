@@ -87,25 +87,67 @@ export function drawdownSurvived(candles: Candle[], since: number): number | nul
 export const portfolioPct = (valueUsd: number, totalValueUsd: number) =>
   totalValueUsd > 0 ? round((valueUsd / totalValueUsd) * 100, 1) : 0
 
+/** A price more than this factor above or under the market close is not the market price. */
+const PRICE_SANITY = 2
+
+/** True when `priceUsd` is more than 2x above or under `closeUsd`; both in USD per whole token. */
+const offMarket = (priceUsd: number, closeUsd: number) =>
+  priceUsd > closeUsd * PRICE_SANITY || priceUsd * PRICE_SANITY < closeUsd
+
+/** The daily close of the UTC day of `at`, in USD per whole token, or null without a candle that day. */
+const closeOn = (candles: Candle[], at: number) =>
+  candles.find((candle) => dayOf(candle.at) === dayOf(at) && candle.close > 0)?.close ?? null
+
 /**
  * The average buy price in USD per whole token. When the scan holds every buy (none older, none cut), it comes from
  * the trade rows: the sum of USD paid (amount × price of each row) over the sum of tokens received. Else it is the
  * PnL `average_buy_price_usd`, the only source for buys older than the scan. A buy that PnL has not indexed yet still
  * counts, so a fresh buy is never an airdrop. Null without buys.
+ *
+ * CoinGecko can value a swap through a thin pool: a BONK buy for SAROS came out 10x the market, in the trade row and
+ * in PnL alike. So a trade price more than 2x from the token's daily close of that day becomes that close; the PnL
+ * average, when it is more than 2x from every close since the first inflow (a buy or a transfer in), becomes the close
+ * of the first buy's day. Without a candle the CoinGecko price stays.
  */
-export function entryUsd(
-  buys: { toAmount: number; toPriceUsd: number }[],
-  pnl: { buyCount: number; avgBuyUsd: number | null } | undefined,
-  complete: boolean,
-): number | null {
+export function entryUsd({
+  buys,
+  pnl,
+  complete,
+  candles,
+  inflows,
+}: {
+  buys: { at: number; toAmount: number; toPriceUsd: number }[]
+  pnl: { buyCount: number; avgBuyUsd: number | null } | undefined
+  complete: boolean
+  candles: Candle[]
+  inflows: number[]
+}): number | null {
   const priced = buys.length > 0 && buys.every((buy) => buy.toAmount > 0 && buy.toPriceUsd > 0)
   if (complete && priced && buys.length >= (pnl?.buyCount ?? 0)) {
-    const paidUsd = buys.reduce((sum, buy) => sum + buy.toAmount * buy.toPriceUsd, 0)
+    const paidUsd = buys.reduce((sum, buy) => {
+      const close = closeOn(candles, buy.at)
+      const priceUsd = close !== null && offMarket(buy.toPriceUsd, close) ? close : buy.toPriceUsd
+      return sum + buy.toAmount * priceUsd
+    }, 0)
     const tokens = buys.reduce((sum, buy) => sum + buy.toAmount, 0)
     return paidUsd / tokens
   }
-  return pnl && pnl.buyCount > 0 ? pnl.avgBuyUsd : null
+  const avgUsd = pnl && pnl.buyCount > 0 ? pnl.avgBuyUsd : null
+  if (avgUsd === null || inflows.length === 0) return avgUsd
+  const since = earliest(inflows)
+  const closes = candles.filter((candle) => dayOf(candle.at) >= dayOf(since) && candle.close > 0)
+  if (closes.length === 0 || !closes.every((candle) => offMarket(avgUsd, candle.close))) return avgUsd
+  const firstBuy = buys.length > 0 ? earliest(buys.map((buy) => buy.at)) : since
+  return closeOn(candles, firstBuy) ?? avgUsd
 }
+
+/**
+ * The unrealized PnL of a holding in USD, from the entry price of `entryUsd`, never the PnL row's own value: that one
+ * carries the same off-market price. Held tokens = valueUsd / priceUsd; their cost = tokens × entryUsd (USD per whole
+ * token); the PnL is the value minus that cost, valueUsd × (1 − 1/vs_entry) unrounded. Null without an entry.
+ */
+export const unrealizedUsd = (valueUsd: number, priceUsd: number, entryUsd: number | null) =>
+  entryUsd !== null && entryUsd > 0 && priceUsd > 0 ? valueUsd - (valueUsd / priceUsd) * entryUsd : null
 
 /** Current price over the average buy price. Null without buys, which the app shows as "free (airdrop)". */
 export const vsEntry = (priceUsd: number, avgBuyUsd: number | null) =>

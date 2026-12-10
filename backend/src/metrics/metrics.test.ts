@@ -11,6 +11,7 @@ import {
   panicSold,
   portfolioPct,
   tier,
+  unrealizedUsd,
   vsEntry,
 } from './metrics'
 
@@ -78,32 +79,64 @@ test('vs_entry is null without buys', () => {
   expect(vsEntry(3, 1.5)).toBe(2)
 })
 
-test('a fresh buy of a 5-decimal token prices from the trade rows: PnL near the price change, never an airdrop', () => {
-  // 1,280,000 BONK (raw 128,000,000,000 at 5 decimals) for 2.389504 USDC: 0.0000018668 USD per BONK. The PnL row
-  // says 10x that, the raw amount read at 6 decimals. Today's price is 2% under the buy.
-  const usdcBuy = [{ toAmount: 1_280_000, toPriceUsd: 0.0000018668 }]
-  const solSplit = [
-    { toAmount: 800_000, toPriceUsd: 0.000001867 },
-    { toAmount: 480_000, toPriceUsd: 0.0000018665 },
-  ]
-  const pnl = { buyCount: 1, avgBuyUsd: 0.000018668 }
-  const price = 0.0000018295
-  expect(vsEntry(price, pnl.avgBuyUsd)).toBe(0.098)
-  expect(vsEntry(price, entryUsd(usdcBuy, pnl, true))).toBe(0.98)
-  expect(entryUsd(solSplit, pnl, true)).toBeCloseTo((800_000 * 0.000001867 + 480_000 * 0.0000018665) / 1_280_000, 15)
-  expect(vsEntry(price, entryUsd(solSplit, pnl, true))).toBe(0.98)
-  expect(vsEntry(price, entryUsd(usdcBuy, undefined, true))).toBe(0.98)
-  expect(vsEntry(price, entryUsd(usdcBuy, { buyCount: 0, avgBuyUsd: null }, true))).toBe(0.98)
+// A real BONK buy (5 decimals) for SAROS through a thin pool: CoinGecko valued it at 10x the market, in the trade row
+// and in PnL alike. The market close that day was 0.00000187 USD per BONK, so the real cost was about $0.80, not $8.09.
+const BONK_BUY_AT = Date.parse('2026-12-10T18:10:05Z')
+const sarosBuy = { at: BONK_BUY_AT, toAmount: 427_238.07141, toPriceUsd: 0.0000189247 }
+const bonkPnl = { buyCount: 1, avgBuyUsd: 0.0000189247 }
+const bonkCloses = Array.from({ length: 11 }, (_, i) => ({ at: Date.UTC(2026, 11, 1 + i), close: 0.00000187 }))
+const bonk = { buys: [sarosBuy], pnl: bonkPnl, complete: true, candles: bonkCloses, inflows: [BONK_BUY_AT] }
+
+test('a buy priced 10x off the market takes the daily close: vs_entry about 1, not 0.1, and never an airdrop', () => {
+  expect(vsEntry(0.00000187, bonkPnl.avgBuyUsd)).toBe(0.099)
+  expect(entryUsd(bonk)).toBeCloseTo(0.00000187, 15)
+  expect(vsEntry(0.00000187, entryUsd(bonk))).toBe(1)
+  expect(vsEntry(0.00000187, entryUsd({ ...bonk, pnl: undefined }))).toBe(1)
+  expect(entryUsd({ ...bonk, buys: [{ ...sarosBuy, toPriceUsd: 0.000000187 }] })).toBeCloseTo(0.00000187, 15)
+})
+
+test('a PnL average 10x off every close since the first inflow takes the close of the first buy day', () => {
+  expect(entryUsd({ ...bonk, pnl: { ...bonkPnl, buyCount: 2 } })).toBe(0.00000187)
+  expect(entryUsd({ ...bonk, complete: false })).toBe(0.00000187)
+  expect(entryUsd({ ...bonk, buys: [], complete: false })).toBe(0.00000187)
+  const pumped = [...bonkCloses, { at: Date.UTC(2026, 11, 12), close: 0.00001 }]
+  expect(entryUsd({ ...bonk, complete: false, candles: pumped })).toBe(0.0000189247)
+})
+
+test('a trade or PnL price within 2x of the close stays as CoinGecko gave it', () => {
+  const sane = { ...sarosBuy, toPriceUsd: 0.0000019 }
+  expect(entryUsd({ ...bonk, buys: [sane] })).toBeCloseTo(0.0000019, 15)
+  expect(entryUsd({ ...bonk, buys: [sane, { ...sane, toAmount: 1_000, toPriceUsd: 0.0000036 }] })).toBeCloseTo(
+    (427_238.07141 * 0.0000019 + 1_000 * 0.0000036) / 428_238.07141,
+    15,
+  )
+  expect(entryUsd({ ...bonk, pnl: { buyCount: 2, avgBuyUsd: 0.0000019 } })).toBe(0.0000019)
+})
+
+test('the unrealized PnL comes from the sanitized entry: about 0 for the SAROS buy of BONK, not -10.94 USD', () => {
+  // 1.20 USD of BONK at 0.00000187: 641,711.23 tokens. At the off-market 0.0000189247 they cost 12.144 USD.
+  expect(unrealizedUsd(1.2, 0.00000187, 0.0000189247)).toBeCloseTo(1.2 - 1.2 * (0.0000189247 / 0.00000187), 12)
+  expect(unrealizedUsd(1.2, 0.00000187, 0.0000189247)).toBeCloseTo(-10.944, 3)
+  expect(unrealizedUsd(1.2, 0.00000187, entryUsd(bonk))).toBeCloseTo(0, 12)
+  expect(unrealizedUsd(1.2, 0.0000019, 0.00000187)).toBeCloseTo(1.2 * (1 - 1 / (0.0000019 / 0.00000187)), 12)
+  expect(unrealizedUsd(1.2, 0.00000187, null)).toBeNull()
+})
+
+test('without a candle for the buy day, the CoinGecko price stays', () => {
+  expect(entryUsd({ ...bonk, candles: [] })).toBeCloseTo(0.0000189247, 15)
+  expect(entryUsd({ ...bonk, candles: bonkCloses.slice(0, 9) })).toBeCloseTo(0.0000189247, 15)
+  expect(entryUsd({ ...bonk, complete: false, candles: [] })).toBe(0.0000189247)
+  expect(entryUsd({ ...bonk, complete: false, inflows: [] })).toBe(0.0000189247)
 })
 
 test('the entry price falls back to PnL for buys before the scan, a cut scan or unpriced rows; null without buys', () => {
-  const buy = [{ toAmount: 10, toPriceUsd: 2 }]
-  const pnl = { buyCount: 2, avgBuyUsd: 1.5 }
-  expect(entryUsd(buy, pnl, true)).toBe(1.5)
-  expect(entryUsd(buy, { buyCount: 1, avgBuyUsd: 1.5 }, false)).toBe(1.5)
-  expect(entryUsd([{ toAmount: 10, toPriceUsd: 0 }], { buyCount: 1, avgBuyUsd: 1.5 }, true)).toBe(1.5)
-  expect(entryUsd([], undefined, true)).toBeNull()
-  expect(entryUsd([], { buyCount: 0, avgBuyUsd: null }, true)).toBeNull()
+  const plain = { candles: [], inflows: [], complete: true }
+  const buys = [{ at: 0, toAmount: 10, toPriceUsd: 2 }]
+  expect(entryUsd({ ...plain, buys, pnl: { buyCount: 2, avgBuyUsd: 1.5 } })).toBe(1.5)
+  expect(entryUsd({ ...plain, buys, pnl: { buyCount: 1, avgBuyUsd: 1.5 }, complete: false })).toBe(1.5)
+  expect(entryUsd({ ...plain, buys: [{ ...buys[0]!, toPriceUsd: 0 }], pnl: { buyCount: 1, avgBuyUsd: 1.5 } })).toBe(1.5)
+  expect(entryUsd({ ...plain, buys: [], pnl: undefined })).toBeNull()
+  expect(entryUsd({ ...plain, buys: [], pnl: { buyCount: 0, avgBuyUsd: null } })).toBeNull()
 })
 
 test('portfolio_pct is a percent with one decimal; an empty wallet gives 0', () => {
