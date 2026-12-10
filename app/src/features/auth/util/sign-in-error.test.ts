@@ -17,17 +17,17 @@ test('a closed wallet is not an error to scold', () => {
     { code: 'cancelled' },
   ]) {
     assert.equal(isWalletCanceled(error), true)
-    assert.equal(describeSignInError(error).title, 'YOU CLOSED THE WALLET')
+    assert.equal(describeSignInError(error).title, 'You closed the wallet')
   }
   assert.equal(isWalletCanceled(new Error('boom')), false)
 })
 
 test('server codes map to fixed lines', () => {
-  assert.equal(describeSignInError(new ApiError('network', 'x')).title, 'OFFLINE')
-  assert.equal(describeSignInError(new ApiError('nonce_expired', 'x')).title, 'REQUEST TIMED OUT')
-  assert.equal(describeSignInError(new ApiError('nonce_used', 'x')).title, 'REQUEST TIMED OUT')
-  assert.equal(describeSignInError(new ApiError('bad_signature', 'x')).title, "CAN'T VERIFY")
-  assert.equal(describeSignInError(new WrongAccountError()).title, 'ANOTHER ACCOUNT SIGNED')
+  assert.equal(describeSignInError(new ApiError('network', 'x')).title, 'Offline')
+  assert.equal(describeSignInError(new ApiError('nonce_expired', 'x')).title, 'Request timed out')
+  assert.equal(describeSignInError(new ApiError('nonce_used', 'x')).title, 'Request timed out')
+  assert.equal(describeSignInError(new ApiError('bad_signature', 'x')).title, "Can't verify")
+  assert.equal(describeSignInError(new WrongAccountError()).title, 'Another account signed')
 })
 
 test('anything else never shows its own text', () => {

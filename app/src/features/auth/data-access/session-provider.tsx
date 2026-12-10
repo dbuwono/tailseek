@@ -18,6 +18,9 @@ const pickedCache = createJsonCache<Record<string, string[]>>('tailseek:picked')
 
 const picked = () => parsePicked(pickedCache.get())
 
+/** This device has saved a picker choice for the wallet: it has been through onboarding before. */
+export const hasPicked = (address: string) => picked()[address] !== undefined
+
 /** Call after the picker's save succeeded. */
 export function rememberPicked(address: string, hiddenTokens: string[]) {
   pickedCache.set({ ...picked(), [address]: hiddenTokens })
