@@ -40,7 +40,8 @@ export function handshakeMemo(roomId: string, a: string, b: string, salt: string
  * throws here, and the caller makes it `rpc_error`.
  */
 function judge(body: unknown, memo: string, signer: string): MemoResult {
-  const tx = (body as Answer).result
+  const tx = (body as Answer | null)?.result
+  if (tx === undefined) return 'rpc_error'
   if (tx === null) return 'not_found'
   const err = tx.meta?.err
   if (err === undefined) return 'rpc_error'
@@ -50,11 +51,17 @@ function judge(body: unknown, memo: string, signer: string): MemoResult {
   return accountKeys.some((key) => key.pubkey === signer && key.signer === true) ? 'ok' : 'wrong_signer'
 }
 
+/** The JSON-RPC `error.message`, cut short, or `-` when the body has none. */
+const rpcMessage = (body: unknown) => {
+  const message = (body as { error?: { message?: unknown } } | null)?.error?.message
+  return typeof message === 'string' ? message.slice(0, 120) : '-'
+}
+
 /**
  * Reads one devnet transaction (`getTransaction`, jsonParsed, confirmed) and says whether it counts for a handshake
  * (see `judge`). A missing transaction is `not_found`, so the app can try again once it lands. A failed, slow (5 s)
- * or strange RPC answer is `rpc_error`; the check never throws, and it logs nothing, because the RPC URL can hold a
- * key.
+ * or strange RPC answer is `rpc_error`; the check never throws. An `rpc_error` logs the HTTP status and the RPC's own
+ * error message, never the URL, which can hold a key.
  */
 export function createMemoCheck({ rpcUrl, fetch = globalThis.fetch }: Options): MemoCheck {
   return async (signature, memo, signer) => {
@@ -70,9 +77,12 @@ export function createMemoCheck({ rpcUrl, fetch = globalThis.fetch }: Options): 
         }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       })
-      if (!response.ok) return 'rpc_error'
-      return judge(await response.json(), memo, signer)
-    } catch {
+      const body: unknown = await response.json().catch(() => null)
+      const result = response.ok ? judge(body, memo, signer) : 'rpc_error'
+      if (result === 'rpc_error') console.error(`memo check: devnet RPC ${response.status} ${rpcMessage(body)}`)
+      return result
+    } catch (error) {
+      console.error(`memo check: devnet RPC ${error instanceof Error ? error.name : 'failed'}`)
       return 'rpc_error'
     }
   }
