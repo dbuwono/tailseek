@@ -11,7 +11,7 @@ import {
 import { distanceM, type LatLng, type PublicRoom } from '@tailseek/sdk'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Animated, View } from 'react-native'
+import { Animated, StyleSheet, View } from 'react-native'
 
 import { circlePolygon } from '@/features/discover/util/circle-polygon'
 import { lightStyle, MAP } from '@/features/discover/util/light-style'
@@ -38,6 +38,8 @@ type Props = {
   insideIds: Set<string>
   /** Bumps each time the user taps recenter. */
   recenter: number
+  /** The first fix is on its way: hold the world view back, so no rooms load for it and it never shows. */
+  waitForFix: boolean
   /** The visible map area, 300 ms after the view stops moving; the first one comes from the first camera fit. */
   onBoundsChange: (bbox: Bbox) => void
   /** The rooms inside the visible area. */
@@ -150,11 +152,12 @@ function RoomPin({ inside, room }: { inside: boolean; room: PublicRoom }) {
  * The whole Discover screen's map: live public rooms as their real circles on a light map. With no style it is just the
  * map ground, so the overlays on top still work. The camera fits when the first fix arrives (or the first rooms,
  * with no fix), when the fix changes, and on recenter, never on a poll. A popup opening centres its room in the clear
- * space above the sheet; closing does not move the camera. The first view comes from `getBounds`, so rooms load even
- * with no fix and no rooms to fit to. Android fires the map press right after a marker press, so it is ignored for
- * 400 ms. `Marker` has no zIndex and Android stacks native views by when they were added, so the `me` key re-adds that
- * marker after the room pins whenever they change. Hidden from TalkBack on purpose: the room popup and the Explore
- * page carry the same data.
+ * space above the sheet; closing does not move the camera. While the first fix is on its way the ground covers the
+ * map's default world view and no rooms load for it, so the screen never shows "0 rooms live" over the whole world.
+ * With no fix coming and no rooms to fit to, the first view comes from `getBounds`, so rooms still load. Android fires
+ * the map press right after a marker press, so it is ignored for 400 ms. Your dot has a zIndex (on Android the
+ * marker's translationZ), so it stays above the room pins. Hidden from TalkBack on purpose: the room popup and the
+ * Explore page carry the same data.
  */
 export function DiscoverMap({
   fix,
@@ -169,6 +172,7 @@ export function DiscoverMap({
   rooms,
   selected,
   sheetHeight,
+  waitForFix,
 }: Props) {
   const style = useMapStyle()
   const [failed, setFailed] = useState(false)
@@ -180,6 +184,14 @@ export function DiscoverMap({
     onSelect(id)
   }
   const [loaded, setLoaded] = useState(false)
+  /** Until the first view is set, the plain ground covers the map's default world view. */
+  const [placed, setPlaced] = useState(false)
+  const firstFit = useRef(true)
+  const reduce = useReduceMotion()
+  const [cover] = useState(() => new Animated.Value(1))
+  useEffect(() => {
+    if (placed) Animated.timing(cover, { duration: reduce ? 0 : 240, toValue: 0, useNativeDriver: true }).start()
+  }, [placed, cover, reduce])
   const boundsTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(boundsTimer.current), [])
   const regionChanged = (bounds: readonly number[]) => {
@@ -213,11 +225,23 @@ export function DiscoverMap({
   const fitKey = fix ? `${fix.lat},${fix.lng}` : rooms.length > 0 ? 'rooms' : ''
   useEffect(() => {
     if (!ready || !loaded || !latest.current.bounds) return
+    // The first fit jumps, behind the cover: no fly-in from the whole world.
     camera.current?.fitBounds(latest.current.bounds, {
-      duration: 600,
+      duration: firstFit.current ? 0 : 600,
       padding: { bottom: padding.bottom, left: 32, right: 32, top: padding.top },
     })
+    firstFit.current = false
+    setPlaced(true)
   }, [ready, loaded, fitKey, recenter, padding.bottom, padding.top])
+
+  // Nothing to fit to (no fix coming, no rooms yet): the default view is the first view, so rooms load for it.
+  useEffect(() => {
+    if (!loaded || waitForFix || latest.current.bounds) return
+    firstFit.current = false
+    setPlaced(true)
+    void map.current?.getBounds().then(regionChanged)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `regionChanged` is new on every render
+  }, [loaded, waitForFix])
 
   useEffect(() => {
     const { rooms: current, sheetHeight: bottom, top } = latest.current
@@ -247,10 +271,7 @@ export function DiscoverMap({
           if (Date.now() - selectedAt.current > 400) onClose()
         }}
         onDidFailLoadingMap={() => setFailed(true)}
-        onDidFinishLoadingMap={() => {
-          setLoaded(true)
-          void map.current?.getBounds().then(regionChanged)
-        }}
+        onDidFinishLoadingMap={() => setLoaded(true)}
         onRegionDidChange={(e) => regionChanged(e.nativeEvent.bounds)}
         style={{ flex: 1 }}
         tintColor={TS.accent}
@@ -288,17 +309,21 @@ export function DiscoverMap({
         {fix ? (
           <Marker
             id="me"
-            key={`me-${rooms.map((r) => r.id).join()}`}
             lngLat={[fix.lng, fix.lat]}
             onPress={() => {
               const id = rooms.find((r) => insideIds.has(r.id))?.id
               if (id) select(id)
             }}
+            style={{ zIndex: 1 }}
           >
             <MeMarker />
           </Marker>
         ) : null}
       </MapView>
+      <Animated.View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, { backgroundColor: MAP.ground, opacity: cover }]}
+      />
     </View>
   )
 }
