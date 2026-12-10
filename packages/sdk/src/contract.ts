@@ -174,7 +174,7 @@ export type VisibleMember = {
   valueRange?: ValueBucket
 }
 
-export type Contact = { address: string; skrName: string | null; meetPoint: string | null }
+export type Contact = { address: string; skrName: string | null; meetPoint: string | null; demo: boolean }
 /** One complete handshake with a person of the network. `signature` is the caller's own memo signature, or null. */
 export type NetworkHandshake = { roomId: string; roomName: string; at: string; signature: string | null }
 /** A person of the caller's network. `skrName` follows the rule of `Contact`. `metAt` is the first complete handshake. */
@@ -267,7 +267,7 @@ export type Quest = { id: QuestId; title: string; progress: number; target: numb
 /** `GET /rooms/:id/quests`: the four quests of the caller in this room. Errors: 404 `not_found` (no room with this ID). */
 export type QuestsResponse = { quests: Quest[] }
 /** One row of the room leaderboard: `skrName` only when the card of the member shows it to the caller. */
-export type LeaderboardEntry = { address: string; skrName?: string | null; handshakes: number }
+export type LeaderboardEntry = { address: string; skrName?: string | null; handshakes: number; demo: boolean }
 /**
  * `GET /rooms/:id/leaderboard`: the Social and Open members in the room now whom the caller sees, and the caller
  * unless it is a Ghost, sorted by completed handshakes in this room (then by address, in code-unit order). A count

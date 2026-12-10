@@ -298,15 +298,16 @@ test('the leaderboard lists the Social and Open members the caller sees, and the
 
   expect(await board(a)).toEqual({
     handshakes: [
-      { address: b.address, skrName: null, handshakes: 2 },
-      { address: first!.address, handshakes: 1 },
-      { address: second!.address, handshakes: 1 },
+      { address: b.address, skrName: null, handshakes: 2, demo: false },
+      { address: first!.address, handshakes: 1, demo: false },
+      { address: second!.address, handshakes: 1, demo: false },
     ],
     sharedBag: t.deps.live.aggregates(roomId).sharedBag,
   })
   expect((await board(e)).handshakes.find((row: { address: string }) => row.address === b.address)).toEqual({
     address: b.address,
     handshakes: 2,
+    demo: false,
   })
   expect((await board(c)).handshakes.map((row: { address: string }) => row.address)).not.toContain(c.address)
   expect((await board(c)).handshakes).toHaveLength(4)

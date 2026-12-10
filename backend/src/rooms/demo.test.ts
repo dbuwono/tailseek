@@ -1,6 +1,7 @@
 import { getAddressDecoder, isAddress } from '@solana/kit'
 import type { WsServerMessage } from '@tailseek/sdk'
-import { expect, test } from 'bun:test'
+import type { Database } from 'bun:sqlite'
+import { expect, spyOn, test } from 'bun:test'
 
 import { createApp } from '../app'
 import { createSession } from '../auth/sessions'
@@ -30,20 +31,26 @@ function setup(on = true) {
       return new Response('{}', { status: 500 })
     },
   })
-  const deps = makeDeps({
-    now: () => state.clock,
-    coingecko,
-    env: loadEnv({ COINGECKO_API_KEY: 'test-key', ...(on ? { DEMO_CREW: '1' } : {}) }),
-    memos: async () => 'ok',
-    later: (run, ms) => void timers.push({ run, ms }),
-  })
   const sent: { profileId: string; message: WsServerMessage }[] = []
-  const hubSend = deps.hub.send
-  deps.hub.send = (profileId, message) => {
-    sent.push({ profileId, message })
-    hubSend(profileId, message)
+  /** A new process over the given database: a fresh hub and live registry, as after a restart. */
+  const boot = (db?: Database) => {
+    const deps = makeDeps({
+      now: () => state.clock,
+      coingecko,
+      env: loadEnv({ COINGECKO_API_KEY: 'test-key', ...(on ? { DEMO_CREW: '1' } : {}) }),
+      memos: async () => 'ok',
+      later: (run, ms) => void timers.push({ run, ms }),
+      ...(db ? { db } : {}),
+    })
+    const hubSend = deps.hub.send
+    deps.hub.send = (profileId, message) => {
+      sent.push({ profileId, message })
+      hubSend(profileId, message)
+    }
+    return { deps, app: createApp(deps) }
   }
-  const app = createApp(deps)
+  let { deps, app } = boot()
+  const restart = () => ({ deps, app } = boot(deps.db))
   const send = (method: string, path: string, body?: unknown, token?: string) =>
     app.request(path, {
       method,
@@ -88,17 +95,34 @@ function setup(on = true) {
     const { members } = (await (await crew(roomId, me)).json()) as { members: string[] }
     return { me, roomId, members }
   }
-  return { state, deps, urls, timers, send, get, user, room, join, crew, run, messages, solo }
+  return {
+    state,
+    get deps() {
+      return deps
+    },
+    restart,
+    urls,
+    timers,
+    send,
+    get,
+    user,
+    room,
+    join,
+    crew,
+    run,
+    messages,
+    solo,
+  }
 }
 
 const errorOf = async (response: Response) => [response.status, (await response.json()).error]
 
 /** A demo person waves back, the caller starts the handshake and confirms it with its own memo only. */
-async function shake(t: ReturnType<typeof setup>, me: { token: string }, roomId: string, to: string) {
+async function shake(t: ReturnType<typeof setup>, me: { token: string }, roomId: string, to: string, sig = SIG) {
   const { waveId } = await (await t.send('POST', `/rooms/${roomId}/waves`, { to }, me.token)).json()
   t.run(2_000)
   const { handshakeId } = await (await t.send('POST', '/handshakes', { waveId }, me.token)).json()
-  const confirmed = await t.send('POST', `/handshakes/${handshakeId}/confirm`, { txSignature: SIG }, me.token)
+  const confirmed = await t.send('POST', `/handshakes/${handshakeId}/confirm`, { txSignature: sig }, me.token)
   return { handshakeId: handshakeId as string, status: (await confirmed.json()).status }
 }
 
@@ -116,13 +140,17 @@ test('with the feature off the route answers 404 and adds nobody', async () => {
   expect(t.deps.live.count(roomId)).toBe(1)
 })
 
-test('only a member of an open room adds a crew: else 404', async () => {
+test('only the host, in the open room, adds a crew: else 404', async () => {
   const t = setup()
   const host = t.user()
   const roomId = await t.room(host)
   expect(await errorOf(await t.crew(roomId, host))).toEqual([404, 'not_found'])
   expect(await errorOf(await t.crew('nope', host))).toEqual([404, 'not_found'])
   await t.join(roomId, host)
+  const guest = t.user()
+  await t.join(roomId, guest)
+  expect(await errorOf(await t.crew(roomId, guest))).toEqual([404, 'not_found'])
+  expect(t.deps.live.count(roomId)).toBe(2)
   await t.send('POST', `/rooms/${roomId}/close`, undefined, host.token)
   expect(await errorOf(await t.crew(roomId, host))).toEqual([404, 'not_found'])
   expect(await errorOf(await t.send('POST', `/rooms/${roomId}/demo-crew`))).toEqual([401, 'unauthorized'])
@@ -251,3 +279,82 @@ test('a demo person carries demo: true in the network, feed, recap and profile',
   expect(profile.card.metricsStatus).toBe('ready')
   expect(profile.card.holdings.map((holding: { token: string }) => holding.token)).toContain(BONK)
 })
+
+test('a demo person carries demo: true in the contact, the leaderboard and the top handshaker', async () => {
+  const t = setup()
+  const { me, roomId, members } = await t.solo()
+  const other = t.user()
+  await t.join(roomId, other)
+  await shake(t, me, roomId, members[0]!)
+  await shake(t, other, roomId, members[0]!, '4'.repeat(87))
+  const [accepted] = t.messages(me, 'wave_accepted') as Extract<WsServerMessage, { t: 'wave_accepted' }>[]
+  expect(accepted!.contact).toMatchObject({ address: members[0], demo: true })
+  const board = (await t.get(`/rooms/${roomId}/leaderboard`, me)).handshakes as { address: string; demo: boolean }[]
+  expect(board.map((row) => [row.address, row.demo]).sort()).toEqual(
+    [[me.address, false], [other.address, false], ...members.map((address) => [address, true])].sort(),
+  )
+  expect((await t.get(`/rooms/${roomId}/recap`, me)).topHandshaker).toMatchObject({
+    address: members[0],
+    handshakes: 2,
+    demo: true,
+  })
+})
+
+test('after a restart, the next call seats the same crew again, and a second call answers it too', async () => {
+  const t = setup()
+  const { me, roomId, members } = await t.solo()
+  t.restart()
+  expect(t.deps.live.count(roomId)).toBe(0)
+  await t.join(roomId, me)
+  expect(await (await t.crew(roomId, me)).json()).toEqual({ members })
+  expect(t.deps.live.count(roomId)).toBe(4)
+  for (const address of members) expect(t.deps.live.view(roomId, me.id, address).member?.demo).toBe(true)
+  expect(await (await t.crew(roomId, me)).json()).toEqual({ members })
+  expect(t.deps.live.count(roomId)).toBe(4)
+  expect(t.deps.db.query('select count(*) as n from profiles where demo = 1').get()).toEqual({ n: 3 })
+})
+
+/**
+ * A crew, with a pending wave of the caller to a demo person: the 2 s and the 8 s timer both wait. `change` happens
+ * before they run; then nothing is sent, the wave still waits, no wave is added, and nothing is logged.
+ */
+async function timersAfter(
+  change: (t: ReturnType<typeof setup>, me: { id: string; token: string }, roomId: string, crew: string[]) => unknown,
+) {
+  const t = setup()
+  const { me, roomId, members } = await t.solo()
+  await t.send('POST', `/rooms/${roomId}/waves`, { to: members[0] }, me.token)
+  await change(t, me, roomId, members)
+  const errors = spyOn(console, 'error')
+  try {
+    expect(() => {
+      t.run(2_000)
+      t.run(8_000)
+    }).not.toThrow()
+    expect(errors).not.toHaveBeenCalled()
+  } finally {
+    errors.mockRestore()
+  }
+  expect([...t.messages(me, 'wave'), ...t.messages(me, 'wave_accepted')]).toEqual([])
+  expect(t.deps.db.query('select status from waves').all()).toEqual([{ status: 'pending' }])
+}
+
+test('the demo timers do nothing after the room closed', () =>
+  timersAfter((t, me, roomId) => t.send('POST', `/rooms/${roomId}/close`, undefined, me.token)))
+
+test('the demo timers do nothing after the real member left', () =>
+  timersAfter((t, me, roomId) => t.send('POST', `/rooms/${roomId}/leave`, undefined, me.token)))
+
+// Each of the crew is blocked, since an unblocked one may still wave first.
+test('the demo timers do nothing after the real member blocked the demo people', () =>
+  timersAfter(async (t, me, _roomId, crew) => {
+    for (const address of crew) await t.send('POST', '/blocks', { address }, me.token)
+  }))
+
+test('the demo timers do nothing after the real member turned Ghost', () =>
+  timersAfter((t, me, roomId) => t.join(roomId, me, 'ghost')))
+
+test('the demo timers do nothing once DEMO_CREW is off', () =>
+  timersAfter((t) => {
+    t.deps.env.demoCrew = false
+  }))

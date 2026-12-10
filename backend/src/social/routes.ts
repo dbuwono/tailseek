@@ -13,7 +13,7 @@ import { Hono, type Context } from 'hono'
 
 import type { Deps } from '../app'
 import { requireSession, type AuthEnv } from '../auth/sessions'
-import { fail, iso, readJson } from '../http'
+import { fail, guarded, iso, readJson } from '../http'
 import { createQuests } from '../quests/quests'
 import { addressOfProfile, isBlocked } from './lookup'
 import { handshakeMemo, type MemoResult } from './memo'
@@ -73,12 +73,12 @@ const MEMO_FAILURES: Record<
  * check, and a block made during the read still stops the confirm. Ceiling: each confirm makes one devnet RPC call,
  * under the rate limit of 120 requests a minute per profile only.
  *
- * A demo person (see `rooms/demo.ts`) plays the other side: it accepts a wave 2 s after it came, with the checks of
- * the accept route, and its side of a handshake is signed from the start with `demo:<handshake id>` (the column is
+ * A demo person (see `rooms/demo.ts`) plays the other side: it accepts a wave 2 s after it came, while `DEMO_CREW`
+ * is still on and with the checks of the accept route, and its side of a handshake is signed from the start with `demo:<handshake id>` (the column is
  * unique), so the handshake completes on the caller's memo alone.
  */
 export function socialRoutes(deps: Deps) {
-  const { db, now, live, hub, memos, later } = deps
+  const { db, env, now, live, hub, memos, later } = deps
   const quests = createQuests(deps)
   const app = new Hono<AuthEnv>()
   const session = requireSession(db, now)
@@ -87,11 +87,17 @@ export function socialRoutes(deps: Deps) {
   const addressOf = (profileId: string) => addressOfProfile(db, profileId)
 
   function contact(roomId: string, profileId: string): Contact {
-    const row = db.query('select address, skr_name from profiles where id = ?').get(profileId) as {
+    const row = db.query('select address, skr_name, demo from profiles where id = ?').get(profileId) as {
       address: string
       skr_name: string | null
+      demo: number
     }
-    return { address: row.address, skrName: row.skr_name, meetPoint: live.meetPoint(roomId, profileId) }
+    return {
+      address: row.address,
+      skrName: row.skr_name,
+      meetPoint: live.meetPoint(roomId, profileId),
+      demo: row.demo === 1,
+    }
   }
 
   /** Accepts a pending wave and sends its sender the contact of the target. Returns the contact of the sender. */
@@ -109,11 +115,15 @@ export function socialRoutes(deps: Deps) {
 
   /** Accepts the wave when it still waits and the target still sees the sender, as the accept route does. */
   function acceptLater(waveId: string) {
-    later(() => {
-      const wave = db.query("select * from waves where id = ? and status = 'pending'").get(waveId) as WaveRow | null
-      if (!wave || expired(wave) || blocked(wave.from_profile_id, wave.to_profile_id)) return
-      if (live.view(wave.room_id, wave.to_profile_id, addressOf(wave.from_profile_id)).member) accept(wave)
-    }, DEMO_ACCEPT_MS)
+    later(
+      guarded('demo accept', () => {
+        if (!env.demoCrew) return
+        const wave = db.query("select * from waves where id = ? and status = 'pending'").get(waveId) as WaveRow | null
+        if (!wave || expired(wave) || blocked(wave.from_profile_id, wave.to_profile_id)) return
+        if (live.view(wave.room_id, wave.to_profile_id, addressOf(wave.from_profile_id)).member) accept(wave)
+      }),
+      DEMO_ACCEPT_MS,
+    )
   }
 
   const myWave = (c: Context<AuthEnv>) =>

@@ -45,9 +45,9 @@ test('card text never leaks an address or an amount', () => {
 })
 
 const leaders = [
-  { address: 'AAAA1111', handshakes: 5, skrName: 'ann.skr' },
-  { address: 'BBBB2222', handshakes: 1 },
-  { address: 'CCCC3333', handshakes: 0 },
+  { address: 'AAAA1111', demo: false, handshakes: 5, skrName: 'ann.skr' },
+  { address: 'BBBB2222', demo: false, handshakes: 1 },
+  { address: 'CCCC3333', demo: false, handshakes: 0 },
 ]
 
 test('leaderboard text: rank, singular, and a fallback', () => {
@@ -70,7 +70,7 @@ const recap = (over: Partial<RecapResponse> = {}): RecapResponse => ({
   pulsePct: 1.25,
   room: { closedAt: null, createdAt: '2026-12-10T10:00:00.000Z', id: 'room-1', isPublic: true, name: 'Solana Jakarta' },
   roomPnlPct: 12.5,
-  topHandshaker: { address: 'AAAA1111', handshakes: 5, skrName: 'ann.skr' },
+  topHandshaker: { address: 'AAAA1111', demo: false, handshakes: 5, skrName: 'ann.skr' },
   topTokens: [
     {
       avgHoldDays: 40,

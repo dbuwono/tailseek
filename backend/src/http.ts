@@ -20,3 +20,15 @@ export async function readJson(c: Context): Promise<Record<string, unknown> | nu
 }
 
 export const iso = (ms: number) => new Date(ms).toISOString()
+
+/**
+ * A timer callback that never throws: a failure is logged by its kind only, so no user data reaches the log, and a
+ * timer cannot stop the server.
+ */
+export const guarded = (label: string, run: () => void) => () => {
+  try {
+    run()
+  } catch (error) {
+    console.error(`${label} failed: ${error instanceof Error ? error.name : 'unknown'}`)
+  }
+}

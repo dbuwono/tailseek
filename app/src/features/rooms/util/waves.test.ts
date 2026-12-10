@@ -14,7 +14,7 @@ import {
   waveErrorMessage,
 } from './waves.ts'
 
-const contact = { address: 'B', meetPoint: 'Gate 3', skrName: 'bob.skr' }
+const contact = { address: 'B', demo: false, meetPoint: 'Gate 3', skrName: 'bob.skr' }
 const NONE = new Map<string, number>()
 const pending = (waveId: string, from: string, to: string): RoomWave => ({
   contact: null,

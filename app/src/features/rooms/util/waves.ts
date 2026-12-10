@@ -50,7 +50,7 @@ export function memberWaveState(
   const accepted = pair.find((w) => w.status === 'accepted')
   if (accepted)
     return {
-      contact: accepted.contact ?? { address, meetPoint: null, skrName: null },
+      contact: accepted.contact ?? { address, demo: false, meetPoint: null, skrName: null },
       kind: 'accepted',
       waveId: accepted.waveId,
     }

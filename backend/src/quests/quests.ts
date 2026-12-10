@@ -154,8 +154,8 @@ export function createQuests({ db, live, now }: Pick<Deps, 'db' | 'live' | 'now'
         ).map((row) => [row.address, row.n]),
       )
       const rows: Omit<LeaderboardEntry, 'handshakes'>[] = [
-        ...(board.ghost ? [] : [{ address: board.address }]),
-        ...board.members.map(({ address, skrName }) => ({ address, skrName })),
+        ...(board.ghost ? [] : [{ address: board.address, demo: board.demo }]),
+        ...board.members.map(({ address, skrName, demo }) => ({ address, skrName, demo })),
       ]
       return {
         handshakes: rows

@@ -325,7 +325,7 @@ export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; no
       const viewer = registry.member(roomId, viewerId)
       if (!viewer) return null
       const members = visibleTo(viewer, registry.members(roomId))
-      return { address: viewer.address, ghost: viewer.preset === 'ghost', members }
+      return { address: viewer.address, ghost: viewer.preset === 'ghost', demo: viewer.demo, members }
     },
     /** The record that `record` kept for a room, or null. */
     past(roomId: string): { aggregates: Aggregates; recordedAt: string } | null {
