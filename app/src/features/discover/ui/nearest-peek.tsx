@@ -10,6 +10,7 @@ import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { tapLight } from '@/features/ui/util/haptics'
 import { TS_GUTTER } from '@/features/ui/util/ts-colors'
+import { roomTitle } from '@/features/ui/util/poster-look'
 
 type Props = {
   distanceM: number
@@ -43,7 +44,7 @@ export function NearestPeek({ distanceM, inside, onJoin, onOpen, room }: Props) 
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12, paddingHorizontal: TS_GUTTER }}>
         <Pressable
           accessibilityHint="Opens the room preview"
-          accessibilityLabel={`${room.name}. ${line}`}
+          accessibilityLabel={`${roomTitle(room)}. ${line}`}
           accessibilityRole="button"
           onPress={onOpen}
           style={({ pressed }) => ({
@@ -58,7 +59,7 @@ export function NearestPeek({ distanceM, inside, onJoin, onOpen, room }: Props) 
           <TsRoomPoster name={room.name} roomId={room.id} size={64} />
           <View style={{ flex: 1, gap: 4 }}>
             <TsText numberOfLines={1} variant="rowTitle">
-              {room.name}
+              {roomTitle(room)}
             </TsText>
             <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
               {member || inside ? <TsBlip /> : null}

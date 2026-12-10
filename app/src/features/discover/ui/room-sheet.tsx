@@ -11,6 +11,7 @@ import { TsSheet } from '@/features/ui/ui/ts-sheet'
 import { TsTag } from '@/features/ui/ui/ts-tag'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { tapLight } from '@/features/ui/util/haptics'
+import { roomTitle } from '@/features/ui/util/poster-look'
 
 /** About how tall the sheet is above the tab bar; the map centres the room in the space above it. */
 const SHEET_HEIGHT = 280
@@ -55,7 +56,11 @@ export function RoomSheet({ distanceM, inside, onAllowLocation, onClose, onJoin,
     </View>
   )
   return (
-    <TsSheet leading={<TsRoomPoster name={room.name} roomId={room.id} size={72} />} onClose={onClose} title={room.name}>
+    <TsSheet
+      leading={<TsRoomPoster name={room.name} roomId={room.id} size={72} />}
+      onClose={onClose}
+      title={roomTitle(room)}
+    >
       {room.description ? (
         <TsText className="text-ts-text-2" numberOfLines={3}>
           {room.description}

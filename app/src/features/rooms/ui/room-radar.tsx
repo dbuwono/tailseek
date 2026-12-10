@@ -36,6 +36,8 @@ const RINGS = {
   room: { between: 4, label: 'In the room', r: 160, size: 10 },
   some: { between: 8, label: 'Some in common', r: 112, size: 38 },
 } as const
+/** A face on the outer ring of a small room. */
+const ROOM_FACE = 30
 const ME = 52
 const STAGGER_MS = 40
 
@@ -71,7 +73,7 @@ function Sweep() {
   )
 }
 
-type Placed = { member: VisibleMember; met: boolean; ring: keyof typeof RINGS; waved: boolean; x: number; y: number }
+type Placed = { member: VisibleMember; met: boolean; size: number; waved: boolean; x: number; y: number }
 
 type Props = {
   /** Your own address, for the orb in the centre. */
@@ -87,7 +89,7 @@ type Props = {
 
 /**
  * Everyone you can see in the room around you: best matches as large orbs on the inner ring, people with a token or two
- * in common on the middle ring, the rest as dots on the outer ring, and a "+N more" chip for a crowd. An angle is a hash
+ * in common on the middle ring, the rest on the outer ring (small faces in a small room, dots in a crowd), and a "+N more" chip. An angle is a hash
  * of the address and never a direction. A tap on an orb opens the card. The orbs spring in one after another when the
  * radar first shows and a new person pops in; with Reduce Motion nothing sweeps or springs. Until your own
  * tokens have loaded it is the rings and you, so the first people shown are already on their rings.
@@ -163,19 +165,19 @@ function RadarPeople({
         waved: wavers.has(member.address) && !met.has(member.address),
       })),
     )
-    const place = (ring: keyof typeof RINGS, people: typeof pick.best): Placed[] => {
-      const { between, r, size } = RINGS[ring]
+    const place = (ring: keyof typeof RINGS, people: typeof pick.best, size: number = RINGS[ring].size): Placed[] => {
+      const { between, r } = RINGS[ring]
       const angles = spreadAngles(
         people.map((p) => p.address),
         (size + between) / r,
       )
       return people.map((p, i) => {
         // A dot sits a little in or out of its ring, so the outer ring reads as a crowd and not as a chain.
-        const at = ring === 'room' ? r + ((tsHash(p.address) >>> 9) % 13) - 6 : r
+        const at = ring === 'room' && size === RINGS.room.size ? r + ((tsHash(p.address) >>> 9) % 13) - 6 : r
         return {
           member: p.member,
           met: met.has(p.address),
-          ring,
+          size,
           waved: p.waved,
           x: C + at * Math.cos(angles[i]!),
           y: C + at * Math.sin(angles[i]!),
@@ -184,7 +186,7 @@ function RadarPeople({
     }
     return {
       dots: place('room', pick.dots),
-      faces: [...place('best', pick.best), ...place('some', pick.some)],
+      faces: [...place('best', pick.best), ...place('some', pick.some), ...place('room', pick.room, ROOM_FACE)],
       more: pick.more,
     }
   }, [all, incoming, members, mine, self])
@@ -224,8 +226,7 @@ function RadarPeople({
           }}
         />
       ))}
-      {faces.map(({ member, met, ring, waved, x, y }) => {
-        const { size } = RINGS[ring]
+      {faces.map(({ member, met, size, waved, x, y }) => {
         const says = [
           memberName(member),
           memberLine(member, mine),
