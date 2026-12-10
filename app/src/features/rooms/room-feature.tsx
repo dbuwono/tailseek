@@ -30,6 +30,7 @@ import { clearJoined } from '@/features/rooms/data-access/joined-store'
 import { useJoinedRoom } from '@/features/rooms/data-access/use-joined-room'
 import { readHosted } from '@/features/rooms/data-access/hosted-store'
 import { formatClosesIn } from '@/features/rooms/util/format-closes-in'
+import { storyLine } from '@/features/rooms/util/story-line'
 
 const TABS = [
   { label: 'RADAR', value: 'radar' },
@@ -155,7 +156,12 @@ export function RoomFeature() {
   const { room } = data
   return (
     <NightSky>
-      <PixelHeader onBack={backOrHome} subtitle={formatClosesIn(room.closesAt)} title={room.name} />
+      <PixelHeader
+        detail={storyLine(state.aggregates)}
+        onBack={backOrHome}
+        subtitle={formatClosesIn(room.closesAt)}
+        title={room.name}
+      />
       <View style={{ paddingBottom: 12, paddingHorizontal: GUTTER }}>
         <PixelSegmented onChange={setTab} options={TABS} value={tab} />
       </View>

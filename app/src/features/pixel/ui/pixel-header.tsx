@@ -10,6 +10,8 @@ import { GUTTER } from '@/features/pixel/util/pixel-layout'
 type PixelHeaderProps = {
   /** Disables the back arrow, e.g. while a create runs. */
   backDisabled?: boolean
+  /** One more line below the subtitle, cut at the edge. */
+  detail?: string | null
   /** Leave out on a tab's root screen: there is nothing to go back to. */
   onBack?: () => void
   /** Pass for headers drawn over a camera or map, so taps outside the controls go through. */
@@ -20,7 +22,7 @@ type PixelHeaderProps = {
 }
 
 /** The screen header with an optional back arrow: the arrow sits on the title's line, the subtitle below the title. */
-export function PixelHeader({ backDisabled, onBack, overlay, right, subtitle, title }: PixelHeaderProps) {
+export function PixelHeader({ backDisabled, detail, onBack, overlay, right, subtitle, title }: PixelHeaderProps) {
   const insets = useSafeAreaInsets()
   return (
     <View
@@ -59,6 +61,11 @@ export function PixelHeader({ backDisabled, onBack, overlay, right, subtitle, ti
         {subtitle ? (
           <PixelText style={{ color: PX.dim }} variant="small">
             {subtitle}
+          </PixelText>
+        ) : null}
+        {detail ? (
+          <PixelText numberOfLines={1} style={{ color: PX.dim }} variant="small">
+            {detail}
           </PixelText>
         ) : null}
       </View>
