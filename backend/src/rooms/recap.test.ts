@@ -174,7 +174,8 @@ test('a closed room gives the snapshot numbers, the first 3 tokens with quotes, 
   })
   expect([res.roomPnlPct, res.pulsePct]).toEqual([4.5, -1.2])
   expect(res.you).toEqual({ handshakes: 1, met: [{ address: bob.address, skrName: 'bob.skr', verified: true }] })
-  expect(res.topHandshaker).toEqual({ address: bob.address, skrName: null, handshakes: 2 })
+  // bob is in your network, so he is named as in you.met
+  expect(res.topHandshaker).toEqual({ address: bob.address, skrName: 'bob.skr', handshakes: 2 })
 })
 
 test('an open room answers too, and a room with no snapshot gives empty numbers', async () => {
@@ -236,22 +237,22 @@ test('the top handshaker shows a name only when Open then and now, with the swit
   const bob = t.user({ preset: 'open', skrName: 'bob.skr' })
   const r = t.room('Pitch')
   for (const p of [me, bob]) t.visit(p, r, p === bob ? 'open' : 'social')
-  t.shake(me, bob, r, 5)
-  // a second handshake so bob leads; a tie would be ordered by the random test addresses
+  // bob shakes two others, not the viewer: outside your network the room rule names him
   const carol = t.user()
-  t.visit(carol, r)
+  const dave = t.user()
+  for (const p of [carol, dave]) t.visit(p, r)
   t.shake(carol, bob, r, 4)
+  t.shake(dave, bob, r, 5)
   expect((await t.view(r, me.token)).topHandshaker).toEqual({ address: bob.address, skrName: 'bob.skr', handshakes: 2 })
   t.deps.db.run('update profiles set toggles = \'{"skrName":false}\' where id = ?', [bob.id])
   expect((await t.view(r, me.token)).topHandshaker?.skrName).toBeNull()
   t.deps.db.run("update profiles set toggles = '{}' where id = ?", [bob.id])
   const unverified = t.user()
   t.visit(unverified, r)
-  t.shake(unverified, bob, r, 6)
   expect((await t.view(r, unverified.token)).topHandshaker?.skrName).toBeNull()
   // was Open in the room, now Social with no explicit toggle saved
   t.deps.db.run("update profiles set preset = 'social' where id = ?", [bob.id])
-  expect((await t.view(r, me.token)).topHandshaker).toEqual({ address: bob.address, skrName: null, handshakes: 3 })
+  expect((await t.view(r, me.token)).topHandshaker).toEqual({ address: bob.address, skrName: null, handshakes: 2 })
 })
 
 test('a member who is a Ghost now is skipped, even when the visit says Social', async () => {
@@ -268,4 +269,18 @@ test('a member who is a Ghost now is skipped, even when the visit says Social', 
   t.shake(carol, bob, r, 7)
   t.deps.db.run("update profiles set preset = 'ghost' where id = ?", [ghost.id])
   expect((await t.view(r, me.token)).topHandshaker).toMatchObject({ address: bob.address, handshakes: 2 })
+})
+
+test('a top handshaker in your network is named as in you.met, even where a room would hide the name', async () => {
+  const t = setup()
+  const me = t.user()
+  const rina = t.user({ preset: 'social', skrName: 'rina.skr' })
+  const budi = t.user()
+  const r = t.room('Pitch')
+  for (const p of [me, rina, budi]) t.visit(p, r)
+  t.shake(rina, budi, r, 4)
+  t.shake(me, rina, r, 5)
+  const res = await t.view(r, me.token)
+  expect(res.topHandshaker).toEqual({ address: rina.address, skrName: 'rina.skr', handshakes: 2 })
+  expect(res.you.met.map((p) => p.skrName)).toEqual(['rina.skr'])
 })
