@@ -58,6 +58,23 @@ type Server = {
 const RATE_LIMIT = 120
 const RATE_WINDOW_MS = 60_000
 const BODY_LIMIT_BYTES = 16 * 1024
+/** `/health` waits this long for the database, below the 5-second timeout of the image health check. */
+const HEALTH_DB_MS = 2_000
+
+/** True when the database answers `select 1` within `HEALTH_DB_MS`; a query that hangs or fails gives false. */
+async function databaseAnswers(db: Sql) {
+  let timer: Timer | undefined
+  const late = new Promise<false>((resolve) => (timer = setTimeout(resolve, HEALTH_DB_MS, false)))
+  const answered = await Promise.race([
+    db`select 1`.then(
+      () => true,
+      () => false,
+    ),
+    late,
+  ])
+  clearTimeout(timer)
+  return answered
+}
 
 /**
  * A fixed window shared by all keys: every count resets at the end of the window, so the Map never grows without
@@ -119,7 +136,13 @@ export function createApp(deps: Deps) {
   )
 
   app.route('/', siteRoutes())
-  app.get('/health', (c) => c.json({ ok: true }))
+  /**
+   * 200 only while the database answers, else 503. The Dockerfile health check calls it, so the host restarts a server
+   * whose database pool is stuck.
+   */
+  app.get('/health', async (c) =>
+    (await databaseAnswers(deps.db)) ? c.json({ ok: true }) : c.json({ ok: false }, 503),
+  )
   app.get('/config', (c) => c.json({ demoCrew: deps.env.demoCrew } satisfies ConfigResponse))
   app.route('/', authRoutes(deps))
   app.route('/', roomRoutes(deps))

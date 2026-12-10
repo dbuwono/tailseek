@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { createApp } from './app'
 import { createSession } from './auth/sessions'
+import type { Sql } from './db'
 import { testDb } from './test-db'
 import { makeDeps } from './test-deps'
 
@@ -21,10 +22,22 @@ const venue = (token: string) => ({ headers: { 'x-forwarded-for': '9.9.9.9', aut
 
 const fromIp = (ip: string) => ({ headers: { 'x-forwarded-for': ip } })
 
-test('health answers ok', async () => {
+test('health answers ok while the database answers', async () => {
   const response = await makeApp().request('/health')
   expect(response.status).toBe(200)
   expect(await response.json()).toEqual({ ok: true })
+})
+
+test('health answers 503 when the database fails, and after 2 s when it does not answer', async () => {
+  const deps = makeDeps({ now: () => 0 })
+  const failing = (() => Promise.reject(new Error('connection refused'))) as unknown as Sql
+  const down = await createApp({ ...deps, db: failing }).request('/health')
+  expect([down.status, await down.json()]).toEqual([503, { ok: false }])
+  const hanging = (() => new Promise(() => {})) as unknown as Sql
+  const started = performance.now()
+  const stuck = await createApp({ ...deps, db: hanging }).request('/health')
+  expect([stuck.status, await stuck.json()]).toEqual([503, { ok: false }])
+  expect(performance.now() - started).toBeGreaterThanOrEqual(1_900)
 })
 
 test('the root is a page about the app and the icon the wallet shows is a png', async () => {
