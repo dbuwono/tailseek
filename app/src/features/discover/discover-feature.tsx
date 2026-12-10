@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router'
 import { useState, type ReactNode } from 'react'
-import { Alert, Linking, Pressable, StyleSheet, View } from 'react-native'
+import { Linking, Pressable, StyleSheet, View } from 'react-native'
 import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
@@ -17,6 +17,7 @@ import { pickRoom } from '@/features/discover/util/pick-room'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsBlip } from '@/features/ui/ui/ts-blip'
 import { TsButton } from '@/features/ui/ui/ts-button'
+import { useTsConfirm } from '@/features/ui/ui/ts-confirm'
 import { TsLineIcon } from '@/features/ui/ui/ts-line-icon'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsRoundButton } from '@/features/ui/ui/ts-round-button'
@@ -30,12 +31,6 @@ import { TS, TS_GLASS_SHADOW, TS_GUTTER } from '@/features/ui/util/ts-colors'
 const HEADER = 12 + 36 + 12 + 34 + 8 + 34
 /** About how tall the bottom panel is above the tab bar; the map fit always keeps clear of it, so it never jumps when the panel comes or goes. */
 const PANEL = 190
-
-const showCredits = () =>
-  Alert.alert('Map credits', '© OpenStreetMap contributors · © OpenMapTiles · OpenFreeMap · MapLibre', [
-    { onPress: () => void Linking.openURL('https://www.openstreetmap.org/copyright'), text: 'OSM licence' },
-    { style: 'cancel', text: 'OK' },
-  ])
 
 /** A 34 dp glass pill over the map: the live count, or a short note. */
 function Pill({ children, dot }: { children: ReactNode; dot?: boolean }) {
@@ -87,6 +82,16 @@ export function DiscoverFeature() {
   const [joinBusy, setJoinBusy] = useState(false)
   const [recenter, setRecenter] = useState(0)
   const [mapOffline, setMapOffline] = useState(false)
+  const [confirm, confirmSheet] = useTsConfirm()
+  const showCredits = () =>
+    void confirm({
+      action: 'OSM licence',
+      body: '© OpenStreetMap contributors · © OpenMapTiles · OpenFreeMap · MapLibre',
+      cancel: 'OK',
+      title: 'Map credits',
+    }).then((ok) => {
+      if (ok) void Linking.openURL('https://www.openstreetmap.org/copyright')
+    })
 
   usePublishFix(loc.fix, loc.accuracyM, loc.at)
   const shared = useSharedFix()
@@ -341,6 +346,7 @@ export function DiscoverFeature() {
           )}
         </View>
       )}
+      {confirmSheet}
     </TsScreen>
   )
 }
