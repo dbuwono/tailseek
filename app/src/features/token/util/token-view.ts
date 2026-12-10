@@ -24,7 +24,10 @@ export function canBuy(mint: string, symbol: string | null): boolean {
   )
 }
 
-/** Jupiter's swap page from SOL to the token, or null for anything that is not a base58 mint. It opens in the browser, which signs through the phone's wallet. */
+/** The Seeker Wallet, which Buy opens to swap in. */
+export const SEEKER_WALLET = 'com.solanamobile.wallet'
+
+/** Jupiter's swap page from SOL to the token, or null for anything that is not a base58 mint. Buy falls back to it on a phone without the Seeker Wallet. */
 export function jupiterSwapUrl(mint: string): string | null {
   return MINT.test(mint) ? `https://jup.ag/swap/SOL-${mint}` : null
 }

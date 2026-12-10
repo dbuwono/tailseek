@@ -11,6 +11,7 @@ import { movementSpoken } from '@/features/discover/util/irl-index'
 import { heldLine, topCardLabel } from '@/features/discover/util/top-token-label'
 import { useOpenToken } from '@/features/token/data-access/use-open-token'
 import { TsBlip } from '@/features/ui/ui/ts-blip'
+import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsCard } from '@/features/ui/ui/ts-card'
 import { TsChange } from '@/features/ui/ui/ts-change'
 import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
@@ -125,22 +126,6 @@ export function TopAtEvents() {
             IRL Index
           </TsText>
           <TsBlip />
-          <View style={{ flex: 1 }} />
-          {index.isSuccess ? (
-            <TsPressScale
-              accessibilityLabel="Full index"
-              accessibilityRole="link"
-              hitSlop={12}
-              onPress={() => {
-                tapSelection()
-                router.push('/index-week')
-              }}
-            >
-              <TsText className="font-inter-semibold" style={{ color: TS.accent, fontSize: 14, lineHeight: 20 }}>
-                Full index ›
-              </TsText>
-            </TsPressScale>
-          ) : null}
         </View>
         <TsText variant="meta">
           {`This week at Solana events${data?.demo && tokens.length > 0 ? ' · Includes demo data' : ''}`}
@@ -178,6 +163,18 @@ export function TopAtEvents() {
         </ScrollView>
       )}
       {tokens.some((t) => t.quote) ? <TsCoingeckoAttribution /> : null}
+      {index.isSuccess && ranked.length > 0 ? (
+        <View style={{ paddingHorizontal: TS_GUTTER, paddingTop: 12 }}>
+          <TsButton
+            label={`See the full index · Week ${index.data.week.number}`}
+            onPress={() => {
+              tapSelection()
+              router.push('/index-week')
+            }}
+            small
+          />
+        </View>
+      ) : null}
     </View>
   )
 }

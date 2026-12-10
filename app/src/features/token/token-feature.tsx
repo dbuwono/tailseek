@@ -1,4 +1,5 @@
 import type { TokenDetailResponse } from '@tailseek/sdk'
+import { openApplication } from 'expo-intent-launcher'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Linking, ScrollView, Text, View } from 'react-native'
@@ -15,6 +16,7 @@ import {
   eventRows,
   EVENTS_SHOWN,
   jupiterSwapUrl,
+  SEEKER_WALLET,
   seeAllEventsLabel,
   tokenRoomLine,
   tokenStatLine,
@@ -217,14 +219,18 @@ export function TokenFeature() {
           <TsButton
             label={`Buy ${symbol}`}
             onPress={() => {
-              const url = jupiterSwapUrl(data.token)
-              if (!url) return
               tapLight()
-              void Linking.openURL(url).catch(() => undefined)
+              try {
+                openApplication(SEEKER_WALLET)
+              } catch {
+                // Not a Seeker: swap on Jupiter in the browser instead.
+                const url = jupiterSwapUrl(data.token)
+                if (url) void Linking.openURL(url).catch(() => undefined)
+              }
             }}
           />
           <TsText className="text-center" variant="meta">
-            Swap on Jupiter · signed in your wallet
+            Swap in your Seeker Wallet
           </TsText>
         </View>
       ) : null}

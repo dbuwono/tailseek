@@ -50,6 +50,7 @@
       "./plugins/with-release-signing",
       "./plugins/with-light-window",
       "./plugins/with-http-ping",
+      "./plugins/with-wallet-query",
       [
         "expo-font",
         {
