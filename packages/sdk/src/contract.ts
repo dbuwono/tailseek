@@ -197,6 +197,34 @@ export type TokenQuote = {
   priceUsd: number | null
   change24hPct: number | null
 }
+/** The person behind a feed item: a member of the caller's network. */
+export type FeedActor = { address: string; skrName: string | null; verified: boolean }
+/**
+ * One item of the feed. `id` is stable (kind and keys) so that the app can de-duplicate; `at` is when it happened.
+ * `holding`: the actor holds `token` for `holdDays` (at most 14) and their card shows both; `quote` is null when
+ * CoinGecko did not answer. `event`: the actor was in a closed public room (not as a Ghost); `met` is their complete
+ * handshakes in it. `badge`: the actor earned `badge`. A Ghost gives badge items only, because a badge is not card data.
+ */
+export type FeedItem =
+  | {
+      kind: 'holding'
+      id: string
+      at: string
+      actor: FeedActor
+      token: string
+      symbol: string
+      holdDays: number
+      quote: TokenQuote | null
+    }
+  | { kind: 'event'; id: string; at: string; actor: FeedActor; roomId: string; roomName: string; met: number }
+  | { kind: 'badge'; id: string; at: string; actor: FeedActor; badge: BadgeId }
+/**
+ * `GET /feed?cursor=`: the items of the caller's network, newest first (then by `id`, descending), 30 per page.
+ * `nextCursor` is opaque and null on the last page. A holding is as fresh as the actor's last metrics build. Errors:
+ * 400 `bad_request` (a cursor that this server did not give).
+ */
+export type FeedResponse = { items: FeedItem[]; nextCursor: string | null }
+
 /** The card of another person, as their card rule shows it now: a holding has only the fields their switches allow. */
 export type ProfileCard = Omit<Card, 'holdings'> & { holdings: Partial<TokenMetrics>[] }
 /**
