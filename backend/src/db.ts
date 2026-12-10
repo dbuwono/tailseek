@@ -159,6 +159,7 @@ create index if not exists dm_messages_by_sender on dm_messages (sender_id, crea
 const COLUMNS: [table: string, column: string, definition: string][] = [
   ['profiles', 'demo', 'integer not null default 0'],
   ['rooms', 'demo', 'integer not null default 0'],
+  ['rooms', 'description', 'text'],
 ]
 
 /**

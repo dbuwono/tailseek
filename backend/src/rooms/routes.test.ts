@@ -96,8 +96,54 @@ test('a room gets a 128-bit ID and a URL, and a public room appears on the map l
   expect(roomId).toMatch(/^[0-9a-f]{32}$/)
   expect(url).toBe(`https://api.tailseek.test/r/${roomId}`)
   const list = await (await t.send('GET', '/rooms/public')).json()
-  expect(list.rooms).toEqual([{ id: roomId, name: 'Solana meetup', ...CENTER, radiusM: 50, memberCount: 0 }])
+  expect(list.rooms).toEqual([
+    { id: roomId, name: 'Solana meetup', description: null, ...CENTER, radiusM: 50, memberCount: 0 },
+  ])
   expect(list.nextCursor).toBeNull()
+})
+
+test('a description is trimmed and shows on the list, the map, spectate, a join and a closed room', async () => {
+  const t = setup()
+  const host = t.user(true)
+  const roomId = await t.createRoom(host.token, {
+    isPublic: true,
+    description: '  Coffee and demos.\nBring a laptop. ',
+  })
+  const description = 'Coffee and demos.\nBring a laptop.'
+  const bbox = `?bbox=${CENTER.lng - 1},${CENTER.lat - 1},${CENTER.lng + 1},${CENTER.lat + 1}`
+  for (const path of ['/rooms/public', `/rooms/public${bbox}`])
+    expect((await (await t.send('GET', path)).json()).rooms[0]).toMatchObject({ id: roomId, description })
+  expect((await (await t.send('GET', `/rooms/${roomId}/public`)).json()).room).toMatchObject({ description })
+  expect((await (await t.join(roomId, host.token)).json()).room).toMatchObject({ description })
+  for (let i = 0; i < 2; i++) await t.join(roomId, t.user().token)
+  t.deps.live.sweep()
+  await t.send('POST', `/rooms/${roomId}/close`, undefined, host.token)
+  const past = await (await t.send('GET', `/rooms/${roomId}/public`)).json()
+  expect(past.recordedAt).not.toBeNull()
+  expect(past.room).toMatchObject({ description })
+})
+
+test('a description is optional; blank is null; too long or hidden text gets 400 bad_request', async () => {
+  const t = setup()
+  const { token } = t.user(true)
+  const read = (id: string) =>
+    (t.deps.db.query('select description from rooms where id = ?').get(id) as { description: string | null })
+      .description
+  expect(read(await t.createRoom(token))).toBeNull()
+  expect(read(await t.createRoom(token, { description: ' \n\t ' }))).toBeNull()
+  expect(read(await t.createRoom(token, { description: '🎉'.repeat(280) }))).toBe('🎉'.repeat(280))
+  const room = { name: 'x', ...CENTER, radiusM: 50, isPublic: false }
+  for (const description of [
+    'x'.repeat(281),
+    'a\u0007b',
+    'safe \u202etxt.exe',
+    'x\u2066y',
+    'x\ud800y',
+    '\u200b',
+    'e' + '\u0301'.repeat(11),
+    42,
+  ])
+    expect(await errorOf(await t.send('POST', '/rooms', { ...room, description }, token))).toEqual([400, 'bad_request'])
 })
 
 test('a public room needs a Genesis Token; a private room does not', async () => {

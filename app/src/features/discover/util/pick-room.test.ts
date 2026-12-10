@@ -6,6 +6,7 @@ import type { PublicRoom } from '@tailseek/sdk'
 import { pickRoom } from './pick-room.ts'
 
 const room = (id: string, lat: number, radiusM: number): PublicRoom => ({
+  description: null,
   id,
   lat,
   lng: 0,

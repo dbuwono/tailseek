@@ -100,6 +100,7 @@ test('the seed is idempotent: a second run and a restart add no row, seat every 
   const rooms = t.deps.db.query('select * from rooms').all() as {
     id: string
     name: string
+    description: string | null
     lat: number
     lng: number
     is_public: number
@@ -110,6 +111,7 @@ test('the seed is idempotent: a second run and a restart add no row, seat every 
   for (const room of rooms) {
     expect(room).toMatchObject({ is_public: 1, demo: 1, closes_at: new Date(START + 7 * DAY).toISOString() })
     expect(room.name).toStartWith('DEMO · ')
+    expect(room.description?.length).toBeGreaterThan(20)
     expect(distanceM(POINT, room)).toBeLessThan(2_000)
     expect(t.deps.live.count(room.id)).toBe(4)
   }
@@ -127,6 +129,9 @@ test('the seed is idempotent: a second run and a restart add no row, seat every 
   expect(t.seed(me.address)).toEqual(ids)
   expect(counts()).toEqual(first)
   for (const id of ids) expect(t.deps.live.count(id)).toBe(4)
+  expect(t.deps.db.query('select name, description from rooms order by id').all()).toEqual(
+    rooms.toSorted((a, b) => (a.id < b.id ? -1 : 1)).map(({ name, description }) => ({ name, description })),
+  )
   const window = t.deps.db.query('select distinct closes_at from rooms').all()
   expect(window).toEqual([{ closes_at: new Date(START + 8 * DAY).toISOString() }])
 })
@@ -159,7 +164,15 @@ test('the crew flag shows the seeded rooms and their top tokens, flagged, and le
     expect(bag.filter((token) => token.holders >= 3).length).toBeGreaterThanOrEqual(2)
   }
   const bbox = `?bbox=${POINT.lng - 0.05},${POINT.lat - 0.05},${POINT.lng + 0.05},${POINT.lat + 0.05}`
-  const realRoom = { id: real, name: 'Solana meetup', lat: POINT.lat, lng: POINT.lng, radiusM: 100, memberCount: 0 }
+  const realRoom = {
+    id: real,
+    name: 'Solana meetup',
+    description: null,
+    lat: POINT.lat,
+    lng: POINT.lng,
+    radiusM: 100,
+    memberCount: 0,
+  }
 
   for (const path of ['/rooms/public', `/rooms/public${bbox}`]) {
     const { rooms } = await t.get(path)

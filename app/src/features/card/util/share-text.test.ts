@@ -68,7 +68,14 @@ const recap = (over: Partial<RecapResponse> = {}): RecapResponse => ({
   handshakes: 9,
   peakMembers: 24,
   pulsePct: 1.25,
-  room: { closedAt: null, createdAt: '2026-12-10T10:00:00.000Z', id: 'room-1', isPublic: true, name: 'Solana Jakarta' },
+  room: {
+    closedAt: null,
+    createdAt: '2026-12-10T10:00:00.000Z',
+    description: null,
+    id: 'room-1',
+    isPublic: true,
+    name: 'Solana Jakarta',
+  },
   roomPnlPct: 12.5,
   topHandshaker: { address: 'AAAA1111', demo: false, handshakes: 5, skrName: 'ann.skr' },
   topTokens: [

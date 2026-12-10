@@ -3,7 +3,15 @@ import { test } from 'node:test'
 
 import { exploreRows } from './explore-rows.ts'
 
-const room = (id: string, lat: number, radiusM = 100) => ({ id, lat, lng: 0, memberCount: 1, name: id, radiusM })
+const room = (id: string, lat: number, radiusM = 100) => ({
+  description: null,
+  id,
+  lat,
+  lng: 0,
+  memberCount: 1,
+  name: id,
+  radiusM,
+})
 const ids = (rows: { room: { id: string } }[]) => rows.map((r) => r.room.id)
 
 test('the map rooms you are inside go first and leave the paged list', () => {
