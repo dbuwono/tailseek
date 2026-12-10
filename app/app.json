@@ -67,7 +67,7 @@
     ],
     "scheme": "tailseek",
     "slug": "tailseek",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "light",
     "version": "0.1.0"
   }
 }

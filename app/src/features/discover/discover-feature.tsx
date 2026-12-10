@@ -20,7 +20,7 @@ import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { PX } from '@/features/pixel/util/pixel-colors'
 import { GUTTER } from '@/features/pixel/util/pixel-layout'
 
-/** The tab bar is a sibling below the screen (not an overlay), so overlays only need a small margin from the bottom. */
+/** The screen ends above the floating tab bar (NightSky leaves the room), so overlays only need a small margin from the bottom. */
 const EDGE = GUTTER
 const TOP_BAR = 44
 const STATE_GAP = EDGE + TOP_BAR + 8

@@ -30,6 +30,22 @@ export const FEED_FILTERS = [
 ] as const
 export type FeedFilter = (typeof FEED_FILTERS)[number]['kind']
 
+/** The items of one kind, in their order; all of them for All (`null`). */
+export function filterFeed<T extends { kind: string }>(items: readonly T[], kind: FeedFilter): T[] {
+  return kind ? items.filter((item) => item.kind === kind) : [...items]
+}
+
+/** About a screenful of posts: a filtered list shorter than this cannot scroll, so it never asks for the next page. */
+export const FEED_FILTER_MIN = 8
+
+/**
+ * True when a filtered feed must load the next page by itself: a filter is on, the server has more, and the posts
+ * that match are fewer than a screenful. All (`null`) never needs it, because its list scrolls to its end.
+ */
+export function filterWantsMore(kind: FeedFilter, shown: number, hasNextPage: boolean): boolean {
+  return kind !== null && hasNextPage && shown < FEED_FILTER_MIN
+}
+
 /** The items under their day labels, in the order they came (newest first). A day with no item has no section. */
 export function feedSections<T extends { at: string }>(
   items: readonly T[],

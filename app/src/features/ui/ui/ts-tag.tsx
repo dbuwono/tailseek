@@ -19,7 +19,6 @@ export function TsTag({ label, tone }: { label: string; tone: keyof typeof TONES
   return (
     <View
       style={{
-        alignSelf: 'flex-start',
         backgroundColor: outline ? undefined : TONES[tone].bg,
         borderColor: TS.text3,
         borderRadius: 10,

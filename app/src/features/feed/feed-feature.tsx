@@ -1,11 +1,18 @@
 import { useFocusEffect, useRouter } from 'expo-router'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { RefreshControl, SectionList, View } from 'react-native'
 
 import { useFeed } from '@/features/feed/data-access/use-feed'
 import { FeedPost } from '@/features/feed/ui/feed-post'
 import { feedItems } from '@/features/feed/util/feed-line'
-import { FEED_FILTERS, type FeedFilter, feedHeading, feedSections } from '@/features/feed/util/feed-sections'
+import {
+  FEED_FILTERS,
+  type FeedFilter,
+  feedHeading,
+  feedSections,
+  filterFeed,
+  filterWantsMore,
+} from '@/features/feed/util/feed-sections'
 import { useNetwork } from '@/features/network/data-access/use-network'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsChip } from '@/features/ui/ui/ts-chip'
@@ -20,12 +27,14 @@ import { TS } from '@/features/ui/util/ts-colors'
 
 /**
  * The Feed tab: what the people in your network did, newest first, as posts under day headings. The chips filter the
- * loaded posts by kind. Pull down to refresh; it loads more as you scroll.
+ * posts by kind; the server has no filter, so a filter with few matches keeps loading pages until it has a screenful
+ * or the feed ends. Pull down to refresh; it loads more as you scroll.
  */
 export function FeedFeature() {
   const router = useRouter()
   const tabBarSpace = useTabBarSpace()
-  const { data, fetchNextPage, hasNextPage, isError, isFetching, isFetchingNextPage, refetch } = useFeed()
+  const { data, fetchNextPage, hasNextPage, isError, isFetching, isFetchingNextPage, isFetchNextPageError, refetch } =
+    useFeed()
   const people = useNetwork().data?.people.length
   const [pulled, setPulled] = useState(false)
   const [filter, setFilter] = useState<FeedFilter>(null)
@@ -36,7 +45,12 @@ export function FeedFeature() {
     }, [refetch]),
   )
   const all = feedItems(data?.pages)
-  const items = filter ? all.filter((item) => item.kind === filter) : all
+  const items = filterFeed(all, filter)
+  // A page that failed stops the chain, or it would retry without end; the Retry of the state starts it again.
+  const wantsMore = filterWantsMore(filter, items.length, hasNextPage) && !isFetchNextPageError
+  useEffect(() => {
+    if (wantsMore && !isFetching) void fetchNextPage()
+  }, [fetchNextPage, isFetching, wantsMore])
 
   return (
     <TsScreen bottom={false}>
@@ -57,7 +71,13 @@ export function FeedFeature() {
         ItemSeparatorComponent={TsDivider}
         ListEmptyComponent={
           all.length > 0 ? (
-            <TsState kind="empty" text="Nothing of this kind yet." />
+            wantsMore ? (
+              <TsState kind="loading" />
+            ) : hasNextPage ? (
+              <TsState kind="error" onRetry={() => void fetchNextPage()} text="Feed didn't load." />
+            ) : (
+              <TsState kind="empty" text="Nothing of this kind yet." />
+            )
           ) : data ? (
             <TsState
               actionLabel="Find a room"

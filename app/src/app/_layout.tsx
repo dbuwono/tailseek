@@ -77,7 +77,6 @@ function AppTabs() {
         screenOptions={{
           headerShown: false,
           sceneStyle: { backgroundColor: PX.night },
-          tabBarHideOnKeyboard: true,
         }}
         tabBar={(props) => <TsTabBar {...props} icons={TAB_ICONS} />}
       >

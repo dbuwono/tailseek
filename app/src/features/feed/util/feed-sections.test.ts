@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { feedDay, feedHeading, feedSections } from './feed-sections.ts'
+import { FEED_FILTERS, feedDay, feedHeading, feedSections, filterFeed, filterWantsMore } from './feed-sections.ts'
 
 const now = new Date(2026, 11, 10, 9, 30)
 const at = (...local: [number, number, number, number?, number?]) => new Date(...local).toISOString()
@@ -43,4 +43,33 @@ test('heading: sentence case, and the weekday of yesterday', () => {
   assert.deepEqual(feedHeading('EARLIER', now), { primary: 'Earlier' })
   assert.deepEqual(feedHeading('YESTERDAY', now), { primary: 'Yesterday', secondary: 'Wed' })
   assert.deepEqual(feedHeading('YESTERDAY', new Date(2026, 11, 1, 8)), { primary: 'Yesterday', secondary: 'Mon' })
+})
+
+test('filter: one kind in order, and everything for All', () => {
+  const a = { id: 'a', kind: 'holding' }
+  const b = { id: 'b', kind: 'event' }
+  const c = { id: 'c', kind: 'holding' }
+  assert.deepEqual(filterFeed([a, b, c], 'holding'), [a, c])
+  assert.deepEqual(filterFeed([a, b, c], 'badge'), [])
+  assert.deepEqual(filterFeed([a, b, c], null), [a, b, c])
+})
+
+test('filter chips: All first, then one chip for each kind', () => {
+  assert.deepEqual(
+    FEED_FILTERS.map((f) => [f.label, f.kind]),
+    [
+      ['All', null],
+      ['Tokens', 'holding'],
+      ['Events', 'event'],
+      ['Badges', 'badge'],
+    ],
+  )
+})
+
+test('filter wants more: only with a filter, a next page, and less than a screenful', () => {
+  assert.equal(filterWantsMore('badge', 0, true), true)
+  assert.equal(filterWantsMore('badge', 7, true), true)
+  assert.equal(filterWantsMore('badge', 8, true), false)
+  assert.equal(filterWantsMore('badge', 0, false), false)
+  assert.equal(filterWantsMore(null, 0, true), false)
 })

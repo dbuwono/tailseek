@@ -2,9 +2,7 @@ import type { BadgeId, FeedItem } from '@tailseek/sdk'
 import { Pressable, View } from 'react-native'
 
 import { badgeLabel } from '@/features/card/util/card-view'
-import { ellipsify } from '@/features/core/util/ellipsify'
-import { eventLine, feedSay, feedSentence, heldLine, timeAgo } from '@/features/feed/util/feed-line'
-import { quoteLabel } from '@/features/holdings/util/quote'
+import { actorName, eventLine, feedPostLabel, feedSay, heldLine, timeAgo } from '@/features/feed/util/feed-line'
 import { useOpenProfile } from '@/features/network/data-access/use-open-profile'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
 import { TsCard } from '@/features/ui/ui/ts-card'
@@ -100,20 +98,13 @@ function Embed({ ago, item }: { ago: string; item: FeedItem }) {
  */
 export function FeedPost({ item }: { item: FeedItem }) {
   const { actor } = item
-  const name = actor.skrName ?? ellipsify(actor.address, 4)
+  const name = actorName(actor)
   const ago = timeAgo(item.at)
-  const price = item.kind === 'holding' && item.quote ? quoteLabel(item.quote) : null
   const openProfile = useOpenProfile()
   return (
     <Pressable
       accessibilityHint="Opens the profile"
-      accessibilityLabel={[
-        `${name}${actor.verified ? ', verified Seeker,' : ''}${actor.demo ? ' (demo)' : ''} ${feedSentence(item)}`,
-        ago,
-        price,
-      ]
-        .filter(Boolean)
-        .join('. ')}
+      accessibilityLabel={feedPostLabel(item)}
       accessibilityRole="button"
       onPress={() => openProfile(actor.address)}
       style={({ pressed }) => ({
