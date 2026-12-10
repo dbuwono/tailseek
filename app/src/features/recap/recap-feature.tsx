@@ -1,8 +1,10 @@
-import { avatarSvg, type RecapResponse } from '@tailseek/sdk'
+import type { RecapResponse } from '@tailseek/sdk'
 import { useLocalSearchParams } from 'expo-router'
-import { type ReactNode, useState } from 'react'
-import { Image, Pressable, ScrollView, View } from 'react-native'
-import { SvgXml } from 'react-native-svg'
+import { useState } from 'react'
+import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
+import Animated, { FadeIn } from 'react-native-reanimated'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import Svg, { Path } from 'react-native-svg'
 
 import { ApiError } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
@@ -10,83 +12,105 @@ import { ShareSheet } from '@/features/card/ui/share-sheet'
 import { recapShareText } from '@/features/card/util/share-text'
 import { useBackOrHome } from '@/features/core/data-access/use-back-or-home'
 import { ellipsify } from '@/features/core/util/ellipsify'
-import { quoteLabel, quoteTone } from '@/features/holdings/util/quote'
 import { useOpenProfile } from '@/features/network/data-access/use-open-profile'
 import { shortDate } from '@/features/network/util/met-line'
-import { CoingeckoAttribution } from '@/features/pixel/ui/coingecko-attribution'
-import { NightSky } from '@/features/pixel/ui/night-sky'
-import { VerifiedSeal } from '@/features/pixel/ui/pixel-art'
-import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelChip } from '@/features/pixel/ui/pixel-chip'
-import { PixelHeader } from '@/features/pixel/ui/pixel-header'
-import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
-import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { PX } from '@/features/pixel/util/pixel-colors'
-import { RecapShareCard, recapLogoCount, recapShareSummary } from '@/features/recap/ui/recap-share-card'
+import { CoverButton } from '@/features/profile/ui/profile-header'
 import { useRecap } from '@/features/recap/data-access/use-recap'
+import { RecapShareCard, recapLogoCount, recapShareSummary } from '@/features/recap/ui/recap-share-card'
 import { formatDuration } from '@/features/recap/util/format-duration'
 import { formatSignedPct } from '@/features/rooms/util/format-stat'
+import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
+import { TsAvatar } from '@/features/ui/ui/ts-avatar'
+import { TsButton } from '@/features/ui/ui/ts-button'
+import { TsChange } from '@/features/ui/ui/ts-change'
+import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
+import { TsHeader } from '@/features/ui/ui/ts-header'
+import { TsIcon } from '@/features/ui/ui/ts-icon'
+import { TsIconExtra } from '@/features/ui/ui/ts-icon-extra'
+import { TsPrice } from '@/features/ui/ui/ts-price'
+import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
+import { TsRow } from '@/features/ui/ui/ts-row'
+import { TsScreen } from '@/features/ui/ui/ts-screen'
+import { TsSeal } from '@/features/ui/ui/ts-seal'
+import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
+import { TsState } from '@/features/ui/ui/ts-state'
+import { TsTag } from '@/features/ui/ui/ts-tag'
+import { TsText } from '@/features/ui/ui/ts-text'
+import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
+import { tapLight } from '@/features/ui/util/haptics'
+import { posterLook } from '@/features/ui/util/poster-look'
+import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-function Section({ children, title }: { children: ReactNode; title: string }) {
+/** One of the three numbers under the title, in a row split by hairlines. The value shrinks to stay on one line. */
+function Stat({ first, label, value }: { first?: boolean; label: string; value: string }) {
   return (
-    <PixelPanel>
-      <View className="gap-3 p-3">
-        <PixelText variant="label">{title}</PixelText>
-        {children}
-      </View>
-    </PixelPanel>
+    <View
+      accessibilityLabel={`${label.toLowerCase()}: ${value}`}
+      accessible
+      style={{ borderLeftColor: TS.line, borderLeftWidth: first ? 0 : 1, flex: 1, paddingLeft: first ? 0 : 16 }}
+    >
+      <TsText adjustsFontSizeToFit numberOfLines={1} variant="heading">
+        {value}
+      </TsText>
+      <TsText numberOfLines={1} variant="meta">
+        {label}
+      </TsText>
+    </View>
   )
 }
 
-/** One of the three equal tiles. The value and the label shrink to stay on one line on a narrow phone. */
-function StatTile({ label, value }: { label: string; value: string }) {
-  return (
-    <PixelPanel style={{ flex: 1 }}>
-      <View accessibilityLabel={`${label.toLowerCase()}: ${value}`} accessible className="gap-1 p-3">
-        <PixelText adjustsFontSizeToFit numberOfLines={1} variant="number">
-          {value}
-        </PixelText>
-        <PixelText adjustsFontSizeToFit numberOfLines={1} style={{ letterSpacing: 0 }} variant="label">
-          {label}
-        </PixelText>
-      </View>
-    </PixelPanel>
-  )
-}
+type Person = { address: string; demo?: boolean; skrName?: string | null; verified?: boolean }
 
-const ROW = { minHeight: 44 }
-
-type Person = { address: string; skrName?: string | null; verified?: boolean }
-
-/** A person of the recap: avatar, name, seal and an optional second line. A tap opens the profile; you have none. */
-function PersonRow({ line, person }: { line?: string; person: Person }) {
+/**
+ * A person of the recap: the orb, the name with the seal and an optional second line. A tap opens the profile; your
+ * own row opens nothing, because you have no profile page.
+ */
+function PersonRow({
+  handshakes,
+  last,
+  line,
+  person,
+}: {
+  handshakes?: number
+  last?: boolean
+  line?: string
+  person: Person
+}) {
   const { session } = useSession()
   const openProfile = useOpenProfile()
   const name = person.skrName ?? ellipsify(person.address, 4)
-  const row = (
-    <>
-      <SvgXml height={40} width={40} xml={avatarSvg(person.address)} />
-      <View className="flex-1 gap-0.5">
-        <View className="flex-row items-center gap-2">
-          <PixelText numberOfLines={1} style={{ flexShrink: 1 }}>
-            {name}
-          </PixelText>
-          {person.verified ? <VerifiedSeal /> : null}
-        </View>
-        {line ? (
-          <PixelText numberOfLines={1} variant="small">
-            {line}
-          </PixelText>
-        ) : null}
-      </View>
-    </>
-  )
+  const self = person.address === session?.address
   const label = [`${name}${person.verified ? ', verified Seeker' : ''}`, line].filter(Boolean).join('. ')
-  if (person.address === session?.address) {
+  const row = (
+    <TsRow
+      chevron={!self && handshakes === undefined}
+      last={last}
+      leading={<TsAvatar address={person.address} demo={person.demo} size={44} />}
+      subtitle={line}
+      title={name}
+      titleAfter={
+        <>
+          {person.verified ? <TsSeal size={15} /> : null}
+          {person.demo ? <TsTag label="DEMO" tone="outline" /> : null}
+        </>
+      }
+      trailing={
+        handshakes === undefined ? null : (
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+            <TsIcon color={TS.text2} name="handshake" size={20} />
+            <TsText style={{ fontSize: 17, lineHeight: 22 }} variant="rowTitle">
+              {handshakes}
+            </TsText>
+          </View>
+        )
+      }
+    />
+  )
+  if (self) {
     return (
-      <View accessibilityLabel={`${label}. You`} accessible className="flex-row items-center gap-3" style={ROW}>
+      <View accessibilityLabel={`${label}. You`} accessible>
         {row}
       </View>
     )
@@ -96,84 +120,187 @@ function PersonRow({ line, person }: { line?: string; person: Person }) {
       accessibilityHint="Opens the profile"
       accessibilityLabel={label}
       accessibilityRole="button"
-      className="flex-row items-center gap-3"
       onPress={() => openProfile(person.address)}
-      style={ROW}
+      style={({ pressed }) => ({ backgroundColor: pressed ? TS.tabOn : undefined })}
     >
       {row}
     </Pressable>
   )
 }
 
-function TokenRow({ token }: { token: RecapResponse['topTokens'][number] }) {
-  const price = token.quote ? quoteLabel(token.quote) : null
+function TokenRow({ last, token }: { last: boolean; token: RecapResponse['topTokens'][number] }) {
+  const { change24hPct = null, imageUrl, priceUsd = null } = token.quote ?? {}
   return (
-    <View className="flex-row items-center gap-2">
-      {token.quote?.imageUrl ? (
-        <Image
-          accessibilityIgnoresInvertColors
-          source={{ uri: token.quote.imageUrl }}
-          style={{ height: 16, width: 16 }}
-        />
-      ) : null}
-      <PixelText numberOfLines={1} style={{ flex: 1 }}>
-        {token.symbol}
-      </PixelText>
-      <PixelText variant="small">{plural(token.holders, 'holder', 'holders')}</PixelText>
-      {token.quote && price ? <PixelChip label={price} tone={quoteTone(token.quote.change24hPct)} /> : null}
+    <TsRow
+      last={last}
+      leading={<TsTokenLogo size={40} uri={imageUrl} />}
+      subtitle={plural(token.holders, 'holder', 'holders')}
+      title={token.symbol}
+      trailing={
+        priceUsd != null || change24hPct != null ? (
+          <View style={{ alignItems: 'flex-end' }}>
+            {priceUsd != null ? <TsPrice style={{ fontSize: 17, lineHeight: 22 }} usd={priceUsd} /> : null}
+            {change24hPct != null ? <TsChange pct={change24hPct} /> : null}
+          </View>
+        ) : null
+      }
+    />
+  )
+}
+
+/** Room vs market as one big number: a triangle and the percent in green or red; plain when flat. */
+function RoomVsMarket({ pct }: { pct: number }) {
+  const text = formatSignedPct(pct, 1)
+  const up = text.startsWith('+')
+  const flat = !up && !text.startsWith('-')
+  const color = flat ? TS.text : up ? TS.up : TS.down
+  return (
+    <View accessibilityLabel={`Room vs market: ${text}`} accessible style={{ paddingHorizontal: TS_GUTTER }}>
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
+        {flat ? null : (
+          <Svg height={20} viewBox="0 0 8 8" width={20}>
+            <Path d={up ? 'M0 7h8L4 1z' : 'M0 1h8L4 7z'} fill={color} />
+          </Svg>
+        )}
+        <TsText className="font-inter-semibold" style={{ color, fontSize: 44, letterSpacing: -1.32, lineHeight: 48 }}>
+          {text.replace(/^[+-]/, '')}
+        </TsText>
+      </View>
+      <TsText className="text-ts-text-2" style={{ lineHeight: 20, marginTop: 4 }}>
+        The room&apos;s bag against the market
+      </TsText>
     </View>
   )
 }
 
-function Recap({ recap }: { recap: RecapResponse }) {
+function Recap({ onBack, recap }: { onBack: () => void; recap: RecapResponse }) {
   const { handshakes, peakMembers, room, roomPnlPct, topHandshaker, topTokens, you } = recap
-  const date = [shortDate(room.createdAt), room.closedAt ? null : 'Open now'].filter(Boolean).join(' · ')
-  const pnl = formatSignedPct(roomPnlPct, 1)
+  const insets = useSafeAreaInsets()
+  const tabBarSpace = useTabBarSpace()
+  const { width } = useWindowDimensions()
   const [sharing, setSharing] = useState(false)
+  const tokens = topTokens.slice(0, 3)
+  const { bg } = posterLook(room.id, room.name)
+  const date = shortDate(room.createdAt)
+  const share = () => {
+    tapLight()
+    setSharing(true)
+  }
   return (
     <>
-      <View className="gap-1">
-        <PixelText accessibilityRole="header" numberOfLines={2} style={{ fontSize: 20, lineHeight: 26 }}>
-          {room.name}
-        </PixelText>
-        {date ? <PixelText variant="small">{date}</PixelText> : null}
-      </View>
-      <View className="flex-row gap-3">
-        <StatTile label="DURATION" value={formatDuration(room.createdAt, room.closedAt)} />
-        <StatTile label="PEOPLE" value={String(peakMembers)} />
-        <StatTile label="HANDSHAKES" value={String(handshakes)} />
-      </View>
-      {topTokens.length > 0 ? (
-        <Section title="TOP TOKENS">
-          {topTokens.slice(0, 3).map((t) => (
-            <TokenRow key={t.token} token={t} />
-          ))}
-          <CoingeckoAttribution />
-        </Section>
-      ) : null}
-      {roomPnlPct !== null ? (
-        <Section title="ROOM VS MARKET">
-          <PixelText
-            style={{ color: pnl.startsWith('+') ? PX.green : pnl.startsWith('-') ? PX.coral : PX.amber }}
-            variant="number"
+      <ScrollView contentContainerStyle={{ paddingBottom: tabBarSpace + 16 }}>
+        {/* The one decorative moment: the top of the page takes a light tint of the poster's ground. */}
+        <View
+          style={{
+            backgroundImage: `linear-gradient(180deg, ${bg}26, ${TS.bg})`,
+            height: insets.top + 420,
+            left: 0,
+            position: 'absolute',
+            right: 0,
+            top: 0,
+          }}
+        />
+        <View
+          style={{
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            paddingHorizontal: TS_GUTTER,
+            paddingTop: insets.top + 12,
+          }}
+        >
+          <CoverButton accessibilityLabel="Back" onPress={onBack}>
+            <TsIcon name="back" size={18} strokeWidth={2} />
+          </CoverButton>
+          <CoverButton accessibilityLabel="Share the recap" onPress={share}>
+            <TsIconExtra name="share" size={18} />
+          </CoverButton>
+        </View>
+        <Animated.View entering={FadeIn.duration(220)}>
+          <View
+            style={{
+              alignSelf: 'center',
+              borderRadius: 20,
+              boxShadow: '0 12px 32px rgba(10,11,13,0.14)',
+              marginTop: 8,
+            }}
           >
-            {pnl}
-          </PixelText>
-        </Section>
-      ) : null}
-      {topHandshaker ? (
-        <Section title="TOP HANDSHAKER">
-          <PersonRow line={plural(topHandshaker.handshakes, 'handshake', 'handshakes')} person={topHandshaker} />
-        </Section>
-      ) : null}
-      <Section title="YOU MET">
-        {you.met.length > 0 ? (
-          you.met.map((p) => <PersonRow key={p.address} person={p} />)
-        ) : (
-          <PixelText variant="small">You didn&apos;t shake hands here.</PixelText>
-        )}
-      </Section>
-      <PixelButton accessibilityLabel="Share the recap" label="SHARE" onPress={() => setSharing(true)} />
+            <TsRoomPoster name={room.name} radius={20} roomId={room.id} size={width - 2 * TS_GUTTER} />
+          </View>
+          <View style={{ paddingHorizontal: TS_GUTTER, paddingTop: 20 }}>
+            <TsText accessibilityRole="header" numberOfLines={2} variant="title">
+              {room.name}
+            </TsText>
+            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6, marginTop: 10 }}>
+              {date ? (
+                <>
+                  <TsIconExtra color={TS.text2} name="calendar" size={16} />
+                  <TsText className="text-ts-text-2" style={{ lineHeight: 20, marginRight: 4 }}>
+                    {date}
+                  </TsText>
+                </>
+              ) : null}
+              {room.closedAt ? <TsTag label="Ended" tone="neutral" /> : <TsTag label="Open now" tone="up" />}
+            </View>
+          </View>
+          <View
+            style={{
+              borderBottomWidth: 1,
+              borderColor: TS.line,
+              borderTopWidth: 1,
+              flexDirection: 'row',
+              marginHorizontal: TS_GUTTER,
+              marginTop: 20,
+              paddingVertical: 12,
+            }}
+          >
+            <Stat first label="Duration" value={formatDuration(room.createdAt, room.closedAt)} />
+            <Stat label="People" value={String(peakMembers)} />
+            <Stat label="Handshakes" value={String(handshakes)} />
+          </View>
+          {roomPnlPct !== null ? (
+            <>
+              <TsSectionHeader title="Room vs market" />
+              <RoomVsMarket pct={roomPnlPct} />
+            </>
+          ) : null}
+          {tokens.length > 0 ? (
+            <>
+              <TsSectionHeader title="Top tokens" />
+              {tokens.map((t, i) => (
+                <TokenRow key={t.token} last={i === tokens.length - 1} token={t} />
+              ))}
+              <View style={{ alignItems: 'flex-start', paddingHorizontal: TS_GUTTER }}>
+                <TsCoingeckoAttribution />
+              </View>
+            </>
+          ) : null}
+          {topHandshaker ? (
+            <>
+              <TsSectionHeader title="Top handshaker" />
+              <PersonRow
+                handshakes={topHandshaker.handshakes}
+                last
+                line={`${plural(topHandshaker.handshakes, 'handshake', 'handshakes')} in this room`}
+                person={topHandshaker}
+              />
+            </>
+          ) : null}
+          <TsSectionHeader
+            secondary={you.met.length > 0 ? plural(you.met.length, 'person', 'people') : undefined}
+            title="You met"
+          />
+          {you.met.length > 0 ? (
+            you.met.map((p, i) => <PersonRow key={p.address} last={i === you.met.length - 1} person={p} />)
+          ) : (
+            <TsText className="text-ts-text-2" style={{ paddingHorizontal: TS_GUTTER }}>
+              You didn&apos;t shake hands here.
+            </TsText>
+          )}
+          <View style={{ paddingHorizontal: TS_GUTTER, paddingTop: 24 }}>
+            <TsButton accessibilityLabel="Share the recap" label="Share recap" onPress={share} />
+          </View>
+        </Animated.View>
+      </ScrollView>
       {sharing ? (
         <ShareSheet
           card={(onLogo) => <RecapShareCard onLogo={onLogo} recap={recap} />}
@@ -187,7 +314,7 @@ function Recap({ recap }: { recap: RecapResponse }) {
   )
 }
 
-/** The recap of a room you joined: its numbers, its top tokens and the people you met, with a share. */
+/** The recap of a room you joined: its poster, its numbers, its top tokens and the people you met, with a share. */
 export function RecapFeature() {
   const { roomId } = useLocalSearchParams<{ roomId: string }>()
   const back = useBackOrHome()
@@ -195,23 +322,23 @@ export function RecapFeature() {
   const missing = error instanceof ApiError && error.code === 'not_found'
   const recap = missing ? undefined : data
 
+  if (recap) {
+    return (
+      <TsScreen bottom={false} top={false}>
+        <Recap onBack={back} recap={recap} />
+      </TsScreen>
+    )
+  }
   return (
-    <NightSky>
-      <PixelHeader onBack={back} title="RECAP" />
-      <ScrollView contentContainerClassName="gap-5 px-4" contentContainerStyle={{ paddingBottom: 24 }}>
-        {recap ? (
-          <Recap recap={recap} />
-        ) : (
-          <View accessibilityLiveRegion="polite" className="gap-3">
-            <PixelText variant="small">
-              {missing ? 'No recap for this room.' : error ? "Recap didn't load." : 'Loading…'}
-            </PixelText>
-            {error && !missing ? (
-              <PixelButton label="RETRY" onPress={() => void refetch()} variant="secondary" />
-            ) : null}
-          </View>
-        )}
-      </ScrollView>
-    </NightSky>
+    <TsScreen>
+      <TsHeader onBack={back} title="Recap" />
+      {missing ? (
+        <TsState kind="empty" text="No recap for this room." />
+      ) : error ? (
+        <TsState kind="error" onRetry={() => void refetch()} text="Recap didn't load." />
+      ) : (
+        <TsState kind="loading" />
+      )}
+    </TsScreen>
   )
 }

@@ -1,17 +1,20 @@
-import { avatarSvg, type Card, type Profile } from '@tailseek/sdk'
+import type { Card, Profile } from '@tailseek/sdk'
 import { View } from 'react-native'
-import { SvgXml } from 'react-native-svg'
 
 import {
+  SHARE,
   ShareBigNumber,
-  ShareChip,
   ShareFrame,
+  ShareLabel,
   ShareLogo,
   ShareText,
   ShareTokenRow,
 } from '@/features/card/ui/share-frame'
+import { badgeIcon } from '@/features/card/util/card-view'
 import { ellipsify } from '@/features/core/util/ellipsify'
-import { VerifiedSeal } from '@/features/pixel/ui/pixel-art'
+import { TsAvatar } from '@/features/ui/ui/ts-avatar'
+import { TsIcon } from '@/features/ui/ui/ts-icon'
+import { TsSeal } from '@/features/ui/ui/ts-seal'
 
 /** The top 3 holdings of a card for the share image, biggest share of the bag first. The share itself is not shown. */
 function topHoldings(card: Card) {
@@ -31,8 +34,8 @@ export function meShareSummary(card: Card, profile: Profile, connections: number
 }
 
 /**
- * The share image of My card: who you are, your network size and your top 3 tokens with their tier. No amount, no
- * share of the bag, and no address unless you have no name.
+ * The share image of My card: who you are, your network size, up to three badges and your top 3 tokens with their
+ * tier. No amount, no share of the bag, and no address unless you have no name.
  */
 export function MeShareCard({
   card,
@@ -45,36 +48,76 @@ export function MeShareCard({
   onLogo: () => void
   profile: Profile
 }) {
+  const badges = card.badges.slice(0, 3)
   return (
-    <ShareFrame>
-      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-        <SvgXml height={72} width={72} xml={avatarSvg(profile.address)} />
-        <View style={{ alignItems: 'center', flex: 1, flexDirection: 'row', gap: 8 }}>
-          <ShareText
-            adjustsFontSizeToFit
-            minimumFontScale={0.6}
-            numberOfLines={1}
-            style={{ flexShrink: 1, fontSize: 20, lineHeight: 24 }}
-          >
-            {profile.skrName ?? ellipsify(profile.address, 4)}
-          </ShareText>
-          {profile.verified ? <VerifiedSeal /> : null}
+    <ShareFrame label="My card">
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 14, paddingTop: 28 }}>
+        <TsAvatar address={profile.address} size={56} />
+        <View style={{ flex: 1 }}>
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+            <ShareText
+              adjustsFontSizeToFit
+              minimumFontScale={0.6}
+              numberOfLines={1}
+              style={{ flexShrink: 1, fontSize: 22, letterSpacing: -0.22, lineHeight: 28 }}
+              weight="semibold"
+            >
+              {profile.skrName ?? ellipsify(profile.address, 4)}
+            </ShareText>
+            {profile.verified ? <TsSeal size={18} /> : null}
+          </View>
+          {profile.verified ? (
+            <ShareText style={{ color: SHARE.text2, fontSize: 14, lineHeight: 20 }}>Verified Seeker</ShareText>
+          ) : null}
         </View>
       </View>
-      <ShareBigNumber label="CONNECTIONS" value={String(connections)} />
-      <View style={{ gap: 4 }}>
-        <ShareText style={{ lineHeight: 16 }} variant="label">
-          TOP TOKENS
-        </ShareText>
-        {topHoldings(card).map((h) => (
-          <ShareTokenRow
-            chip={<ShareChip label={h.tier.toUpperCase()} tone="gold" />}
-            key={h.token}
-            logo={<ShareLogo onSettled={onLogo} uri={logoOf(card, h.token)} />}
-            symbol={h.symbol}
-          />
-        ))}
+      <View style={{ alignItems: 'flex-end', flexDirection: 'row', gap: 16, paddingTop: 28 }}>
+        <View style={{ flex: 1 }}>
+          <ShareBigNumber label="Connections" value={String(connections)} />
+        </View>
+        {badges.length > 0 ? (
+          <View style={{ paddingBottom: 12 }}>
+            <ShareLabel>Badges</ShareLabel>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+              {badges.map((b) => (
+                <View
+                  key={b.id}
+                  style={{
+                    alignItems: 'center',
+                    backgroundColor: SHARE.fill,
+                    borderRadius: 20,
+                    height: 40,
+                    justifyContent: 'center',
+                    width: 40,
+                  }}
+                >
+                  <TsIcon color={SHARE.accent} name={badgeIcon(b.id)} size={20} />
+                </View>
+              ))}
+            </View>
+          </View>
+        ) : null}
       </View>
+      <View style={{ paddingBottom: 3, paddingTop: 24 }}>
+        <View style={{ backgroundColor: SHARE.line, height: 1, marginBottom: 8 }} />
+        <ShareLabel>Top tokens</ShareLabel>
+      </View>
+      {topHoldings(card).map((h) => (
+        <ShareTokenRow
+          height={46}
+          key={h.token}
+          logo={<ShareLogo onSettled={onLogo} uri={logoOf(card, h.token)} />}
+          right={
+            <ShareText
+              style={{ color: h.tier === 'diamond' ? SHARE.accent : SHARE.text2, fontSize: 15, lineHeight: 20 }}
+              weight="medium"
+            >
+              {h.tier[0].toUpperCase() + h.tier.slice(1)}
+            </ShareText>
+          }
+          symbol={h.symbol}
+        />
+      ))}
     </ShareFrame>
   )
 }
