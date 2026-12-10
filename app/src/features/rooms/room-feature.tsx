@@ -5,48 +5,90 @@ import { ScrollView, View } from 'react-native'
 
 import { errorCode } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
+import { useMyHoldings } from '@/features/auth/data-access/use-my-holdings'
 import { useBackOrHome } from '@/features/core/data-access/use-back-or-home'
+import { RoomStats } from '@/features/holdings/ui/room-stats'
 import { useOpenRecap } from '@/features/network/data-access/use-open-profile'
-import { NightSky } from '@/features/pixel/ui/night-sky'
-import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelSegmented } from '@/features/pixel/ui/pixel-controls'
-import { PixelHeader } from '@/features/pixel/ui/pixel-header'
-import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { GUTTER } from '@/features/pixel/util/pixel-layout'
-import { PixelToastOverlay } from '@/features/pixel/ui/pixel-toast-overlay'
-import { useBadgeToast, useRoomLeaderboard, useRoomQuests } from '@/features/rooms/data-access/use-room-quests'
+import { readHosted } from '@/features/rooms/data-access/hosted-store'
+import { clearJoined } from '@/features/rooms/data-access/joined-store'
+import { useAddDemoCrew, useDemoCrewOn } from '@/features/rooms/data-access/use-demo-crew'
+import { useJoinedRoom } from '@/features/rooms/data-access/use-joined-room'
 import { usePresence } from '@/features/rooms/data-access/use-presence'
+import { useBadgeToast, useRoomLeaderboard, useRoomQuests } from '@/features/rooms/data-access/use-room-quests'
+import { useRoomSocket } from '@/features/rooms/data-access/use-room-socket'
 import { useRoomWaves } from '@/features/rooms/data-access/use-room-waves'
 import { IncomingWave } from '@/features/rooms/ui/incoming-wave'
 import { MeetingModal } from '@/features/rooms/ui/meeting-details'
-import { RoomMet } from '@/features/rooms/ui/room-met'
-import { metContacts } from '@/features/rooms/util/waves'
-import { useRoomSocket } from '@/features/rooms/data-access/use-room-socket'
 import { MemberCard } from '@/features/rooms/ui/member-card'
-import { RoomRadar } from '@/features/rooms/ui/room-radar'
+import { RoomIdentity } from '@/features/rooms/ui/room-identity'
+import { RoomMet } from '@/features/rooms/ui/room-met'
+import { RoomPeople } from '@/features/rooms/ui/room-people'
 import { RoomQuests } from '@/features/rooms/ui/room-quests'
-import { RoomStats } from '@/features/holdings/ui/room-stats'
-import { clearJoined } from '@/features/rooms/data-access/joined-store'
-import { useJoinedRoom } from '@/features/rooms/data-access/use-joined-room'
-import { readHosted } from '@/features/rooms/data-access/hosted-store'
+import { RoomTabs } from '@/features/rooms/ui/room-tabs'
 import { formatClosesIn } from '@/features/rooms/util/format-closes-in'
+import { hereLine } from '@/features/rooms/util/member-line'
+import { memberName } from '@/features/rooms/util/member-name'
 import { storyLine } from '@/features/rooms/util/story-line'
+import { metContacts } from '@/features/rooms/util/waves'
+import { TsAvatar } from '@/features/ui/ui/ts-avatar'
+import { TsButton } from '@/features/ui/ui/ts-button'
+import { TsHeader } from '@/features/ui/ui/ts-header'
+import { TsIcon } from '@/features/ui/ui/ts-icon'
+import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
+import { TsScreen } from '@/features/ui/ui/ts-screen'
+import { TsText } from '@/features/ui/ui/ts-text'
+import { TsToast } from '@/features/ui/ui/ts-toast'
+import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 const TABS = [
-  { label: 'RADAR', value: 'radar' },
-  { label: 'STATS', value: 'stats' },
-  { label: 'QUESTS', value: 'quests' },
+  { label: 'People', value: 'radar' },
+  { label: 'Bag', value: 'stats' },
+  { label: 'Quests', value: 'quests' },
 ] as const
 
 const STALL_MS = 10_000
+/** The room the incoming-wave card takes over the bottom of the list. */
+const WAVE_CARD = 148
+
+type TopButtonProps = { disabled?: boolean; icon?: 'scan'; label: string; onPress: () => void }
+
+/** A 36 dp text pill in the top bar (Show QR, Leave); its tap area is 44 dp. */
+function TopButton({ disabled, icon, label, onPress }: TopButtonProps) {
+  return (
+    <TsPressScale
+      accessibilityLabel={label}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      hitSlop={{ bottom: 4, top: 4 }}
+      onPress={onPress}
+      style={{
+        alignItems: 'center',
+        backgroundColor: TS.fill,
+        borderRadius: 18,
+        flexDirection: 'row',
+        gap: 6,
+        height: 36,
+        opacity: disabled ? 0.4 : 1,
+        paddingHorizontal: 14,
+      }}
+    >
+      {icon ? <TsIcon name={icon} size={18} /> : null}
+      <TsText className="font-inter-medium" style={{ fontSize: 14 }}>
+        {label}
+      </TsText>
+    </TsPressScale>
+  )
+}
 
 /**
- * The room you joined, live over the socket: Radar, Stats and Quests tabs. Leaving is LEAVE only. Whether you host it
- * is read again each time the screen comes back, so a room closed from the QR screen loses its SHOW QR. LEAVE goes
+ * The room you joined, live over the socket: People, Bag and Quests tabs. Leaving is Leave only. Whether you host it
+ * is read again each time the screen comes back, so a room closed from the QR screen loses its Show QR. Leave goes
  * back even when the request fails (the server times members out), and drops the room only once the screen is gone,
  * so it does not flash "You left this room." while it slides away, and only when you did not join again meanwhile.
- * A socket replaced by another one shows RETRY at once. The bottom bar needs no inset: the tab bar below already
- * clears the system bar. When the room closes, the recap takes this screen's place, once the screen is in front.
+ * A socket replaced by another one shows Retry at once. An incoming wave floats over the bottom of the list. The host
+ * can add a demo crew while the server has it on and none is in the room. When the room closes, the recap takes this
+ * screen's place, once the screen is in front.
  */
 export function RoomFeature() {
   const { id } = useLocalSearchParams<{ id: string }>()
@@ -102,6 +144,9 @@ export function RoomFeature() {
     return () => clearTimeout(timer)
   }, [waiting, attempt])
   const [tab, setTab] = useState<'quests' | 'radar' | 'stats'>('radar')
+  const mine = useMyHoldings({ staleTime: 60_000 }).data?.holdings
+  const demoCrewOn = useDemoCrewOn()
+  const crew = useAddDemoCrew(id)
   const top = waves.incoming[0]?.waveId
   const acceptCode = errorCode(waves.accept.error)
   let incomingError: string | null = null
@@ -113,108 +158,152 @@ export function RoomFeature() {
 
   if (waiting) {
     return (
-      <NightSky>
-        <PixelHeader onBack={backOrHome} title="" />
-        <View className="flex-1 items-center justify-center gap-4 p-6">
-          <PixelText variant="small">
+      <TsScreen>
+        <TsHeader onBack={backOrHome} />
+        <View
+          accessibilityLiveRegion="polite"
+          style={{ alignItems: 'center', flex: 1, gap: 12, justifyContent: 'center', padding: 32 }}
+        >
+          <TsText className="text-center text-ts-text-2">
             {state.replaced ? 'Room opened elsewhere.' : stalled ? "Can't reach the room." : 'Loading room…'}
-          </PixelText>
+          </TsText>
           {stuck ? (
             <>
-              <PixelButton
-                label="RETRY"
+              <TsButton
+                label="Retry"
                 onPress={() => {
                   setStalled(false)
                   setAttempt((n) => n + 1)
                 }}
+                small
               />
-              <PixelButton label="BACK TO MAP" onPress={() => router.replace('/')} variant="secondary" />
+              <TsButton label="Back to map" onPress={() => router.replace('/')} small variant="secondary" />
             </>
           ) : null}
         </View>
-      </NightSky>
+      </TsScreen>
     )
   }
 
   if (!data) {
     return (
-      <NightSky>
-        <View className="flex-1 items-center justify-center gap-4 p-6">
-          <PixelText accessibilityRole="header" variant="title">
+      <TsScreen>
+        <View style={{ alignItems: 'center', flex: 1, gap: 16, justifyContent: 'center', padding: 32 }}>
+          <TsText accessibilityRole="header" className="text-center" variant="heading">
             {state.ended === 'closed'
               ? 'Room closed.'
               : state.ended === 'outside'
                 ? 'You went outside.'
                 : 'Not in this room.'}
-          </PixelText>
-          <PixelButton label="BACK" onPress={backOrHome} />
+          </TsText>
+          <TsButton label="Back" onPress={backOrHome} small variant="secondary" />
         </View>
-      </NightSky>
+      </TsScreen>
     )
   }
 
   const { room } = data
+  const { aggregates, members } = state
+  const open = state.status === 'open'
   return (
-    <NightSky>
-      <PixelHeader
-        detail={storyLine(state.aggregates)}
+    <TsScreen>
+      <TsHeader
         onBack={backOrHome}
-        subtitle={formatClosesIn(room.closesAt)}
-        title={room.name}
+        right={
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {hosted ? (
+              <TopButton
+                icon="scan"
+                label="Show QR"
+                onPress={() => router.push({ params: { id }, pathname: '/room-qr/[id]' })}
+              />
+            ) : null}
+            <TopButton disabled={leave.isPending} label="Leave" onPress={() => leave.mutate()} />
+          </View>
+        }
       />
-      <View style={{ paddingBottom: 12, paddingHorizontal: GUTTER }}>
-        <PixelSegmented onChange={setTab} options={TABS} value={tab} />
-      </View>
-      <ScrollView contentContainerStyle={{ gap: 12, paddingBottom: 12, paddingHorizontal: GUTTER }} style={{ flex: 1 }}>
-        {tab === 'radar' ? (
-          <>
-            <RoomRadar ghostCount={state.aggregates.ghostCount} members={state.members} onSelect={setSelected} />
-            <RoomMet contacts={metContacts(waves.waves)} />
-          </>
-        ) : tab === 'stats' ? (
-          <RoomStats aggregates={state.aggregates} status={state.status} />
-        ) : (
-          <RoomQuests leaders={leaders.data?.handshakes} me={waves.me} quests={quests.data} roomName={room.name} />
-        )}
-      </ScrollView>
-      {selected ? (
-        <MemberCard
-          address={selected}
-          cached={state.members.find((m) => m.address === selected)}
-          onClose={() => setSelected(null)}
-          roomId={id}
-          waves={waves}
-        />
+      <RoomIdentity
+        lines={[
+          `${open ? 'Live · ' : ''}${aggregates.memberCount} here · ${formatClosesIn(room.closesAt)}`,
+          storyLine(aggregates),
+        ]}
+        live={open}
+        name={room.name}
+        roomId={room.id}
+      />
+      {members.length > 0 ? (
+        <View
+          style={{ alignItems: 'center', flexDirection: 'row', gap: 8, paddingBottom: 4, paddingHorizontal: TS_GUTTER }}
+        >
+          <View style={{ flexDirection: 'row' }}>
+            {members.slice(0, 4).map((m, i) => (
+              <View key={m.address} style={{ marginLeft: i === 0 ? 0 : -8 }}>
+                <TsAvatar address={m.address} demo={m.demo} ring={TS.bg} size={24} />
+              </View>
+            ))}
+          </View>
+          <TsText numberOfLines={1} style={{ flex: 1 }} variant="meta">
+            {hereLine(members.map(memberName))}
+          </TsText>
+        </View>
       ) : null}
-      {waves.meeting ? <MeetingModal meeting={waves.meeting} onClose={waves.dismissMeeting} /> : null}
-      <View style={{ gap: 8, paddingHorizontal: GUTTER, paddingVertical: 12 }}>
+      <RoomTabs accessibilityLabel="Room" onChange={setTab} options={TABS} value={tab} />
+      {/* The wave card floats over the list. An absolute child ignores the screen's padding, so this box, which ends above
+          the tab bar, is what it hangs on. */}
+      <View style={{ flex: 1 }}>
+        <ScrollView
+          contentContainerStyle={{ paddingBottom: 16 + (waves.incoming.length > 0 ? WAVE_CARD : 0) }}
+          style={{ flex: 1 }}
+        >
+          {tab === 'radar' ? (
+            <>
+              <RoomPeople
+                crew={{
+                  added: crew.isSuccess,
+                  busy: crew.isPending,
+                  canAdd: hosted && demoCrewOn && !crew.isSuccess && !members.some((m) => m.demo),
+                  failed: crew.isError,
+                  onAdd: () => crew.mutate(),
+                }}
+                ghostCount={aggregates.ghostCount}
+                hosted={hosted}
+                memberCount={aggregates.memberCount}
+                members={members}
+                onSelect={setSelected}
+                waves={waves}
+              />
+              <RoomMet contacts={metContacts(waves.waves)} />
+            </>
+          ) : tab === 'stats' ? (
+            <RoomStats aggregates={aggregates} status={state.status} />
+          ) : (
+            <RoomQuests leaders={leaders.data?.handshakes} me={waves.me} quests={quests.data} roomName={room.name} />
+          )}
+        </ScrollView>
         <IncomingWave
           busy={waves.accept.isPending || waves.decline.isPending}
           error={incomingError}
-          members={state.members}
+          members={members}
+          mine={mine}
           onAccept={(waveId) => waves.accept.mutate(waveId)}
           onDecline={(waveId) => waves.decline.mutate(waveId)}
           waves={waves.incoming}
         />
-        <View className="flex-row items-center justify-end gap-2">
-          {hosted ? (
-            <PixelButton
-              fill
-              label="SHOW QR"
-              onPress={() => router.push({ params: { id }, pathname: '/room-qr/[id]' })}
-              variant="secondary"
-            />
-          ) : null}
-          <PixelButton
-            disabled={leave.isPending}
-            label="LEAVE"
-            onPress={() => leave.mutate()}
-            size="sm"
-            variant="ghost"
-          />
-        </View>
       </View>
-      {badge.toast ? <PixelToastOverlay text={badge.toast.text} title={badge.toast.title} tone="success" /> : null}
-    </NightSky>
+      {selected ? (
+        <MemberCard
+          address={selected}
+          cached={members.find((m) => m.address === selected)}
+          onClose={() => setSelected(null)}
+          roomId={id}
+          roomName={room.name}
+          waves={waves}
+        />
+      ) : null}
+      {waves.meeting ? (
+        <MeetingModal meeting={waves.meeting} onClose={waves.dismissMeeting} roomName={room.name} />
+      ) : null}
+      {badge.toast ? <TsToast text={badge.toast.text} title={badge.toast.title} tone="success" /> : null}
+    </TsScreen>
   )
 }

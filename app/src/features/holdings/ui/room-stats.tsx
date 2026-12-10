@@ -1,93 +1,132 @@
 import type { Aggregates } from '@tailseek/sdk'
-import { View } from 'react-native'
+import { Text, View } from 'react-native'
 
-import { CoingeckoAttribution } from '@/features/pixel/ui/coingecko-attribution'
-import { PixelChip } from '@/features/pixel/ui/pixel-chip'
-import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
-import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { PX } from '@/features/pixel/util/pixel-colors'
+import { fearGreedBand } from '@/features/holdings/util/fear-greed'
 import type { SocketStatus } from '@/features/rooms/data-access/use-room-socket'
 import { formatDays, formatSignedPct, formatWhole } from '@/features/rooms/util/format-stat'
+import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
+import { TsDivider } from '@/features/ui/ui/ts-divider'
+import { TsRow } from '@/features/ui/ui/ts-row'
+import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
+import { TsTag } from '@/features/ui/ui/ts-tag'
+import { TsText } from '@/features/ui/ui/ts-text'
+import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-function Block({ children, title }: { children: React.ReactNode; title: string }) {
+/** A signed percent as a big number, green or red by the value it shows, with dimmed decimals ("+12" then ".4%"). */
+function Signed({ digits, size, value }: { digits: number; size: number; value: number }) {
+  const text = formatSignedPct(value, digits).replace('-', '−')
+  const shown = Number(value.toFixed(digits))
+  const cut = text.indexOf('.')
+  const color = shown > 0 ? TS.up : shown < 0 ? TS.down : TS.text
   return (
-    <PixelPanel>
-      <View className="gap-2 p-3">
-        <PixelText variant="label">{title}</PixelText>
-        {children}
-      </View>
-    </PixelPanel>
-  )
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <View>
-      <PixelText style={{ color: PX.amber }} variant="number">
-        {value}
-      </PixelText>
-      <PixelText variant="small">{label}</PixelText>
-    </View>
+    <TsText
+      className="font-inter-semibold"
+      style={{ color, fontSize: size, letterSpacing: -0.02 * size, lineHeight: size + 4 }}
+    >
+      {cut < 0 ? text : text.slice(0, cut)}
+      {/* A plain nested Text keeps the size and weight; "8C" is the same colour at 55 %. */}
+      {cut < 0 ? null : <Text style={{ color: `${color}8C` }}>{text.slice(cut)}</Text>}
+    </TsText>
   )
 }
 
 function Waiting() {
-  return (
-    <PixelText style={{ color: PX.dim }} variant="small">
-      Prices load when 3 holders share a token.
-    </PixelText>
-  )
+  return <TsText variant="meta">Prices load when 3 holders share a token.</TsText>
 }
 
-/** The second tab: counts, Shared Bag, Room vs Market and Room Pulse. */
+/**
+ * The Bag tab, and the numbers of a room you watch: Room vs market, the Room Pulse, the Shared Bag, and Fear & Greed.
+ * The room numbers carry no price and no logo, so the Shared Bag is symbols with holders and average hold.
+ */
 export function RoomStats({ aggregates, status }: { aggregates: Aggregates; status: SocketStatus }) {
   const { fearGreed, ghostCount, memberCount, pulsePct, roomPnlPct, sharedBag } = aggregates
+  const band = fearGreed === null ? null : fearGreedBand(fearGreed)
   return (
-    <View style={{ gap: 12 }}>
-      <Block title="MEMBERS">
-        <View className="flex-row gap-2">
-          <PixelChip label={`${memberCount} inside`.toUpperCase()} />
-          <PixelChip label={`${ghostCount} ${ghostCount === 1 ? 'ghost' : 'ghosts'}`.toUpperCase()} tone="violet" />
+    <View>
+      <View style={{ gap: 4, paddingBottom: 16, paddingHorizontal: TS_GUTTER, paddingTop: 20 }}>
+        <TsText className="text-ts-text-2" style={{ fontSize: 14, lineHeight: 20 }}>
+          Room vs market
+        </TsText>
+        {roomPnlPct === null ? <Waiting /> : <Signed digits={1} size={44} value={roomPnlPct} />}
+        <TsText className="text-ts-text-2" style={{ fontSize: 14, lineHeight: 20 }}>
+          {`${memberCount} inside · ${ghostCount} ${ghostCount === 1 ? 'ghost' : 'ghosts'}`}
+        </TsText>
+      </View>
+      <TsDivider />
+      <View style={{ gap: 4, paddingHorizontal: TS_GUTTER, paddingVertical: 16 }}>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
+          <TsText accessibilityRole="header" style={{ fontSize: 17, lineHeight: 22 }} variant="rowTitle">
+            Room pulse
+          </TsText>
+          {pulsePct !== null && status === 'open' ? <TsTag label="Live" tone="up" /> : null}
+          <TsText style={{ flex: 1, textAlign: 'right' }} variant="meta">
+            Shared Bag since it formed
+          </TsText>
         </View>
-      </Block>
-      <Block title="SHARED BAG">
-        {sharedBag.length === 0 ? (
-          <PixelText variant="small">Needs 3 holders of a token.</PixelText>
-        ) : (
-          sharedBag.map((t) => (
-            <View className="flex-row items-center gap-2" key={t.token}>
-              <PixelText className="flex-1" numberOfLines={1}>
-                {t.symbol}
-              </PixelText>
-              <PixelText variant="small">{`${t.holders} holders`}</PixelText>
-              <PixelText variant="small">{`avg ${formatDays(t.avgHoldDays)}d`}</PixelText>
+        {pulsePct === null ? <Waiting /> : <Signed digits={2} size={30} value={pulsePct} />}
+      </View>
+      <TsDivider />
+      <TsSectionHeader
+        secondary={
+          sharedBag.length > 0 ? `${sharedBag.length} ${sharedBag.length === 1 ? 'token' : 'tokens'}` : undefined
+        }
+        title="Shared Bag"
+      />
+      {sharedBag.length === 0 ? (
+        <TsText style={{ paddingBottom: 8, paddingHorizontal: TS_GUTTER }} variant="meta">
+          Needs 3 holders of a token.
+        </TsText>
+      ) : (
+        sharedBag.map((t, i) => (
+          <TsRow
+            key={t.token}
+            last={i === sharedBag.length - 1}
+            subtitle={`${t.holders} of ${memberCount} hold · avg ${formatDays(t.avgHoldDays)}d`}
+            title={t.symbol}
+          />
+        ))
+      )}
+      {fearGreed !== null && band ? (
+        <>
+          <TsSectionHeader title="Fear & Greed" />
+          <View
+            accessibilityLabel={`Fear and Greed ${formatWhole(fearGreed)}, ${band.label}`}
+            accessible
+            style={{ gap: 10, paddingHorizontal: TS_GUTTER }}
+          >
+            <View style={{ alignItems: 'baseline', flexDirection: 'row', gap: 8 }}>
+              <TsText variant="title">{formatWhole(fearGreed)}</TsText>
+              <TsText className="font-inter-medium">{band.label}</TsText>
+              <TsText style={{ flex: 1, textAlign: 'right' }} variant="meta">
+                Market mood today
+              </TsText>
             </View>
-          ))
-        )}
-      </Block>
-      <Block title="ROOM VS MARKET">
-        {roomPnlPct === null && fearGreed === null ? (
-          <Waiting />
-        ) : (
-          <View className="flex-row gap-6">
-            {roomPnlPct !== null ? <Stat label="Room PnL" value={formatSignedPct(roomPnlPct, 1)} /> : null}
-            {fearGreed !== null ? <Stat label="Fear & Greed" value={formatWhole(fearGreed)} /> : null}
+            <View style={{ flexDirection: 'row', gap: 3 }}>
+              {[0, 1, 2, 3, 4].map((i) => (
+                <View
+                  key={i}
+                  style={{
+                    backgroundColor: i === band.index ? TS.text : TS.fill2,
+                    borderRadius: 4,
+                    flex: 1,
+                    height: 8,
+                  }}
+                />
+              ))}
+            </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              {['Extreme fear', 'Neutral', 'Extreme greed'].map((label) => (
+                <TsText className="text-ts-text-3" key={label} style={{ fontSize: 12, lineHeight: 16 }}>
+                  {label}
+                </TsText>
+              ))}
+            </View>
           </View>
-        )}
-      </Block>
-      <Block title="ROOM PULSE">
-        {pulsePct === null ? (
-          <Waiting />
-        ) : (
-          <View className="flex-row items-center gap-3">
-            <PixelText style={{ color: PX.amber }} variant="number">
-              {formatSignedPct(pulsePct, 2)}
-            </PixelText>
-            {status === 'open' ? <PixelChip label="LIVE" tone="coral" /> : null}
-          </View>
-        )}
-      </Block>
-      <CoingeckoAttribution />
+        </>
+      ) : null}
+      <View style={{ paddingTop: 8 }}>
+        <TsCoingeckoAttribution />
+      </View>
     </View>
   )
 }

@@ -5,11 +5,13 @@ import { ScrollView, View } from 'react-native'
 
 import { apiFetch, ApiError } from '@/features/auth/data-access/api-fetch'
 import { recordedLine } from '@/features/card/util/card-view'
-import { NightSky } from '@/features/pixel/ui/night-sky'
-import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelHeader } from '@/features/pixel/ui/pixel-header'
-import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { RoomStats } from '@/features/holdings/ui/room-stats'
+import { RoomIdentity } from '@/features/rooms/ui/room-identity'
+import { TsButton } from '@/features/ui/ui/ts-button'
+import { TsHeader } from '@/features/ui/ui/ts-header'
+import { TsScreen } from '@/features/ui/ui/ts-screen'
+import { TsState } from '@/features/ui/ui/ts-state'
+import { TsText } from '@/features/ui/ui/ts-text'
 
 const POLL_MS = 15_000
 
@@ -24,37 +26,36 @@ export function SpectateFeature() {
     retry: false,
   })
   const missing = error instanceof ApiError && error.code === 'not_found'
+  const live = data?.recordedAt === null
 
   return (
-    <NightSky>
-      <PixelHeader
-        onBack={() => router.back()}
-        subtitle={data?.recordedAt === null ? 'Walk in to join.' : undefined}
-        title={data?.room.name ?? 'Room'}
-      />
-      <ScrollView contentContainerClassName="gap-4 px-4" contentContainerStyle={{ paddingBottom: 16 }}>
-        {isPending ? <PixelText variant="small">Loading…</PixelText> : null}
-        {missing ? (
-          <View className="gap-3">
-            <PixelText>Not public, or no numbers yet.</PixelText>
-            <PixelButton label="BACK" onPress={() => router.back()} variant="secondary" />
-          </View>
-        ) : null}
-        {error && !missing && !data ? (
-          <View className="gap-3">
-            <PixelText>{"Couldn't load this room."}</PixelText>
-            <PixelButton label="RETRY" onPress={() => void refetch()} variant="secondary" />
-          </View>
-        ) : null}
-        {data && !missing ? (
-          <>
-            {data.recordedAt !== null ? (
-              <PixelText variant="small">{recordedLine(data.room.name, data.recordedAt)}</PixelText>
-            ) : null}
-            <RoomStats aggregates={data.aggregates} status={data.recordedAt === null ? 'open' : 'closed'} />
-          </>
-        ) : null}
-      </ScrollView>
-    </NightSky>
+    <TsScreen>
+      <TsHeader onBack={() => router.back()} title={data && !missing ? undefined : 'Room'} />
+      {isPending ? <TsState kind="loading" /> : null}
+      {missing ? (
+        <View style={{ alignItems: 'center', flex: 1, gap: 16, justifyContent: 'center', padding: 32 }}>
+          <TsText className="text-center text-ts-text-2">Not public, or no numbers yet.</TsText>
+          <TsButton label="Back" onPress={() => router.back()} small variant="secondary" />
+        </View>
+      ) : null}
+      {error && !missing && !data ? (
+        <TsState kind="error" onRetry={() => void refetch()} text="Couldn't load this room." />
+      ) : null}
+      {data && !missing ? (
+        <ScrollView contentContainerStyle={{ paddingBottom: 16 }}>
+          <RoomIdentity
+            lines={
+              data.recordedAt === null
+                ? [`Live · ${data.aggregates.memberCount} here`, 'Walk in to join.']
+                : [recordedLine(data.room.name, data.recordedAt)]
+            }
+            live={live ? true : undefined}
+            name={data.room.name}
+            roomId={data.room.id}
+          />
+          <RoomStats aggregates={data.aggregates} status={live ? 'open' : 'closed'} />
+        </ScrollView>
+      ) : null}
+    </TsScreen>
   )
 }

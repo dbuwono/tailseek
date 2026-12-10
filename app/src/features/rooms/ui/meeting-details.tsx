@@ -1,37 +1,94 @@
 import type { Contact } from '@tailseek/sdk'
 import type { ReactNode } from 'react'
 import { View } from 'react-native'
+import Animated, { ZoomIn } from 'react-native-reanimated'
 
-import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelSheet } from '@/features/pixel/ui/pixel-sheet'
-import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { PX } from '@/features/pixel/util/pixel-colors'
+import { useSession } from '@/features/auth/data-access/session-provider'
 import type { Meeting } from '@/features/rooms/data-access/use-room-waves'
 import { HandshakeAction } from '@/features/rooms/ui/handshake-action'
 import { memberName } from '@/features/rooms/util/member-name'
+import { TsAvatar } from '@/features/ui/ui/ts-avatar'
+import { TsIcon } from '@/features/ui/ui/ts-icon'
+import { TsSheet } from '@/features/ui/ui/ts-sheet'
+import { TsTag } from '@/features/ui/ui/ts-tag'
+import { TsText } from '@/features/ui/ui/ts-text'
+import { TS } from '@/features/ui/util/ts-colors'
 
-type DetailsProps = { children?: ReactNode; contact: Contact }
+type DetailsProps = {
+  children?: ReactNode
+  contact: Contact
+  /** The wave was accepted just now: the tag pops in on a spring. */
+  fresh?: boolean
+}
 
 /** Where to find who you met (the sheet's title names them); `children` holds an action that belongs under the details. */
-export function MeetingDetails({ children, contact }: DetailsProps) {
+export function MeetingDetails({ children, contact, fresh }: DetailsProps) {
   return (
-    <View className="gap-2">
-      <PixelText variant="label">WAVE ACCEPTED</PixelText>
-      <PixelText variant="small">{contact.meetPoint ? `Meet point: ${contact.meetPoint}` : 'No meet point'}</PixelText>
+    <View style={{ gap: 12 }}>
+      <Animated.View
+        entering={fresh ? ZoomIn.springify().damping(11).stiffness(170) : undefined}
+        style={{ alignSelf: 'flex-start' }}
+      >
+        <TsTag label="Wave accepted" tone="up" />
+      </Animated.View>
+      <View
+        style={{
+          alignItems: 'center',
+          backgroundColor: TS.fill,
+          borderRadius: 16,
+          flexDirection: 'row',
+          gap: 12,
+          padding: 14,
+        }}
+      >
+        <View
+          style={{
+            alignItems: 'center',
+            backgroundColor: TS.surface,
+            borderRadius: 18,
+            height: 36,
+            justifyContent: 'center',
+            width: 36,
+          }}
+        >
+          <TsIcon name="explore" size={20} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <TsText variant="meta">Meet point</TsText>
+          <TsText numberOfLines={2} variant="rowTitle">
+            {contact.meetPoint ?? 'No meet point'}
+          </TsText>
+        </View>
+      </View>
       {children}
     </View>
   )
 }
 
-/** The sheet that opens when a wave is accepted. */
-export function MeetingModal({ meeting, onClose }: { meeting: Meeting; onClose: () => void }) {
+type ModalProps = { meeting: Meeting; onClose: () => void; roomName: string }
+
+/** The sheet that opens when a wave is accepted: the two of you, the meet point, and the handshake. */
+export function MeetingModal({ meeting, onClose, roomName }: ModalProps) {
   const { contact, waveId } = meeting
+  const me = useSession().session?.address
   return (
-    <PixelSheet accent={PX.green} modal onClose={onClose} title={`You and ${memberName(contact)} can meet`} titleIsName>
-      <MeetingDetails contact={contact}>
-        <HandshakeAction name={memberName(contact)} waveId={waveId} />
+    <TsSheet
+      leading={
+        <View style={{ flexDirection: 'row' }}>
+          {me ? <TsAvatar address={me} ring={TS.surface} size={44} /> : null}
+          <View style={{ marginLeft: me ? -14 : 0 }}>
+            <TsAvatar address={contact.address} demo={contact.demo} ring={TS.surface} size={44} />
+          </View>
+        </View>
+      }
+      modal
+      onClose={onClose}
+      subtitle="Find each other, then seal it on-chain."
+      title={`You and ${memberName(contact)} can meet`}
+    >
+      <MeetingDetails contact={contact} fresh>
+        <HandshakeAction name={memberName(contact)} onClose={onClose} roomName={roomName} waveId={waveId} />
       </MeetingDetails>
-      <PixelButton label="OK" onPress={onClose} />
-    </PixelSheet>
+    </TsSheet>
   )
 }
