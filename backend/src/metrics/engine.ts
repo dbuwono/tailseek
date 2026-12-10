@@ -52,7 +52,7 @@ function logFailure(error: unknown) {
 
 /**
  * The metrics engine (spec section 5.4). A wallet is read once per 15 minutes, with one build in flight per wallet. A
- * Coingecko failure does not stop a build: the build keeps what it has and stores `partial` for 1 minute, so the next
+ * CoinGecko failure does not stop a build: the build keeps what it has and stores `partial` for 1 minute, so the next
  * read tries again. A partial build does not replace ready metrics of the last day: they stay, and the next build
  * waits 1 minute. Without the scan, `holdDays` is null and the tiers use the reduced set. Rows older than a day are
  * deleted. `later` runs the one retry after a partial build; tests pass their own.
@@ -95,8 +95,8 @@ export function createMetrics({
       : cache(`ohlcv:${address}`, OHLCV_TTL_MS, () => coingecko.tokenOhlcvDay(address))
 
   /**
-   * Coingecko answers 400 to a window that ends after its own clock, and the host clock ran about 1 second ahead of it
-   * (measured). Thus the newest window ends 1 second before the Coingecko clock of the last answer.
+   * CoinGecko answers 400 to a window that ends after its own clock, and the host clock ran about 1 second ahead of it
+   * (measured). Thus the newest window ends 1 second before the CoinGecko clock of the last answer.
    */
   async function scan(address: string): Promise<Scan> {
     const end = Math.floor(coingecko.serverNow() / 1000) - 1
@@ -208,7 +208,7 @@ export function createMetrics({
 
   /**
    * The stored metrics, or a new build when they are older than their time to live and no retry wait is on. An error
-   * that is not from Coingecko is logged and stored as an empty partial build, so a poll does not build again at once.
+   * that is not from CoinGecko is logged and stored as an empty partial build, so a poll does not build again at once.
    */
   function load(address: string): Promise<WalletMetrics> {
     const row = stored(address)

@@ -19,7 +19,7 @@ type Options = {
 /** Bun's WebSocket takes request headers (measured); the DOM type that TypeScript sees knows only protocols. */
 const HeaderSocket = WebSocket as unknown as new (url: string, options: { headers: Record<string, string> }) => Socket
 
-/** A Coingecko message as an object, or null for anything else. */
+/** A CoinGecko message as an object, or null for anything else. */
 function parse(data: unknown): Record<string, unknown> | null {
   try {
     const message: unknown = JSON.parse(String(data))
@@ -30,7 +30,7 @@ function parse(data: unknown): Record<string, unknown> | null {
 }
 
 /**
- * One socket to the Coingecko price stream, channel G1 (`OnchainSimpleTokenPrice`), for the Solana tokens of `carry`.
+ * One socket to the CoinGecko price stream, channel G1 (`OnchainSimpleTokenPrice`), for the Solana tokens of `carry`.
  * The key goes in the `x-cg-pro-api-key` header, never in the URL, and nothing here logs it. The stream subscribes on
  * open and sends `set_tokens` for the carried tokens on `confirm_subscription`; after that a new list sends only the
  * changes, `unset_tokens` first, so a swap at 100 tokens never asks for 101. An update `{ c: 'G1', ta, p }` gives the
@@ -38,7 +38,7 @@ function parse(data: unknown): Record<string, unknown> | null {
  * token (`{ code: 4008 }`) gets no price here; the REST poll of the pulse prices it.
  *
  * A closed socket opens again after 1, 2, 4 … 30 s while tokens are carried; only a price resets the wait, so a server
- * that confirms and then closes does not get a reconnect every second. A socket with no message for 60 s (Coingecko
+ * that confirms and then closes does not get a reconnect every second. A socket with no message for 60 s (CoinGecko
  * pings about every 10 s) is closed, and opened again while tokens are carried; the old socket then counts for nothing.
  */
 export function createPriceStream({

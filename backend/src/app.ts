@@ -121,7 +121,7 @@ export function createApp(deps: Deps) {
   app.onError((error, c) => {
     if ((error as { code?: unknown }).code === 'SQLITE_CONSTRAINT_FOREIGNKEY') return gone(c)
     console.error(error instanceof UpstreamError ? `${error.name}: ${error.message}` : error)
-    if (error instanceof UpstreamError) return fail(c, 502, 'upstream_error', 'Coingecko did not answer. Try again.')
+    if (error instanceof UpstreamError) return fail(c, 502, 'upstream_error', 'CoinGecko did not answer. Try again.')
     return fail(c, 500, 'internal', 'Internal error.')
   })
   return app

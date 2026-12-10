@@ -15,7 +15,7 @@ export const WSOL = 'So11111111111111111111111111111111111111112'
 
 /**
  * One wallet balance, without the amount: no caller needs it, so it never leaves this module. `coinId` is set for a
- * token that Coingecko lists as a coin, such as SOL.
+ * token that CoinGecko lists as a coin, such as SOL.
  */
 export type Balance = { address: string; symbol: string; valueUsd: number; priceUsd: number; coinId: string | null }
 export type Balances = { totalValueUsd: number; balances: Balance[] }
@@ -38,7 +38,7 @@ export type Transfer = { at: number; token: string; inbound: boolean }
 export type Candle = { at: number; close: number }
 export type CoinGecko = ReturnType<typeof createCoinGecko>
 
-/** Coingecko failed, timed out or sent a body of an unknown shape. Routes answer 502 `upstream_error`. */
+/** CoinGecko failed, timed out or sent a body of an unknown shape. Routes answer 502 `upstream_error`. */
 export class UpstreamError extends Error {
   override name = 'UpstreamError'
 }
@@ -76,12 +76,12 @@ function timed<T extends { at: number }>({ rows, truncated }: Window<T>): Window
 }
 
 /**
- * The Coingecko Pro client, under the key's limit of 500 calls a minute. Background calls (the wallet scan) stop at 350
+ * The CoinGecko Pro client, under the key's limit of 500 calls a minute. Background calls (the wallet scan) stop at 350
  * in any 60 seconds and wait in one queue, so only the first of them sleeps. An interactive call (the picker) can use
  * the last 50, and waits at most 1 second, else it fails with UpstreamError: thus a scan never holds a screen for a
  * minute. Each call stops after 8 seconds, before the 10-second idle timeout of `Bun.serve`, so the client gets 502
  * and not a dropped connection. An error message names the call and the status only: never the key, and never the
- * wallet address. `serverNow` is the Coingecko clock, from the `Date` header of the last answer.
+ * wallet address. `serverNow` is the CoinGecko clock, from the `Date` header of the last answer.
  */
 export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.now, sleep = Bun.sleep }: Options) {
   const sent: number[] = []
@@ -149,7 +149,7 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
   }
 
   return {
-    /** The time on the Coingecko clock: never ahead of it, because the `Date` header has whole seconds. */
+    /** The time on the CoinGecko clock: never ahead of it, because the `Date` header has whole seconds. */
     serverNow: () => now() + offset,
 
     /**
@@ -269,8 +269,8 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
     },
 
     /**
-     * The USD price of each token, from its pools, 100 tokens a call: the limit of the Analyst plan in the Coingecko
-     * docs. A token that Coingecko does not price is not in the map. The call uses the interactive lane: the pulse of
+     * The USD price of each token, from its pools, 100 tokens a call: the limit of the Analyst plan in the CoinGecko
+     * docs. A token that CoinGecko does not price is not in the map. The call uses the interactive lane: the pulse of
      * open rooms is live, so it fails fast and tries again with the next poll, and never waits behind a wallet scan.
      */
     async tokenPrices(tokens: string[]): Promise<Map<string, number>> {

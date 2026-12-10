@@ -6,7 +6,7 @@ export type Cached = ReturnType<typeof createCache>
 
 /**
  * A read-through cache in `token_cache`, with one load in flight per key. Thus many requests for one token or one
- * wallet at once cost one Coingecko call. A failed load is not cached. Each write deletes the expired rows.
+ * wallet at once cost one CoinGecko call. A failed load is not cached. Each write deletes the expired rows.
  */
 export function createCache(db: Database, now: () => number) {
   const inflight = new Map<string, Promise<unknown>>()

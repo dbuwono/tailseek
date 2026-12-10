@@ -17,7 +17,7 @@ function baseUrl(value: string): string {
 }
 
 /**
- * Reads the environment once at startup. An empty value counts as unset. Only the Coingecko key has no default, because no metric works without it.
+ * Reads the environment once at startup. An empty value counts as unset. Only the CoinGecko key has no default, because no metric works without it.
  * The RPC defaults are the public Solana endpoints; the host sets better ones.
  */
 export function loadEnv(source: Record<string, string | undefined> = process.env): Env {

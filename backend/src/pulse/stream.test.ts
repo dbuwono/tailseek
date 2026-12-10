@@ -4,7 +4,7 @@ import { createPriceStream } from './stream'
 
 const IDENTIFIER = JSON.stringify({ channel: 'OnchainSimpleTokenPrice' })
 
-/** A socket that records what the stream sends; `emit` gives it a message from Coingecko. */
+/** A socket that records what the stream sends; `emit` gives it a message from CoinGecko. */
 class FakeSocket {
   sent: unknown[] = []
   closed = false

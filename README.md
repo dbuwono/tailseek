@@ -5,7 +5,7 @@ A React Native (Expo) app for the Solana Mobile Seeker, with its backend. Androi
 | Folder         | What it holds                                                                       |
 | -------------- | ----------------------------------------------------------------------------------- |
 | `app/`         | The Expo app                                                                        |
-| `backend/`     | The Bun + Hono service that calls the Coingecko API, so no key ships in the APK     |
+| `backend/`     | The Bun + Hono service that calls the CoinGecko API, so no key ships in the APK     |
 | `packages/sdk` | `@tailseek/sdk`: code that the app and the backend share, such as the room geo rule |
 
 The folders are npm workspaces: install once from the repository root.
@@ -40,7 +40,7 @@ npm run android    # builds the development client and installs it
 npm run dev        # afterwards: Metro only
 ```
 
-The backend needs [Bun](https://bun.sh) and a Coingecko API key (Analyst plan or above):
+The backend needs [Bun](https://bun.sh) and a CoinGecko API key (Analyst plan or above):
 
 ```bash
 cp backend/.env.example backend/.env   # then set COINGECKO_API_KEY
