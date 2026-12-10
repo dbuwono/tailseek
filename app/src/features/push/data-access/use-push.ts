@@ -17,13 +17,13 @@ Notifications.setNotificationHandler({
 })
 
 /**
- * While signed in: asks for the permission, then sends the FCM token now and again whenever FCM gives a new one. Sign-out
+ * Once signed in and past the token picker: asks for the permission, then sends the FCM token now and again whenever FCM gives a new one. Sign-out
  * deletes it in `useSession`, before the session is cleared.
  */
-export function usePushToken() {
+export function usePushToken(ready: boolean) {
   const token = useSession().token
   useEffect(() => {
-    if (!token) return
+    if (!token || !ready) return
     let live = true
     const send = (fcm: string | null) => {
       if (live && fcm) void putPushToken(fcm, token)
@@ -39,7 +39,7 @@ export function usePushToken() {
       live = false
       sub?.remove()
     }
-  }, [token])
+  }, [token, ready])
 }
 
 /** Opens the thread of a tapped push: a cold start reads the last response, a warm one comes from the listener. */

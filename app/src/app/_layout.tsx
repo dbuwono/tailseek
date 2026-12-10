@@ -61,8 +61,9 @@ function AppTabs() {
   const client = useQueryClient()
   const signedIn = !!session
   const insets = useSafeAreaInsets()
-  usePushToken()
-  usePushTap(signedIn && !!session.pickerDone)
+  const pushReady = signedIn && !!session.pickerDone
+  usePushToken(pushReady)
+  usePushTap(pushReady)
   useEffect(() => {
     if (signedIn) return
     client.removeQueries({ predicate: (q) => ROOM_KEYS.has(String(q.queryKey[0])) })
