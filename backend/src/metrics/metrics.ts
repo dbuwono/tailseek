@@ -13,6 +13,21 @@ const COVERAGE_SLACK_DAYS = 2
 /** The cap of `hold_days`: the trade scan reads 360 days, so a buy with evidence of an older one shows as "365+". */
 export const MAX_HOLD_DAYS = 365
 
+const OTHER = 'Other'
+
+/** CoinGecko category patterns to the short list the card shows, first match wins. A name no pattern knows is Other. */
+const NARRATIVES: [RegExp, string][] = [
+  [/meme|trump|political|character|dog|cat |flipper|pump\.fun|celebrity/i, 'Meme'],
+  [/\bai\b|artificial|agent/i, 'AI'],
+  [/depin|infrastructure|oracle|storage/i, 'DePIN'],
+  [/stable/i, 'Stablecoin'],
+  [/gaming|metaverse|play|game/i, 'Gaming'],
+  [/nft/i, 'NFT'],
+  [/staking|defi|dex|lending|yield|amm|perp|decentralized exchange|derivatives/i, 'DeFi'],
+  [/layer 1|\bl1\b|smart contract|solana ecosystem/i, 'Layer 1'],
+]
+const curated = (category: string) => NARRATIVES.find(([re]) => re.test(category))?.[1] ?? OTHER
+
 /** `weight` is the token's `portfolioPct`: the stored metrics keep no USD value per token. */
 export type DnaInput = { token: string; categories: string[]; weight: number }
 export type TierInput = {
@@ -168,10 +183,13 @@ function dropDays(candles: Candle[], drop: number): number[] {
   return days
 }
 
-/** A buy on a day that closed at least 30% under the high of the 30 days before. */
-export function dipBuyer(buys: number[], candles: Candle[]): boolean {
+/**
+ * A buy on a day that closed at least 30% under the high of the 30 days before. Today has no close yet (its candle is
+ * the live price), so a buy made today never counts.
+ */
+export function dipBuyer(buys: number[], candles: Candle[], now: number): boolean {
   const dips = new Set(dropDays(candles, DIP_DROP))
-  return buys.some((at) => dips.has(dayOf(at)))
+  return buys.some((at) => dayOf(at) < dayOf(now) && dips.has(dayOf(at)))
 }
 
 /** A sell on the day of a 20% drop under the 30-day high, or in the 7 days after it. */
@@ -187,14 +205,26 @@ export function panicSold(sells: number[], candles: Candle[]): boolean {
  */
 export function narrativeDna(items: DnaInput[]): NarrativeSlice[] {
   const weights = new Map<string, number>()
-  for (const { categories, weight } of items)
-    for (const category of categories) weights.set(category, (weights.get(category) ?? 0) + weight / categories.length)
+  for (const { categories, weight } of items) {
+    const names = [...new Set(categories.map(curated))]
+    // a token whose categories are all unmapped counts as Other, never under its raw CoinGecko names
+    const own = names.filter((name) => name !== OTHER)
+    for (const name of own.length > 0 ? own : names) weights.set(name, (weights.get(name) ?? 0) + weight / (own.length || 1))
+  }
   const total = [...weights.values()].reduce((sum, weight) => sum + weight, 0)
   if (total <= 0) return []
-  return [...weights]
+  const ranked = [...weights]
+    .filter(([name]) => name !== OTHER)
     .sort(([nameA, a], [nameB, b]) => b - a || nameA.localeCompare(nameB))
-    .slice(0, DNA_SIZE)
-    .map(([category, weight]) => ({ category, pct: Math.round((weight / total) * 100) }))
+  const top = ranked.slice(0, DNA_SIZE)
+  const shown = top.reduce((sum, [, weight]) => sum + weight, 0)
+  const slices = top.map(([category, weight]) => ({ category, pct: Math.round((weight / total) * 100) }))
+  // everything not in the top 3 (and every unmapped category) is Other, so the shares always add to 100
+  if (total - shown > 1e-9) slices.push({ category: OTHER, pct: Math.round(((total - shown) / total) * 100) })
+  const kept = slices.filter((slice) => slice.pct > 0)
+  const sum = kept.reduce((acc, slice) => acc + slice.pct, 0)
+  kept[0]!.pct += 100 - sum
+  return kept
 }
 
 /**
