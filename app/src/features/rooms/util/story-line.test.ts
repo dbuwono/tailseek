@@ -8,11 +8,11 @@ const token = (holders: number, avgHoldDays: number | null) => ({ avgHoldDays, h
 test('story line: both parts, months from 60 days', () => {
   assert.equal(
     storyLine({ memberCount: 5, roomPnlPct: 12.4, sharedBag: [token(3, 120)] }),
-    'Avg hold 4 mo · room +12% vs market',
+    'Avg hold 4 mo · room PnL +12%',
   )
   assert.equal(
     storyLine({ memberCount: 3, roomPnlPct: -3.2, sharedBag: [token(3, 23)] }),
-    'Avg hold 23 d · room −3% vs market',
+    'Avg hold 23 d · room PnL −3%',
   )
 })
 
@@ -24,7 +24,7 @@ test('story line: hidden below 3 members or with no part', () => {
 
 test('story line: a null part is left out', () => {
   assert.equal(storyLine({ memberCount: 3, roomPnlPct: null, sharedBag: [token(3, 23)] }), 'Avg hold 23 d')
-  assert.equal(storyLine({ memberCount: 3, roomPnlPct: 0.2, sharedBag: [] }), 'Room 0% vs market')
+  assert.equal(storyLine({ memberCount: 3, roomPnlPct: 0.2, sharedBag: [] }), 'Room PnL 0%')
 })
 
 test('story line: hold is weighted by holders and skips tokens without a hold', () => {

@@ -37,7 +37,7 @@ function Waiting() {
 }
 
 /**
- * The Bag tab, and the numbers of a room you watch: Room vs market, the Room Pulse, the Shared Bag, and Fear & Greed.
+ * The Bag tab, and the numbers of a room you watch: Room PnL, the Room Pulse, the Shared Bag, and Fear & Greed.
  * The room numbers carry no price and no logo, so the Shared Bag is symbols with holders and average hold; a symbol opens its token.
  */
 export function RoomStats({ aggregates, status }: { aggregates: Aggregates; status: SocketStatus }) {
@@ -48,7 +48,7 @@ export function RoomStats({ aggregates, status }: { aggregates: Aggregates; stat
     <View>
       <View style={{ gap: 4, paddingBottom: 16, paddingHorizontal: TS_GUTTER, paddingTop: 20 }}>
         <TsText className="text-ts-text-2" style={{ fontSize: 14, lineHeight: 20 }}>
-          Room vs market
+          Room PnL
         </TsText>
         {roomPnlPct === null ? <Waiting /> : <Signed digits={1} size={44} value={roomPnlPct} />}
         <TsText className="text-ts-text-2" style={{ fontSize: 14, lineHeight: 20 }}>

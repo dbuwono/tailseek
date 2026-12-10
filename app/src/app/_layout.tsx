@@ -2,8 +2,8 @@ import '../global.css'
 
 import { useQueryClient } from '@tanstack/react-query'
 import { Tabs } from 'expo-router/js-tabs'
-import { useEffect } from 'react'
-import { View } from 'react-native'
+import { useEffect, useState } from 'react'
+import { StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { AuthFeatureSignIn } from '@/features/auth/auth-feature-sign-in'
@@ -61,6 +61,9 @@ function AppTabs() {
   const client = useQueryClient()
   const signedIn = !!session
   const insets = useSafeAreaInsets()
+  // "Edit" on Me reopens the picker over the tabs, so Back lands on the tab it came from, not on a fresh one.
+  const [entered, setEntered] = useState(false)
+  if (entered !== (entered ? !!session : !!session?.pickerDone)) setEntered(!entered)
   const pushReady = signedIn && !!session.pickerDone
   usePushToken(pushReady)
   usePushTap(pushReady)
@@ -72,7 +75,7 @@ function AppTabs() {
 
   if (!account) return <ConnectFeature />
   if (!session) return deleting ? <DeletingScreen /> : <AuthFeatureSignIn />
-  if (!session.pickerDone) return <AuthFeatureTokenPicker />
+  if (!session.pickerDone && !entered) return <AuthFeatureTokenPicker />
 
   return (
     <TabBarSpaceProvider value={tabBarSpace(insets.bottom)}>
@@ -89,6 +92,11 @@ function AppTabs() {
         <Tabs.Screen name="(explore)" options={{ title: 'Explore' }} />
         <Tabs.Screen name="me" options={{ title: 'Me' }} />
       </Tabs>
+      {session.pickerDone ? null : (
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: TS.bg }]}>
+          <AuthFeatureTokenPicker />
+        </View>
+      )}
     </TabBarSpaceProvider>
   )
 }
