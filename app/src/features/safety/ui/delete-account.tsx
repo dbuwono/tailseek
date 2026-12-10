@@ -3,14 +3,16 @@ import { useState } from 'react'
 import { View } from 'react-native'
 
 import { forgetPicked, useSession } from '@/features/auth/data-access/session-provider'
-import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelMenu, PixelMenuRow } from '@/features/pixel/ui/pixel-menu'
-import { PixelSheet } from '@/features/pixel/ui/pixel-sheet'
-import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { PX } from '@/features/pixel/util/pixel-colors'
+import { DangerButton } from '@/features/safety/ui/danger-button'
 import { deleteDone } from '@/features/safety/util/safety'
+import { TsButton } from '@/features/ui/ui/ts-button'
+import { TsIconExtra } from '@/features/ui/ui/ts-icon-extra'
+import { TsRow } from '@/features/ui/ui/ts-row'
+import { TsSheet } from '@/features/ui/ui/ts-sheet'
+import { TsText } from '@/features/ui/ui/ts-text'
+import { TS } from '@/features/ui/util/ts-colors'
 
-/** The Delete account row opens a confirm dialog; DELETE there signs out and drops every cached answer. */
+/** The Delete account row opens a confirm sheet; Delete there signs out and drops every cached answer. */
 export function DeleteAccount() {
   const client = useQueryClient()
   const { authFetch, session, setDeleting, signOut } = useSession()
@@ -43,33 +45,41 @@ export function DeleteAccount() {
 
   return (
     <>
-      <PixelMenu>
-        <PixelMenuRow danger label="Delete account" onPress={() => setConfirming(true)} />
-      </PixelMenu>
+      <TsRow
+        danger
+        last
+        leading={<TsIconExtra color={TS.down} name="trash" />}
+        onPress={() => setConfirming(true)}
+        subtitle="Deletes everything. Can't be undone."
+        title="Delete account"
+      />
       {confirming ? (
-        <PixelSheet
+        <TsSheet
           closeDisabled={busy}
-          edge={PX.coral}
           modal
           onClose={() => {
             setConfirming(false)
             setFailed(false)
           }}
-          title="DELETE ACCOUNT?"
+          title="Delete account?"
         >
-          <PixelText>Deletes everything you have here. {"Can't be undone."}</PixelText>
+          <TsText>Deletes everything you have here. {"Can't be undone."}</TsText>
           <View accessibilityLiveRegion="polite">
             {failed ? (
-              <PixelText style={{ color: PX.coralText }} variant="small">
+              <TsText style={{ color: TS.down }} variant="meta">
                 Delete failed. Try again.
-              </PixelText>
+              </TsText>
             ) : null}
           </View>
-          <View className="flex-row gap-2">
-            <PixelButton disabled={busy} fill label="CANCEL" onPress={() => setConfirming(false)} variant="secondary" />
-            <PixelButton fill label="DELETE" loading={busy} onPress={() => void remove()} variant="danger" />
+          <View style={{ flexDirection: 'row', gap: 12 }}>
+            <View style={{ flex: 1 }}>
+              <TsButton disabled={busy} label="Cancel" onPress={() => setConfirming(false)} variant="secondary" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <DangerButton busy={busy} busyLabel="Deleting…" label="Delete" onPress={() => void remove()} />
+            </View>
           </View>
-        </PixelSheet>
+        </TsSheet>
       ) : null}
     </>
   )

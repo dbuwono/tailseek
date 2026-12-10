@@ -4,10 +4,7 @@ import { useState } from 'react'
 import { TextInput, View } from 'react-native'
 
 import { useSession } from '@/features/auth/data-access/session-provider'
-import { PixelButton } from '@/features/pixel/ui/pixel-button'
-import { PixelPanel } from '@/features/pixel/ui/pixel-panel'
-import { PixelText } from '@/features/pixel/ui/pixel-text'
-import { PX } from '@/features/pixel/util/pixel-colors'
+import { DangerButton } from '@/features/safety/ui/danger-button'
 import {
   cleanReason,
   reasonLength,
@@ -16,6 +13,9 @@ import {
   withoutMember,
   withoutWavesWith,
 } from '@/features/safety/util/safety'
+import { TsButton } from '@/features/ui/ui/ts-button'
+import { TsText } from '@/features/ui/ui/ts-text'
+import { TS, TS_CARD_SHADOW } from '@/features/ui/util/ts-colors'
 
 type Step = 'idle' | 'report' | 'block'
 
@@ -28,7 +28,7 @@ type Props = {
   roomId: string
 }
 
-/** REPORT and BLOCK for one member, with the report form and the block confirmation shown in place. */
+/** Report and Block for one member, with the report form and the block confirmation shown in place. */
 export function SafetyActions({ address, name, onBlocked, onOpen, roomId }: Props) {
   const client = useQueryClient()
   const { authFetch, session } = useSession()
@@ -60,63 +60,99 @@ export function SafetyActions({ address, name, onBlocked, onOpen, roomId }: Prop
     block.reset()
     setStep(next)
   }
+  const over = reasonLength(reason) > REASON_MAX
   return (
-    <View className="gap-2">
+    <View style={{ gap: 8 }}>
       {step === 'idle' ? (
-        <View className="flex-row gap-2">
-          <PixelButton fill label="REPORT" onPress={() => open('report')} variant="ghost" />
-          <PixelButton fill label="BLOCK" onPress={() => open('block')} variant="ghost" />
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <TsButton label="Report" onPress={() => open('report')} small variant="secondary" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <TsButton label="Block" onPress={() => open('block')} small variant="secondary" />
+          </View>
         </View>
       ) : null}
       {step === 'report' ? (
-        <View className="gap-2">
-          <PixelText variant="label">{`REPORT ${name}`.toUpperCase()}</PixelText>
-          <PixelPanel edge={PX.edge} fill={PX.sunk}>
-            <TextInput
-              accessibilityLabel="What happened?"
-              className="px-3 py-2 font-body text-[15px] text-px-cream"
-              cursorColor={PX.amber}
-              multiline
-              numberOfLines={5}
-              onChangeText={setReason}
-              placeholder="What happened?"
-              placeholderTextColor={PX.dim}
-              selectionColor={PX.amber}
-              style={{ minHeight: 112, textAlignVertical: 'top' }}
-              value={reason}
-            />
-          </PixelPanel>
-          <PixelText
-            className="text-right"
-            style={reasonLength(reason) > REASON_MAX ? { color: PX.coral } : undefined}
-            variant="small"
-          >{`${reasonLength(reason)}/${REASON_MAX}`}</PixelText>
-          <View className="flex-row gap-2">
-            <PixelButton
-              disabled={!reasonValid(reason)}
-              fill
-              label="SEND REPORT"
-              loading={report.isPending}
-              onPress={() => report.mutate()}
-            />
-            <PixelButton fill label="CANCEL" onPress={() => setStep('idle')} variant="secondary" />
+        <View style={{ gap: 8 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <TsText className="font-inter-semibold" variant="meta">{`Report ${name}`}</TsText>
+            <TsText
+              className="font-inter-medium"
+              style={{ color: over ? TS.down : TS.text3 }}
+              variant="meta"
+            >{`${reasonLength(reason)}/${REASON_MAX}`}</TsText>
+          </View>
+          <TextInput
+            accessibilityLabel="What happened?"
+            className="font-inter text-[15px] text-ts-text"
+            cursorColor={TS.accent}
+            multiline
+            numberOfLines={5}
+            onChangeText={setReason}
+            placeholder="What happened?"
+            placeholderTextColor={TS.text3}
+            selectionColor={TS.ice}
+            style={{
+              backgroundColor: TS.surface,
+              borderColor: over ? TS.down : TS.line,
+              borderRadius: 14,
+              borderWidth: 1,
+              boxShadow: TS_CARD_SHADOW,
+              minHeight: 112,
+              paddingHorizontal: 16,
+              paddingVertical: 12,
+              textAlignVertical: 'top',
+            }}
+            value={reason}
+          />
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View style={{ flex: 1 }}>
+              <TsButton
+                disabled={!reasonValid(reason) || report.isPending}
+                label={report.isPending ? 'Sending…' : 'Send report'}
+                onPress={() => report.mutate()}
+                small
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <TsButton label="Cancel" onPress={() => setStep('idle')} small variant="secondary" />
+            </View>
           </View>
         </View>
       ) : null}
       {step === 'block' ? (
-        <View className="gap-2">
-          <PixelText variant="label">{`BLOCK ${name}?`.toUpperCase()}</PixelText>
-          <PixelText>{"You won't see each other again."}</PixelText>
-          <View className="flex-row gap-2">
-            <PixelButton fill label="BLOCK" loading={block.isPending} onPress={() => block.mutate()} variant="danger" />
-            <PixelButton fill label="CANCEL" onPress={() => setStep('idle')} variant="secondary" />
+        <View style={{ gap: 8 }}>
+          <TsText variant="rowTitle">{`Block ${name}?`}</TsText>
+          <TsText className="text-ts-text-2">{"You won't see each other again."}</TsText>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View style={{ flex: 1 }}>
+              <DangerButton
+                busy={block.isPending}
+                busyLabel="Blocking…"
+                label="Block"
+                onPress={() => block.mutate()}
+                small
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <TsButton label="Cancel" onPress={() => setStep('idle')} small variant="secondary" />
+            </View>
           </View>
         </View>
       ) : null}
       <View accessibilityLiveRegion="polite">
-        {report.isSuccess ? <PixelText variant="small">Report sent.</PixelText> : null}
-        {report.isError ? <PixelText variant="small">Send failed. Try again.</PixelText> : null}
-        {block.isError ? <PixelText variant="small">Block failed. Try again.</PixelText> : null}
+        {report.isSuccess ? <TsText variant="meta">Report sent.</TsText> : null}
+        {report.isError ? (
+          <TsText style={{ color: TS.down }} variant="meta">
+            Send failed. Try again.
+          </TsText>
+        ) : null}
+        {block.isError ? (
+          <TsText style={{ color: TS.down }} variant="meta">
+            Block failed. Try again.
+          </TsText>
+        ) : null}
       </View>
     </View>
   )
