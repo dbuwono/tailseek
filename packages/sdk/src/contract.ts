@@ -535,10 +535,11 @@ export type TrendingResponse = { tokens: TrendingToken[] }
 /**
  * `GET /explore/tokens/:mint` (no session): one token at events — the same window and rules as top tokens. `events`
  * counts the public rooms whose Shared Bag had the token, `holders` sums their holders, and `rooms` lists them newest
- * `recordedAt` first, at most 20. A stablecoin is answered too. `symbol` is the recorded one, else CoinGecko's. `quote`
- * is null when CoinGecko does not know the token or did not answer. A mint with no events gives `events: 0` and no
- * rooms. `demo` marks a demo room, and the answer when one counted (only with `DEMO_CREW=1`). Cached 5 minutes per
- * mint. Errors: 400 `bad_request` (not a Solana address).
+ * `recordedAt` first, at most 20. A stablecoin is answered too. `symbol` is the recorded one (the same as top tokens),
+ * else CoinGecko's. `quote` is null when CoinGecko does not know the token or did not answer, and for a mint that has
+ * no events and is not trending. A mint with no events gives `events: 0` and no rooms. `demo` marks a demo room, and
+ * the answer when one counted (only with `DEMO_CREW=1`). The rooms come from one scan of the window cached 5 minutes,
+ * the quote is cached 5 minutes per token. Errors: 400 `bad_request` (not a Solana address).
  */
 export type TokenDetailResponse = {
   token: string

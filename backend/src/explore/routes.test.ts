@@ -86,7 +86,7 @@ function setup(coingecko?: ReturnType<typeof pricing>['coingecko'], demoCrew = f
     const res = await app.request(`/explore/tokens/${mint}`, { headers: { 'x-forwarded-for': '3.3.3.3' } })
     return { status: res.status, body: (await res.json()) as TokenDetailResponse }
   }
-  return { snap, get, trending, detail, advance: (ms: number) => (clock += ms) }
+  return { snap, get, trending, detail, db: deps.db, advance: (ms: number) => (clock += ms) }
 }
 
 test('counts the rooms and holders of the last 7 days of public rooms, with quotes', async () => {
@@ -142,6 +142,20 @@ test('no snapshot gives an empty list; a CoinGecko failure gives null quotes', a
     holders: 1,
     quote: { token: 'a', symbol: 'A', imageUrl: null, priceUsd: null, change24hPct: null },
   })
+})
+
+test('ties and the symbol of a token follow the snapshot order, not recordedAt', async () => {
+  const t = setup()
+  const row = (token: string, symbol: string) => ({ token, symbol, holders: 1, avgHoldDays: null })
+  // the first snapshot is the older one: it names `q` first and gives `a` its first symbol
+  t.snap([row('q', 'S'), row('a', 'OLD')], { ageMs: DAY })
+  t.snap([row('p', 'S'), row('a', 'NEW')])
+  const res = await t.get()
+  expect(res.tokens.map((x) => [x.token, x.symbol])).toEqual([
+    ['a', 'OLD'],
+    ['q', 'S'],
+    ['p', 'S'],
+  ])
 })
 
 test('the answer is cached for 5 minutes', async () => {
@@ -219,8 +233,9 @@ const held = (token: string, holders: number, symbol = 'JUP') => [{ token, symbo
 
 test('token detail: the public rooms of the last 7 days that held the token, newest first, with a quote', async () => {
   const t = setup(pricing().coingecko)
+  // the symbol is the one top tokens picks: the first snapshot scanned, not the newest
   t.snap(held(JUP, 3), { ageMs: 6 * DAY, name: 'old' })
-  t.snap([...held(BONK, 9, 'BONK'), ...held(JUP, 4)], { ageMs: DAY, name: 'new' })
+  t.snap([...held(BONK, 9, 'BONK'), ...held(JUP, 4, 'JUP2')], { ageMs: DAY, name: 'new' })
   t.snap(held(JUP, 9), { ageMs: 8 * DAY, name: 'too old' })
   t.snap(held(JUP, 9), { isPublic: false, name: 'private' })
   t.snap(held(BONK, 9, 'BONK'), { name: 'other token' })
@@ -273,8 +288,8 @@ test('token detail: a demo room counts only with the demo crew on, and then flag
   ])
 })
 
-test('token detail: a valid mint with no events answers 200 with its quote; a stablecoin is answered too', async () => {
-  const t = setup(pricing().coingecko)
+test('token detail: a trending mint with no events answers 200 with its quote; a stablecoin is answered too', async () => {
+  const t = setup(pricing([BONK]).coingecko)
   t.snap(held(USDC, 5, 'USDC'))
   expect((await t.detail(BONK)).body).toEqual({
     token: BONK,
@@ -299,11 +314,32 @@ test('token detail: a mint CoinGecko does not know, or a CoinGecko failure, give
       ),
   })
   const t = setup(unknown)
-  expect((await t.detail(BONK)).body).toMatchObject({ symbol: null, quote: null, events: 0 })
   t.snap(held(JUP, 3))
+  expect((await t.detail(BONK)).body).toMatchObject({ symbol: null, quote: null, events: 0 })
   expect((await t.detail(JUP)).body).toMatchObject({ symbol: 'JUP', quote: null, events: 1 })
   const failing = setup()
-  expect((await failing.detail(JUP)).body).toMatchObject({ symbol: null, quote: null })
+  failing.snap(held(JUP, 3))
+  expect((await failing.detail(JUP)).body).toMatchObject({ symbol: 'JUP', quote: null, events: 1 })
+})
+
+test('token detail: a mint with no events that is not trending gets no quote call and no cache row', async () => {
+  const fake = pricing([BONK])
+  const t = setup(fake.coingecko)
+  const random = '11111111111111111111111111111112'
+  expect((await t.detail(random)).body).toEqual({
+    token: random,
+    symbol: null,
+    quote: null,
+    events: 0,
+    holders: 0,
+    rooms: [],
+    since: new Date(START - 7 * DAY).toISOString(),
+  })
+  await t.detail(JUP)
+  // the only calls are one trending list and the quote of the trending BONK (price and logo), cached for later
+  expect(fake.state).toEqual({ calls: 3, trendingCalls: 1 })
+  const keys = t.db.query('select key from token_cache').all() as { key: string }[]
+  expect(keys.map((row) => row.key)).toEqual([`quote:${BONK}`])
 })
 
 test('token detail: a mint that is not a Solana address gives 400 bad_request', async () => {

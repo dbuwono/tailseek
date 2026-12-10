@@ -4,7 +4,6 @@ import { Hono } from 'hono'
 
 import type { Deps } from '../app'
 import { fail, iso } from '../http'
-import { createCache } from '../metrics/cache'
 import { STABLE_MINTS } from '../metrics/holdings'
 
 const WINDOW_MS = 7 * 86_400_000
@@ -20,10 +19,9 @@ const MAX_ROOMS = 20
 export function exploreRoutes({ db, env, now, metrics }: Deps) {
   const app = new Hono()
   let cached: { until: number; body: TopTokensResponse } | undefined
-  const cache = createCache(db, now)
 
   /**
-   * The snapshots of the public rooms recorded since `since`, newest first, with the Shared Bag of each. A demo room
+   * The snapshots of the public rooms recorded since `since`, in scan order, with the Shared Bag of each. A demo room
    * is in only with `DEMO_CREW=1`. Ceiling: it reads every snapshot of the window; add an index on `recorded_at` if
    * the table grows large.
    */
@@ -31,7 +29,7 @@ export function exploreRoutes({ db, env, now, metrics }: Deps) {
     const rows = db
       .query(
         `select r.id, r.name, r.demo, s.recorded_at, s.data from room_snapshots s join rooms r on r.id = s.room_id
-         where r.is_public = 1 and r.demo <= ? and s.recorded_at >= ? order by s.recorded_at desc`,
+         where r.is_public = 1 and r.demo <= ? and s.recorded_at >= ?`,
       )
       .all(env.demoCrew ? 1 : 0, since) as {
       id: string
@@ -86,60 +84,90 @@ export function exploreRoutes({ db, env, now, metrics }: Deps) {
 
   let trending: { until: number; body: TrendingResponse } | undefined
 
+  /** The trending answer, cached 5 minutes. It throws on a CoinGecko failure, which is not cached. */
+  async function loadTrending(): Promise<TrendingResponse> {
+    if (trending && now() < trending.until) return trending.body
+    const mints = [...new Set(await metrics.trendingTokens())]
+      .filter((m) => !STABLE_MINTS.has(m))
+      .slice(0, MAX_TRENDING)
+    const held = bagTotals(iso(now() - WINDOW_MS)).totals
+    const quotes = await metrics.quotes(mints.map((token) => ({ token, symbol: held.get(token)?.symbol ?? '' })))
+    const body: TrendingResponse = {
+      tokens: quotes.map((q) => ({ ...q, heldAtEvents: held.get(q.token)?.events ?? 0 })),
+    }
+    trending = { until: now() + CACHE_MS, body }
+    return body
+  }
+
   /** `GET /explore/trending` (no session): see `TrendingResponse`. A failure is logged and is not cached. */
   app.get('/explore/trending', async (c) => {
-    if (trending && now() < trending.until) return c.json(trending.body)
     try {
-      const mints = [...new Set(await metrics.trendingTokens())]
-        .filter((m) => !STABLE_MINTS.has(m))
-        .slice(0, MAX_TRENDING)
-      const held = bagTotals(iso(now() - WINDOW_MS)).totals
-      const quotes = await metrics.quotes(mints.map((token) => ({ token, symbol: held.get(token)?.symbol ?? '' })))
-      const body: TrendingResponse = {
-        tokens: quotes.map((q) => ({ ...q, heldAtEvents: held.get(q.token)?.events ?? 0 })),
-      }
-      trending = { until: now() + CACHE_MS, body }
-      return c.json(body)
+      return c.json(await loadTrending())
     } catch (error) {
       console.error(`trending failed: ${error instanceof Error ? error.name : 'unknown'}`)
       return c.json<TrendingResponse>({ tokens: [] })
     }
   })
 
+  type Held = { id: string; name: string; demo: boolean; recordedAt: string; symbol: string; holders: number }
+  let scan: { until: number; since: string; byToken: Map<string, Held[]> } | undefined
+
   /**
-   * `GET /explore/tokens/:mint` (no session): see `TokenDetailResponse`. Cached 5 minutes per mint in `token_cache`,
-   * whose writes delete the expired rows. A stablecoin is answered too: only the ranking leaves them out.
+   * The rooms of each Shared Bag token of the window, from one scan cached 5 minutes for every mint, so a detail costs
+   * a lookup and not a scan. The rooms of a token keep the scan order: the first names its symbol, as in top tokens.
+   */
+  function heldByToken() {
+    if (scan && now() < scan.until) return scan
+    const since = iso(now() - WINDOW_MS)
+    const byToken = new Map<string, Held[]>()
+    for (const { sharedBag, ...room } of bagRooms(since))
+      for (const { token, symbol, holders } of sharedBag) {
+        const rows = byToken.get(token) ?? []
+        rows.push({ ...room, symbol, holders })
+        byToken.set(token, rows)
+      }
+    scan = { until: now() + CACHE_MS, since, byToken }
+    return scan
+  }
+
+  /**
+   * `GET /explore/tokens/:mint` (no session): see `TokenDetailResponse`. Only a mint with events or in the trending
+   * list gets a quote (cached 5 minutes per token by `metrics.quotes`): any other address answers from the scan alone,
+   * with no CoinGecko call and no cache row. A stablecoin is answered too: only the ranking leaves them out.
    */
   app.get('/explore/tokens/:mint', async (c) => {
     const mint = c.req.param('mint')
     if (!isAddress(mint)) return fail(c, 400, 'bad_request', 'mint must be a Solana address.')
-    const body = await cache(`explore-token:${mint}`, CACHE_MS, async (): Promise<TokenDetailResponse> => {
-      const since = iso(now() - WINDOW_MS)
-      const held = bagRooms(since).flatMap((room) => {
-        const entry = room.sharedBag.find((row) => row.token === mint)
-        return entry ? [{ room, entry }] : []
-      })
-      const [found] = await metrics.quotes([{ token: mint, symbol: held[0]?.entry.symbol ?? '' }])
-      // CoinGecko answers every asked token; one it does not know (or a failed call) has neither price nor logo
-      const quote = found && (found.priceUsd !== null || found.imageUrl !== null) ? found : null
-      return {
-        token: mint,
-        symbol: held[0]?.entry.symbol || quote?.symbol || null,
-        quote,
-        events: held.length,
-        holders: held.reduce((sum, { entry }) => sum + entry.holders, 0),
-        rooms: held.slice(0, MAX_ROOMS).map(({ room, entry }) => ({
-          id: room.id,
-          name: room.name,
-          holders: entry.holders,
-          recordedAt: room.recordedAt,
-          ...(room.demo && { demo: true as const }),
+    const { since, byToken } = heldByToken()
+    const held = byToken.get(mint) ?? []
+    const known =
+      held.length > 0 ||
+      (await loadTrending().then(
+        (body) => body.tokens.some((row) => row.token === mint),
+        () => false,
+      ))
+    const [found] = known ? await metrics.quotes([{ token: mint, symbol: held[0]?.symbol ?? '' }]) : []
+    // CoinGecko answers every asked token; one it does not know (or a failed call) has neither price nor logo
+    const quote = found && (found.priceUsd !== null || found.imageUrl !== null) ? found : null
+    return c.json<TokenDetailResponse>({
+      token: mint,
+      symbol: held[0]?.symbol || quote?.symbol || null,
+      quote,
+      events: held.length,
+      holders: held.reduce((sum, row) => sum + row.holders, 0),
+      rooms: held
+        .toSorted((a, b) => (a.recordedAt < b.recordedAt ? 1 : a.recordedAt > b.recordedAt ? -1 : 0))
+        .slice(0, MAX_ROOMS)
+        .map(({ id, name, holders, recordedAt, demo }) => ({
+          id,
+          name,
+          holders,
+          recordedAt,
+          ...(demo && { demo: true as const }),
         })),
-        since,
-        ...(held.some(({ room }) => room.demo) && { demo: true as const }),
-      }
+      since,
+      ...(held.some((row) => row.demo) && { demo: true as const }),
     })
-    return c.json(body)
   })
 
   return app
