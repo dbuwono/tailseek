@@ -20,7 +20,7 @@ export function Holding({ h }: { h: Partial<TokenMetrics> }) {
   ].filter((f): f is Fact => f !== null)
   return (
     <View className="gap-2">
-      {h.symbol ? <PixelText>{h.symbol}</PixelText> : null}
+      {h.symbol || h.token ? <PixelText>{h.symbol || 'Unknown token'}</PixelText> : null}
       {facts.length > 0 ? (
         <View className="flex-row flex-wrap gap-2">
           {facts.map((f) => (
