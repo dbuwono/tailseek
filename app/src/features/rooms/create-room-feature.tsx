@@ -124,7 +124,7 @@ export function CreateRoomFeature() {
       <TsHeader backDisabled={pending} onBack={() => router.back()} />
       <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }}>
         <TsLargeTitle subtitle="Centred on you. Closes in 12 hours." title="Create a room" />
-        <View style={{ gap: 24, paddingBottom: 16, paddingHorizontal: TS_GUTTER, paddingTop: 8 }}>
+        <View style={{ gap: 24, paddingBottom: 24, paddingHorizontal: TS_GUTTER, paddingTop: 8 }}>
           <TsField
             editable={!pending}
             hint={`${name.length} / ${ROOM_LIMITS.maxNameLength}`}
@@ -156,9 +156,10 @@ export function CreateRoomFeature() {
               </TsText>
               <TsText className="font-inter-semibold text-ts-text" variant="meta">{`${radiusM} m`}</TsText>
             </View>
-            <RadiusMap fix={loc.fix ?? null} radiusM={radiusM} />
+            {/* The picker above the map: it is in view on the first screen, and the map scrolls under the button. */}
+            <RadiusPicker disabled={pending} onChange={setRadiusM} value={radiusM} />
             <View style={{ marginTop: 4 }}>
-              <RadiusPicker disabled={pending} onChange={setRadiusM} value={radiusM} />
+              <RadiusMap fix={loc.fix ?? null} radiusM={radiusM} />
             </View>
           </View>
           <View style={{ gap: 8 }}>
