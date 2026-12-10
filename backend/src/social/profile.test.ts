@@ -195,6 +195,7 @@ test('a person outside the network shows no card and no detail', async () => {
     connections: 0,
     address: other.address,
     verified: true,
+    demo: false,
     skrName: 'a.skr',
   })
 })

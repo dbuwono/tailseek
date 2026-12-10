@@ -181,6 +181,7 @@ export function createLive({ db, hub, now, pulse }: { db: Database; hub: Hub; no
       profileId: row.id,
       address: row.address,
       verified: profile.verified,
+      demo: row.demo === 1,
       skrName: profile.skrName,
       preset: profile.preset,
       toggles: profile.toggles,

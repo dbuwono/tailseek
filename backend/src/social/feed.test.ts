@@ -134,7 +134,7 @@ test('each kind of item, with the actor, a stable id and the quote', async () =>
   t.metrics(friend, [holding('wif', { holdDays: 3 })])
   t.badge(friend, 'first-handshake', 30)
   const { items, nextCursor } = await t.page(me.token)
-  const actor = { address: friend.address, skrName: 'bee.skr', verified: true }
+  const actor = { address: friend.address, skrName: 'bee.skr', verified: true, demo: false }
   expect(nextCursor).toBeNull()
   expect(items).toEqual([
     { kind: 'event', id: `event:${friend.address}:${r}`, at: at(60), actor, roomId: r, roomName: 'Jakarta', met: 2 },

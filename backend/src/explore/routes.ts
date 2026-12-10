@@ -12,7 +12,7 @@ const MAX_TRENDING = 5
 
 /**
  * `GET /explore/top-tokens` (spec 4.3, no session): the Shared Bag tokens of public rooms recorded in the last 7 days.
- * One cached answer for everyone. Ceiling: it reads every snapshot of the window; add an index on `recorded_at` if the
+ * A demo room is left out. One cached answer for everyone. Ceiling: it reads every snapshot of the window; add an index on `recorded_at` if the
  * table grows large.
  */
 export function exploreRoutes({ db, now, metrics }: Deps) {
@@ -24,7 +24,7 @@ export function exploreRoutes({ db, now, metrics }: Deps) {
     const rows = db
       .query(
         `select s.data from room_snapshots s join rooms r on r.id = s.room_id
-         where r.is_public = 1 and s.recorded_at >= ?`,
+         where r.is_public = 1 and r.demo = 0 and s.recorded_at >= ?`,
       )
       .all(since) as { data: string }[]
     const totals = new Map<string, { token: string; symbol: string; events: number; holders: number }>()

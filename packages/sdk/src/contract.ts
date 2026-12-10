@@ -157,11 +157,15 @@ export type Aggregates = {
 
 export type ValueBucket = '<$100' | '$100–1K' | '$1K–10K' | '$10K–100K' | '$100K+'
 
-/** One member as one viewer sees it. A field is absent when the member's switch or the viewer's rights hide it. */
+/**
+ * One member as one viewer sees it. A field is absent when the member's switch or the viewer's rights hide it. `demo`
+ * marks a person of a demo crew, on every person shape.
+ */
 export type VisibleMember = {
   address: string
   preset: 'social' | 'open'
   verified: boolean
+  demo: boolean
   skrName?: string | null
   meetPoint?: string
   pinOn?: boolean
@@ -178,6 +182,7 @@ export type NetworkPerson = {
   address: string
   skrName: string | null
   verified: boolean
+  demo: boolean
   metAt: string
   handshakes: NetworkHandshake[]
 }
@@ -200,7 +205,7 @@ export type TokenQuote = {
   change24hPct: number | null
 }
 /** The person behind a feed item: a member of the caller's network. */
-export type FeedActor = { address: string; skrName: string | null; verified: boolean }
+export type FeedActor = { address: string; skrName: string | null; verified: boolean; demo: boolean }
 /**
  * One item of the feed. `id` is stable (kind and keys) so that the app can de-duplicate; `at` is when it happened.
  * `holding`: the actor holds `token` for `holdDays` (at most 14) and their card shows both; `quote` is null when
@@ -239,6 +244,7 @@ export type ProfileCard = Omit<Card, 'holdings' | 'quotes'> & { holdings: Partia
 export type ProfileView = {
   address: string
   verified: boolean
+  demo: boolean
   skrName: string | null
   connections: number
   inNetwork: boolean
@@ -459,3 +465,15 @@ export type TopTokensResponse = { tokens: TopToken[]; since: string }
  */
 export type TrendingToken = TokenQuote & { heldAtEvents: number }
 export type TrendingResponse = { tokens: TrendingToken[] }
+
+/** `GET /config` (no session): the switches of this server. `demoCrew` is true when `POST /rooms/:id/demo-crew` is on. */
+export type ConfigResponse = { demoCrew: boolean }
+/**
+ * `POST /rooms/:id/demo-crew` (session): adds three demo people to an open room the caller is in, once per room; a
+ * second call answers the same crew. `members` are their addresses. A wave to a demo person is accepted after 2 s, one
+ * of them waves at the caller about 8 s after they join, and a handshake with one completes on the caller's memo alone.
+ * The room becomes a demo room: it is left out of `GET /rooms/public`, `GET /explore/top-tokens`
+ * and the `heldAtEvents` of `GET /explore/trending`. Errors: 404
+ * `not_found` (no room, room closed, caller not a member, or the feature is off).
+ */
+export type DemoCrewResponse = { members: string[] }

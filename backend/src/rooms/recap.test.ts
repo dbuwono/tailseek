@@ -173,7 +173,10 @@ test('a closed room gives the snapshot numbers, the first 3 tokens with quotes, 
     change24hPct: 3,
   })
   expect([res.roomPnlPct, res.pulsePct]).toEqual([4.5, -1.2])
-  expect(res.you).toEqual({ handshakes: 1, met: [{ address: bob.address, skrName: 'bob.skr', verified: true }] })
+  expect(res.you).toEqual({
+    handshakes: 1,
+    met: [{ address: bob.address, skrName: 'bob.skr', verified: true, demo: false }],
+  })
   // bob is in your network, so he is named as in you.met
   expect(res.topHandshaker).toEqual({ address: bob.address, skrName: 'bob.skr', handshakes: 2 })
 })

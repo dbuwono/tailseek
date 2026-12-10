@@ -5,11 +5,13 @@ import type { WalletMetrics } from '../metrics/engine'
 /**
  * One person in one room, in memory only. `meetPoint` lives here and never in the database. `blocks` holds the
  * addresses this member blocked. `pinAt` is the time of the last relayed pin, or null when the member never sent one.
+ * A `demo` member has no socket: it stays until the room closes.
  */
 export type Member = {
   profileId: string
   address: string
   verified: boolean
+  demo: boolean
   skrName: string | null
   preset: Preset
   toggles: Toggles
@@ -66,12 +68,12 @@ export function createRegistry() {
       member.lastSeen = now
       return null
     },
-    /** Removes every member silent for more than 5 minutes. */
+    /** Removes every member silent for more than 5 minutes, except demo members. */
     sweep(now: number): Removal[] {
       const removed: Removal[] = []
       for (const [roomId, room] of rooms)
         for (const member of room.members.values())
-          if (now - member.lastSeen > SILENCE_MS)
+          if (!member.demo && now - member.lastSeen > SILENCE_MS)
             removed.push({ roomId, profileId: member.profileId, reason: 'timeout' })
       for (const removal of removed) remove(removal.roomId, removal.profileId)
       return removed

@@ -80,6 +80,7 @@ export function feedRoutes({ db, now, metrics }: Deps) {
         address: row.address,
         skrName: people.find((person) => person.address === row.address)!.skrName,
         verified: row.sgt_mint !== null,
+        demo: row.demo === 1,
       }
       const earned = badges.get(row.address) ?? []
       const card = cardOf(row, metrics.read(row.address), earned)

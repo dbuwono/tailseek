@@ -109,6 +109,7 @@ export function visibleMember(viewer: Member, target: Member): VisibleMember | n
     address: target.address,
     preset: target.preset,
     verified: target.verified,
+    demo: target.demo,
     holdings: shownHoldings(target).map((holding) => visibleHolding(holding, toggles)),
   }
   if (toggles.narrativeDna && metrics)

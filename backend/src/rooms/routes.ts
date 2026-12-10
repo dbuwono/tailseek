@@ -117,14 +117,14 @@ function toRoom(row: RoomRow): Room | null {
 /**
  * Room routes (spec sections 5.2, 5.6, C9). The public list and spectate need no session; a private room ID is never
  * listed, so its QR is the only way in. Only a host with a Genesis Token creates a public room, so throwaway wallets
- * cannot flood the map. The list and spectate check the token again when they read, so a host who loses it drops off.
+ * cannot flood the map. A demo room is never listed or spectated. The list and spectate check the token again when they read, so a host who loses it drops off.
  */
 export function roomRoutes({ db, env, now, live, metrics }: Deps) {
   const app = new Hono<AuthEnv>()
   const session = requireSession(db, now)
   const readRoom = (id: string) => db.query('select * from rooms where id = ?').get(id) as RoomRow | null
   const listed =
-    'r.is_public = 1 and exists (select 1 from profiles p where p.id = r.host_profile_id and p.sgt_mint is not null)'
+    'r.is_public = 1 and r.demo = 0 and exists (select 1 from profiles p where p.id = r.host_profile_id and p.sgt_mint is not null)'
 
   app.post('/rooms', session, async (c) => {
     const room = parseCreate(await readJson(c))

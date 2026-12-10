@@ -79,6 +79,7 @@ export function recapRoutes({ db, now, live, metrics }: Deps) {
           address: person.address,
           skrName: person.skrName,
           verified: person.verified,
+          demo: person.demo,
         })),
       },
     } satisfies RecapResponse)

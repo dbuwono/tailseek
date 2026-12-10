@@ -129,6 +129,12 @@ create table if not exists badges (
 );
 `
 
+/** Columns added after the first release: each is added to a database that does not have it yet. */
+const COLUMNS: [table: string, column: string, definition: string][] = [
+  ['profiles', 'demo', 'integer not null default 0'],
+  ['rooms', 'demo', 'integer not null default 0'],
+]
+
 /**
  * Opens SQLite with WAL and foreign keys, and creates the tables that do not exist yet. `secure_delete` zeroes the old
  * bytes of a deleted value, such as a room center, in the database file. Ceiling: an old copy can stay in the WAL file
@@ -141,5 +147,8 @@ export function openDb(path: string): Database {
   db.run('pragma foreign_keys = on')
   db.run('pragma secure_delete = on')
   db.run(SCHEMA)
+  for (const [table, column, definition] of COLUMNS)
+    if (!db.query(`select 1 from pragma_table_info('${table}') where name = ?`).get(column))
+      db.run(`alter table ${table} add column ${column} ${definition}`)
   return db
 }

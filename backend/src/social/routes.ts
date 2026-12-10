@@ -41,6 +41,7 @@ type HandshakeRow = {
 const WAVE_TTL_MS = 10 * 60_000
 const MAX_PENDING = 5
 const MAX_LISTED = 200
+const DEMO_ACCEPT_MS = 2_000
 
 const randomHex = (bytes: number) => Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString('hex')
 
@@ -71,9 +72,13 @@ const MEMO_FAILURES: Record<
  * and write after the devnet read runs with no await between them, so two confirms cannot both pass the `tx_used`
  * check, and a block made during the read still stops the confirm. Ceiling: each confirm makes one devnet RPC call,
  * under the rate limit of 120 requests a minute per profile only.
+ *
+ * A demo person (see `rooms/demo.ts`) plays the other side: it accepts a wave 2 s after it came, with the checks of
+ * the accept route, and its side of a handshake is signed from the start with `demo:<handshake id>` (the column is
+ * unique), so the handshake completes on the caller's memo alone.
  */
 export function socialRoutes(deps: Deps) {
-  const { db, now, live, hub, memos } = deps
+  const { db, now, live, hub, memos, later } = deps
   const quests = createQuests(deps)
   const app = new Hono<AuthEnv>()
   const session = requireSession(db, now)
@@ -102,6 +107,15 @@ export function socialRoutes(deps: Deps) {
 
   const blocked = (a: string | null, b: string | null) => isBlocked(db, a, b)
 
+  /** Accepts the wave when it still waits and the target still sees the sender, as the accept route does. */
+  function acceptLater(waveId: string) {
+    later(() => {
+      const wave = db.query("select * from waves where id = ? and status = 'pending'").get(waveId) as WaveRow | null
+      if (!wave || expired(wave) || blocked(wave.from_profile_id, wave.to_profile_id)) return
+      if (live.view(wave.room_id, wave.to_profile_id, addressOf(wave.from_profile_id)).member) accept(wave)
+    }, DEMO_ACCEPT_MS)
+  }
+
   const myWave = (c: Context<AuthEnv>) =>
     db
       .query('select * from waves where id = ? and to_profile_id = ?')
@@ -118,9 +132,10 @@ export function socialRoutes(deps: Deps) {
     if (!inRoom) return fail(c, 403, 'forbidden', 'Join the room first.')
     if (ghost) return fail(c, 403, 'forbidden', 'A Ghost cannot wave. Switch to Social to wave.')
     const target = member
-      ? (db.query('select id, auto_approve from profiles where address = ?').get(to) as {
+      ? (db.query('select id, auto_approve, demo from profiles where address = ?').get(to) as {
           id: string
           auto_approve: number
+          demo: number
         })
       : null
     if (!target || blocked(me.id, target.id)) return fail(c, 404, 'not_found', 'No visible member with this address.')
@@ -153,6 +168,7 @@ export function socialRoutes(deps: Deps) {
       .get(randomHex(16), roomId, me.id, target.id, status, iso(now())) as WaveRow
     if (status === 'pending') {
       hub.send(target.id, { t: 'wave', waveId: wave.id, from: me.address })
+      if (target.demo === 1) acceptLater(wave.id)
       return c.json({ waveId: wave.id, status, contact: null } satisfies WaveResponse)
     }
     hub.send(me.id, { t: 'wave_accepted', waveId: wave.id, contact: contact(roomId, target.id) })
@@ -224,19 +240,24 @@ export function socialRoutes(deps: Deps) {
     if (found) return c.json({ handshakeId: found.id, memo: found.memo } satisfies HandshakeResponse)
     const salt = randomHex(16)
     const memo = handshakeMemo(wave.room_id, addressOf(wave.from_profile_id), addressOf(wave.to_profile_id), salt)
+    const id = randomHex(16)
+    const demo = (profileId: string) =>
+      db.query('select 1 from profiles where id = ? and demo = 1').get(profileId) ? `demo:${id}` : null
     const row = db
       .query(
-        `insert into handshakes (id, wave_id, room_id, profile_a, profile_b, salt, memo, status, created_at)
-         values (?, ?, ?, ?, ?, ?, ?, 'waiting', ?) returning *`,
+        `insert into handshakes (id, wave_id, room_id, profile_a, profile_b, salt, memo, signature_a, signature_b, status, created_at)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting', ?) returning *`,
       )
       .get(
-        randomHex(16),
+        id,
         wave.id,
         wave.room_id,
         wave.from_profile_id,
         wave.to_profile_id,
         salt,
         memo,
+        demo(wave.from_profile_id),
+        demo(wave.to_profile_id),
         iso(now()),
       ) as HandshakeRow
     return c.json({ handshakeId: row.id, memo: row.memo } satisfies HandshakeResponse)
