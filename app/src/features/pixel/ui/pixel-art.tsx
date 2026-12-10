@@ -43,9 +43,9 @@ export function PixelArt({ accessibilityLabel, grid, palette, scale }: PixelArtP
   )
 }
 
-/** The Irbis mark: the radar orb. 32 cells across. */
+/** The Tailseek mark: the radar orb. 32 cells across. */
 export function PixelLogo({ size = 32 }: { size?: number }) {
-  return <PixelArt accessibilityLabel="Irbis" grid={LOGO_ORB} palette={LOGO_ORB_PALETTE} scale={size / 32} />
+  return <PixelArt accessibilityLabel="Tailseek" grid={LOGO_ORB} palette={LOGO_ORB_PALETTE} scale={size / 32} />
 }
 
 /** Tali, the snow leopard, head only. 24 cells across. */
@@ -53,11 +53,11 @@ export function TaliIcon({ size = 48 }: { size?: number }) {
   return <PixelArt grid={TALI_ICON} palette={TALI_PALETTE} scale={size / 24} />
 }
 
-const WORDMARK = joinGlyphs(['I', 'R', 'B', 'I', 'S'].map((c) => SERIF_GLYPHS[c]))
+const WORDMARK = joinGlyphs([...'TAILSEEK'].map((c) => SERIF_GLYPHS[c]))
 
-/** IRBIS in the pixel serif (working name). */
+/** TAILSEEK in the pixel serif: 59 cells across, so scale 5 fits a phone. */
 export function PixelWordmark({ color = PX.cream, scale = 3 }: { color?: string; scale?: number }) {
-  return <PixelArt accessibilityLabel="Irbis" grid={WORDMARK} palette={{ '#': color }} scale={scale} />
+  return <PixelArt accessibilityLabel="Tailseek" grid={WORDMARK} palette={{ '#': color }} scale={scale} />
 }
 
 export function PixelIcon({

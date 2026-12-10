@@ -102,7 +102,7 @@ export function ShareBigNumber({ color = PX.amber, label, value }: { color?: str
 }
 
 /**
- * The frame of every share image: the night sky with a few pixel stars, an amber pixel border, the Irbis mark on top
+ * The frame of every share image: the night sky with a few pixel stars, an amber pixel border, the Tailseek mark on top
  * and the CoinGecko line at the bottom. A fixed 320×400 box; the children fill the 280×296 between the bars.
  */
 export function ShareFrame({ children }: { children: ReactNode }) {
@@ -139,7 +139,7 @@ export function ShareFrame({ children }: { children: ReactNode }) {
       </View>
       <View style={{ flex: 1, justifyContent: 'space-between', paddingVertical: 12 }}>{children}</View>
       <ShareText style={{ color: PX.dim, fontSize: 11, lineHeight: 16 }} variant="small">
-        Data by CoinGecko · irbis
+        Data by CoinGecko · tailseek
       </ShareText>
     </View>
   )

@@ -132,7 +132,7 @@ export function ConnectFeature() {
           <RadarHero size={Math.min(width - 48, 340)} />
           <View className="items-center gap-3">
             <View style={{ filter: `drop-shadow(0 0 10px ${PX.orange}AA)` }}>
-              <PixelWordmark scale={7} />
+              <PixelWordmark scale={5} />
             </View>
             <PixelText style={{ color: PX.gold }} variant="label">
               SPOT YOUR PEOPLE AT ANY EVENT
