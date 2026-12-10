@@ -534,6 +534,9 @@ test('the privacy policy and the terms are HTML pages that need no session', asy
     'Delete account',
     'CoinGecko',
     'devnet',
+    'Direct messages',
+    'not end-to-end encrypted',
+    'direct message threads',
   ])
     expect(privacy).toContain(fact)
   expect(await page('/legal/terms')).toContain('not financial advice')
