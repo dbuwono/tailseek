@@ -12,6 +12,7 @@
       "package": "io.monklabs.tailseek",
       "predictiveBackGestureEnabled": false
     },
+    "backgroundColor": "#F6F7F6",
     "experiments": {
       "reactCompiler": true,
       "typedRoutes": true
