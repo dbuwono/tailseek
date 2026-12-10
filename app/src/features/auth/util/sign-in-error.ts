@@ -20,11 +20,15 @@ function errorMessage(error: unknown): string {
   return typeof error === 'string' ? error : ''
 }
 
-/** The user closed the wallet instead of answering (Mobile Wallet Adapter cancel and decline errors). */
+/** Seeker Connect codes for a wallet that declined, or a user who cancelled. */
+const SEEKER_DECLINED = ['authorization-declined', 'request-declined', 'cancelled']
+
+/** The user closed the wallet instead of answering (Mobile Wallet Adapter and Seeker Connect cancel and decline errors). */
 export function isWalletCanceled(error: unknown): boolean {
   const code = errorCode(error)
   const message = errorMessage(error)
   return (
+    SEEKER_DECLINED.includes(code ?? '') ||
     code === 'ERROR_ASSOCIATION_CANCELLED' ||
     code === 'Session not established: Local association cancelled by user' ||
     message.includes('CancellationException') ||

@@ -89,3 +89,26 @@ test('only a network or devnet failure is worth another refresh', () => {
   assert.equal(isTransientError(err('x', 'not_found')), false)
   assert.equal(isTransientError(undefined), false)
 })
+
+test('Seeker Connect: only codes thrown before the send skip the lookup', () => {
+  for (const code of ['request-declined', 'cancelled', 'session-closed', 'wallet-error'])
+    assert.equal(mayHaveSent(err('x', code)), true, code)
+  for (const code of [
+    'no-wallet-found',
+    'association-failed',
+    'authorization-declined',
+    'not-configured',
+    'no-activity',
+    'invalid-argument',
+  ])
+    assert.equal(mayHaveSent(err('x', code)), false, code)
+})
+
+test('Seeker Connect codes get the matching line', () => {
+  for (const code of ['authorization-declined', 'request-declined', 'cancelled'])
+    assert.equal(handshakeErrorMessage(err('x', code)), 'Signing cancelled.', code)
+  for (const code of ['association-failed', 'session-closed'])
+    assert.equal(handshakeErrorMessage(err('x', code)), WALLET_TIMED_OUT, code)
+  for (const code of ['wallet-error', 'no-wallet-found', 'not-configured', 'no-activity', 'invalid-argument'])
+    assert.equal(handshakeErrorMessage(err('x', code)), 'Handshake failed. Try again.', code)
+})
