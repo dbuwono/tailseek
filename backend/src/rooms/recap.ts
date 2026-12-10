@@ -52,9 +52,13 @@ export function recapRoutes({ db, now, live, metrics }: Deps) {
       .query("select count(*) as n from handshakes where room_id = ? and status = 'complete'")
       .get(room.id) as { n: number }
 
-    const met = networkOf(db, me.id)
+    const network = networkOf(db, me.id)
+    const met = network
       .map((person) => ({ person, n: person.handshakes.filter((h) => h.roomId === room.id).length }))
       .filter(({ n }) => n > 0)
+    const top = topHandshaker(room.id, me)
+    // Someone in your network is named by the Contact rule, as in `you.met`, so one person never shows two ways.
+    const known = top && network.find((person) => person.address === top.address)
     return c.json({
       room: {
         id: room.id,
@@ -68,7 +72,7 @@ export function recapRoutes({ db, now, live, metrics }: Deps) {
       topTokens: bag.map((token) => ({ ...token, quote: quotes.find((q) => q.token === token.token) ?? null })),
       roomPnlPct: aggregates?.roomPnlPct ?? null,
       pulsePct: aggregates?.pulsePct ?? null,
-      topHandshaker: topHandshaker(room.id, me),
+      topHandshaker: top && (known ? { ...top, skrName: known.skrName } : top),
       you: {
         handshakes: met.reduce((sum, { n }) => sum + n, 0),
         met: met.map(({ person }) => ({
