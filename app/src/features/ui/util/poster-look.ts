@@ -48,9 +48,13 @@ export function posterLook(roomId: string, roomName = ''): PosterLook {
   return { ...POSTER_WAYS[h % POSTER_WAYS.length], motif: POSTER_MOTIFS[(h >>> 8) % POSTER_MOTIFS.length] }
 }
 
-/** The short name on a poster, one word a line: the part before a colon or dash, at most three words. */
+/**
+ * The short name on a poster, one word a line: the part before a colon or dash, at most three words. A leading
+ * "DEMO ·" is left off: the DEMO tag next to the poster says it.
+ */
 export function posterLines(roomName: string): string[] {
   return roomName
+    .replace(/^\s*demo\s*·\s*/i, '')
     .split(/:| [-–—] /)[0]
     .trim()
     .split(/\s+/)

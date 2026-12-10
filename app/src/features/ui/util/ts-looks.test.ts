@@ -98,6 +98,7 @@ test('poster lines: the short name, one word a line', () => {
   assert.deepEqual(posterLines('Superteam ID Demo Day'), ['Superteam', 'ID', 'Demo'])
   assert.deepEqual(posterLines('Seeker Night - Senopati'), ['Seeker', 'Night'])
   assert.deepEqual(posterLines('  '), [])
+  assert.deepEqual(posterLines('DEMO · DeFi Night Market'), ['DeFi', 'Night', 'Market'])
 })
 
 test('poster look: eight grounds, and eight sample rooms land on at least six of them', () => {

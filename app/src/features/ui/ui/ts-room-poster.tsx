@@ -15,7 +15,7 @@ function Motif({ color, motif }: { color: string; motif: PosterMotif }) {
 }
 
 type TsRoomPosterProps = {
-  /** The room name: it picks the poster of a cast room, and its short form is set on the poster above 56 dp. */
+  /** The room name: it picks the poster of a cast room; its first word is set on the poster from 40 dp, up to three words above 56 dp. */
   name?: string
   radius?: number
   roomId: string
@@ -24,12 +24,13 @@ type TsRoomPosterProps = {
 
 /**
  * A room as a typographic poster: a flat colour block with one geometric motif, always the same for the same room.
- * Up to 56 dp it is colour and motif only; larger, it carries the room's short name in Plus Jakarta Sans ExtraBold. It is decoration:
+ * Below 40 dp it is colour and motif only; from 40 dp it carries the first word of the room's short name, and above 56 dp
+ * up to three, in Plus Jakarta Sans ExtraBold, so a map pin and the sheet it opens show the same poster. It is decoration:
  * the room name next to it speaks for screen readers.
  */
 export function TsRoomPoster({ name, radius = 12, roomId, size }: TsRoomPosterProps) {
   const { bg, ink, mark, motif } = posterLook(roomId, name)
-  const lines = size > 56 && name ? posterLines(name) : []
+  const lines = name && size >= 40 ? posterLines(name).slice(0, size > 56 ? 3 : 1) : []
   const pad = size * POSTER_PAD
   const fontSize = posterFontSize(lines, size)
   return (
