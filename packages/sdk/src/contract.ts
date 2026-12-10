@@ -423,7 +423,7 @@ export type WsServerMessage =
   | { t: 'quest'; roomId: string; questId: QuestId; progress: number }
 
 /** A person in a recap: the name follows the Contact rule (a completed handshake with the caller). */
-export type RecapPerson = { address: string; skrName: string | null; verified: boolean }
+export type RecapPerson = FeedActor
 /**
  * `GET /rooms/:id/recap`: the numbers of a room the caller joined, open or closed. `peakMembers`, `topTokens` (the
  * first 3 tokens of the recorded Shared Bag, with a quote) and the two percentages come from the snapshot with the most
