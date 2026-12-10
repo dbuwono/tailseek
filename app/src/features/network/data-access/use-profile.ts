@@ -8,7 +8,13 @@ export function useProfile(address: string) {
   const { authFetch, session } = useSession()
   return useQuery({
     enabled: !!session && !!address,
-    queryFn: () => authFetch<ProfileView>(`/profiles/${encodeURIComponent(address)}`),
+    // An older backend may omit the lists; default them so the profile still renders.
+    queryFn: () =>
+      authFetch<ProfileView>(`/profiles/${encodeURIComponent(address)}`).then((p) => ({
+        ...p,
+        quotes: p.quotes ?? [],
+        sharedTokens: p.sharedTokens ?? [],
+      })),
     queryKey: ['profile', session?.address, address],
     retry: false,
   })

@@ -10,7 +10,8 @@ export function useMyCard() {
   const { authFetch, session } = useSession()
   return useQuery({
     enabled: !!session,
-    queryFn: () => authFetch<Card>('/me/card'),
+    // An older backend sends no `quotes`; default it so the card still renders.
+    queryFn: () => authFetch<Card>('/me/card').then((c) => ({ ...c, quotes: c.quotes ?? [] })),
     queryKey: ['card', session?.address],
     refetchInterval: (q) => (q.state.data?.metricsStatus === 'pending' ? POLL_MS : false),
     retry: false,
