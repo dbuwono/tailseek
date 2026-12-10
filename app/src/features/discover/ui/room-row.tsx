@@ -14,6 +14,7 @@ import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
 import { TsTag } from '@/features/ui/ui/ts-tag'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { tapLight } from '@/features/ui/util/haptics'
+import { withoutDemoPrefix } from '@/features/ui/util/poster-look'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 /**
@@ -50,7 +51,7 @@ export function RoomRow({ last, onPress, row }: { last: boolean; onPress: () => 
         <View style={{ flex: 1, gap: 6 }}>
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
             <TsText numberOfLines={2} style={{ flex: 1, fontSize: 17, lineHeight: 22 }} variant="rowTitle">
-              {room.name}
+              {room.demo ? withoutDemoPrefix(room.name) : room.name}
             </TsText>
             {room.demo ? <TsTag label="DEMO" tone="outline" /> : null}
             {member ? (

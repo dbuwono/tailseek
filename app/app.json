@@ -48,6 +48,7 @@
       ],
       "expo-status-bar",
       "./plugins/with-release-signing",
+      "./plugins/with-light-window",
       [
         "expo-font",
         {
