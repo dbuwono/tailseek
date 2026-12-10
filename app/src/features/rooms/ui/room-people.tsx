@@ -166,7 +166,8 @@ type Props = {
 export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onSelect, waves }: Props) {
   const { profile } = useSession().session ?? {}
   // The same cache entry as the member card: the list only says how many tokens match.
-  const mine = useMyHoldings({ staleTime: 60_000 }).data?.holdings
+  const holdings = useMyHoldings({ staleTime: 60_000 })
+  const mine = holdings.data?.holdings
   const [filter, setFilter] = useState<Filter>('all')
   const [view, setView] = useState<PeopleView>('radar')
   const list = view === 'list'
@@ -207,7 +208,8 @@ export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onS
         <RoomRadar
           me={profile?.address}
           members={members}
-          mine={mine}
+          // The radar waits for your tokens; when they cannot load it shows people without them.
+          mine={mine ?? (holdings.isError ? [] : undefined)}
           onMore={() => setView('list')}
           onSelect={onSelect}
           waves={waves}

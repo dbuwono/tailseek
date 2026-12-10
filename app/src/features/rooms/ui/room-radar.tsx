@@ -18,7 +18,7 @@ import type { RoomWaves } from '@/features/rooms/data-access/use-room-waves'
 import { memberLine } from '@/features/rooms/util/member-line'
 import { memberName } from '@/features/rooms/util/member-name'
 import { radarPick, spreadAngles } from '@/features/rooms/util/people-radar'
-import { sharedTokens } from '@/features/rooms/util/shared-tokens'
+import { ownTokens, sharedWith } from '@/features/rooms/util/shared-tokens'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
 import { TS_SPRING, TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsSeal } from '@/features/ui/ui/ts-seal'
@@ -89,59 +89,11 @@ type Props = {
  * Everyone you can see in the room around you: best matches as large orbs on the inner ring, people with a token or two
  * in common on the middle ring, the rest as dots on the outer ring, and a "+N more" chip for a crowd. An angle is a hash
  * of the address and never a direction. A tap on an orb opens the card. The orbs spring in one after another when the
- * radar first shows and a new person pops in; with Reduce Motion nothing sweeps or springs.
+ * radar first shows and a new person pops in; with Reduce Motion nothing sweeps or springs. Until your own
+ * tokens have loaded it is the rings and you, so the first people shown are already on their rings.
  */
-export function RoomRadar({ me, members, mine, onMore, onSelect, waves }: Props) {
+export function RoomRadar({ me, mine, ...people }: Props) {
   const reduce = useReducedMotion()
-  const { stateOf } = waves
-  const { dots, faces, more } = useMemo(() => {
-    const states = new Map(members.map((m) => [m.address, stateOf(m.address).kind]))
-    const pick = radarPick(
-      members.map((member) => ({
-        address: member.address,
-        common: sharedTokens(mine ?? [], member.holdings).length,
-        member,
-        waved: states.get(member.address) === 'incoming',
-      })),
-    )
-    const place = (ring: keyof typeof RINGS, people: typeof pick.best): Placed[] => {
-      const { between, r, size } = RINGS[ring]
-      const angles = spreadAngles(
-        people.map((p) => p.address),
-        (size + between) / r,
-      )
-      return people.map((p, i) => {
-        // A dot sits a little in or out of its ring, so the outer ring reads as a crowd and not as a chain.
-        const at = ring === 'room' ? r + ((tsHash(p.address) >>> 9) % 13) - 6 : r
-        return {
-          member: p.member,
-          met: states.get(p.address) === 'accepted',
-          ring,
-          waved: p.waved,
-          x: C + at * Math.cos(angles[i]!),
-          y: C + at * Math.sin(angles[i]!),
-        }
-      })
-    }
-    return {
-      dots: place('room', pick.dots),
-      faces: [...place('best', pick.best), ...place('some', pick.some)],
-      more: pick.more,
-    }
-  }, [members, mine, stateOf])
-  // Who was here when the radar first showed: they come in one after another, anyone later pops in at once.
-  const [first] = useState(() => new Map([...faces, ...dots].map((p, i) => [p.member.address, i])))
-  const entering = (address: string) =>
-    reduce
-      ? undefined
-      : ZoomIn.springify()
-          .damping(14)
-          .stiffness(220)
-          .delay((first.get(address) ?? 0) * STAGGER_MS)
-  const layout = reduce
-    ? undefined
-    : LinearTransition.springify().damping(TS_SPRING.damping).stiffness(TS_SPRING.stiffness)
-
   return (
     <View style={{ alignSelf: 'center', height: SIZE, marginBottom: 8, marginTop: 28, width: SIZE }}>
       {reduce ? null : <Sweep />}
@@ -167,6 +119,90 @@ export function RoomRadar({ me, members, mine, onMore, onSelect, waves }: Props)
           {ring.label}
         </TsText>
       ))}
+      {me ? (
+        <View
+          style={{
+            borderColor: TS.primary,
+            borderRadius: ME / 2,
+            borderWidth: 3,
+            height: ME,
+            left: C - ME / 2,
+            position: 'absolute',
+            top: C - ME / 2,
+            width: ME,
+          }}
+        >
+          <TsAvatar address={me} size={ME - 6} />
+        </View>
+      ) : null}
+      {mine ? <RadarPeople mine={mine} {...people} /> : null}
+    </View>
+  )
+}
+
+/** The people of the radar: the dots, the faces with their badges, and the "+N more" chip. */
+function RadarPeople({
+  members,
+  mine,
+  onMore,
+  onSelect,
+  waves,
+}: Omit<Props, 'me' | 'mine'> & { mine: readonly PickerHolding[] }) {
+  const reduce = useReducedMotion()
+  const { incoming, me: self, waves: all } = waves
+  const { dots, faces, more } = useMemo(() => {
+    // One pass over the waves and one over your tokens, so a member costs only its own tokens.
+    const met = new Set(all.flatMap((w) => (w.status === 'accepted' ? [w.from === self ? w.to : w.from] : [])))
+    const wavers = new Set(incoming.map((w) => w.from))
+    const own = ownTokens(mine)
+    const pick = radarPick(
+      members.map((member) => ({
+        address: member.address,
+        common: sharedWith(own, member.holdings).length,
+        member,
+        waved: wavers.has(member.address) && !met.has(member.address),
+      })),
+    )
+    const place = (ring: keyof typeof RINGS, people: typeof pick.best): Placed[] => {
+      const { between, r, size } = RINGS[ring]
+      const angles = spreadAngles(
+        people.map((p) => p.address),
+        (size + between) / r,
+      )
+      return people.map((p, i) => {
+        // A dot sits a little in or out of its ring, so the outer ring reads as a crowd and not as a chain.
+        const at = ring === 'room' ? r + ((tsHash(p.address) >>> 9) % 13) - 6 : r
+        return {
+          member: p.member,
+          met: met.has(p.address),
+          ring,
+          waved: p.waved,
+          x: C + at * Math.cos(angles[i]!),
+          y: C + at * Math.sin(angles[i]!),
+        }
+      })
+    }
+    return {
+      dots: place('room', pick.dots),
+      faces: [...place('best', pick.best), ...place('some', pick.some)],
+      more: pick.more,
+    }
+  }, [all, incoming, members, mine, self])
+  // Who was here when the radar first showed: they come in one after another, anyone later pops in at once.
+  const [first] = useState(() => new Map([...faces, ...dots].map((p, i) => [p.member.address, i])))
+  const entering = (address: string) =>
+    reduce
+      ? undefined
+      : ZoomIn.springify()
+          .damping(14)
+          .stiffness(220)
+          .delay((first.get(address) ?? 0) * STAGGER_MS)
+  const layout = reduce
+    ? undefined
+    : LinearTransition.springify().damping(TS_SPRING.damping).stiffness(TS_SPRING.stiffness)
+
+  return (
+    <>
       {dots.map(({ member, x, y }) => (
         <Animated.View
           accessibilityElementsHidden
@@ -281,22 +317,6 @@ export function RoomRadar({ me, members, mine, onMore, onSelect, waves }: Props)
           </Animated.View>
         )
       })}
-      {me ? (
-        <View
-          style={{
-            borderColor: TS.primary,
-            borderRadius: ME / 2,
-            borderWidth: 3,
-            height: ME,
-            left: C - ME / 2,
-            position: 'absolute',
-            top: C - ME / 2,
-            width: ME,
-          }}
-        >
-          <TsAvatar address={me} size={ME - 6} />
-        </View>
-      ) : null}
       {more > 0 ? (
         <TsPressScale
           accessibilityHint="Shows the list"
@@ -322,6 +342,6 @@ export function RoomRadar({ me, members, mine, onMore, onSelect, waves }: Props)
           </TsText>
         </TsPressScale>
       ) : null}
-    </View>
+    </>
   )
 }
