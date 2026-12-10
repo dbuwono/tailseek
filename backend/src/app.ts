@@ -1,4 +1,3 @@
-import type { Database } from 'bun:sqlite'
 import type { ConfigResponse } from '@tailseek/sdk'
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
@@ -8,6 +7,7 @@ import { authRoutes } from './auth/routes'
 import { readSession, sessionToken } from './auth/sessions'
 import type { Chain } from './chain'
 import { dmRoutes } from './dm/routes'
+import { sqlState, type Sql, type Write } from './db'
 import type { Env } from './env'
 import { fail, gone } from './http'
 import { exploreRoutes } from './explore/routes'
@@ -21,6 +21,7 @@ import { roomRoutes } from './rooms/routes'
 import { safetyRoutes } from './safety/routes'
 import { networkRoutes } from './network/routes'
 import type { MemoCheck } from './social/memo'
+import type { Tasks } from './tasks'
 import { feedRoutes } from './social/feed'
 import { profileRoutes } from './social/profile'
 import { socialRoutes } from './social/routes'
@@ -28,15 +29,20 @@ import type { Hub, SocketData } from './ws/hub'
 
 export type Deps = {
   env: Env
-  db: Database
+  /** The pool: reads, and the single-statement writes that `writes.test.ts` allows. */
+  db: Sql
+  /** The one way to write: a transaction under the write lock (db.ts). */
+  write: Write
+  /** All background work: logged, never escaping, awaited by the test preload. */
+  tasks: Tasks
   now: () => number
   chain: Chain
   metrics: Metrics
   hub: Hub
   live: Live
   memos: MemoCheck
-  /** Runs `run` once after `ms`: the demo crew's waves. Tests pass their own. */
-  later: (run: () => void, ms: number) => void
+  /** Runs `run` once after `ms`: the demo crew's waves and answers. Tests pass their own; production uses `tasks`. */
+  later: (run: () => Promise<void>, ms: number) => void
 }
 
 type Server = {
@@ -72,9 +78,9 @@ function createRateLimiter(now: () => number) {
  * Every other request counts per client address: the last x-forwarded-for hop, which the host's proxy adds, else the
  * socket address. Thus a made-up token gets no limit of its own. Ceiling: the x-forwarded-for hop is only true behind a proxy that appends it.
  */
-function clientKey(c: Context<{ Bindings: Server }>, db: Database, now: number): string {
+async function clientKey(c: Context<{ Bindings: Server }>, db: Sql, now: number): Promise<string> {
   const token = sessionToken(c)
-  const session = token ? readSession(db, token, now) : null
+  const session = token ? await readSession(c, db, token, now) : null
   if (session && !session.expired) return `profile:${session.profile.id}`
   const forwarded = c.req.header('x-forwarded-for')
   if (forwarded) return `ip:${forwarded.split(',').at(-1)?.trim()}`
@@ -95,7 +101,8 @@ export function createApp(deps: Deps) {
     console.log(`${c.req.method} ${routePath(c, -1)} ${c.res.status} ${(performance.now() - started).toFixed(0)}ms`)
   })
   app.use(async (c, next) => {
-    if (!allow(clientKey(c, deps.db, deps.now())))
+    if (c.req.url.includes('%00')) return fail(c, 400, 'bad_request', 'The URL holds a NUL character.')
+    if (!allow(await clientKey(c, deps.db, deps.now())))
       return fail(c, 429, 'rate_limited', 'Too many requests. Wait one minute.')
     await next()
   })
@@ -121,9 +128,9 @@ export function createApp(deps: Deps) {
   app.route('/', questRoutes(deps))
   app.route('/', dmRoutes(deps))
 
-  app.get('/ws', (c) => {
+  app.get('/ws', async (c) => {
     const token = sessionToken(c)
-    const session = token ? readSession(deps.db, token, deps.now()) : null
+    const session = token ? await readSession(c, deps.db, token, deps.now()) : null
     if (!session) return fail(c, 401, 'unauthorized', 'Sign in first.')
     if (session.expired) return fail(c, 401, 'session_expired', 'The session is over. Sign in again.')
     if (c.env?.upgrade?.(c.req.raw, { data: { profileId: session.profile.id, expiresAt: session.expiresAt } }))
@@ -133,13 +140,24 @@ export function createApp(deps: Deps) {
 
   app.notFound((c) => fail(c, 404, 'not_found', `No route for ${c.req.method} ${c.req.path}`))
   /**
-   * A foreign key failure means that the profile of the request is gone: the account was deleted while the request
-   * waited for its body. It answers 401, as a request with no session does.
+   * A foreign key failure (23503) means that the profile of the request is gone: the account was deleted while the
+   * request waited for its body. It answers 401, as a request with no session does, and the log names the constraint,
+   * so a foreign key bug that is not a deleted account shows in the log. Any other database error is a
+   * bug: every unique key is written with `on conflict` or checked in the same `write` as its insert. It answers 500
+   * and the log names the SQLSTATE and the constraint, never a value.
    */
   app.onError((error, c) => {
-    if ((error as { code?: unknown }).code === 'SQLITE_CONSTRAINT_FOREIGNKEY') return gone(c)
-    console.error(error instanceof UpstreamError ? `${error.name}: ${error.message}` : error)
-    if (error instanceof UpstreamError) return fail(c, 502, 'upstream_error', 'CoinGecko did not answer. Try again.')
+    const state = sqlState(error)
+    const constraint = (error as { constraint?: string }).constraint ?? ''
+    if (state === '23503') {
+      console.error(`postgres 23503 ${constraint}: answered as a gone account`)
+      return gone(c)
+    }
+    if (error instanceof UpstreamError) {
+      console.error(`${error.name}: ${error.message}`)
+      return fail(c, 502, 'upstream_error', 'CoinGecko did not answer. Try again.')
+    }
+    console.error(state ? `postgres ${state} ${constraint}` : error)
     return fail(c, 500, 'internal', 'Internal error.')
   })
   return app

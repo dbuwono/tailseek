@@ -11,6 +11,7 @@ import type {
 } from '@tailseek/sdk'
 
 import type { Deps } from '../app'
+import type { Sql, Tx } from '../db'
 import { iso } from '../http'
 import { narrativeDna } from '../metrics/metrics'
 
@@ -52,30 +53,33 @@ export type Note = { profileId: string; message: WsServerMessage }
  * Bag that the room shows now, also while a recount waits. A credit row is unique per profile, room, quest and other
  * person, so one person counts once per quest and a second call for the same handshake changes nothing. A badge row is
  * unique per profile and badge, so a badge is earned once. Limit: a person who deletes the account and signs in again
- * is a new person, the same as a new wallet.
+ * is a new person, the same as a new wallet. A method that writes takes the `tx` of the caller's write; a read takes
+ * any handle.
  */
-export function createQuests({ db, live, now }: Pick<Deps, 'db' | 'live' | 'now'>) {
-  const award = (profileId: string, badge: BadgeId) =>
-    db.run('insert or ignore into badges (profile_id, badge_id, earned_at) values (?, ?, ?)', [
-      profileId,
-      badge,
-      iso(now()),
-    ])
+export function createQuests({ db, write, live, now }: Pick<Deps, 'db' | 'write' | 'live' | 'now'>) {
+  /**
+   * Awards a badge once. A profile that is gone gets nothing: a profile page or My card read during an account delete
+   * must not fail on the foreign key, which `app.ts` would answer as the caller's own session gone. The delete runs
+   * in a write too, so the check and the insert cannot race with it.
+   */
+  const award = (tx: Tx, profileId: string, badge: BadgeId) =>
+    tx`insert into badges (profile_id, badge_id, earned_at)
+       select ${profileId}::text, ${badge}::text, ${iso(now())}::timestamptz
+       where exists (select 1 from profiles where id = ${profileId})
+       on conflict do nothing`
 
-  const credits = (profileId: string, roomId: string) =>
+  const credits = async (q: Sql, profileId: string, roomId: string) =>
     new Map(
       (
-        db
-          .query(
-            'select quest_id, count(*) as n from quest_credits where profile_id = ? and room_id = ? group by quest_id',
-          )
-          .all(profileId, roomId) as { quest_id: QuestId; n: number }[]
+        await q<{ quest_id: QuestId; n: number }[]>`
+          select quest_id, count(*)::int as n from quest_credits
+          where profile_id = ${profileId} and room_id = ${roomId} group by quest_id`
       ).map((row) => [row.quest_id, row.n]),
     )
 
   /** The quests that the card of `other` earns for `me` now, in the room. */
-  function earned(roomId: string, me: string, other: string): Set<QuestId> {
-    const row = db.query('select address from profiles where id = ?').get(other) as { address: string } | null
+  async function earned(q: Sql, roomId: string, me: string, other: string): Promise<Set<QuestId>> {
+    const [row] = await q<{ address: string }[]>`select address from profiles where id = ${other}`
     const seen = row && live.view(roomId, me, row.address).member
     if (!seen) return new Set()
     const top = live.sharedBag(roomId)[0]?.token
@@ -91,34 +95,25 @@ export function createQuests({ db, live, now }: Pick<Deps, 'db' | 'live' | 'now'
   }
 
   /** Writes the credits of one side and its badges. Returns a `quest` message for each progress that changed. */
-  function credit(handshake: Handshake, me: string, quests: Set<QuestId>): Note[] {
+  async function credit(tx: Tx, handshake: Handshake, me: string, quests: Set<QuestId>): Promise<Note[]> {
     const notes: Note[] = []
+    const other = handshake.profile_a === me ? handshake.profile_b : handshake.profile_a
     for (const quest of QUESTS) {
       if (!quests.has(quest.id)) continue
-      const { changes } = db.run(
-        `insert or ignore into quest_credits (profile_id, room_id, quest_id, other_profile_id, created_at)
-         values (?, ?, ?, ?, ?)`,
-        [
-          me,
-          handshake.room_id,
-          quest.id,
-          handshake.profile_a === me ? handshake.profile_b : handshake.profile_a,
-          iso(now()),
-        ],
-      )
-      if (changes === 0) continue
-      const progress = credits(me, handshake.room_id).get(quest.id) ?? 0
-      if (progress >= quest.target) award(me, quest.badge)
+      const inserted = await tx`
+        insert into quest_credits (profile_id, room_id, quest_id, other_profile_id, created_at)
+        values (${me}, ${handshake.room_id}, ${quest.id}, ${other}, ${iso(now())})
+        on conflict do nothing`
+      if (inserted.count === 0) continue
+      const progress = (await credits(tx, me, handshake.room_id)).get(quest.id) ?? 0
+      if (progress >= quest.target) await award(tx, me, quest.badge)
       if (progress <= quest.target)
         notes.push({ profileId: me, message: { t: 'quest', roomId: handshake.room_id, questId: quest.id, progress } })
     }
-    const { n } = db
-      .query(
-        `select (select count(*) from handshakes where profile_a = ?1 and status = 'complete')
-              + (select count(*) from handshakes where profile_b = ?1 and status = 'complete') as n`,
-      )
-      .get(me) as { n: number }
-    for (const [count, badge] of LIFETIME) if (n >= count) award(me, badge)
+    const [{ n }] = await tx<{ n: number }[]>`
+      select ((select count(*) from handshakes where profile_a = ${me} and status = 'complete')
+            + (select count(*) from handshakes where profile_b = ${me} and status = 'complete'))::int as n`
+    for (const [count, badge] of LIFETIME) if (n >= count) await award(tx, me, badge)
     return notes
   }
 
@@ -127,32 +122,26 @@ export function createQuests({ db, live, now }: Pick<Deps, 'db' | 'live' | 'now'
      * Writes the credits and badges of a handshake that completes. Call it in the transaction that completes the
      * handshake, so a failure undoes both, and send the returned messages after the commit.
      */
-    onHandshake(handshake: Handshake): Note[] {
+    async onHandshake(tx: Tx, handshake: Handshake): Promise<Note[]> {
       const { profile_a: a, profile_b: b } = handshake
       if (!a || !b) return []
-      const forA = earned(handshake.room_id, a, b)
-      const forB = earned(handshake.room_id, b, a)
-      return [...credit(handshake, a, forA), ...credit(handshake, b, forB)]
+      const forA = await earned(tx, handshake.room_id, a, b)
+      const forB = await earned(tx, handshake.room_id, b, a)
+      return [...(await credit(tx, handshake, a, forA)), ...(await credit(tx, handshake, b, forB))]
     },
     /** The four quests of a profile in a room, with progress at most the target. */
-    progress(roomId: string, profileId: string): Quest[] {
-      const done = credits(profileId, roomId)
+    async progress(q: Sql, roomId: string, profileId: string): Promise<Quest[]> {
+      const done = await credits(q, profileId, roomId)
       return QUESTS.map((quest) => ({ ...quest, progress: Math.min(done.get(quest.id) ?? 0, quest.target) }))
     },
     /** The leaderboard of the room as the viewer sees it, or null when the viewer is not in the room. */
-    leaderboard(roomId: string, viewerId: string): LeaderboardResponse | null {
+    async leaderboard(q: Sql, roomId: string, viewerId: string): Promise<LeaderboardResponse | null> {
+      const handshakes = await q<{ address: string; n: number }[]>`
+        select p.address, count(*)::int as n from handshakes h join profiles p on p.id in (h.profile_a, h.profile_b)
+        where h.room_id = ${roomId} and h.status = 'complete' group by p.address`
       const board = live.board(roomId, viewerId)
       if (!board) return null
-      const counts = new Map(
-        (
-          db
-            .query(
-              `select p.address, count(*) as n from handshakes h join profiles p on p.id in (h.profile_a, h.profile_b)
-               where h.room_id = ? and h.status = 'complete' group by p.address`,
-            )
-            .all(roomId) as { address: string; n: number }[]
-        ).map((row) => [row.address, row.n]),
-      )
+      const counts = new Map(handshakes.map((row) => [row.address, row.n]))
       const rows: Omit<LeaderboardEntry, 'handshakes'>[] = [
         ...(board.ghost ? [] : [{ address: board.address, demo: board.demo }]),
         ...board.members.map(({ address, skrName, demo }) => ({ address, skrName, demo })),
@@ -166,15 +155,23 @@ export function createQuests({ db, live, now }: Pick<Deps, 'db' | 'live' | 'now'
     },
     /**
      * Awards the wallet badges that ready metrics earn, then lists every badge of the profile, oldest first. A partial
-     * or old read earns nothing, because a partial build uses the reduced tiers.
+     * or old read earns nothing, because a partial build uses the reduced tiers. It reads on the pool and takes the
+     * write lock only when a badge is due that the profile does not have yet, so a card or profile view writes nothing
+     * in the common case.
      */
-    badges(profileId: string, status: MetricsStatus, holdings: TokenMetrics[]): Badge[] {
-      if (status === 'ready') for (const badge of walletBadges(holdings)) award(profileId, badge)
-      return (
-        db
-          .query('select badge_id, earned_at from badges where profile_id = ? order by earned_at, badge_id')
-          .all(profileId) as { badge_id: BadgeId; earned_at: string }[]
-      ).map((row) => ({ id: row.badge_id, earnedAt: row.earned_at }))
+    async badges(profileId: string, status: MetricsStatus, holdings: TokenMetrics[]): Promise<Badge[]> {
+      const read = async () =>
+        (
+          await db<{ badge_id: BadgeId; earned_at: Date }[]>`
+            select badge_id, earned_at from badges where profile_id = ${profileId} order by earned_at, badge_id`
+        ).map((row) => ({ id: row.badge_id, earnedAt: iso(row.earned_at) }))
+      const earned = await read()
+      const due = status === 'ready' ? walletBadges(holdings).filter((id) => !earned.some((b) => b.id === id)) : []
+      if (due.length === 0) return earned
+      await write(async (tx) => {
+        for (const badge of due) await award(tx, profileId, badge)
+      })
+      return read()
     },
   }
 }

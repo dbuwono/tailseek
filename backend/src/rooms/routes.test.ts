@@ -16,7 +16,7 @@ const GOOD_FIX = { ...north(10), accuracyM: 10, mocked: false }
 const servers: { stop(force?: boolean): void }[] = []
 afterEach(() => servers.splice(0).forEach((server) => server.stop(true)))
 
-/** A fresh app with a clock the test moves, and helpers that act as signed-in users. */
+/** A fresh app with a clock the test moves, and helpers that act as signed-in users. `sweep` runs as the server runs it. */
 function setup(coingecko?: CoinGecko) {
   const state = { clock: START }
   const deps = makeDeps({ now: () => state.clock, coingecko })
@@ -31,17 +31,14 @@ function setup(coingecko?: CoinGecko) {
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
-  const user = (verified = false) => {
+  const user = async (verified = false) => {
     const id = crypto.randomUUID()
     const address: string = getAddressDecoder().decode(crypto.getRandomValues(new Uint8Array(32)))
-    deps.db.run('insert into profiles (id, address, sgt_mint, created_at) values (?, ?, ?, ?)', [
-      id,
-      address,
-      verified ? `mint-${id}` : null,
-      'now',
-    ])
-    return { id, address, token: createSession(deps.db, id, state.clock) }
+    await deps.db`insert into profiles (id, address, sgt_mint, created_at)
+                  values (${id}, ${address}, ${verified ? `mint-${id}` : null}, 'now')`
+    return { id, address, token: await createSession(deps.db, id, state.clock) }
   }
+  const sweep = () => deps.live.sweep(deps.write)
   const createRoom = async (token: string, patch: Record<string, unknown> = {}) => {
     const body = { name: 'Solana meetup', ...CENTER, radiusM: 50, isPublic: false, ...patch }
     return (await (await send('POST', '/rooms', body, token)).json()).roomId as string
@@ -53,7 +50,7 @@ function setup(coingecko?: CoinGecko) {
     servers.push(server)
     return server.url.host
   }
-  return { state, deps, send, user, createRoom, join, serve }
+  return { state, deps, send, user, sweep, createRoom, join, serve }
 }
 
 const errorOf = async (response: Response) => [response.status, (await response.json()).error]
@@ -84,7 +81,7 @@ async function connect(host: string, token: string) {
 
 test('a room gets a 128-bit ID and a URL, and a public room appears on the map list', async () => {
   const t = setup()
-  const host = t.user(true)
+  const host = await t.user(true)
   const response = await t.send(
     'POST',
     '/rooms',
@@ -104,7 +101,7 @@ test('a room gets a 128-bit ID and a URL, and a public room appears on the map l
 
 test('a description is trimmed and shows on the list, the map, spectate, a join and a closed room', async () => {
   const t = setup()
-  const host = t.user(true)
+  const host = await t.user(true)
   const roomId = await t.createRoom(host.token, {
     isPublic: true,
     description: '  Coffee and demos.\nBring a laptop. ',
@@ -115,8 +112,8 @@ test('a description is trimmed and shows on the list, the map, spectate, a join 
     expect((await (await t.send('GET', path)).json()).rooms[0]).toMatchObject({ id: roomId, description })
   expect((await (await t.send('GET', `/rooms/${roomId}/public`)).json()).room).toMatchObject({ description })
   expect((await (await t.join(roomId, host.token)).json()).room).toMatchObject({ description })
-  for (let i = 0; i < 2; i++) await t.join(roomId, t.user().token)
-  t.deps.live.sweep()
+  for (let i = 0; i < 2; i++) await t.join(roomId, (await t.user()).token)
+  await t.sweep()
   await t.send('POST', `/rooms/${roomId}/close`, undefined, host.token)
   const past = await (await t.send('GET', `/rooms/${roomId}/public`)).json()
   expect(past.recordedAt).not.toBeNull()
@@ -125,13 +122,12 @@ test('a description is trimmed and shows on the list, the map, spectate, a join 
 
 test('a description is optional; blank is null; too long or hidden text gets 400 bad_description', async () => {
   const t = setup()
-  const { token } = t.user(true)
-  const read = (id: string) =>
-    (t.deps.db.query('select description from rooms where id = ?').get(id) as { description: string | null })
-      .description
-  expect(read(await t.createRoom(token))).toBeNull()
-  expect(read(await t.createRoom(token, { description: ' \n\t ' }))).toBeNull()
-  expect(read(await t.createRoom(token, { description: '🎉'.repeat(280) }))).toBe('🎉'.repeat(280))
+  const { token } = await t.user(true)
+  const read = async (id: string) =>
+    (await t.deps.db<{ description: string | null }[]>`select description from rooms where id = ${id}`)[0]!.description
+  expect(await read(await t.createRoom(token))).toBeNull()
+  expect(await read(await t.createRoom(token, { description: ' \n\t ' }))).toBeNull()
+  expect(await read(await t.createRoom(token, { description: '🎉'.repeat(280) }))).toBe('🎉'.repeat(280))
   const room = { name: 'x', ...CENTER, radiusM: 50, isPublic: false }
   for (const description of [
     'x'.repeat(281),
@@ -151,14 +147,14 @@ test('a description is optional; blank is null; too long or hidden text gets 400
 
 test('a public room needs a Genesis Token; a private room does not', async () => {
   const t = setup()
-  const { token } = t.user()
+  const { token } = await t.user()
   const room = { name: 'x', ...CENTER, radiusM: 50 }
   expect(await errorOf(await t.send('POST', '/rooms', { ...room, isPublic: true }, token))).toEqual([
     403,
     'not_verified',
   ])
   expect((await t.send('POST', '/rooms', { ...room, isPublic: false }, token)).status).toBe(200)
-  expect((await t.send('POST', '/rooms', { ...room, isPublic: true }, t.user(true).token)).status).toBe(200)
+  expect((await t.send('POST', '/rooms', { ...room, isPublic: true }, (await t.user(true)).token)).status).toBe(200)
   expect((await (await t.send('GET', '/rooms/public')).json()).rooms).toHaveLength(1)
   expect(await errorOf(await t.send('POST', '/rooms', { ...room, radiusM: 10, isPublic: true }, token))).toEqual([
     400,
@@ -174,17 +170,17 @@ test('a public room needs a Genesis Token; a private room does not', async () =>
 
 test('a host who loses the Genesis Token drops off the public list and spectate', async () => {
   const t = setup()
-  const host = t.user(true)
+  const host = await t.user(true)
   const roomId = await t.createRoom(host.token, { isPublic: true })
   expect((await t.send('GET', `/rooms/${roomId}/public`)).status).toBe(200)
-  t.deps.db.run('update profiles set sgt_mint = null where id = ?', [host.id])
+  await t.deps.db`update profiles set sgt_mint = null where id = ${host.id}`
   expect((await (await t.send('GET', '/rooms/public')).json()).rooms).toEqual([])
   expect(await errorOf(await t.send('GET', `/rooms/${roomId}/public`))).toEqual([404, 'not_found'])
 })
 
 test('a radius of 49 or 501 gets 400 bad_radius; a bad name or center gets 400 bad_request', async () => {
   const t = setup()
-  const { token } = t.user()
+  const { token } = await t.user()
   const room = { name: 'x', ...CENTER, radiusM: 50, isPublic: false }
   for (const radiusM of [49, 501, 50.5, '100'])
     expect(await errorOf(await t.send('POST', '/rooms', { ...room, radiusM }, token))).toEqual([400, 'bad_radius'])
@@ -195,19 +191,45 @@ test('a radius of 49 or 501 gets 400 bad_radius; a bad name or center gets 400 b
 
 test('a host with 3 open rooms gets 403 forbidden on the fourth', async () => {
   const t = setup()
-  const { token } = t.user()
+  const { token } = await t.user()
   for (let i = 0; i < 3; i++) await t.createRoom(token)
   expect(
     await errorOf(await t.send('POST', '/rooms', { name: 'x', ...CENTER, radiusM: 50, isPublic: false }, token)),
   ).toEqual([403, 'forbidden'])
 })
 
+test('three creates at the same time by a host with 2 open rooms: one passes, the cap of 3 holds', async () => {
+  const t = setup()
+  const host = await t.user()
+  for (let i = 0; i < 2; i++) await t.createRoom(host.token)
+  const body = { name: 'x', ...CENTER, radiusM: 50, isPublic: false }
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  let held = () => {}
+  const holding = new Promise<void>((resolve) => (held = resolve))
+  const holder = t.deps.db.begin(async (tx) => {
+    await tx`lock table rooms in share row exclusive mode`
+    held()
+    await released
+  })
+  await holding
+  const requests = Promise.all(Array.from({ length: 3 }, () => t.send('POST', '/rooms', body, host.token)))
+  await Bun.sleep(200)
+  release()
+  await holder
+  const responses = await requests
+  expect(responses.map((response) => response.status).toSorted()).toEqual([200, 403, 403])
+  const [{ n }] = await t.deps.db<{ n: number }[]>`
+    select count(*)::int as n from rooms where host_profile_id = ${host.id} and closed_at is null`
+  expect(n).toBe(3)
+})
+
 test('a join returns the room, the aggregates and the visible members, and saves the preset', async () => {
   const t = setup()
-  const host = t.user()
+  const host = await t.user()
   const roomId = await t.createRoom(host.token)
   expect((await t.join(roomId, host.token)).status).toBe(200)
-  const guest = t.user()
+  const guest = await t.user()
   const response = await t.join(roomId, guest.token, { preset: 'open', meetPoint: '  near the stage  ' })
   expect(response.status).toBe(200)
   const body = await response.json()
@@ -219,7 +241,7 @@ test('a join returns the room, the aggregates and the visible members, and saves
 
 test('the join errors name the failed check', async () => {
   const t = setup()
-  const { token } = t.user()
+  const { token } = await t.user()
   const roomId = await t.createRoom(token)
   expect(await errorOf(await t.join(roomId, token, { ...north(200), accuracyM: 10 }))).toEqual([403, 'outside_radius'])
   expect(await errorOf(await t.join(roomId, token, { mocked: true }))).toEqual([403, 'mocked_location'])
@@ -231,11 +253,11 @@ test('the join errors name the failed check', async () => {
 
 test('GET /rooms/public lists open public rooms with memberCount and never a private or closed room', async () => {
   const t = setup()
-  const host = t.user(true)
+  const host = await t.user(true)
   const open = await t.createRoom(host.token, { isPublic: true })
   await t.createRoom(host.token)
   const closed = await t.createRoom(host.token, { isPublic: true })
-  await t.join(open, t.user().token)
+  await t.join(open, (await t.user()).token)
   expect((await t.send('POST', `/rooms/${closed}/close`, undefined, host.token)).status).toBe(204)
   const { rooms } = await (await t.send('GET', '/rooms/public')).json()
   expect(rooms.map((room: { id: string; memberCount: number }) => [room.id, room.memberCount])).toEqual([[open, 1]])
@@ -243,7 +265,7 @@ test('GET /rooms/public lists open public rooms with memberCount and never a pri
 
 test('a spectator sees the aggregates of a public room and nothing of a private one', async () => {
   const t = setup()
-  const { token } = t.user(true)
+  const { token } = await t.user(true)
   const open = await t.createRoom(token, { isPublic: true })
   const hidden = await t.createRoom(token)
   const response = await t.send('GET', `/rooms/${open}/public`)
@@ -254,8 +276,8 @@ test('a spectator sees the aggregates of a public room and nothing of a private 
 
 test('only the host closes a room; closing deletes the center and stops joins', async () => {
   const t = setup()
-  const host = t.user()
-  const guest = t.user()
+  const host = await t.user()
+  const guest = await t.user()
   const roomId = await t.createRoom(host.token)
   expect(await errorOf(await t.send('POST', `/rooms/${roomId}/close`, undefined, guest.token))).toEqual([
     403,
@@ -263,7 +285,7 @@ test('only the host closes a room; closing deletes the center and stops joins', 
   ])
   expect((await t.send('POST', `/rooms/${roomId}/close`, undefined, host.token)).status).toBe(204)
   expect((await t.send('POST', `/rooms/${roomId}/close`, undefined, host.token)).status).toBe(204)
-  expect(t.deps.db.query('select lat, lng, closed_at from rooms where id = ?').get(roomId)).toMatchObject({
+  expect((await t.deps.db`select lat, lng, closed_at from rooms where id = ${roomId}`)[0]).toMatchObject({
     lat: null,
     lng: null,
   })
@@ -272,24 +294,24 @@ test('only the host closes a room; closing deletes the center and stops joins', 
 
 test('the sweep closes a room after 12 hours and deletes its center', async () => {
   const t = setup()
-  const { token } = t.user()
+  const { token } = await t.user()
   const roomId = await t.createRoom(token)
   t.state.clock += 12 * 3_600_000 - 1
-  t.deps.live.sweep()
-  expect(t.deps.db.query('select closed_at from rooms where id = ?').get(roomId)).toEqual({ closed_at: null })
+  await t.sweep()
+  expect((await t.deps.db`select closed_at from rooms where id = ${roomId}`)[0]).toEqual({ closed_at: null })
   t.state.clock += 1
-  t.deps.live.sweep()
-  expect(t.deps.db.query('select lat, closed_at from rooms where id = ?').get(roomId)).toEqual({
+  await t.sweep()
+  expect((await t.deps.db`select lat, closed_at from rooms where id = ${roomId}`)[0]).toEqual({
     lat: null,
-    closed_at: new Date(t.state.clock).toISOString(),
+    closed_at: new Date(t.state.clock),
   })
 })
 
 test('member details: only for members of the same room, never for a ghost', async () => {
   const t = setup()
-  const host = t.user()
-  const ghost = t.user()
-  const outsider = t.user()
+  const host = await t.user()
+  const ghost = await t.user()
+  const outsider = await t.user()
   const roomId = await t.createRoom(host.token)
   await t.join(roomId, host.token)
   await t.join(roomId, ghost.token, { preset: 'ghost' })
@@ -306,7 +328,7 @@ test('member details: only for members of the same room, never for a ghost', asy
 test('a join body, a pin position and the room ID never reach the log; the join body never reaches the database', async () => {
   const t = setup()
   const server = t.serve()
-  const { token } = t.user()
+  const { token } = await t.user()
   const roomId = await t.createRoom(token)
   const lines: string[] = []
   const keep = (...parts: unknown[]) => void lines.push(parts.map((part) => String(part)).join(' '))
@@ -323,7 +345,7 @@ test('a join body, a pin position and the room ID never reach the log; the join 
   expect(logged).not.toContain(roomId)
   expect(logged).not.toContain('6.200054321')
   const stored = JSON.stringify(
-    ['profiles', 'rooms', 'sessions'].map((table) => t.deps.db.query(`select * from ${table}`).all()),
+    await Promise.all(['profiles', 'rooms', 'sessions'].map((table) => t.deps.db.unsafe(`select * from ${table}`))),
   )
   for (const secret of ['6.200012345', '106.816654321', '12.3456', 'blue door']) {
     expect(logged).not.toContain(secret)
@@ -341,7 +363,7 @@ test('a WebSocket without a live session gets 401', async () => {
 test('hb from a profile that is not a member gets removed with reason timeout', async () => {
   const t = setup()
   const server = t.serve()
-  const { token } = t.user()
+  const { token } = await t.user()
   const socket = await connect(server, token)
   socket.say({ t: 'hb', roomId: 'f'.repeat(32), inside: true })
   expect(await socket.until((m) => m.t === 'removed')).toEqual({
@@ -354,8 +376,8 @@ test('hb from a profile that is not a member gets removed with reason timeout', 
 test('a join, a leave and an inside:false heartbeat each send the room update to the others', async () => {
   const t = setup()
   const server = t.serve()
-  const host = t.user()
-  const guest = t.user()
+  const host = await t.user()
+  const guest = await t.user()
   const roomId = await t.createRoom(host.token)
   await t.join(roomId, host.token)
   const hostSocket = await connect(server, host.token)
@@ -376,20 +398,20 @@ test('a join, a leave and an inside:false heartbeat each send the room update to
 test('silence for 5 minutes removes a member with reason timeout', async () => {
   const t = setup()
   const server = t.serve()
-  const { token } = t.user()
+  const { token } = await t.user()
   const roomId = await t.createRoom(token)
   await t.join(roomId, token)
   const socket = await connect(server, token)
   t.state.clock += 300_001
-  t.deps.live.sweep()
+  await t.sweep()
   expect(await socket.until((m) => m.t === 'removed')).toEqual({ t: 'removed', roomId, reason: 'timeout' })
 })
 
 test('closing a room sends removed closed to every member', async () => {
   const t = setup()
   const server = t.serve()
-  const host = t.user()
-  const guest = t.user()
+  const host = await t.user()
+  const guest = await t.user()
   const roomId = await t.createRoom(host.token)
   await t.join(roomId, guest.token)
   const socket = await connect(server, guest.token)
@@ -400,9 +422,9 @@ test('closing a room sends removed closed to every member', async () => {
 test('a live pin goes only to verified members, only from inside the room, at most every 5 s, never from a non-member', async () => {
   const t = setup()
   const server = t.serve()
-  const pinner = t.user()
-  const verified = t.user(true)
-  const unverified = t.user()
+  const pinner = await t.user()
+  const verified = await t.user(true)
+  const unverified = await t.user()
   const roomId = await t.createRoom(pinner.token)
   await t.join(roomId, pinner.token, { preset: 'open' })
   await t.join(roomId, verified.token)
@@ -433,8 +455,8 @@ test('a live pin goes only to verified members, only from inside the room, at mo
 test('a Social member cannot send a pin', async () => {
   const t = setup()
   const server = t.serve()
-  const social = t.user()
-  const verified = t.user(true)
+  const social = await t.user()
+  const verified = await t.user(true)
   const roomId = await t.createRoom(social.token)
   await t.join(roomId, social.token)
   await t.join(roomId, verified.token)
@@ -447,8 +469,8 @@ test('a Social member cannot send a pin', async () => {
 test('a privacy change while in a room updates what the others see', async () => {
   const t = setup()
   const server = t.serve()
-  const host = t.user()
-  const guest = t.user()
+  const host = await t.user()
+  const guest = await t.user()
   const roomId = await t.createRoom(host.token)
   await t.join(roomId, host.token)
   await t.join(roomId, guest.token)
@@ -464,8 +486,8 @@ const lastRoom = (inbox: WsServerMessage[]) => inbox.filter((m) => m.t === 'room
 test('a socket that opens after the join gets the current room at once', async () => {
   const t = setup()
   const server = t.serve()
-  const host = t.user()
-  const guest = t.user()
+  const host = await t.user()
+  const guest = await t.user()
   const roomId = await t.createRoom(host.token)
   await t.join(roomId, host.token)
   await t.join(roomId, guest.token)
@@ -481,13 +503,13 @@ test('a socket that opens after the join gets the current room at once', async (
 test('a burst of joins reaches an open socket as a few room updates, not one per join', async () => {
   const t = setup()
   const server = t.serve()
-  const host = t.user()
+  const host = await t.user()
   const roomId = await t.createRoom(host.token)
   await t.join(roomId, host.token)
   const socket = await connect(server, host.token)
   await socket.until((m) => m.t === 'room')
   socket.inbox.length = 0
-  for (let i = 0; i < 6; i++) await t.join(roomId, t.user().token)
+  for (let i = 0; i < 6; i++) await t.join(roomId, (await t.user()).token)
   await socket.until((m) => m.t === 'room' && m.aggregates.memberCount === 7)
   await Bun.sleep(200)
   expect(socket.inbox.filter((m) => m.t === 'room').length).toBeLessThanOrEqual(2)
@@ -496,8 +518,8 @@ test('a burst of joins reaches an open socket as a few room updates, not one per
 test('switching the pin off ends pinOn; switching it on again starts with no pin', async () => {
   const t = setup()
   const server = t.serve()
-  const pinner = t.user()
-  const viewer = t.user(true)
+  const pinner = await t.user()
+  const viewer = await t.user(true)
   const roomId = await t.createRoom(pinner.token)
   await t.join(roomId, pinner.token, { preset: 'open' })
   await t.join(roomId, viewer.token)
@@ -519,12 +541,10 @@ test('switching the pin off ends pinOn; switching it on again starts with no pin
 test('a block in the database hides the pair from each other in room updates and stops the pin', async () => {
   const t = setup()
   const server = t.serve()
-  const pinner = t.user()
-  const blocker = t.user(true)
-  t.deps.db.run("insert into blocks (blocker_profile_id, blocked_address, created_at) values (?, ?, 'now')", [
-    blocker.id,
-    pinner.address,
-  ])
+  const pinner = await t.user()
+  const blocker = await t.user(true)
+  await t.deps.db`insert into blocks (blocker_profile_id, blocked_address, created_at)
+                  values (${blocker.id}, ${pinner.address}, 'now')`
   const roomId = await t.createRoom(pinner.token)
   await t.join(roomId, pinner.token, { preset: 'open' })
   await t.join(roomId, blocker.token)
@@ -542,7 +562,7 @@ test('a block in the database hides the pair from each other in room updates and
 test('malformed frames are dropped and the socket stays open', async () => {
   const t = setup()
   const server = t.serve()
-  const socket = await connect(server, t.user().token)
+  const socket = await connect(server, (await t.user()).token)
   socket.ws.send('not json')
   for (const frame of [
     { t: 'x', roomId: 'r' },
@@ -558,7 +578,7 @@ test('malformed frames are dropped and the socket stays open', async () => {
 test('a fourth socket of one profile closes the oldest with code replaced', async () => {
   const t = setup()
   const server = t.serve()
-  const { token } = t.user()
+  const { token } = await t.user()
   const sockets = [await connect(server, token), await connect(server, token), await connect(server, token)]
   await connect(server, token)
   expect(await sockets[0]!.closed).toBe(WS_CLOSE.replaced)
@@ -568,7 +588,7 @@ test('a fourth socket of one profile closes the oldest with code replaced', asyn
 test('more than 20 messages in one second close the socket with code rateLimited', async () => {
   const t = setup()
   const server = t.serve()
-  const socket = await connect(server, t.user().token)
+  const socket = await connect(server, (await t.user()).token)
   for (let i = 0; i < 21; i++) socket.say({ t: 'hb', roomId: 'r', inside: true })
   expect(await socket.closed).toBe(WS_CLOSE.rateLimited)
 })
@@ -576,7 +596,7 @@ test('more than 20 messages in one second close the socket with code rateLimited
 test('a socket closes with code sessionExpired on its first message after the session ends', async () => {
   const t = setup()
   const server = t.serve()
-  const socket = await connect(server, t.user().token)
+  const socket = await connect(server, (await t.user()).token)
   t.state.clock += 24 * 3_600_000
   socket.say({ t: 'hb', roomId: 'r', inside: true })
   expect(await socket.closed).toBe(WS_CLOSE.sessionExpired)
@@ -606,17 +626,16 @@ const holders = (held = { address: 'bonkmint', symbol: 'BONK' }) =>
       return new Response('slow down', { status: 429 })
     },
   })
-const bonkHolders = holders()
 
 test('a join starts the wallet scan; a 429 gives partial metrics and the join still returns 200', async () => {
-  const t = setup(bonkHolders)
-  const host = t.user()
+  const t = setup(holders())
+  const host = await t.user()
   const roomId = await t.createRoom(host.token)
   expect((await t.join(roomId, host.token)).status).toBe(200)
   await t.deps.metrics.load(host.address)
   const me = await (await t.send('GET', '/me', undefined, host.token)).json()
   expect(me.metricsStatus).toBe('partial')
-  const guest = t.user()
+  const guest = await t.user()
   await t.join(roomId, guest.token)
   await t.deps.metrics.load(guest.address)
   expect(t.deps.live.view(roomId, guest.id, host.address).member?.holdings).toEqual([
@@ -635,8 +654,8 @@ test('a join starts the wallet scan; a 429 gives partial metrics and the join st
 })
 
 test('holdings numbers change only on the sweep tick; the counts change at once; a privacy change keeps the metrics', async () => {
-  const t = setup(bonkHolders)
-  const users = [t.user(), t.user(), t.user(), t.user()]
+  const t = setup(holders())
+  const users = [await t.user(), await t.user(), await t.user(), await t.user()]
   const roomId = await t.createRoom(users[0]!.token)
   for (const user of users.slice(0, 3)) {
     await t.join(roomId, user.token)
@@ -644,7 +663,7 @@ test('holdings numbers change only on the sweep tick; the counts change at once;
   }
   expect(t.deps.live.aggregates(roomId)).toMatchObject({ memberCount: 3, sharedBag: [], roomPnlPct: null })
   t.deps.live.setFearGreed(12)
-  t.deps.live.sweep()
+  await t.sweep()
   const ticked = t.deps.live.aggregates(roomId)
   expect(ticked.sharedBag).toEqual([{ token: 'bonkmint', symbol: 'BONK', holders: 3, avgHoldDays: null }])
   expect(ticked.roomPnlPct).toBe(11.1)
@@ -654,24 +673,24 @@ test('holdings numbers change only on the sweep tick; the counts change at once;
   expect(t.deps.live.aggregates(roomId)).toMatchObject({ memberCount: 4, sharedBag: [{ holders: 3 }] })
   const privacy = { preset: 'social', toggles: {}, autoApprove: false, hiddenTokens: [] }
   expect((await t.send('PUT', '/me/privacy', privacy, users[3]!.token)).status).toBe(200)
-  t.deps.live.sweep()
+  await t.sweep()
   expect(t.deps.live.aggregates(roomId).sharedBag).toMatchObject([{ holders: 4 }])
 })
 
 test('no room message changes both the counts and the holdings numbers, even when a join waits at the tick', async () => {
-  const t = setup(bonkHolders)
-  const users = [t.user(), t.user(), t.user(), t.user()]
+  const t = setup(holders())
+  const users = [await t.user(), await t.user(), await t.user(), await t.user()]
   const roomId = await t.createRoom(users[0]!.token)
   for (const user of users.slice(0, 3)) {
     await t.join(roomId, user.token)
     await t.deps.metrics.load(user.address)
   }
   const viewer = await connect(t.serve(), users[0]!.token)
-  t.deps.live.sweep()
+  await t.sweep()
   await viewer.until((message) => message.t === 'room' && message.aggregates.sharedBag.length === 1)
   await t.join(roomId, users[3]!.token)
   await t.deps.metrics.load(users[3]!.address)
-  t.deps.live.sweep()
+  await t.sweep()
   await viewer.until((message) => message.t === 'room' && message.aggregates.sharedBag[0]?.holders === 4)
   const rooms = viewer.inbox.flatMap((message) => (message.t === 'room' ? [message.aggregates] : []))
   const numbers = ({ sharedBag, roomPnlPct }: Aggregates) => JSON.stringify([sharedBag, roomPnlPct])
@@ -683,14 +702,15 @@ test('no room message changes both the counts and the holdings numbers, even whe
 })
 
 test('3 members who join a room that emptied never see the numbers of the members who left', async () => {
-  const t = setup(bonkHolders)
-  const users = Array.from({ length: 6 }, () => t.user())
+  const t = setup(holders())
+  const users = []
+  for (let i = 0; i < 6; i++) users.push(await t.user())
   const roomId = await t.createRoom(users[0]!.token)
   for (const user of users.slice(0, 3)) {
     await t.join(roomId, user.token)
     await t.deps.metrics.load(user.address)
   }
-  t.deps.live.sweep()
+  await t.sweep()
   expect(t.deps.live.aggregates(roomId).sharedBag).toHaveLength(1)
   for (const user of users.slice(0, 3)) t.deps.live.leave(roomId, user.id)
   await t.join(roomId, users[3]!.token)
@@ -702,7 +722,7 @@ test('3 members who join a room that emptied never see the numbers of the member
 test('My card after the metrics expire updates the holdings that the room sees', async () => {
   const held = { address: 'bonkmint', symbol: 'BONK' }
   const t = setup(holders(held))
-  const [host, guest] = [t.user(), t.user()]
+  const [host, guest] = [await t.user(), await t.user()]
   const roomId = await t.createRoom(host.token)
   await t.join(roomId, host.token)
   await t.join(roomId, guest.token)
@@ -717,31 +737,24 @@ test('My card after the metrics expire updates the holdings that the room sees',
 })
 
 /** Inserts open public rooms for a host, `step` ms apart, at `lng`; returns their IDs oldest first. */
-function seedRooms(t: ReturnType<typeof setup>, hostId: string, count: number, lng = CENTER.lng, step = 1000) {
-  return Array.from({ length: count }, (_, i) => {
+async function seedRooms(t: ReturnType<typeof setup>, hostId: string, count: number, lng = CENTER.lng, step = 1000) {
+  const ids: string[] = []
+  for (let i = 0; i < count; i++) {
     const id = `room-${String(i).padStart(4, '0')}`
-    t.deps.db.run(
-      'insert into rooms (id, host_profile_id, name, lat, lng, radius_m, is_public, created_at, closes_at) values (?, ?, ?, ?, ?, ?, 1, ?, ?)',
-      [
-        id,
-        hostId,
-        id,
-        CENTER.lat,
-        lng,
-        50,
-        new Date(START + i * step).toISOString(),
-        new Date(START + 3_600_000).toISOString(),
-      ],
-    )
-    return id
-  })
+    await t.deps.db`
+      insert into rooms (id, host_profile_id, name, lat, lng, radius_m, is_public, created_at, closes_at)
+      values (${id}, ${hostId}, ${id}, ${CENTER.lat}, ${lng}, 50, true, ${new Date(START + i * step).toISOString()},
+              ${new Date(START + 3_600_000).toISOString()})`
+    ids.push(id)
+  }
+  return ids
 }
 
 const idsOf = (body: { rooms: { id: string }[] }) => body.rooms.map((room) => room.id)
 
 test('GET /rooms/public?bbox returns only the rooms whose center is inside the box, newest first', async () => {
   const t = setup()
-  const host = t.user(true)
+  const host = await t.user(true)
   const near = await t.createRoom(host.token, { isPublic: true })
   t.state.clock += 1000
   const far = await t.createRoom(host.token, { isPublic: true, lng: 107.5 })
@@ -776,7 +789,7 @@ test('a bad bbox gets 400 bad_request', async () => {
 
 test('a bbox with more than 200 rooms returns 200 and truncated', async () => {
   const t = setup()
-  seedRooms(t, t.user(true).id, 201)
+  await seedRooms(t, (await t.user(true)).id, 201)
   const full = await (await t.send('GET', '/rooms/public?bbox=106,-7,107,-6')).json()
   expect(full.rooms).toHaveLength(200)
   expect(full.truncated).toBe(true)
@@ -785,7 +798,7 @@ test('a bbox with more than 200 rooms returns 200 and truncated', async () => {
 
 test('the feed pages newest first with a keyset cursor: no duplicates, nextCursor null at the end', async () => {
   const t = setup()
-  const ids = seedRooms(t, t.user(true).id, 5)
+  const ids = await seedRooms(t, (await t.user(true)).id, 5)
   const seen: string[] = []
   let cursor: string | null = null
   const sizes: number[] = []
@@ -803,7 +816,7 @@ test('the feed pages newest first with a keyset cursor: no duplicates, nextCurso
 
 test('the feed breaks a created_at tie by id', async () => {
   const t = setup()
-  const ids = seedRooms(t, t.user(true).id, 4, CENTER.lng, 0)
+  const ids = await seedRooms(t, (await t.user(true)).id, 4, CENTER.lng, 0)
   const first = await (await t.send('GET', '/rooms/public?limit=2')).json()
   const second = await (await t.send('GET', `/rooms/public?limit=2&cursor=${first.nextCursor}`)).json()
   expect([...idsOf(first), ...idsOf(second)]).toEqual([...ids].reverse())
@@ -812,10 +825,10 @@ test('the feed breaks a created_at tie by id', async () => {
 
 test('a room created after page 1 does not shift page 2', async () => {
   const t = setup()
-  const ids = seedRooms(t, t.user(true).id, 5)
+  const ids = await seedRooms(t, (await t.user(true)).id, 5)
   const first = await (await t.send('GET', '/rooms/public?limit=2')).json()
   t.state.clock = START + 10_000
-  const fresh = await t.createRoom(t.user(true).token, { isPublic: true })
+  const fresh = await t.createRoom((await t.user(true)).token, { isPublic: true })
   const second = await (await t.send('GET', `/rooms/public?limit=2&cursor=${first.nextCursor}`)).json()
   expect(idsOf(second)).toEqual([ids[2], ids[1]])
   expect(idsOf(second)).not.toContain(fresh)
@@ -824,7 +837,7 @@ test('a room created after page 1 does not shift page 2', async () => {
 
 test('the feed limit defaults to 20 and is clamped to 1..50, and a bad cursor gets 400', async () => {
   const t = setup()
-  seedRooms(t, t.user(true).id, 55)
+  await seedRooms(t, (await t.user(true)).id, 55)
   const count = async (query: string) => (await (await t.send('GET', `/rooms/public${query}`)).json()).rooms.length
   expect([
     await count(''),
@@ -847,18 +860,18 @@ test('the feed limit defaults to 20 and is clamped to 1..50, and a bad cursor ge
 
 test('a room whose host has no Genesis Token is in neither the map nor the feed', async () => {
   const t = setup()
-  const plain = t.user()
-  seedRooms(t, plain.id, 2)
-  const listed = await t.createRoom(t.user(true).token, { isPublic: true })
+  const plain = await t.user()
+  await seedRooms(t, plain.id, 2)
+  const listed = await t.createRoom((await t.user(true)).token, { isPublic: true })
   expect(idsOf(await (await t.send('GET', '/rooms/public')).json())).toEqual([listed])
   expect(idsOf(await (await t.send('GET', '/rooms/public?bbox=106,-7,107,-6')).json())).toEqual([listed])
 })
 
 test('a cursor from a room that has since closed still pages correctly', async () => {
   const t = setup()
-  const ids = seedRooms(t, t.user(true).id, 4)
+  const ids = await seedRooms(t, (await t.user(true)).id, 4)
   const first = await (await t.send('GET', '/rooms/public?limit=2')).json()
-  t.deps.db.run('update rooms set closed_at = ?, lat = null, lng = null where id = ?', ['now', ids[2]])
+  await t.deps.db`update rooms set closed_at = 'now', lat = null, lng = null where id = ${ids[2]!}`
   const second = await (await t.send('GET', `/rooms/public?limit=2&cursor=${first.nextCursor}`)).json()
   expect(idsOf(second)).toEqual([ids[1], ids[0]])
   expect(second.nextCursor).toBeNull()
@@ -866,26 +879,29 @@ test('a cursor from a room that has since closed still pages correctly', async (
 
 test('a private room records a snapshot too, and spectate still answers 404 for it', async () => {
   const t = setup()
-  const host = t.user(true)
+  const host = await t.user(true)
   const roomId = await t.createRoom(host.token)
-  for (const who of [host, t.user(), t.user()]) await t.join(roomId, who.token)
-  t.deps.live.sweep()
-  expect(t.deps.db.query('select count(*) as n from room_snapshots where room_id = ?').get(roomId)).toEqual({ n: 1 })
+  for (const who of [host, await t.user(), await t.user()]) await t.join(roomId, who.token)
+  await t.sweep()
+  await t.deps.tasks.settle()
+  expect((await t.deps.db`select count(*)::int as n from room_snapshots where room_id = ${roomId}`)[0]).toEqual({
+    n: 1,
+  })
   expect(await errorOf(await t.send('GET', `/rooms/${roomId}/public`))).toEqual([404, 'not_found'])
 })
 
 test('a join keeps one visit per room, with the first join time and the last preset; a privacy change sets the preset', async () => {
   const t = setup()
-  const a = t.user()
+  const a = await t.user()
   const roomId = await t.createRoom(a.token)
-  const visit = () => t.deps.db.query('select * from room_visits where profile_id = ?').all(a.id)
+  const visit = () => t.deps.db`select * from room_visits where profile_id = ${a.id}`
   await t.join(roomId, a.token, { preset: 'social' })
   t.state.clock += 60_000
   await t.join(roomId, a.token, { preset: 'open' })
-  expect(visit()).toEqual([
-    { profile_id: a.id, room_id: roomId, first_joined_at: '2026-12-09T10:00:00.000Z', last_preset: 'open' },
+  expect([...(await visit())]).toEqual([
+    { profile_id: a.id, room_id: roomId, first_joined_at: new Date('2026-12-09T10:00:00.000Z'), last_preset: 'open' },
   ])
   const body = { preset: 'ghost', toggles: {}, autoApprove: false, hiddenTokens: [] }
   expect((await t.send('PUT', '/me/privacy', body, a.token)).status).toBe(200)
-  expect(visit()).toMatchObject([{ last_preset: 'ghost' }])
+  expect([...(await visit())]).toMatchObject([{ last_preset: 'ghost' }])
 })

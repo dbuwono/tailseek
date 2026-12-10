@@ -17,10 +17,11 @@ type Tx = { memo: string | string[]; signer: string; failed?: boolean }
 /**
  * A fresh app with a clock the test moves. `txs` is the fake devnet: a signature maps to the memos and the signer of
  * its transaction, and `rpcDown` makes every read fail. While `gate` is set, each read waits for it. `sent` keeps
- * every socket message by profile.
+ * every socket message by profile. `timers` keeps each `later` run (the demo accept) for the test to start.
  */
 function setup() {
   const state = { clock: START, rpcDown: false, reads: 0, gate: null as Promise<void> | null }
+  const timers: { run: () => Promise<void>; ms: number }[] = []
   const txs = new Map<string, Tx>()
   const memos = async (signature: string, memo: string, signer: string): Promise<MemoResult> => {
     state.reads++
@@ -32,7 +33,7 @@ function setup() {
     if (![tx.memo].flat().includes(memo)) return 'wrong_memo'
     return tx.signer === signer ? 'ok' : 'wrong_signer'
   }
-  const deps = makeDeps({ now: () => state.clock, memos })
+  const deps = makeDeps({ now: () => state.clock, memos, later: (run, ms) => void timers.push({ run, ms }) })
   const sent: { profileId: string; message: WsServerMessage }[] = []
   const hubSend = deps.hub.send
   deps.hub.send = (profileId, message) => {
@@ -50,15 +51,24 @@ function setup() {
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
-  const user = ({ verified = false, autoApprove = false, skrName = null as string | null } = {}) => {
+  const user = async ({
+    verified = false,
+    autoApprove = false,
+    skrName = null as string | null,
+    demo = false,
+  } = {}) => {
     const id = crypto.randomUUID()
     const address: string = getAddressDecoder().decode(crypto.getRandomValues(new Uint8Array(32)))
-    deps.db.run(
-      'insert into profiles (id, address, sgt_mint, skr_name, auto_approve, created_at) values (?, ?, ?, ?, ?, ?)',
-      [id, address, verified ? `mint-${id}` : null, skrName, autoApprove ? 1 : 0, 'now'],
-    )
-    return { id, address, token: createSession(deps.db, id, state.clock) }
+    await deps.db`
+      insert into profiles (id, address, sgt_mint, skr_name, auto_approve, demo, created_at)
+      values (${id}, ${address}, ${verified ? `mint-${id}` : null}, ${skrName}, ${autoApprove}, ${demo}, 'now')`
+    return { id, address, token: await createSession(deps.db, id, state.clock) }
   }
+  const preset = async (who: { id: string }, value: 'ghost' | 'social') =>
+    deps.write(async (tx) => {
+      await tx`update profiles set preset = ${value} where id = ${who.id}`
+      await deps.live.refresh(tx, who.id)
+    })
   const room = async (host: { token: string }) => {
     const body = { name: 'Solana meetup', ...CENTER, radiusM: 50, isPublic: false }
     return (await (await send('POST', '/rooms', body, host.token)).json()).roomId as string
@@ -69,7 +79,12 @@ function setup() {
     send('POST', `/rooms/${roomId}/waves`, { to: to.address }, from.token)
   const messages = (who: { id: string }, t: WsServerMessage['t']) =>
     sent.filter(({ profileId, message }) => profileId === who.id && message.t === t).map(({ message }) => message)
-  return { state, deps, txs, send, user, room, join, wave, messages }
+  return { state, timers, deps, txs, send, user, preset, room, join, wave, messages }
+}
+
+const block = async (t: ReturnType<typeof setup>, who: { id: string }, whom: { address: string }) => {
+  await t.deps.db`
+    insert into blocks (blocker_profile_id, blocked_address, created_at) values (${who.id}, ${whom.address}, 'now')`
 }
 
 const json = async (response: Response) => [response.status, await response.json()]
@@ -77,8 +92,8 @@ const errorOf = async (response: Response) => [response.status, (await response.
 
 /** A room with two Social members, `a` and `b`, both joined. */
 async function pair(t: ReturnType<typeof setup>, b: Parameters<ReturnType<typeof setup>['user']>[0] = {}) {
-  const a = t.user()
-  const other = t.user(b)
+  const a = await t.user()
+  const other = await t.user(b)
   const roomId = await t.room(a)
   await t.join(roomId, a, 'social', 'by the stage')
   await t.join(roomId, other, 'social', 'at the bar')
@@ -106,10 +121,10 @@ test('a second wave to the same member gives the same wave and no second message
 
 test('a sixth pending wave gets 429 too_many_waves, and an expired wave does not count', async () => {
   const t = setup()
-  const a = t.user()
+  const a = await t.user()
   const roomId = await t.room(a)
   await t.join(roomId, a)
-  const others = Array.from({ length: 7 }, () => t.user())
+  const others = await Promise.all(Array.from({ length: 7 }, () => t.user()))
   for (const other of others) await t.join(roomId, other)
   const waveIds: string[] = []
   for (const other of others.slice(0, 5)) {
@@ -128,17 +143,13 @@ test('a sixth pending wave gets 429 too_many_waves, and an expired wave does not
 test('a wave to a Ghost, a blocked member, yourself or a stranger gets 404 not_found; a non-member gets 403', async () => {
   const t = setup()
   const { a, b, roomId } = await pair(t)
-  const ghost = t.user()
+  const ghost = await t.user()
   await t.join(roomId, ghost, 'ghost')
-  const blocked = t.user()
+  const blocked = await t.user()
   await t.join(roomId, blocked)
-  t.deps.db.run('insert into blocks (blocker_profile_id, blocked_address, created_at) values (?, ?, ?)', [
-    blocked.id,
-    a.address,
-    'now',
-  ])
-  t.deps.live.refresh(blocked.id)
-  const outsider = t.user()
+  await block(t, blocked, a)
+  await t.deps.write((tx) => t.deps.live.refresh(tx, blocked.id))
+  const outsider = await t.user()
   expect(await errorOf(await t.wave(roomId, a, ghost))).toEqual([404, 'not_found'])
   expect(await errorOf(await t.wave(roomId, a, blocked))).toEqual([404, 'not_found'])
   expect(await errorOf(await t.wave(roomId, a, a))).toEqual([404, 'not_found'])
@@ -154,7 +165,7 @@ test('a wave to a Ghost, a blocked member, yourself or a stranger gets 404 not_f
 test('a Ghost cannot send a wave, so no wave shows the address of a Ghost', async () => {
   const t = setup()
   const { b, roomId } = await pair(t)
-  const ghost = t.user()
+  const ghost = await t.user()
   await t.join(roomId, ghost, 'ghost')
   expect(await errorOf(await t.wave(roomId, ghost, b))).toEqual([403, 'forbidden'])
   expect(t.messages(b, 'wave')).toEqual([])
@@ -162,9 +173,9 @@ test('a Ghost cannot send a wave, so no wave shows the address of a Ghost', asyn
 
 test('auto-approve only when the target turned it on and the requester is verified', async () => {
   const t = setup()
-  const a = t.user({ verified: true, skrName: 'alice.skr' })
-  const plain = t.user()
-  const auto = t.user({ autoApprove: true, skrName: 'bob.skr' })
+  const a = await t.user({ verified: true, skrName: 'alice.skr' })
+  const plain = await t.user()
+  const auto = await t.user({ autoApprove: true, skrName: 'bob.skr' })
   const roomId = await t.room(a)
   await t.join(roomId, a, 'social', 'by the stage')
   await t.join(roomId, plain)
@@ -244,11 +255,7 @@ test('a declined wave looks pending to its sender until it expires; it and a wav
   t.state.clock += 10 * MINUTE
   const second = (await (await t.wave(roomId, a, b)).json()).waveId
   expect(second).not.toBe(first)
-  t.deps.db.run('insert into blocks (blocker_profile_id, blocked_address, created_at) values (?, ?, ?)', [
-    a.id,
-    b.address,
-    'now',
-  ])
+  await block(t, a, b)
   expect(await errorOf(await t.send('POST', `/waves/${second}/accept`, undefined, b.token))).toEqual([404, 'not_found'])
   expect(t.messages(a, 'wave_accepted')).toEqual([])
 })
@@ -276,15 +283,15 @@ test('a handshake needs an accepted wave of the caller, and the same wave gives 
   expect(memo).toMatch(/^lt1:[0-9a-f]{64}$/)
   expect(memo).not.toBe(handshakeMemo(roomId, a.address, b.address, ''))
   expect(await json(await t.send('POST', '/handshakes', { waveId }, b.token))).toEqual([200, { handshakeId, memo }])
-  const stranger = t.user()
+  const stranger = await t.user()
   expect(await errorOf(await t.send('POST', '/handshakes', { waveId }, stranger.token))).toEqual([404, 'not_found'])
-  const c = t.user()
+  const c = await t.user()
   await t.join(roomId, c)
   const pending = (await (await t.wave(roomId, c, a)).json()).waveId
   expect(await errorOf(await t.send('POST', '/handshakes', { waveId: pending }, a.token))).toEqual([404, 'not_found'])
-  const row = t.deps.db.query('select salt from handshakes where id = ?').get(handshakeId) as { salt: string }
-  expect(row.salt).toMatch(/^[0-9a-f]{32}$/)
-  expect(memo).toBe(handshakeMemo(roomId, a.address, b.address, row.salt))
+  const [row] = await t.deps.db<{ salt: string }[]>`select salt from handshakes where id = ${handshakeId}`
+  expect(row!.salt).toMatch(/^[0-9a-f]{32}$/)
+  expect(memo).toBe(handshakeMemo(roomId, a.address, b.address, row!.salt))
 })
 
 test('people who blocked each other after the accept cannot start a handshake', async () => {
@@ -292,11 +299,7 @@ test('people who blocked each other after the accept cannot start a handshake', 
   const { a, b, roomId } = await pair(t)
   const { waveId } = await (await t.wave(roomId, a, b)).json()
   await t.send('POST', `/waves/${waveId}/accept`, undefined, b.token)
-  t.deps.db.run('insert into blocks (blocker_profile_id, blocked_address, created_at) values (?, ?, ?)', [
-    b.id,
-    a.address,
-    'now',
-  ])
+  await block(t, b, a)
   expect(await errorOf(await t.send('POST', '/handshakes', { waveId }, a.token))).toEqual([404, 'not_found'])
 })
 
@@ -345,7 +348,7 @@ test('a confirm maps each failed check to its own error', async () => {
   expect(await errorOf(await confirm(t, handshakeId, a, SIG_A))).toEqual([400, 'bad_request'])
   t.state.rpcDown = true
   expect(await errorOf(await confirm(t, handshakeId, a, SIG_A))).toEqual([502, 'upstream_error'])
-  const stranger = t.user()
+  const stranger = await t.user()
   expect(await errorOf(await confirm(t, handshakeId, stranger, SIG_A))).toEqual([404, 'not_found'])
 })
 
@@ -356,9 +359,9 @@ test('a confirm maps each failed check to its own error', async () => {
 function hold(t: ReturnType<typeof setup>) {
   let open = () => {}
   t.state.gate = new Promise<void>((resolve) => (open = resolve))
-  return async (reads: number, meanwhile = () => {}) => {
+  return async (reads: number, meanwhile = async () => {}) => {
     while (t.state.reads < reads) await Bun.sleep(1)
-    meanwhile()
+    await meanwhile()
     open()
   }
 }
@@ -369,17 +372,19 @@ test('two confirms of one person at the same time count once', async () => {
   t.txs.set(SIG_A, { memo, signer: a.address })
   t.txs.set(SIG_B, { memo, signer: a.address })
   const release = hold(t)
-  const both = Promise.all([confirm(t, handshakeId, a, SIG_A), confirm(t, handshakeId, a, SIG_B)])
+  const first = confirm(t, handshakeId, a, SIG_A)
+  while (t.state.reads < 1) await Bun.sleep(1)
+  const both = Promise.all([first, confirm(t, handshakeId, a, SIG_B)])
   await release(2)
   expect((await both).map((response) => response.status)).toEqual([200, 200])
   expect(t.messages(a, 'handshake')).toHaveLength(1)
-  const row = t.deps.db.query('select signature_a from handshakes where id = ?').get(handshakeId)
+  const [row] = await t.deps.db`select signature_a from handshakes where id = ${handshakeId}`
   expect(row).toEqual({ signature_a: SIG_A })
 })
 
 test('one transaction with two memos, sent to two handshakes at the same time, counts once', async () => {
   const t = setup()
-  const [a, b, c] = [t.user(), t.user(), t.user()]
+  const [a, b, c] = await Promise.all([t.user(), t.user(), t.user()])
   const roomId = await t.room(a)
   for (const who of [a, b, c]) await t.join(roomId, who)
   const start = async (to: typeof b) => {
@@ -393,20 +398,15 @@ test('one transaction with two memos, sent to two handshakes at the same time, c
   const [withB, withC] = [await start(b), await start(c)]
   t.txs.set(SIG_A, { memo: [withB.memo, withC.memo], signer: a.address })
   const release = hold(t)
-  const both = Promise.all([confirm(t, withB.handshakeId, a, SIG_A), confirm(t, withC.handshakeId, a, SIG_A)])
+  const first = confirm(t, withB.handshakeId, a, SIG_A)
+  while (t.state.reads < 1) await Bun.sleep(1)
+  const both = Promise.all([first, confirm(t, withC.handshakeId, a, SIG_A)])
   await release(2)
   expect(await Promise.all((await both).map(errorOf))).toEqual([
     [200, undefined],
     [409, 'tx_used'],
   ])
 })
-
-const block = (t: ReturnType<typeof setup>, who: { id: string }, whom: { address: string }) =>
-  t.deps.db.run('insert into blocks (blocker_profile_id, blocked_address, created_at) values (?, ?, ?)', [
-    who.id,
-    whom.address,
-    'now',
-  ])
 
 test('a block stops the confirm, also a block that comes during the devnet read', async () => {
   const t = setup()
@@ -425,22 +425,22 @@ test('a block stops the confirm, also a block that comes during the devnet read'
 
 test('a block in the database stops a wave before the room hears of it, also to an auto-approve target', async () => {
   const t = setup()
-  const a = t.user({ verified: true })
-  const auto = t.user({ autoApprove: true })
+  const a = await t.user({ verified: true })
+  const auto = await t.user({ autoApprove: true })
   const roomId = await t.room(a)
   for (const who of [a, auto]) await t.join(roomId, who)
-  block(t, auto, a)
+  await block(t, auto, a)
   expect(await errorOf(await t.wave(roomId, a, auto))).toEqual([404, 'not_found'])
   expect(t.messages(a, 'wave_accepted')).toEqual([])
 })
 
 test('the cap counts pending waves only, so a wave that is accepted at once still goes out', async () => {
   const t = setup()
-  const a = t.user({ verified: true })
+  const a = await t.user({ verified: true })
   const roomId = await t.room(a)
   await t.join(roomId, a)
-  const others = Array.from({ length: 5 }, () => t.user())
-  const auto = t.user({ autoApprove: true })
+  const others = await Promise.all(Array.from({ length: 5 }, () => t.user()))
+  const auto = await t.user({ autoApprove: true })
   for (const who of [...others, auto]) await t.join(roomId, who)
   for (const other of others) expect((await t.wave(roomId, a, other)).status).toBe(200)
   expect((await (await t.wave(roomId, a, auto)).json()).status).toBe('accepted')
@@ -468,7 +468,7 @@ test('a wave back to someone whose wave waits accepts that wave; after it, a wav
   expect(t.messages(a, 'wave')).toEqual([])
   expect((await (await t.wave(roomId, a, b)).json()).waveId).toBe(waveId)
   expect((await (await t.wave(roomId, b, a)).json()).waveId).toBe(waveId)
-  expect(t.deps.db.query('select count(*) as n from waves').get()).toEqual({ n: 1 })
+  expect((await t.deps.db`select count(*)::int as n from waves`)[0]).toEqual({ n: 1 })
 })
 
 test('the target cannot accept while the sender is a Ghost or out of the room; a Ghost contact shows no meet point', async () => {
@@ -476,11 +476,9 @@ test('the target cannot accept while the sender is a Ghost or out of the room; a
   const { a, b, roomId } = await pair(t)
   const { waveId } = await (await t.wave(roomId, a, b)).json()
   const accept = async () => errorOf(await t.send('POST', `/waves/${waveId}/accept`, undefined, b.token))
-  t.deps.db.run("update profiles set preset = 'ghost' where id = ?", [a.id])
-  t.deps.live.refresh(a.id)
+  await t.preset(a, 'ghost')
   expect(await accept()).toEqual([404, 'not_found'])
-  t.deps.db.run("update profiles set preset = 'social' where id = ?", [a.id])
-  t.deps.live.refresh(a.id)
+  await t.preset(a, 'social')
   t.deps.live.leave(roomId, a.id)
   expect(await accept()).toEqual([404, 'not_found'])
   await t.join(roomId, a, 'social', 'by the stage')
@@ -489,15 +487,14 @@ test('the target cannot accept while the sender is a Ghost or out of the room; a
   const contactOfA = async () =>
     (await (await t.send('GET', `/rooms/${roomId}/waves`, undefined, b.token)).json()).waves[0].contact
   expect(await contactOfA()).toEqual({ address: a.address, skrName: null, meetPoint: 'by the stage', demo: false })
-  t.deps.db.run("update profiles set preset = 'ghost' where id = ?", [a.id])
-  t.deps.live.refresh(a.id)
+  await t.preset(a, 'ghost')
   expect(await contactOfA()).toEqual({ address: a.address, skrName: null, meetPoint: null, demo: false })
 })
 
 test('a member lists its open waves in the room, with the contact once accepted, and never sees a decline', async () => {
   const t = setup()
   const { a, b, roomId } = await pair(t)
-  const c = t.user()
+  const c = await t.user()
   await t.join(roomId, c, 'social', 'near the door')
   const list = async (who: { token: string }) =>
     json(await t.send('GET', `/rooms/${roomId}/waves`, undefined, who.token))
@@ -532,6 +529,132 @@ test('a member lists its open waves in the room, with the contact once accepted,
     200,
     {
       waves: [{ ...accepted, contact: { address: a.address, skrName: null, meetPoint: 'by the stage', demo: false } }],
+    },
+  ])
+})
+
+/**
+ * Sends `requests` while a test transaction holds `for update` locks on the profile and wave rows with these IDs. A
+ * write of a route on one of the rows (an insert waits on its foreign key check) waits in the database after the reads
+ * of its request. The locks go after 200 ms. Without one `write` per route, every request reads before any request
+ * writes; with it, the first write waits and the others wait in the queue of `write`.
+ */
+async function contended<T>(t: ReturnType<typeof setup>, ids: string[], requests: () => Promise<T>): Promise<T> {
+  let end = () => {}
+  const ended = new Promise<void>((resolve) => (end = resolve))
+  let locked = () => {}
+  const ready = new Promise<void>((resolve) => (locked = resolve))
+  const holder = t.deps.db.begin(async (tx) => {
+    await tx`select 1 from profiles where id = any(${tx.array(ids, 'text')}) for update`
+    await tx`select 1 from waves where id = any(${tx.array(ids, 'text')}) for update`
+    locked()
+    await ended
+  })
+  await ready
+  const result = requests()
+  await Bun.sleep(200)
+  end()
+  await holder
+  return result
+}
+
+test('a wave each way at the same time makes one open wave for the pair', async () => {
+  const t = setup()
+  const { a, b, roomId } = await pair(t)
+  const answers = await contended(t, [a.id, b.id], () =>
+    Promise.all([t.wave(roomId, a, b), t.wave(roomId, b, a)].map(async (p) => (await p).json())),
+  )
+  expect(answers[0].waveId).toBe(answers[1].waveId)
+  expect(answers.map(({ status }) => status).sort()).toEqual(['accepted', 'pending'])
+  const waves = await t.deps.db`select status from waves where room_id = ${roomId}`
+  expect([...waves]).toEqual([{ status: 'accepted' }])
+})
+
+test('with 4 waves pending, two more at the same time: one goes out and the other gets 429', async () => {
+  const t = setup()
+  const a = await t.user()
+  const roomId = await t.room(a)
+  await t.join(roomId, a)
+  const others = await Promise.all(Array.from({ length: 6 }, () => t.user()))
+  for (const other of others) await t.join(roomId, other)
+  for (const other of others.slice(0, 4)) expect((await t.wave(roomId, a, other)).status).toBe(200)
+  const statuses = await contended(t, [a.id], () =>
+    Promise.all(others.slice(4).map(async (other) => (await t.wave(roomId, a, other)).status)),
+  )
+  expect(statuses.sort()).toEqual([200, 429])
+  const [{ n }] = await t.deps.db<{ n: number }[]>`select count(*)::int as n from waves where from_profile_id = ${a.id}`
+  expect(n).toBe(5)
+})
+
+test('two accepts of one wave at the same time send one wave_accepted, and both get the contact', async () => {
+  const t = setup()
+  const { a, b, roomId } = await pair(t)
+  const { waveId } = await (await t.wave(roomId, a, b)).json()
+  const accept = () => t.send('POST', `/waves/${waveId}/accept`, undefined, b.token)
+  const contact = { address: a.address, skrName: null, meetPoint: 'by the stage', demo: false }
+  const answers = await contended(t, [waveId], () => Promise.all([accept(), accept()].map(async (p) => json(await p))))
+  expect(answers).toEqual([
+    [200, { contact }],
+    [200, { contact }],
+  ])
+  expect(t.messages(a, 'wave_accepted')).toHaveLength(1)
+  expect(t.messages(b, 'wave_accepted')).toEqual([])
+})
+
+test('two handshake starts for one wave at the same time give one handshake', async () => {
+  const t = setup()
+  const { a, b, roomId } = await pair(t)
+  const { waveId } = await (await t.wave(roomId, a, b)).json()
+  await t.send('POST', `/waves/${waveId}/accept`, undefined, b.token)
+  const [first, second] = await contended(t, [a.id, b.id], () =>
+    Promise.all([a, b].map(async (who) => json(await t.send('POST', '/handshakes', { waveId }, who.token)))),
+  )
+  expect(first![0]).toBe(200)
+  expect(second).toEqual(first)
+  const [{ n }] = await t.deps.db<{ n: number }[]>`select count(*)::int as n from handshakes`
+  expect(n).toBe(1)
+})
+
+test('both sides confirm at the same time: the handshake ends complete and each quest credit is written once', async () => {
+  const t = setup()
+  const { a, b, handshakeId, memo } = await handshake(t)
+  t.txs.set(SIG_A, { memo, signer: a.address })
+  t.txs.set(SIG_B, { memo, signer: b.address })
+  const release = hold(t)
+  const both = Promise.all([confirm(t, handshakeId, a, SIG_A), confirm(t, handshakeId, b, SIG_B)])
+  await release(2)
+  const statuses = await Promise.all((await both).map(async (response) => (await response.json()).status))
+  expect(statuses.sort()).toEqual(['complete', 'waiting'])
+  const [row] = await t.deps.db`select status from handshakes where id = ${handshakeId}`
+  expect(row).toEqual({ status: 'complete' })
+  const credits = await t.deps.db<{ profile_id: string; quest_id: string }[]>`
+    select profile_id, quest_id from quest_credits order by profile_id`
+  expect([...credits]).toEqual(
+    [a.id, b.id].sort().map((profileId) => ({ profile_id: profileId, quest_id: 'five-hands' })),
+  )
+  expect(t.messages(a, 'quest')).toHaveLength(1)
+  expect(t.messages(b, 'quest')).toHaveLength(1)
+})
+
+test('the demo accept timer and an accept at the same time send one wave_accepted', async () => {
+  const t = setup()
+  t.deps.env.demoCrew = true
+  const a = await t.user()
+  const demo = await t.user({ demo: true })
+  const roomId = await t.room(a)
+  await t.join(roomId, a, 'social', 'by the stage')
+  await t.join(roomId, demo)
+  const { waveId } = await (await t.wave(roomId, a, demo)).json()
+  expect(t.timers.map(({ ms }) => ms)).toEqual([2_000])
+  const [, accepted] = await contended(t, [waveId], () =>
+    Promise.all([t.timers[0]!.run(), t.send('POST', `/waves/${waveId}/accept`, undefined, demo.token)]),
+  )
+  expect(accepted.status).toBe(200)
+  expect(t.messages(a, 'wave_accepted')).toEqual([
+    {
+      t: 'wave_accepted',
+      waveId,
+      contact: { address: demo.address, skrName: null, meetPoint: null, demo: true },
     },
   ])
 })

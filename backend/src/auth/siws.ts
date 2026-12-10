@@ -1,8 +1,8 @@
-import type { Database } from 'bun:sqlite'
 import { address, getAddressEncoder } from '@solana/kit'
 import { verifySignIn } from '@solana/wallet-standard-util'
 import type { SignInInput, SignInOutputBody } from '@tailseek/sdk'
 
+import type { Sql } from '../db'
 import { iso } from '../http'
 
 const NONCE_TTL_MS = 5 * 60_000
@@ -15,7 +15,7 @@ const randomHex = (bytes: number) => Buffer.from(crypto.getRandomValues(new Uint
  * domain is the host of PUBLIC_BASE_URL, which `loadEnv` checked. Nonces expired for more than a day are deleted
  * here: the grace day lets a late verify still get `nonce_expired`, whatever other users do.
  */
-export function issueSignIn(db: Database, owner: string, publicBaseUrl: string, now: number): SignInInput {
+export async function issueSignIn(db: Sql, owner: string, publicBaseUrl: string, now: number): Promise<SignInInput> {
   const input: SignInInput = {
     domain: new URL(publicBaseUrl).host,
     address: owner,
@@ -26,13 +26,9 @@ export function issueSignIn(db: Database, owner: string, publicBaseUrl: string, 
     issuedAt: iso(now),
     expirationTime: iso(now + NONCE_TTL_MS),
   }
-  db.run('delete from nonces where expires_at < ?', [iso(now - SWEEP_GRACE_MS)])
-  db.run('insert into nonces (nonce, address, payload, expires_at) values (?, ?, ?, ?)', [
-    input.nonce,
-    owner,
-    JSON.stringify(input),
-    input.expirationTime,
-  ])
+  await db`delete from nonces where expires_at < ${iso(now - SWEEP_GRACE_MS)}`
+  await db`insert into nonces (nonce, address, payload, expires_at)
+            values (${input.nonce}, ${owner}, ${input}, ${input.expirationTime})`
   return input
 }
 
@@ -41,11 +37,9 @@ export function issueSignIn(db: Database, owner: string, publicBaseUrl: string, 
  * first, so a nonce works once even when the signature check then fails, and two requests with one nonce cannot both
  * pass.
  */
-export function takeSignIn(db: Database, nonce: string): SignInInput | null {
-  const row = db.query('delete from nonces where nonce = ? returning payload').get(nonce) as {
-    payload: string
-  } | null
-  return row ? JSON.parse(row.payload) : null
+export async function takeSignIn(db: Sql, nonce: string): Promise<SignInInput | null> {
+  const [row] = await db<{ payload: SignInInput }[]>`delete from nonces where nonce = ${nonce} returning payload`
+  return row?.payload ?? null
 }
 
 export const isExpired = (input: SignInInput, now: number) => iso(now) > input.expirationTime

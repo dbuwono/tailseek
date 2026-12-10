@@ -6,7 +6,6 @@ import { createHash } from 'node:crypto'
 
 import { createApp } from '../app'
 import type { Identity } from '../chain'
-import { openDb } from '../db'
 import { holding } from '../rooms/test-members'
 import { makeDeps } from '../test-deps'
 
@@ -33,15 +32,14 @@ async function makeWallet() {
   return { address, sign }
 }
 
-/** A fresh app with an in-memory database, a clock the test moves, and a stub chain. */
+/** A fresh app on the emptied test database, a clock the test moves, and a stub chain. */
 function setup() {
   const state = { clock: START, chainFails: false, identities: new Map<string, Identity>() }
   const chain = {
     readIdentity: async (address: string) =>
       state.chainFails ? FAILED_READ : (state.identities.get(address) ?? NO_IDENTITY),
   }
-  const db = openDb(':memory:')
-  const deps = makeDeps({ db, now: () => state.clock, chain })
+  const deps = makeDeps({ now: () => state.clock, chain })
   const app = createApp(deps)
   const send = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
     app.request(path, {
@@ -60,7 +58,18 @@ function setup() {
     return (await response.json()) as { token: string; profile: Record<string, unknown> }
   }
   const me = (token: string) => send('GET', '/me', undefined, { authorization: `Bearer ${token}` })
-  return { state, db, metrics: deps.metrics, live: deps.live, send, nonce, verify, signIn, me }
+  return {
+    state,
+    db: deps.db,
+    tasks: deps.tasks,
+    metrics: deps.metrics,
+    live: deps.live,
+    send,
+    nonce,
+    verify,
+    signIn,
+    me,
+  }
 }
 
 const errorOf = async (response: Response) => [response.status, (await response.json()).error]
@@ -85,7 +94,7 @@ test('verify with a valid signature returns a token and the profile, and starts 
   const body = await response.json()
   expect(body.token).toMatch(/^[A-Za-z0-9_-]{43}$/)
   expect(body.profile).toMatchObject({ address: wallet.address, verified: true, skrName: 'fox.skr', preset: 'ghost' })
-  for (let i = 0; i < 100 && t.metrics.read(wallet.address).status === 'pending'; i++) await Bun.sleep(2)
+  for (let i = 0; i < 100 && (await t.metrics.read(wallet.address)).status === 'pending'; i++) await Bun.sleep(2)
   const me = await t.me(body.token)
   expect(me.status).toBe(200)
   expect(await me.json()).toMatchObject({
@@ -97,8 +106,8 @@ test('verify with a valid signature returns a token and the profile, and starts 
 test('the database keeps only the SHA-256 of the session token', async () => {
   const t = setup()
   const { token } = await t.signIn(await makeWallet())
-  const rows = t.db.query('select token_hash from sessions').all() as { token_hash: string }[]
-  expect(rows).toEqual([{ token_hash: createHash('sha256').update(token).digest('hex') }])
+  const rows = await t.db<{ token_hash: string }[]>`select token_hash from sessions`
+  expect([...rows]).toEqual([{ token_hash: createHash('sha256').update(token).digest('hex') }])
 })
 
 test('a used nonce gets 401 nonce_used', async () => {
@@ -218,8 +227,8 @@ test('a sign-in gives the room the metrics of the new build', async () => {
   const fix = { ...center, accuracyM: 5, mocked: false, preset: 'social' }
   await t.send('POST', `/rooms/${roomId}/join`, fix, auth(sessionHost.token))
   await t.send('POST', `/rooms/${roomId}/join`, fix, auth(sessionMember.token))
-  await Bun.sleep(10)
-  const { id } = t.db.query('select id from profiles where address = ?').get(member.address) as { id: string }
+  await t.tasks.settle()
+  const [{ id }] = await t.db<{ id: string }[]>`select id from profiles where address = ${member.address}`
   t.live.setMetrics(id, { holdings: [holding(TOKEN)], dna: [], valueUsd: 0, unrealizedPnlUsd: 0 })
   const tokens = async (): Promise<string[]> => {
     const path = `/rooms/${roomId}/members/${member.address}`

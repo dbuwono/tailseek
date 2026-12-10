@@ -1,19 +1,23 @@
 import type { Deps } from './app'
-import { openDb } from './db'
 import { loadEnv } from './env'
 import { createCoinGecko, type CoinGecko } from './metrics/coingecko'
 import { createMetrics } from './metrics/engine'
 import { createPulse } from './pulse/pulse'
 import { createLive } from './rooms/live'
+import { createTasks } from './tasks'
+import { testDb, track } from './test-db'
 import { createHub } from './ws/hub'
 
 /**
- * Deps for tests: an in-memory database, the given clock, a chain with no Genesis Token, and metrics from a CoinGecko
- * client whose every call fails unless the test passes its own. The pulse has no price stream and no poll. The memo
- * check finds no devnet transaction unless the test passes its own. `later` drops what it gets unless the test passes its own. Only tests import this file.
+ * Deps for tests: the shared test database of the preload (emptied before each test), the given clock, a chain with
+ * no Genesis Token, and metrics from a CoinGecko client whose every call fails unless the test passes its own. The
+ * pulse has no price stream and no poll. The memo check finds no devnet transaction unless the test passes its own.
+ * `later` drops what it gets unless the test passes its own. The `Tasks` is tracked, so the preload stops and awaits
+ * its work after the test. Only tests import this file.
  */
 export function makeDeps({ coingecko, ...patch }: Partial<Deps> & { now: () => number; coingecko?: CoinGecko }): Deps {
-  const db = patch.db ?? openDb(':memory:')
+  const { db, write } = testDb
+  const tasks = track(patch.tasks ?? createTasks())
   const failing = createCoinGecko({ apiKey: 'test-key', fetch: async () => new Response('{}', { status: 500 }) })
   const hub = patch.hub ?? createHub({ now: patch.now })
   const pulse = createPulse({
@@ -22,15 +26,21 @@ export function makeDeps({ coingecko, ...patch }: Partial<Deps> & { now: () => n
     now: patch.now,
     every: () => {},
   })
-  const live = patch.live ?? createLive({ db, hub, now: patch.now, pulse })
+  const live = patch.live ?? createLive({ db, hub, now: patch.now, pulse, tasks })
   return {
-    env: loadEnv({ COINGECKO_API_KEY: 'test-key', PUBLIC_BASE_URL: 'https://api.tailseek.test' }),
+    env: loadEnv({
+      COINGECKO_API_KEY: 'test-key',
+      PUBLIC_BASE_URL: 'https://api.tailseek.test',
+      DATABASE_URL: 'postgres://unused/tailseek_test',
+    }),
     chain: { readIdentity: async () => ({ sgtMint: null, skrName: null }) },
     memos: async () => 'not_found',
     later: () => {},
-    metrics: createMetrics({ db, coingecko: coingecko ?? failing, now: patch.now }),
+    metrics: createMetrics({ db, write, coingecko: coingecko ?? failing, now: patch.now, tasks }),
     ...patch,
     db,
+    write,
+    tasks,
     hub,
     live,
   }
