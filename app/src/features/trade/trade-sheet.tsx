@@ -13,6 +13,7 @@ import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated'
 
 import { ApiError } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
+import { useRereadWallet } from '@/features/card/data-access/use-refresh-wallet'
 import { APP_CLUSTER, APP_IS_MAINNET, explorerUrl } from '@/features/cluster/data-access/cluster-store'
 import { createSolanaClient } from '@/features/cluster/data-access/create-solana-client'
 import { useWallet } from '@/features/core/data-access/use-wallet'
@@ -104,6 +105,7 @@ export function TradeSheet({
   const { account, getTransactionSigner } = useWallet()
   const wallet = usePayWallet(mint)
   const { refetch } = wallet
+  const { mutate: reread } = useRereadWallet()
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [signature, setSignature] = useState<string | null>(null)
@@ -165,9 +167,10 @@ export function TradeSheet({
   const landed = useCallback(() => {
     tapSuccess()
     void queryClient.invalidateQueries({ queryKey: ['pay-wallet'] })
-    void queryClient.invalidateQueries({ queryKey: ['holdings'] })
+    // The server caches the card and token list for minutes; a 429 only means a re-read just ran, so it stays quiet.
+    reread()
     setPhase('done')
-  }, [queryClient])
+  }, [queryClient, reread])
 
   const failed = useCallback((line: string) => {
     tapWarning()
