@@ -85,8 +85,9 @@ export type PickerHolding = { token: string; symbol: string; holdDays: number | 
  * `GET /me/holdings`: the list is cached 2 minutes. `POST /me/holdings/refresh` reads the wallet again and answers 202
  * at once; `/me/card` is `pending` until the new card is built, and keeps the old one meanwhile. Once per minute per
  * profile, else 429 `rate_limited` with `retryAfter` in seconds. A token shows only once CoinGecko indexes it.
+ * `quotes` holds the logo of each row.
  */
-export type HoldingsResponse = { holdings: PickerHolding[] }
+export type HoldingsResponse = { holdings: PickerHolding[]; quotes: TokenQuote[] }
 
 export type TokenMetrics = {
   token: string
@@ -213,8 +214,9 @@ export type VisibleMember = {
 export type MemberView = VisibleMember & { quotes: TokenQuote[] }
 
 /**
- * `GET /rooms/:id/quotes`: the quote of each token the members you see show on their cards, most held first, at most
- * 50; for the logos of the radar. Errors: 403 `forbidden` when the caller is not in the room.
+ * `GET /rooms/:id/quotes`: the quote of each Shared Bag token, then of each token the members you see show on their
+ * cards, most held first, at most 50; for the logos of the room. Errors: 403 `forbidden` when the caller is not in the
+ * room.
  */
 export type RoomQuotesResponse = { quotes: TokenQuote[] }
 
@@ -466,11 +468,11 @@ export type PastRoom = { id: string; name: string; description: string | null; r
  * count, numbers with a Shared Bag or a room PnL win, and else the later ones. `pulsePct` of a closed room is the
  * value of the last room update at that time. Error: 404 `not_found` (no public room with this ID, its host has no
  * Genesis Token now or deleted the account, or a closed room that never showed numbers because it never had 3
- * members).
+ * members). `quotes` holds the logo of each Shared Bag token.
  */
 export type SpectateResponse =
-  | { room: Room; aggregates: Aggregates; recordedAt: null }
-  | { room: PastRoom; aggregates: Aggregates; recordedAt: string }
+  | { room: Room; aggregates: Aggregates; quotes: TokenQuote[]; recordedAt: null }
+  | { room: PastRoom; aggregates: Aggregates; quotes: TokenQuote[]; recordedAt: string }
 
 export type JoinError = 'room_closed' | 'mocked_location' | 'coarse_location' | 'outside_radius'
 

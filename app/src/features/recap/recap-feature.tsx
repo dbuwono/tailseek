@@ -19,6 +19,7 @@ import { useRecap } from '@/features/recap/data-access/use-recap'
 import { RecapShareCard, recapLogoCount, recapShareSummary } from '@/features/recap/ui/recap-share-card'
 import { formatDuration } from '@/features/recap/util/format-duration'
 import { formatSignedPct } from '@/features/rooms/util/format-stat'
+import { useOpenToken } from '@/features/token/data-access/use-open-token'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
 import { TsButton } from '@/features/ui/ui/ts-button'
@@ -130,11 +131,14 @@ function PersonRow({
 }
 
 function TokenRow({ last, token }: { last: boolean; token: RecapResponse['topTokens'][number] }) {
+  const openToken = useOpenToken()
   const { change24hPct = null, imageUrl, priceUsd = null } = token.quote ?? {}
   return (
     <TsRow
+      accessibilityHint="Opens the token"
       last={last}
-      leading={<TsTokenLogo size={40} uri={imageUrl} />}
+      leading={<TsTokenLogo size={40} symbol={token.symbol} uri={imageUrl} />}
+      onPress={() => openToken(token.token)}
       subtitle={plural(token.holders, 'holder', 'holders')}
       title={token.symbol}
       trailing={
@@ -192,7 +196,7 @@ function Recap({ onBack, recap }: { onBack: () => void; recap: RecapResponse }) 
   }
   return (
     <>
-      <ScrollView contentContainerStyle={{ paddingBottom: tabBarSpace }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 24 }} style={{ flex: 1 }}>
         {/* The one decorative moment: the top of the page takes a light tint of the poster's ground. */}
         <View
           style={{
@@ -300,11 +304,11 @@ function Recap({ onBack, recap }: { onBack: () => void; recap: RecapResponse }) 
               You didn&apos;t shake hands here.
             </TsText>
           )}
-          <View style={{ paddingHorizontal: TS_GUTTER, paddingTop: 24 }}>
-            <TsButton accessibilityLabel="Share the recap" label="Share recap" onPress={share} />
-          </View>
         </Animated.View>
       </ScrollView>
+      <View style={{ paddingBottom: tabBarSpace, paddingHorizontal: TS_GUTTER, paddingTop: 12 }}>
+        <TsButton accessibilityLabel="Share the recap" label="Share recap" onPress={share} />
+      </View>
       {sharing ? (
         <ShareSheet
           card={(onLogo) => <RecapShareCard onLogo={onLogo} recap={recap} />}

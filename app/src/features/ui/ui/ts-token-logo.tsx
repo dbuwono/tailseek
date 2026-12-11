@@ -12,15 +12,29 @@ type Props = {
   uri?: string | null
 }
 
+// The symbol next to a logo already names the token.
+const DECORATIVE = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const
+
 /** A token's round logo from its remote image; a monogram or a neutral circle when there is none or it does not load. */
 export function TsTokenLogo({ size = 36, symbol, uri }: Props) {
   const [failed, setFailed] = useState<string | null>(null)
   const shape = { backgroundColor: TS.fill2, borderRadius: size / 2, height: size, width: size }
   if (uri && failed !== uri)
-    return <Image accessibilityIgnoresInvertColors onError={() => setFailed(uri)} source={{ uri }} style={shape} />
-  if (!symbol) return <View style={shape} />
+    return (
+      <Image
+        {...DECORATIVE}
+        accessibilityIgnoresInvertColors
+        onError={() => setFailed(uri)}
+        source={{ uri }}
+        style={shape}
+      />
+    )
+  if (!symbol) return <View {...DECORATIVE} style={shape} />
   return (
-    <View style={{ ...shape, alignItems: 'center', backgroundColor: tokenTint(symbol), justifyContent: 'center' }}>
+    <View
+      {...DECORATIVE}
+      style={{ ...shape, alignItems: 'center', backgroundColor: tokenTint(symbol), justifyContent: 'center' }}
+    >
       <TsText
         className="font-inter-semibold text-ts-surface"
         style={{ fontSize: Math.round(size * 0.55), lineHeight: size }}

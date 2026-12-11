@@ -118,7 +118,7 @@ export function RecapShareCard({ onLogo, recap }: { onLogo: () => void; recap: R
         <ShareTokenRow
           height={38}
           key={t.token}
-          logo={<ShareLogo onSettled={onLogo} uri={t.quote?.imageUrl} />}
+          logo={<ShareLogo onSettled={onLogo} symbol={t.symbol} uri={t.quote?.imageUrl} />}
           right={t.quote?.change24hPct != null ? <Change pct={t.quote.change24hPct} /> : null}
           symbol={t.symbol}
         />

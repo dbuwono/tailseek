@@ -43,7 +43,7 @@ function Embed({ ago, item }: { ago: string; item: FeedItem }) {
         scale={0.98}
       >
         <TsCard>
-          <TsTokenLogo uri={imageUrl} />
+          <TsTokenLogo symbol={item.symbol} uri={imageUrl} />
           <View style={{ flex: 1 }}>
             <TsText numberOfLines={1} variant="rowTitle">
               {item.symbol || 'Unknown token'}

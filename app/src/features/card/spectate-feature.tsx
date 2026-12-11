@@ -52,7 +52,7 @@ function SpectateSkeleton() {
       </View>
       <TsDivider />
       <TsSkeletonHeading />
-      <TsSkeletonRows count={3} />
+      <TsSkeletonRows count={3} leading={40} />
     </TsSkeleton>
   )
 }
@@ -97,7 +97,12 @@ export function SpectateFeature() {
             name={data.room.name}
             roomId={data.room.id}
           />
-          <RoomStats aggregates={data.aggregates} status={live ? 'open' : 'closed'} />
+          <RoomStats
+            aggregates={data.aggregates}
+            // A server from before the logos sends no quotes.
+            logos={new Map(data.quotes?.map((q) => [q.token, q.imageUrl]))}
+            status={live ? 'open' : 'closed'}
+          />
         </ScrollView>
       ) : null}
     </TsScreen>

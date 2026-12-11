@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 
 import { useSession } from '@/features/auth/data-access/session-provider'
+import { PRESET_CHOICES, PRESET_NAMES } from '@/features/auth/ui/privacy-step'
 import { askLocationPermission } from '@/features/discover/data-access/use-location-fix'
 import { useJoinRoom } from '@/features/discover/data-access/use-join-room'
 import { PresetIcon } from '@/features/ui/ui/preset-icon'
@@ -16,12 +17,6 @@ import { roomTitle } from '@/features/ui/util/poster-look'
 
 /** About how tall the sheet is above the tab bar; the map centres the room in the space above it. */
 export const PRESET_SHEET_HEIGHT = 430
-
-const CHOICES: { label: string; line: string; preset: Preset }[] = [
-  { label: 'Ghost', line: 'Counted only. Nobody sees you.', preset: 'ghost' },
-  { label: 'Social', line: 'Tokens, hold time, conviction. Waves on.', preset: 'social' },
-  { label: 'Open', line: 'Social plus .skr name and meet point.', preset: 'open' },
-]
 
 type OptionProps = {
   disabled: boolean
@@ -103,16 +98,15 @@ export function PresetSheet({ onBusy, onClose, onJoined, room }: Props) {
     onBusy?.(busy)
     return () => onBusy?.(false)
   }, [busy, onBusy])
-  const picked = CHOICES.find((c) => c.preset === preset) ?? CHOICES[0]
 
   return (
     <TsSheet closeDisabled={busy} onClose={onClose} subtitle={roomTitle(room)} title="Join as…">
       <View accessibilityRole="radiogroup" style={{ gap: 8 }}>
-        {CHOICES.map((c) => (
+        {PRESET_CHOICES.map((c) => (
           <Option
             disabled={busy}
             key={c.preset}
-            label={c.label}
+            label={PRESET_NAMES[c.preset]}
             line={c.line}
             onPress={() => {
               if (c.preset !== preset) tapSelection()
@@ -138,7 +132,7 @@ export function PresetSheet({ onBusy, onClose, onJoined, room }: Props) {
       ) : (
         <TsButton
           disabled={join.isPending}
-          label={join.isPending ? 'Checking location…' : `Join as ${picked.label}`}
+          label={join.isPending ? 'Checking location…' : `Join as ${PRESET_NAMES[preset]}`}
           onPress={() => {
             // A second tap in the same frame would send a second join and open a second room screen.
             if (sent.current) return

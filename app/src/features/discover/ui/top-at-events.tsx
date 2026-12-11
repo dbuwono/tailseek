@@ -59,7 +59,7 @@ function TokenCard({ rank, token }: { rank: number; token: HeroToken }) {
             </TsText>
             {moved ? <MovementBadge delay={rank * 50 + 200} token={moved} /> : null}
           </View>
-          <TsTokenLogo size={44} uri={imageUrl} />
+          <TsTokenLogo size={44} symbol={token.symbol} uri={imageUrl} />
         </View>
         <View style={{ flex: 1 }} />
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>

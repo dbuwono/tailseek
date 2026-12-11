@@ -3,6 +3,7 @@ import { Image, Text, type TextProps, View } from 'react-native'
 import Svg, { Circle, Path } from 'react-native-svg'
 
 import { ShareMark } from '@/features/card/ui/share-mark'
+import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
 import { CoingeckoLockup } from '@/features/ui/ui/ts-coingecko-attribution'
 
 /** The layout box of a share image, in dp. It is 4:5, so the capture scales to 1080×1350 on any phone. */
@@ -65,11 +66,13 @@ export function ShareTriangle({ size, tone }: { size: number; tone: 'down' | 'up
   )
 }
 
-/** A round 32 dp token logo. `onSettled` fires once it has loaded or failed; with no URL or a failure, a plain disc. */
-export function ShareLogo({ onSettled, uri }: { onSettled: () => void; uri?: string | null }) {
+type ShareLogoProps = { onSettled: () => void; symbol: string; uri?: string | null }
+
+/** A round 32 dp token logo. `onSettled` fires once it has loaded or failed; with no URL or a failure, the monogram. */
+export function ShareLogo({ onSettled, symbol, uri }: ShareLogoProps) {
   const [failed, setFailed] = useState(false)
   const shape = { backgroundColor: SHARE.fill, borderRadius: 16, height: 32, width: 32 }
-  if (!uri || failed) return <View style={shape} />
+  if (!uri || failed) return <TsTokenLogo size={32} symbol={symbol} />
   return (
     <Image
       accessibilityIgnoresInvertColors

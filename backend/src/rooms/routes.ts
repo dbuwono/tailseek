@@ -1,5 +1,6 @@
 import {
   ROOM_LIMITS,
+  type Aggregates,
   type CreateRoomRequest,
   type CreateRoomResponse,
   type HeartbeatResponse,
@@ -13,6 +14,7 @@ import {
   type RoomQuotesResponse,
   type SpectateResponse,
   type MemberView,
+  type TokenQuote,
 } from '@tailseek/sdk'
 import { Hono, type Context } from 'hono'
 
@@ -248,6 +250,10 @@ export function roomRoutes({ db, write, env, now, live, metrics }: Deps) {
     } satisfies PublicRoomsResponse)
   })
 
+  /** The logos of a Shared Bag, from the 5-minute quote cache. */
+  const bagQuotes = async ({ sharedBag }: Aggregates): Promise<TokenQuote[]> =>
+    sharedBag.length > 0 ? metrics.quotes(sharedBag) : []
+
   /**
    * An open public room gives its live numbers. A room that is closed, or past its end time before the sweep closes
    * it, gives the record that `live` kept, if it has one.
@@ -255,7 +261,11 @@ export function roomRoutes({ db, write, env, now, live, metrics }: Deps) {
   app.get('/rooms/:id/public', async (c) => {
     const [row] = await db<RoomRow[]>`select r.* from rooms r where r.id = ${c.req.param('id')} and ${listed()}`
     const room = row && row.closes_at.getTime() > now() ? toRoom(row) : null
-    if (room) return c.json({ room, aggregates: live.aggregates(room.id), recordedAt: null } satisfies SpectateResponse)
+    if (room) {
+      const aggregates = live.aggregates(room.id)
+      const quotes = await bagQuotes(aggregates)
+      return c.json({ room, aggregates, quotes, recordedAt: null } satisfies SpectateResponse)
+    }
     const past = row && (await live.past(db, row.id))
     if (!row || !past) return fail(c, 404, 'not_found', 'No public room with this ID.')
     return c.json({
@@ -267,6 +277,7 @@ export function roomRoutes({ db, write, env, now, live, metrics }: Deps) {
         closedAt: iso(row.closed_at ?? row.closes_at),
       },
       ...past,
+      quotes: await bagQuotes(past.aggregates),
     } satisfies SpectateResponse)
   })
 
@@ -339,7 +350,9 @@ export function roomRoutes({ db, write, env, now, live, metrics }: Deps) {
         held.set(token, entry)
       }
     const top = [...held.values()].sort((a, b) => b.holders - a.holders).slice(0, ROOM_QUOTES_MAX)
-    const quotes = top.length > 0 ? await metrics.quotes(top) : []
+    // The Shared Bag first: every member sees it, also with no card in view that holds it.
+    const shown = [...live.sharedBag(c.req.param('id')), ...top]
+    const quotes = shown.length > 0 ? await metrics.quotes(shown) : []
     return c.json({ quotes } satisfies RoomQuotesResponse)
   })
 

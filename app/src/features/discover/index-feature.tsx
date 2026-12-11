@@ -162,7 +162,7 @@ function TokenRow({ index, token }: { index: number; token: IndexToken }) {
         </TsText>
         <MovementBadge delay={Math.min(index, 12) * 30} token={token} />
       </View>
-      <TsTokenLogo uri={imageUrl} />
+      <TsTokenLogo symbol={token.symbol} uri={imageUrl} />
       <View style={{ flex: 1, gap: 1, paddingVertical: 7 }}>
         <TsText numberOfLines={1} style={NAME} variant="rowTitle">
           {token.symbol || 'Unknown token'}
@@ -190,7 +190,7 @@ function NewCard({ token }: { token: IndexToken }) {
     >
       <TsCard style={{ alignItems: 'stretch', flexDirection: 'column', gap: 8, padding: 12, width: 112 }}>
         <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-          <TsTokenLogo size={32} uri={token.quote?.imageUrl} />
+          <TsTokenLogo size={32} symbol={token.symbol} uri={token.quote?.imageUrl} />
           <TsText className="font-display-extrabold" style={{ color: TS.accent, fontSize: 18 }}>
             {`#${token.rank}`}
           </TsText>

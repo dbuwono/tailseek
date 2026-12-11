@@ -40,13 +40,29 @@ test('picker: a $0 airdrop, dust under $1 and a token without a symbol are left 
   expect(picked.map((holding) => holding.token)).toEqual(['bonkmint'])
 })
 
-/** An app whose CoinGecko client answers with `reply` and records every request. */
-async function setup(reply: () => Response) {
+/** The quote calls: every token costs 1 USD and has a logo. */
+function quoteReply(path: string): Response {
+  const mints = decodeURIComponent(path.split('/').pop()!).split(',')
+  if (path.includes('/token_price/'))
+    return Response.json({ data: { attributes: { token_prices: Object.fromEntries(mints.map((m) => [m, '1'])) } } })
+  return Response.json({
+    data: mints.map((address) => ({ attributes: { address, symbol: '', image_url: `https://img.test/${address}` } })),
+  })
+}
+
+/**
+ * An app whose CoinGecko client answers the balances call with `reply` and the quote calls with `quotes`, and records
+ * the balances requests.
+ */
+async function setup(reply: () => Response, quotes = quoteReply) {
   const requests: Request[] = []
   const coingecko = createCoinGecko({
     apiKey: 'test-key',
     fetch: async (input, init) => {
-      requests.push(new Request(input, init))
+      const request = new Request(input, init)
+      const { pathname } = new URL(request.url)
+      if (!pathname.endsWith('/balances')) return quotes(pathname)
+      requests.push(request)
       return reply()
     },
   })
@@ -81,6 +97,10 @@ test('GET /me/holdings answers from one balances call, with no amount and no USD
     holdings: [
       { token: 'bonkmint', symbol: 'BONK', holdDays: null, isStable: false },
       { token: USDC, symbol: 'USDC', holdDays: null, isStable: true },
+    ],
+    quotes: [
+      { token: 'bonkmint', symbol: 'BONK', imageUrl: 'https://img.test/bonkmint', priceUsd: 1, change24hPct: null },
+      { token: USDC, symbol: 'USDC', imageUrl: `https://img.test/${USDC}`, priceUsd: 1, change24hPct: null },
     ],
   })
   expect(requests).toHaveLength(1)
@@ -120,6 +140,15 @@ test('GET /me/holdings answers from the cache for 2 minutes, with one CoinGecko 
   state.clock += 1
   await get()
   expect(requests).toHaveLength(2)
+})
+
+test('a failed quote call leaves the logos null and still answers the list', async () => {
+  const { get } = await setup(balancesReply, () => new Response('busy', { status: 429 }))
+  const response = await get()
+  expect(response.status).toBe(200)
+  const { holdings, quotes } = await response.json()
+  expect(holdings).toHaveLength(2)
+  expect(quotes.map((quote: { imageUrl: string | null }) => quote.imageUrl)).toEqual([null, null])
 })
 
 test('a failed CoinGecko call is not cached', async () => {
