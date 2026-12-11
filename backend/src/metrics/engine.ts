@@ -1,4 +1,4 @@
-import type { MetricsStatus, PickerHolding, TokenMetrics, TokenQuote } from '@tailseek/sdk'
+import type { ChartRange, MetricsStatus, PickerHolding, TokenMetrics, TokenQuote } from '@tailseek/sdk'
 
 import type { Sql, Tx, Write } from '../db'
 import { iso } from '../http'
@@ -41,6 +41,12 @@ const OHLCV_TTL_MS = 3_600_000
 const INFO_TTL_MS = 24 * 3_600_000
 const GLOBAL_TTL_MS = 10 * 60_000
 const QUOTE_TTL_MS = 5 * 60_000
+const SERIES_TTL_MS: Record<ChartRange, number> = {
+  '24h': 5 * 60_000,
+  '7d': 15 * 60_000,
+  '30d': 3_600_000,
+  '1y': 3_600_000,
+}
 const SOLD_HALF = 0.5
 
 /**
@@ -115,6 +121,8 @@ export function createMetrics({
       listChecked: Math.max(fetched, checkedAt.get(address) ?? 0),
     }
   }
+
+  const market = (token: string) => cache(`market:${token}`, QUOTE_TTL_MS, () => coingecko.tokenMarket(token))
 
   /** Daily closes: the coin chart for a listed coin (all markets), else the most liquid pool. Cached 1 hour. */
   const dailyCloses = ({ address, coinId }: Balance) =>
@@ -391,6 +399,11 @@ export function createMetrics({
         return { token, symbol: named || symbol, ...rest }
       })
     },
+    market,
+    series: (token: string, range: ChartRange) =>
+      cache(`series:${token}:${range}`, SERIES_TTL_MS[range], async () =>
+        coingecko.priceSeries(token, (await market(token)).coinId, range),
+      ),
     /** The base token addresses of the trending Solana pools. It throws on a CoinGecko failure; the route catches. */
     trendingTokens: () => coingecko.trendingPools(),
     fearGreed: () => cache('global', GLOBAL_TTL_MS, () => coingecko.global()).then((global) => global.fearGreed),

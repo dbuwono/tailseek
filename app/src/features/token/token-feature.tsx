@@ -1,29 +1,23 @@
 import type { TokenDetailResponse } from '@tailseek/sdk'
-import { openApplication } from 'expo-intent-launcher'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Linking, ScrollView, Text, View } from 'react-native'
+import { ScrollView, View } from 'react-native'
 import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated'
 
 import { ApiError } from '@/features/auth/data-access/api-fetch'
-import { formatPrice } from '@/features/holdings/util/quote'
 import { shortDate } from '@/features/network/util/met-line'
 import { useOpenEventRoom } from '@/features/token/data-access/use-open-event-room'
 import { useTokenDetail } from '@/features/token/data-access/use-token-detail'
+import { useTokenMarket } from '@/features/token/data-access/use-token-market'
 import { useTokenRooms } from '@/features/token/data-access/use-token-rooms'
-import {
-  canBuy,
-  eventRows,
-  EVENTS_SHOWN,
-  jupiterSwapUrl,
-  SEEKER_WALLET,
-  seeAllEventsLabel,
-  tokenRoomLine,
-  tokenStatLine,
-} from '@/features/token/util/token-view'
+import { TokenBuyBar } from '@/features/token/ui/token-buy-bar'
+import { TokenAboutSection, TokenMarketSection, TokenMarketSkeleton } from '@/features/token/ui/token-market'
+import { TokenPriceChart } from '@/features/token/ui/token-price-chart'
+import { TokenRoomsHead } from '@/features/token/ui/token-rooms'
+import { roomSharePct } from '@/features/token/util/token-stats'
+import { canBuy, eventRows, EVENTS_SHOWN, seeAllEventsLabel, tokenRoomLine } from '@/features/token/util/token-view'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsButton } from '@/features/ui/ui/ts-button'
-import { TsChange } from '@/features/ui/ui/ts-change'
 import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
 import { TsHeader } from '@/features/ui/ui/ts-header'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
@@ -38,7 +32,7 @@ import { TsText } from '@/features/ui/ui/ts-text'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
 import { tapLight, tapSelection } from '@/features/ui/util/haptics'
 import { withoutDemoPrefix } from '@/features/ui/util/poster-look'
-import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
+import { TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 /**
  * One event the token was held at, as a row: the poster, the name, and how many held it and when. It shrinks a little
@@ -48,7 +42,8 @@ import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 function EventRow({ last, room }: { last: boolean; room: TokenDetailResponse['rooms'][number] }) {
   const open = useOpenEventRoom(room.id)
   const title = room.demo ? withoutDemoPrefix(room.name) : room.name
-  const subtitle = tokenRoomLine(room.holders, shortDate(room.recordedAt))
+  const share = roomSharePct(room)
+  const subtitle = `${tokenRoomLine(room.holders, shortDate(room.recordedAt))}${share !== null ? ` · ${share}% of the room` : ''}`
   return (
     <TsPressScale accessibilityLabel={`${title}. ${subtitle}`} accessibilityRole="button" onPress={open} scale={0.98}>
       <TsRow
@@ -63,7 +58,7 @@ function EventRow({ last, room }: { last: boolean; room: TokenDetailResponse['ro
   )
 }
 
-/** The page while the token loads: the logo and symbol, the big price, the stat line and three events. */
+/** The shape of the page, so nothing jumps when the token arrives. */
 function TokenSkeleton() {
   return (
     <TsSkeleton label="Loading token" style={{ flex: 1, overflow: 'hidden' }}>
@@ -76,7 +71,7 @@ function TokenSkeleton() {
           <TsBone line={44} width={168} />
           <TsBone line={20} width={56} />
         </View>
-        <TsBone line={22} width="72%" />
+        <TsBone height={152} radius={16} width="100%" />
       </View>
       <TsSkeletonHeading />
       <TsSkeletonRows count={3} leading={48} leadingRadius={12} />
@@ -84,17 +79,13 @@ function TokenSkeleton() {
   )
 }
 
-/**
- * A token at events: the logo, the symbol, the price and its 24 h change; how many people hold it at how many events;
- * and those events, each opening its room: 5 of them, then "See all" opens the list in place and "Load more" brings the
- * next 20. For a token you can swap into, a Buy button stays at the bottom above the
- * tab bar and opens Jupiter in the browser, which signs through the phone's wallet.
- */
+/** Everything needed to decide on a token in one scroll; the Buy bar takes the place of the hidden tab bar. */
 export function TokenFeature() {
   const { mint } = useLocalSearchParams<{ mint: string }>()
   const router = useRouter()
   const tabBarSpace = useTabBarSpace()
   const { data, error, isPending, refetch } = useTokenDetail(mint)
+  const market = useTokenMarket(mint)
   const [open, setOpen] = useState(false)
   const more = useTokenRooms(mint, data?.nextCursor ?? null, open)
   const back = () => router.back()
@@ -115,62 +106,47 @@ export function TokenFeature() {
     )
   }
 
-  const { change24hPct = null, imageUrl, priceUsd = null } = data.quote ?? {}
   const symbol = data.symbol || 'Unknown token'
-  const [whole, decimals] = priceUsd != null ? formatPrice(priceUsd).split('.') : []
   const buy = canBuy(data.token, data.symbol)
-  const rooms = eventRows(data.rooms, more.data?.pages.map((page) => page.rooms) ?? [], open)
-  const seeAll = !open && data.rooms.length > EVENTS_SHOWN
+  // The open rooms already lead the section.
+  const live = new Set(data.liveRooms?.map((room) => room.id))
+  const listed = eventRows(data.rooms, more.data?.pages.map((page) => page.rooms) ?? [], true).filter(
+    (room) => !live.has(room.id),
+  )
+  const rooms = open ? listed : listed.slice(0, EVENTS_SHOWN)
+  const seeAll = !open && (listed.length > EVENTS_SHOWN || !!data.nextCursor)
   // Until its first page is in, the paged list still has more to bring.
   const loadMore = open && !!data.nextCursor && (more.hasNextPage || !more.data)
+  const info = market.data?.market ?? null
   return (
     <TsScreen>
       <TsHeader onBack={back} />
       <ScrollView contentContainerStyle={{ paddingBottom: buy ? 16 : tabBarSpace }} style={{ flex: 1 }}>
-        <View style={{ gap: 16, paddingHorizontal: TS_GUTTER, paddingTop: 8 }}>
-          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-            <TsTokenLogo size={56} uri={imageUrl} />
-            <TsText accessibilityRole="header" numberOfLines={1} style={{ flex: 1 }} variant="heading">
-              {symbol}
-            </TsText>
-          </View>
-          {priceUsd != null || change24hPct != null ? (
-            <View style={{ alignItems: 'baseline', flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-              {whole ? (
-                <TsText
-                  adjustsFontSizeToFit
-                  className="font-display-extrabold"
-                  numberOfLines={1}
-                  style={{ flexShrink: 1, fontSize: 40, letterSpacing: -1.4, lineHeight: 44 }}
-                >
-                  {whole}
-                  {/* A plain nested Text keeps the size and weight; only the colour dims. */}
-                  {decimals ? <Text style={{ color: TS.text2 }}>{`.${decimals}`}</Text> : null}
-                </TsText>
-              ) : null}
-              {change24hPct != null ? <TsChange pct={change24hPct} /> : null}
-            </View>
-          ) : null}
-          <TsText className="text-ts-text-2">
-            {`${tokenStatLine(data)}${data.demo ? ' · Includes demo data' : ''}`}
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12, padding: TS_GUTTER, paddingTop: 8 }}>
+          <TsTokenLogo size={56} uri={data.quote?.imageUrl} />
+          <TsText accessibilityRole="header" numberOfLines={1} style={{ flex: 1 }} variant="heading">
+            {symbol}
           </TsText>
         </View>
-        <TsSectionHeader title="At these events" />
-        {data.rooms.length === 0 ? (
-          <TsText style={{ paddingHorizontal: TS_GUTTER }} variant="meta">
-            No public event to show.
-          </TsText>
-        ) : (
-          rooms.map((room, i) => (
-            // The rows "See all" and "Load more" add rise in; the first 5 are there from the start.
-            <Animated.View
-              entering={i < EVENTS_SHOWN ? undefined : FadeInDown.duration(220).reduceMotion(ReduceMotion.System)}
-              key={room.id}
-            >
-              <EventRow last={i === rooms.length - 1 && !seeAll && !loadMore} room={room} />
-            </Animated.View>
-          ))
-        )}
+        <TokenPriceChart mint={mint} quote={data.quote} />
+        {market.isPending ? (
+          <View style={{ paddingTop: 20 }}>
+            <TokenMarketSkeleton />
+          </View>
+        ) : info ? (
+          <TokenMarketSection market={info} />
+        ) : null}
+        <TokenRoomsHead data={data} />
+        {rooms.length > 0 ? <TsSectionHeader small title={live.size > 0 ? 'More events' : 'Events this week'} /> : null}
+        {rooms.map((room, i) => (
+          // The rows "See all" and "Load more" add rise in; the first 5 are there from the start.
+          <Animated.View
+            entering={i < EVENTS_SHOWN ? undefined : FadeInDown.duration(220).reduceMotion(ReduceMotion.System)}
+            key={room.id}
+          >
+            <EventRow last={i === rooms.length - 1 && !seeAll && !loadMore} room={room} />
+          </Animated.View>
+        ))}
         {seeAll ? (
           <TsPressScale
             accessibilityRole="button"
@@ -202,38 +178,14 @@ export function TokenFeature() {
             )}
           </View>
         ) : null}
-        {data.quote ? <TsCoingeckoAttribution /> : null}
+        <TokenAboutSection market={info} mint={mint} />
+        {data.quote || info ? (
+          <View style={{ paddingTop: 16 }}>
+            <TsCoingeckoAttribution />
+          </View>
+        ) : null}
       </ScrollView>
-      {buy ? (
-        <View
-          style={{
-            backgroundColor: TS.bg,
-            borderTopColor: TS.line,
-            borderTopWidth: 1,
-            gap: 8,
-            paddingBottom: tabBarSpace,
-            paddingHorizontal: TS_GUTTER,
-            paddingTop: 12,
-          }}
-        >
-          <TsButton
-            label={`Buy ${symbol}`}
-            onPress={() => {
-              tapLight()
-              try {
-                openApplication(SEEKER_WALLET)
-              } catch {
-                // Not a Seeker: swap on Jupiter in the browser instead.
-                const url = jupiterSwapUrl(data.token)
-                if (url) void Linking.openURL(url).catch(() => undefined)
-              }
-            }}
-          />
-          <TsText className="text-center" variant="meta">
-            Swap in your Seeker Wallet
-          </TsText>
-        </View>
-      ) : null}
+      {buy ? <TokenBuyBar mint={mint} quote={data.quote} symbol={symbol} /> : null}
     </TsScreen>
   )
 }

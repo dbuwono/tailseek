@@ -1,14 +1,21 @@
 import { isAddress } from '@solana/kit'
-import type {
-  Aggregates,
-  IndexResponse,
-  IndexToken,
-  TokenDetailResponse,
-  TokenEventRoom,
-  TokenRoomsResponse,
-  TopToken,
-  TopTokensResponse,
-  TrendingResponse,
+import {
+  CHART_RANGES,
+  type Aggregates,
+  type ChartRange,
+  type IndexResponse,
+  type IndexToken,
+  type SharedToken,
+  type TierCounts,
+  type TokenChartResponse,
+  type TokenDetailResponse,
+  type TokenEventRoom,
+  type TokenEventStats,
+  type TokenMarketResponse,
+  type TokenRoomsResponse,
+  type TopToken,
+  type TopTokensResponse,
+  type TrendingResponse,
 } from '@tailseek/sdk'
 import { Hono } from 'hono'
 
@@ -24,6 +31,7 @@ const MAX_TRENDING = 5
 const MAX_ROOMS = 20
 const INDEX_TOKENS = 25
 const MOST_HELD_ROOMS = 4
+const MAX_LIVE_ROOMS = 10
 /** Below this many non-Ghost people in a week, the Index hides `people` and every `sharePct`. */
 const MIN_PEOPLE = 10
 /** The IRL Index week runs in Asia/Jakarta (UTC+7, no daylight saving), because the events are in Indonesia. */
@@ -46,15 +54,54 @@ const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 const byRank = (a: Total, b: Total) =>
   b.events - a.events || b.holders - a.holders || compare(a.symbol, b.symbol) || compare(a.token, b.token)
 
-type Held = { id: string; name: string; demo: boolean; recordedAt: string; holders: number }
+type Held = Omit<SharedToken, 'token' | 'symbol'> & {
+  id: string
+  name: string
+  demo: boolean
+  recordedAt: string
+  live: boolean
+  lat: number | null
+  lng: number | null
+  memberCount: number
+  roomPnlPct: number | null
+}
 const newestFirst = (a: Held, b: Held) => compare(b.recordedAt, a.recordedAt) || compare(b.id, a.id)
-const eventRoom = ({ id, name, holders, recordedAt, demo }: Held): TokenEventRoom => ({
-  id,
-  name,
-  holders,
-  recordedAt,
-  ...(demo && { demo: true as const }),
+const eventRoom = (room: Held): TokenEventRoom => ({
+  id: room.id,
+  name: room.name,
+  holders: room.holders,
+  recordedAt: room.recordedAt,
+  memberCount: room.memberCount,
+  avgHoldDays: room.avgHoldDays,
+  roomPnlPct: room.roomPnlPct,
+  ...(room.tiers && { tiers: room.tiers }),
+  ...(room.dipBuyers !== undefined && { dipBuyers: room.dipBuyers }),
+  ...(room.live && { live: true as const }),
+  ...(room.live && room.lat !== null && room.lng !== null && { lat: room.lat, lng: room.lng }),
+  ...(room.demo && { demo: true as const }),
 })
+
+/** Holder-weighted, so a big room moves the average more than a small one. */
+function eventStats(rooms: Held[]): TokenEventStats {
+  const tiers: TierCounts = {}
+  let days = 0
+  let weight = 0
+  for (const room of rooms) {
+    for (const [tier, count] of Object.entries(room.tiers ?? {}) as [keyof TierCounts, number][])
+      tiers[tier] = (tiers[tier] ?? 0) + count
+    if (room.avgHoldDays === null) continue
+    days += room.avgHoldDays * room.holders
+    weight += room.holders
+  }
+  const live = rooms.filter((room) => room.live)
+  return {
+    avgHoldDays: weight > 0 ? Math.round(days / weight) : null,
+    tiers,
+    dipBuyers: rooms.reduce((sum, room) => sum + (room.dipBuyers ?? 0), 0),
+    liveEvents: live.length,
+    liveHolders: live.reduce((sum, room) => sum + room.holders, 0),
+  }
+}
 const encodeCursor = (room: Held) => Buffer.from(JSON.stringify([room.recordedAt, room.id])).toString('base64url')
 
 /** The `(recordedAt, id)` of a cursor, or null when it is not one this server gave. */
@@ -101,8 +148,19 @@ export function exploreRoutes({ db, write, env, now, metrics }: Deps) {
    * `recorded_at`.
    */
   async function bagRooms(since: string, until = 'infinity') {
-    const rows = await db<{ id: string; name: string; demo: boolean; recorded_at: Date; data: Aggregates }[]>`
-      select r.id, r.name, r.demo, s.recorded_at, s.data from room_snapshots s join rooms r on r.id = s.room_id
+    type Row = {
+      id: string
+      name: string
+      demo: boolean
+      live: boolean
+      lat: number | null
+      lng: number | null
+      recorded_at: Date
+      data: Aggregates
+    }
+    const rows = await db<Row[]>`
+      select r.id, r.name, r.demo, r.closed_at is null as live, r.lat, r.lng, s.recorded_at, s.data
+      from room_snapshots s join rooms r on r.id = s.room_id
       where r.is_public and (not r.demo or ${env.demoCrew}::boolean)
         and s.recorded_at >= ${since}::timestamptz and s.recorded_at < ${until}::timestamptz
       order by r.created_at, r.id`
@@ -110,7 +168,12 @@ export function exploreRoutes({ db, write, env, now, metrics }: Deps) {
       id: row.id,
       name: row.name,
       demo: row.demo,
+      live: row.live,
+      lat: row.lat,
+      lng: row.lng,
       recordedAt: iso(row.recorded_at),
+      memberCount: row.data.memberCount,
+      roomPnlPct: row.data.roomPnlPct,
       sharedBag: row.data.sharedBag,
     }))
   }
@@ -186,15 +249,23 @@ export function exploreRoutes({ db, write, env, now, metrics }: Deps) {
     const since = iso(now() - WINDOW_MS)
     const byToken = new Map<string, { symbol: string; rooms: Held[] }>()
     for (const { sharedBag, ...room } of await bagRooms(since))
-      for (const { token, symbol, holders } of sharedBag) {
+      for (const { token, symbol, ...row } of sharedBag) {
         const held = byToken.get(token) ?? { symbol, rooms: [] }
-        held.rooms.push({ ...room, holders })
+        held.rooms.push({ ...room, ...row })
         byToken.set(token, held)
       }
     for (const held of byToken.values()) held.rooms.sort(newestFirst)
     scan = { until: now() + CACHE_MS, since, byToken }
     return scan
   }
+
+  /** A caller with no session must not spend the key or a cache row on made-up addresses. */
+  const asksCoinGecko = async (mint: string) =>
+    ((await heldByToken()).byToken.get(mint)?.rooms.length ?? 0) > 0 ||
+    (await loadTrending().then(
+      (body) => body.tokens.some((row) => row.token === mint),
+      () => false,
+    ))
 
   /**
    * `GET /explore/tokens/:mint` (no session): see `TokenDetailResponse`. Only a mint with events or in the trending
@@ -206,12 +277,7 @@ export function exploreRoutes({ db, write, env, now, metrics }: Deps) {
     if (!isAddress(mint)) return fail(c, 400, 'bad_request', 'mint must be a Solana address.')
     const { since, byToken } = await heldByToken()
     const { symbol, rooms: held } = byToken.get(mint) ?? { symbol: '', rooms: [] }
-    const known =
-      held.length > 0 ||
-      (await loadTrending().then(
-        (body) => body.tokens.some((row) => row.token === mint),
-        () => false,
-      ))
+    const known = await asksCoinGecko(mint)
     const [found] = known ? await metrics.quotes([{ token: mint, symbol }]) : []
     // CoinGecko answers every asked token; one it does not know (or a failed call) has neither price nor logo
     const quote = found && (found.priceUsd !== null || found.imageUrl !== null) ? found : null
@@ -224,9 +290,31 @@ export function exploreRoutes({ db, write, env, now, metrics }: Deps) {
       holders: held.reduce((sum, row) => sum + row.holders, 0),
       rooms: page.map(eventRoom),
       nextCursor,
+      liveRooms: held
+        .filter((room) => room.live)
+        .sort((a, b) => b.holders - a.holders || newestFirst(a, b))
+        .slice(0, MAX_LIVE_ROOMS)
+        .map(eventRoom),
+      stats: eventStats(held),
       since,
       ...(held.some((row) => row.demo) && { demo: true as const }),
     })
+  })
+
+  app.get('/explore/tokens/:mint/market', async (c) => {
+    const mint = c.req.param('mint')
+    if (!isAddress(mint)) return fail(c, 400, 'bad_request', 'mint must be a Solana address.')
+    const market = (await asksCoinGecko(mint)) ? (await metrics.market(mint)).market : null
+    return c.json<TokenMarketResponse>({ token: mint, market })
+  })
+
+  app.get('/explore/tokens/:mint/chart', async (c) => {
+    const mint = c.req.param('mint')
+    if (!isAddress(mint)) return fail(c, 400, 'bad_request', 'mint must be a Solana address.')
+    const range = c.req.query('range') as ChartRange
+    if (!CHART_RANGES.includes(range)) return fail(c, 400, 'bad_request', 'range must be 24h, 7d, 30d or 1y.')
+    const series = (await asksCoinGecko(mint)) ? await metrics.series(mint, range) : { source: null, points: [] }
+    return c.json<TokenChartResponse>({ token: mint, range, ...series })
   })
 
   /**

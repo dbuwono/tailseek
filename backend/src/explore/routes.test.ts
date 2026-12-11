@@ -1,6 +1,8 @@
 import type {
   IndexResponse,
+  TokenChartResponse,
   TokenDetailResponse,
+  TokenMarketResponse,
   TokenRoomsResponse,
   TopTokensResponse,
   TrendingResponse,
@@ -76,17 +78,26 @@ async function setup(coingecko?: ReturnType<typeof pricing>['coingecko'], demoCr
   const app = createApp(deps)
   const snap = async (
     sharedBag: object[],
-    patch: { isPublic?: boolean; ageMs?: number; demo?: boolean; name?: string } = {},
+    patch: {
+      isPublic?: boolean
+      ageMs?: number
+      demo?: boolean
+      name?: string
+      closed?: boolean
+      at?: [number, number]
+      numbers?: object
+    } = {},
   ) => {
     const id = crypto.randomUUID()
     await deps.db`
-      insert into rooms (id, host_profile_id, name, radius_m, is_public, demo, created_at, closes_at)
+      insert into rooms (id, host_profile_id, name, radius_m, is_public, demo, created_at, closes_at, closed_at, lat, lng)
       values (${id}, 'h', ${patch.name ?? 'r'}, 50, ${patch.isPublic !== false}, ${patch.demo === true},
-              ${new Date(START + made++).toISOString()}, '9999-01-01T00:00:00.000Z')`
+              ${new Date(START + made++).toISOString()}, '9999-01-01T00:00:00.000Z',
+              ${patch.closed ? new Date(clock).toISOString() : null}, ${patch.at?.[0] ?? null}, ${patch.at?.[1] ?? null})`
     await deps.db`
       insert into room_snapshots (room_id, recorded_at, data)
       values (${id}, ${new Date(clock - (patch.ageMs ?? 0)).toISOString()},
-              ${{ memberCount: 3, ghostCount: 0, sharedBag, roomPnlPct: null, fearGreed: null, pulsePct: null }})`
+              ${{ memberCount: 3, ghostCount: 0, sharedBag, roomPnlPct: null, fearGreed: null, pulsePct: null, ...patch.numbers }})`
     return id
   }
   /** Records that the given profiles joined the room with the preset. */
@@ -126,8 +137,13 @@ async function setup(coingecko?: ReturnType<typeof pricing>['coingecko'], demoCr
     const res = await app.request(`/explore/tokens/${mint}`, { headers: { 'x-forwarded-for': '3.3.3.3' } })
     return { status: res.status, body: (await res.json()) as TokenDetailResponse }
   }
+  const json = async <T>(path: string) => {
+    const res = await app.request(path, { headers: { 'x-forwarded-for': '3.3.3.3' } })
+    return { status: res.status, body: (await res.json()) as T }
+  }
   return {
     snap,
+    json,
     visit,
     ghostVisit,
     get,
@@ -290,6 +306,9 @@ test('trending: a CoinGecko failure gives an empty list, not a 5xx, and is not c
 const JUP = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN'
 const BONK = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xaB7763kUWoKqUX'
 const held = (token: string, holders: number, symbol = 'JUP') => [{ token, symbol, holders, avgHoldDays: null }]
+/** What `snap` records by default. */
+const OPEN = { memberCount: 3, avgHoldDays: null, roomPnlPct: null, live: true } as const
+const NO_STATS = { avgHoldDays: null, tiers: {}, dipBuyers: 0, liveEvents: 0, liveHolders: 0 }
 
 test('token detail: the public rooms of the last 7 days that held the token, newest first, with a quote', async () => {
   const t = await setup(pricing().coingecko)
@@ -308,10 +327,12 @@ test('token detail: the public rooms of the last 7 days that held the token, new
     events: 2,
     holders: 7,
     rooms: [
-      { id: expect.any(String), name: 'new', holders: 4, recordedAt: new Date(START - DAY).toISOString() },
-      { id: expect.any(String), name: 'old', holders: 3, recordedAt: new Date(START - 6 * DAY).toISOString() },
+      { id: expect.any(String), name: 'new', holders: 4, recordedAt: new Date(START - DAY).toISOString(), ...OPEN },
+      { id: expect.any(String), name: 'old', holders: 3, recordedAt: new Date(START - 6 * DAY).toISOString(), ...OPEN },
     ],
     nextCursor: null,
+    liveRooms: [expect.objectContaining({ name: 'new' }), expect.objectContaining({ name: 'old' })],
+    stats: { avgHoldDays: null, tiers: {}, dipBuyers: 0, liveEvents: 2, liveHolders: 7 },
     since: new Date(START - 7 * DAY).toISOString(),
   })
 })
@@ -361,6 +382,8 @@ test('token detail: a trending mint with no events answers 200 with its quote; a
     holders: 0,
     rooms: [],
     nextCursor: null,
+    liveRooms: [],
+    stats: NO_STATS,
     since: new Date(START - 7 * DAY).toISOString(),
   })
   expect((await t.detail(USDC)).body).toMatchObject({ symbol: 'USDC', events: 1, holders: 5 })
@@ -397,6 +420,8 @@ test('token detail: a mint with no events that is not trending gets no quote cal
     holders: 0,
     rooms: [],
     nextCursor: null,
+    liveRooms: [],
+    stats: NO_STATS,
     since: new Date(START - 7 * DAY).toISOString(),
   })
   await t.detail(JUP)
@@ -404,6 +429,228 @@ test('token detail: a mint with no events that is not trending gets no quote cal
   expect(fake.state).toEqual({ calls: 3, trendingCalls: 1 })
   const keys = [...(await t.db<{ key: string }[]>`select key from token_cache`)]
   expect(keys.map((row) => row.key)).toEqual([`quote:${BONK}`])
+})
+
+test('token detail: live rooms lead by holders with what each room recorded; the stats sum every event', async () => {
+  const t = await setup()
+  const row = (holders: number, avgHoldDays: number | null, extra = {}) => [
+    { token: JUP, symbol: 'JUP', holders, avgHoldDays, ...extra },
+  ]
+  await t.snap(row(4, 30, { tiers: { diamond: 1, rock: 3 }, dipBuyers: 1 }), {
+    name: 'small',
+    at: [-6.2, 106.8],
+    numbers: { memberCount: 10, ghostCount: 2, roomPnlPct: 4.5 },
+  })
+  await t.snap(row(6, 90, { tiers: { diamond: 4 }, dipBuyers: 2 }), { name: 'big', ageMs: DAY })
+  await t.snap(row(5, null), { name: 'ended', closed: true })
+  const { body } = await t.detail(JUP)
+  expect(body.liveRooms).toEqual([
+    {
+      id: expect.any(String),
+      name: 'big',
+      holders: 6,
+      recordedAt: new Date(START - DAY).toISOString(),
+      memberCount: 3,
+      avgHoldDays: 90,
+      roomPnlPct: null,
+      tiers: { diamond: 4 },
+      dipBuyers: 2,
+      live: true,
+    },
+    {
+      id: expect.any(String),
+      name: 'small',
+      holders: 4,
+      recordedAt: new Date(START).toISOString(),
+      memberCount: 10,
+      avgHoldDays: 30,
+      roomPnlPct: 4.5,
+      tiers: { diamond: 1, rock: 3 },
+      dipBuyers: 1,
+      live: true,
+      lat: -6.2,
+      lng: 106.8,
+    },
+  ])
+  // (30 × 4 + 90 × 6) / 10 holders with an average; the ended room has none and is not live
+  expect(body.stats).toEqual({
+    avgHoldDays: 66,
+    tiers: { diamond: 5, rock: 3 },
+    dipBuyers: 3,
+    liveEvents: 2,
+    liveHolders: 10,
+  })
+  expect(body.rooms.find((room) => room.name === 'ended')).toEqual({
+    id: expect.any(String),
+    name: 'ended',
+    holders: 5,
+    recordedAt: new Date(START).toISOString(),
+    memberCount: 3,
+    avgHoldDays: null,
+    roomPnlPct: null,
+  })
+  // a room row is numbers only: nothing in it names a member
+  expect(JSON.stringify(body)).not.toMatch(/address|skrName|profile/)
+})
+
+/** One coin, known by its pools, info page and coin page. */
+function market(listed = true) {
+  const state = { calls: 0 }
+  const now = Date.now()
+  const coingecko = createCoinGecko({
+    apiKey: 'k',
+    fetch: async (input) => {
+      state.calls++
+      const { pathname } = new URL(String(input))
+      if (pathname.endsWith('/trending_pools')) return Response.json({ data: [] })
+      if (pathname.endsWith('/info'))
+        return Response.json({
+          data: {
+            attributes: {
+              categories: ['Meme'],
+              websites: ['http://plain.example', 'https://jup.example'],
+              twitter_handle: 'jup',
+              holders: { count: 1200 },
+            },
+          },
+        })
+      if (pathname.endsWith('/market_chart'))
+        return Response.json({ prices: Array.from({ length: 500 }, (_, i) => [now - (499 - i) * 60_000, i + 1]) })
+      if (pathname.includes('/ohlcv/'))
+        return Response.json({
+          data: { attributes: { ohlcv_list: [0, 1, 2].map((i) => [(now - i * 3_600_000) / 1000, 0, 0, 0, 5 - i, 0]) } },
+        })
+      if (pathname.includes('/coins/'))
+        return Response.json({
+          market_data: {
+            current_price: { usd: 2 },
+            market_cap: { usd: 0 },
+            price_change_percentage_7d_in_currency: { usd: -4 },
+            circulating_supply: 900,
+            ath: { usd: 8 },
+            ath_change_percentage: { usd: -75 },
+            ath_date: { usd: '2026-01-02T00:00:00.000Z' },
+          },
+          links: { homepage: [''], twitter_screen_name: '' },
+          categories: [],
+        })
+      return Response.json({
+        data: {
+          attributes: {
+            coingecko_coin_id: listed ? 'jupiter' : null,
+            price_usd: '1.9',
+            fdv_usd: '5000',
+            market_cap_usd: null,
+            total_reserve_in_usd: '700',
+            volume_usd: { h24: '300' },
+            normalized_total_supply: '1000',
+          },
+        },
+        included: [
+          {
+            type: 'pool',
+            attributes: { name: 'JUP / SOL', price_change_percentage: { h1: '0.5', h24: '-2' } },
+            relationships: { dex: { data: { id: 'raydium' } } },
+          },
+        ],
+      })
+    },
+  })
+  return { coingecko, state }
+}
+
+test('token market: pool figures, then the coin page for a listed coin; an unknown value is null, never 0', async () => {
+  const fake = market()
+  const t = await setup(fake.coingecko)
+  await t.snap(held(JUP, 3))
+  const { status, body } = await t.json<TokenMarketResponse>(`/explore/tokens/${JUP}/market`)
+  expect(status).toBe(200)
+  expect(body).toEqual({
+    token: JUP,
+    market: {
+      listed: true,
+      priceUsd: 2,
+      change1hPct: 0.5,
+      change24hPct: -2,
+      change7dPct: -4,
+      change30dPct: null,
+      marketCapUsd: null,
+      fdvUsd: 5000,
+      volume24hUsd: 300,
+      liquidityUsd: 700,
+      circulatingSupply: 900,
+      totalSupply: 1000,
+      athUsd: 8,
+      athChangePct: -75,
+      athAt: '2026-01-02T00:00:00.000Z',
+      holders: 1200,
+      topPool: { name: 'JUP / SOL', dex: 'raydium' },
+      categories: ['Meme'],
+      website: 'https://jup.example',
+      twitter: 'jup',
+    },
+  })
+  // cached per token: the pools, the info page and the coin page were read once
+  await t.json(`/explore/tokens/${JUP}/market`)
+  expect(fake.state.calls).toBe(3)
+  expect(JSON.stringify(body)).not.toContain('"k"')
+})
+
+test('token market and chart: a mint with no events that is not trending costs no CoinGecko data call', async () => {
+  const fake = market()
+  const t = await setup(fake.coingecko)
+  const random = '11111111111111111111111111111112'
+  expect((await t.json(`/explore/tokens/${random}/market`)).body).toEqual({ token: random, market: null })
+  expect((await t.json(`/explore/tokens/${random}/chart?range=7d`)).body).toEqual({
+    token: random,
+    range: '7d',
+    source: null,
+    points: [],
+  })
+  // only the trending list was read
+  expect(fake.state.calls).toBe(1)
+  expect((await t.json('/explore/tokens/nope/market')).status).toBe(400)
+  expect((await t.json(`/explore/tokens/${JUP}/chart?range=5y`)).status).toBe(400)
+  expect((await t.json(`/explore/tokens/${JUP}/chart`)).status).toBe(400)
+})
+
+test('token chart: a listed coin draws CoinGecko, at most 200 points ending on the last; a pool draws GeckoTerminal', async () => {
+  const t = await setup(market().coingecko)
+  await t.snap(held(JUP, 3))
+  const { body } = await t.json<TokenChartResponse>(`/explore/tokens/${JUP}/chart?range=24h`)
+  expect(body).toMatchObject({ token: JUP, range: '24h', source: 'coingecko' })
+  expect(body.points.length).toBeLessThanOrEqual(200)
+  expect(body.points.at(-1)![1]).toBe(500)
+  expect(body.points.every(([at], i) => i === 0 || at > body.points[i - 1]![0])).toBe(true)
+
+  const pool = await setup(market(false).coingecko)
+  await pool.snap(held(JUP, 3))
+  const onchain = (await pool.json<TokenChartResponse>(`/explore/tokens/${JUP}/chart?range=7d`)).body
+  expect(onchain.source).toBe('geckoterminal')
+  expect(onchain.points.map(([, usd]) => usd)).toEqual([3, 4, 5])
+})
+
+test('token chart: a token with no history gives no points and no source; a CoinGecko failure is 502', async () => {
+  const empty = createCoinGecko({
+    apiKey: 'k',
+    fetch: async (input) =>
+      String(input).includes('/ohlcv/')
+        ? Response.json({ data: { attributes: { ohlcv_list: [[Date.now() / 1000, 0, 0, 0, 1, 0]] } } })
+        : new Response('{}', { status: 404 }),
+  })
+  const t = await setup(empty)
+  await t.snap(held(JUP, 3))
+  expect((await t.json(`/explore/tokens/${JUP}/chart?range=30d`)).body).toEqual({
+    token: JUP,
+    range: '30d',
+    source: null,
+    points: [],
+  })
+  expect((await t.json(`/explore/tokens/${JUP}/market`)).body).toEqual({ token: JUP, market: null })
+  const failing = await setup()
+  await failing.snap(held(JUP, 3))
+  expect((await failing.json(`/explore/tokens/${JUP}/chart?range=30d`)).status).toBe(502)
+  expect((await failing.json(`/explore/tokens/${JUP}/market`)).status).toBe(502)
 })
 
 test('token detail: a mint that is not a Solana address gives 400 bad_request', async () => {
