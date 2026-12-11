@@ -33,6 +33,7 @@ import {
   jupiterPage,
   lamportsToUsd,
   maxBuyUsd,
+  minOut,
   parseUsd,
   percentOf,
   SELL_PCT,
@@ -162,6 +163,7 @@ export function TradeSheet({
       : "Quote didn't load."
     : null
   const out = quote.data && !quote.isPlaceholderData ? BigInt(quote.data.outAmount) : null
+  const floor = out === null ? null : minOut(out)
   const tooFar = out !== null && quote.data ? impactBlock(quote.data.priceImpactPct) : null
   const ready = !!w && settled && !block && !quoteError && !tooFar && out !== null && !busy
 
@@ -216,7 +218,7 @@ export function TradeSheet({
   }
 
   async function trade() {
-    if (!w || amount === null || busy) return
+    if (!w || amount === null || floor === null || busy) return
     tapLight()
     setNotice(null)
     if (!APP_IS_MAINNET || !account) {
@@ -234,7 +236,9 @@ export function TradeSheet({
       }
       const client = createSolanaClient(APP_CLUSTER)
       const [tx, slot, balance] = await Promise.all([
-        authFetch<PayTxResponse>('/pay/tx', { body: { side, mint, amount: String(amount) } }),
+        authFetch<PayTxResponse>('/pay/tx', {
+          body: { side, mint, amount: String(amount), minOut: String(floor) },
+        }),
         client.rpc.getSlot({ commitment: 'confirmed' }).send(),
         // a cached balance can predate an earlier swap, which would then pass for this one
         refetch({ throwOnError: true }),
@@ -283,6 +287,7 @@ export function TradeSheet({
       }
     } catch (error) {
       // the server or the RPC failed before the wallet opened, so nothing was sent
+      void quote.refetch()
       failed(
         error instanceof ApiError && error.code !== 'network' ? error.message : 'Solana did not answer. Try again.',
       )

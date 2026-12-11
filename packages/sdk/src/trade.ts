@@ -40,9 +40,5 @@ export type PayWalletResponse = { lamports: string; amount: string; decimals: nu
  */
 export type PayQuoteResponse = { inAmount: string; outAmount: string; priceImpactPct: number }
 
-/**
- * `POST /pay/tx` with `{ side, mint, amount }` (session): the unsigned Jupiter swap for the session's own wallet, base64
- * v0, which only that wallet signs. `lastValidBlockHeight` (decimal string) is the last block it can land in; the rest
- * is the quote it was built from, as in `PayQuoteResponse`. Errors: 401, 400 `bad_request`, 502 `upstream_error`.
- */
+/** `POST /pay/tx` `{ side, mint, amount, minOut }` (session): refused when the fresh quote is below `minOut`. */
 export type PayTxResponse = PayQuoteResponse & { transaction: string; lastValidBlockHeight: string }

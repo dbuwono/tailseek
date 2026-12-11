@@ -98,6 +98,7 @@ export function payRoutes({ db, metrics, now, pay }: Deps) {
     c: Context,
     trade: Trade,
     account: string,
+    minOut: bigint | null,
   ): Promise<{ quote: JupiterQuote; swap: JupiterSwap } | Response> {
     let quote: JupiterQuote | string
     let swap: JupiterSwap
@@ -105,6 +106,9 @@ export function payRoutes({ db, metrics, now, pay }: Deps) {
       quote = await quoteOf(trade)
       if (typeof quote === 'string') return fail(c, 400, 'bad_request', quote)
       if (impactPct(quote) > MAX_PRICE_IMPACT) return fail(c, 400, 'bad_request', PRICE_IMPACT_TOO_HIGH)
+      // the wallet opens on this quote at once, so one worse than what the person approved never reaches it
+      if (minOut !== null && BigInt(quote.outAmount) < minOut)
+        return fail(c, 400, 'bad_request', 'The price moved. Check the new amount.')
       swap = await pay.jupiter.swap(quote, account)
     } catch (error) {
       return failed(c, error)
@@ -121,9 +125,13 @@ export function payRoutes({ db, metrics, now, pay }: Deps) {
    * tables because the app's wallet signs it as is and those routes trade better.
    */
   app.post('/pay/tx', session, async (c) => {
-    const trade = readTrade(await readJson(c))
+    const body = await readJson(c)
+    const trade = readTrade(body)
     if (typeof trade === 'string') return fail(c, 400, 'bad_request', trade)
-    const checked = await checkedSwap(c, trade, c.var.profile.address)
+    const minOut = body?.minOut
+    if (minOut !== undefined && (typeof minOut !== 'string' || !AMOUNT.test(minOut)))
+      return fail(c, 400, 'bad_request', 'minOut must be a whole number of base units above 0.')
+    const checked = await checkedSwap(c, trade, c.var.profile.address, minOut === undefined ? null : BigInt(minOut))
     if (checked instanceof Response) return checked
     const { quote, swap } = checked
     return c.json<PayTxResponse>({

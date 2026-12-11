@@ -293,6 +293,19 @@ test('/pay/tx swaps for the session address, ignoring any account in the body, w
   expect(JSON.parse(String(calls[1]!.init?.body))).toMatchObject({ userPublicKey: ACCOUNT })
 })
 
+test('/pay/tx refuses a fresh quote below minOut before Jupiter builds the swap', async () => {
+  const { client, calls } = jupiter({ out: '30000000' })
+  const { tx } = await signedIn({ jupiter: client })
+  const below = await tx({ ...BUY, minOut: '30000001' })
+  expect([below.status, await below.json()]).toEqual([
+    400,
+    { error: 'bad_request', message: 'The price moved. Check the new amount.' },
+  ])
+  expect(calls.map((call) => call.url.pathname)).toEqual(['/swap/v1/quote'])
+  expect((await tx({ ...BUY, minOut: '30000000' })).status).toBe(200)
+  for (const minOut of ['0', '-1', '1.5', 30000000]) expect((await tx({ ...BUY, minOut })).status).toBe(400)
+})
+
 test('/pay/tx refuses a bad input before Jupiter, and holds the SOL bounds, impact cap and sole signer', async () => {
   const { client, calls } = jupiter()
   const { tx } = await signedIn({ jupiter: client })
