@@ -4,7 +4,6 @@ import * as Clipboard from 'expo-clipboard'
 import { useEffect, useState } from 'react'
 import { Linking, View } from 'react-native'
 
-import { TokenSource } from '@/features/token/ui/token-source'
 import { compactNumber, compactUsd, dexName, shortMint } from '@/features/token/util/token-stats'
 import { TsChange } from '@/features/ui/ui/ts-change'
 import { TsLineIcon } from '@/features/ui/ui/ts-line-icon'
@@ -112,9 +111,6 @@ export function TokenMarketSection({ market }: { market: TokenMarket }) {
           </StatGrid>
         ) : null}
       </View>
-      <TokenSource
-        text={market.listed ? 'Data by CoinGecko and GeckoTerminal' : 'Data by GeckoTerminal, by CoinGecko'}
-      />
     </View>
   )
 }
@@ -201,9 +197,6 @@ export function TokenAboutSection({ market, mint }: { market: TokenMarket | null
           <TsRow chevron last={i === links.length - 1} title={link.label} value={link.value} />
         </TsPressScale>
       ))}
-      {pool || categories.length > 0 ? (
-        <TokenSource text="Pool and categories from GeckoTerminal, by CoinGecko" />
-      ) : null}
     </View>
   )
 }

@@ -179,11 +179,10 @@ export function TokenFeature() {
           </View>
         ) : null}
         <TokenAboutSection market={info} mint={mint} />
-        {data.quote || info ? (
-          <View style={{ paddingTop: 16 }}>
-            <TsCoingeckoAttribution />
-          </View>
-        ) : null}
+        {/* The one CoinGecko credit on this page: price, chart, market and pool data all come from it. */}
+        <View style={{ paddingTop: 16 }}>
+          <TsCoingeckoAttribution />
+        </View>
       </ScrollView>
       {buy ? <TokenBuyBar mint={mint} quote={data.quote} symbol={symbol} /> : null}
     </TsScreen>
