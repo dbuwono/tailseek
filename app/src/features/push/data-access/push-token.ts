@@ -6,6 +6,8 @@ import { apiFetch } from '@/features/auth/data-access/api-fetch'
 
 /** The `dm` channel the backend names in each push. Android shows a push only on a channel that exists. */
 export const DM_CHANNEL = 'dm'
+/** The `social` channel of wave and handshake pushes. */
+export const SOCIAL_CHANNEL = 'social'
 /** Sign-out waits this long for the delete, so a bad connection cannot hold it. */
 const FORGET_WAIT_MS = 3_000
 
@@ -43,12 +45,16 @@ export async function forgetPushToken() {
   await Promise.race([apiFetch('/me/push-token', { body, method: 'DELETE' }).catch(() => undefined), wait])
 }
 
-/** Creates the `dm` channel and asks for the notification permission (the system dialog, Android 13+). */
+/** Creates the `dm` and `social` channels and asks for the notification permission (the system dialog, Android 13+). */
 export async function preparePush() {
   try {
     await Notifications.setNotificationChannelAsync(DM_CHANNEL, {
       importance: AndroidImportance.HIGH,
       name: 'Messages',
+    })
+    await Notifications.setNotificationChannelAsync(SOCIAL_CHANNEL, {
+      importance: AndroidImportance.HIGH,
+      name: 'Waves and handshakes',
     })
     const { canAskAgain, granted } = await Notifications.getPermissionsAsync()
     if (!granted && canAskAgain) await Notifications.requestPermissionsAsync()

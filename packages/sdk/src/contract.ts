@@ -343,9 +343,13 @@ export type PushTokenRequest = { token: string }
  * or the address shortened to its first and last 4 characters, the body is "Sent you a message.", never the text. It
  * uses the Android channel `dm` and the tag `dm:<peer>`, so a newer message from one person replaces the older
  * notification. A tap opens the thread with `peer`. A token that FCM calls dead is deleted; the app sends it again at
- * its next start.
+ * its next start. A `wave`, `wave_accepted` or `handshake` push comes when `address` waves at the caller, accepts the
+ * caller's wave, or completes a handshake, in room `roomId`. The title is the sender's name; the body is fixed text and
+ * names the room only for a wave. They use the Android channel `social` and the tag `<t>:<address>`. A tap opens the
+ * room (wave, wave_accepted) or the profile of `address` (handshake).
  */
-export type PushData = { t: 'dm'; peer: string }
+export type PushData =
+  { t: 'dm'; peer: string } | { t: 'wave' | 'wave_accepted' | 'handshake'; roomId: string; address: string }
 
 /** The card of another person, as their card rule shows it now: a holding has only the fields their switches allow. */
 export type ProfileCard = Omit<Card, 'holdings' | 'quotes'> & { holdings: Partial<TokenMetrics>[] }

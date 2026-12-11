@@ -4,6 +4,7 @@ import { expect, test } from 'bun:test'
 
 import { createApp } from '../app'
 import { createSession } from '../auth/sessions'
+import type { Push } from '../push/fcm'
 import { makeDeps } from '../test-deps'
 import { handshakeMemo, type MemoResult } from './memo'
 
@@ -33,7 +34,18 @@ function setup() {
     if (![tx.memo].flat().includes(memo)) return 'wrong_memo'
     return tx.signer === signer ? 'ok' : 'wrong_signer'
   }
-  const deps = makeDeps({ now: () => state.clock, memos, later: (run, ms) => void timers.push({ run, ms }) })
+  const pushes: { kind: string; to: string; from: { address: string; skrName: string | null }; roomId: string }[] = []
+  const ring =
+    (kind: string): Push['wave'] =>
+    (to, from, roomId) =>
+      void pushes.push({ kind, to, from, roomId })
+  const push: Push = {
+    dm() {},
+    wave: ring('wave'),
+    waveAccepted: ring('wave_accepted'),
+    handshake: ring('handshake'),
+  }
+  const deps = makeDeps({ now: () => state.clock, memos, push, later: (run, ms) => void timers.push({ run, ms }) })
   const sent: { profileId: string; message: WsServerMessage }[] = []
   const hubSend = deps.hub.send
   deps.hub.send = (profileId, message) => {
@@ -79,7 +91,7 @@ function setup() {
     send('POST', `/rooms/${roomId}/waves`, { to: to.address }, from.token)
   const messages = (who: { id: string }, t: WsServerMessage['t']) =>
     sent.filter(({ profileId, message }) => profileId === who.id && message.t === t).map(({ message }) => message)
-  return { state, timers, deps, txs, send, user, preset, room, join, wave, messages }
+  return { state, timers, deps, txs, send, user, preset, room, join, wave, messages, pushes }
 }
 
 const block = async (t: ReturnType<typeof setup>, who: { id: string }, whom: { address: string }) => {
@@ -665,4 +677,99 @@ test('the demo accept timer and an accept at the same time send one wave_accepte
       contact: { address: demo.address, skrName: null, meetPoint: null, demo: true },
     },
   ])
+})
+
+test('a pending wave pushes the target once with the sender and the room; a repeat, a block and a Ghost push nothing', async () => {
+  const t = setup()
+  const { a, b, roomId } = await pair(t)
+  const skr = await t.user({ skrName: 'kai.skr' })
+  await t.join(roomId, skr)
+  await t.wave(roomId, a, b)
+  await t.wave(roomId, a, b)
+  expect(t.pushes).toEqual([{ kind: 'wave', to: b.id, from: { address: a.address, skrName: null }, roomId }])
+  await t.wave(roomId, skr, a)
+  expect(t.pushes[1]).toEqual({ kind: 'wave', to: a.id, from: { address: skr.address, skrName: 'kai.skr' }, roomId })
+  const blocked = await t.user()
+  await t.join(roomId, blocked)
+  await block(t, blocked, a)
+  await t.deps.write((tx) => t.deps.live.refresh(tx, blocked.id))
+  const ghost = await t.user()
+  await t.join(roomId, ghost, 'ghost')
+  await t.wave(roomId, a, blocked)
+  await t.wave(roomId, ghost, b)
+  expect(t.pushes).toHaveLength(2)
+})
+
+test('an accept pushes the wave sender once; a repeat, a block and an auto-approve push no accepted wave', async () => {
+  const t = setup()
+  const { a, b, roomId } = await pair(t)
+  const { waveId } = await (await t.wave(roomId, a, b)).json()
+  t.pushes.length = 0
+  await t.send('POST', `/waves/${waveId}/accept`, undefined, b.token)
+  await t.send('POST', `/waves/${waveId}/accept`, undefined, b.token)
+  expect(t.pushes).toEqual([{ kind: 'wave_accepted', to: a.id, from: { address: b.address, skrName: null }, roomId }])
+  const c = await t.user({ autoApprove: true })
+  await t.join(roomId, c)
+  t.pushes.length = 0
+  await t.wave(roomId, await t.user({ verified: true }), c)
+  expect(t.pushes.filter(({ kind }) => kind === 'wave_accepted')).toEqual([])
+})
+
+test('a wave back pushes the first sender as accepted; a blocked accept pushes nothing', async () => {
+  const t = setup()
+  const { a, b, roomId } = await pair(t)
+  await t.wave(roomId, a, b)
+  t.pushes.length = 0
+  await t.wave(roomId, b, a)
+  expect(t.pushes).toEqual([{ kind: 'wave_accepted', to: a.id, from: { address: b.address, skrName: null }, roomId }])
+  const c = await t.user()
+  await t.join(roomId, c)
+  const { waveId } = await (await t.wave(roomId, a, c)).json()
+  await block(t, c, a)
+  t.pushes.length = 0
+  expect((await t.send('POST', `/waves/${waveId}/accept`, undefined, c.token)).status).toBe(404)
+  expect(t.pushes).toEqual([])
+})
+
+test('the demo accept pushes the real sender from the demo person', async () => {
+  const t = setup()
+  t.deps.env.demoCrew = true
+  const a = await t.user()
+  const demo = await t.user({ demo: true, skrName: 'demo.skr' })
+  const roomId = await t.room(a)
+  await t.join(roomId, a, 'social', 'by the stage')
+  await t.join(roomId, demo)
+  await t.wave(roomId, a, demo)
+  await t.timers[0]!.run()
+  expect(t.pushes.at(-1)).toEqual({
+    kind: 'wave_accepted',
+    to: a.id,
+    from: { address: demo.address, skrName: 'demo.skr' },
+    roomId,
+  })
+})
+
+test('a completed handshake pushes the other side, not the confirmer; a waiting one and a block push nothing', async () => {
+  const t = setup()
+  const { a, b, handshakeId, memo, roomId } = await handshake(t)
+  t.txs.set(SIG_A, { memo, signer: a.address })
+  t.txs.set(SIG_B, { memo, signer: b.address })
+  t.pushes.length = 0
+  await confirm(t, handshakeId, a, SIG_A)
+  expect(t.pushes).toEqual([])
+  await confirm(t, handshakeId, b, SIG_B)
+  await confirm(t, handshakeId, b, SIG_B)
+  expect(t.pushes).toEqual([{ kind: 'handshake', to: a.id, from: { address: b.address, skrName: null }, roomId }])
+})
+
+test('a confirm across a block pushes nothing', async () => {
+  const t = setup()
+  const { a, b, handshakeId, memo } = await handshake(t)
+  t.txs.set(SIG_A, { memo, signer: a.address })
+  t.txs.set(SIG_B, { memo, signer: b.address })
+  await confirm(t, handshakeId, a, SIG_A)
+  await block(t, a, b)
+  t.pushes.length = 0
+  expect((await confirm(t, handshakeId, b, SIG_B)).status).toBe(404)
+  expect(t.pushes).toEqual([])
 })
