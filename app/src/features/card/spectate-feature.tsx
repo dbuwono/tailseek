@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { ScrollView, View } from 'react-native'
 
 import { apiFetch, ApiError } from '@/features/auth/data-access/api-fetch'
+import { useSession } from '@/features/auth/data-access/session-provider'
 import { recordedLine } from '@/features/card/util/card-view'
 import { RoomStats } from '@/features/holdings/ui/room-stats'
 import { RoomIdentity } from '@/features/rooms/ui/room-identity'
@@ -62,8 +63,9 @@ export function SpectateFeature() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
   const tabBarSpace = useTabBarSpace()
+  const { token } = useSession()
   const { data, error, isPending, refetch } = useQuery({
-    queryFn: () => apiFetch<SpectateResponse>(`/rooms/${id}/public`),
+    queryFn: () => apiFetch<SpectateResponse>(`/rooms/${id}/public`, { token }),
     queryKey: ['spectate', id],
     refetchInterval: (q) => (q.state.data?.recordedAt === null ? POLL_MS : false),
     retry: false,

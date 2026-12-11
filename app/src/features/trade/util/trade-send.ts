@@ -3,12 +3,8 @@ import { endedByUser, mayHaveSent } from '../../rooms/util/handshake-error.ts'
 /** A quote older than this is asked again before the wallet opens, so nobody approves a stale estimate. */
 export const QUOTE_MAX_AGE_MS = 20_000
 
-/**
- * What a failed sign-and-send means for the trade: `cancelled` and `not_sent` prove nothing left the wallet, `expired`
- * is a blockhash that can no longer land, and `check` may have sent, so the balance is watched before anything else.
- * `cancelled_maybe` is a person who closed or declined the wallet with a code that can also come after the send.
- */
-export type TradeFailure = 'cancelled' | 'cancelled_maybe' | 'not_sent' | 'expired' | 'check'
+/** `check` may have sent, even a decline or a closed session, so the swap is held until it lands or expires. */
+export type TradeFailure = 'cancelled' | 'not_sent' | 'expired' | 'check'
 
 const EXPIRED = /blockhash not found|block height exceeded|transaction expired/i
 
@@ -21,7 +17,19 @@ function text(error: unknown): string {
 export function tradeFailure(error: unknown): TradeFailure {
   if (EXPIRED.test(text(error))) return 'expired'
   if (!mayHaveSent(error)) return endedByUser(error) ? 'cancelled' : 'not_sent'
-  return endedByUser(error) ? 'cancelled_maybe' : 'check'
+  return 'check'
+}
+
+/** A swap the wallet may have sent, and the token balance before it. */
+export type HeldSwap = { before: bigint; lastValidBlockHeight: bigint }
+
+// The balance comes from the server's RPC, which can trail the phone's by a few blocks.
+const TRAIL_BLOCKS = 30n
+
+/** `gone` only once the blockhash cannot land, as an early "not sent" invites a second buy; read the height first. */
+export function heldStep(swap: HeldSwap, blockHeight: bigint, amount: bigint): 'landed' | 'wait' | 'gone' {
+  if (amount !== swap.before) return 'landed'
+  return blockHeight > swap.lastValidBlockHeight + TRAIL_BLOCKS ? 'gone' : 'wait'
 }
 
 export type SignatureState = { err: unknown; confirmationStatus: string | null } | null

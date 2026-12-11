@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useState } from 'react'
 import { ScrollView, View } from 'react-native'
 
 import { errorCode } from '@/features/auth/data-access/api-fetch'
@@ -171,9 +171,9 @@ export function RoomFeature() {
   const openRecap = useOpenRecap()
   const focused = useIsFocused()
   const closed = state.ended === 'closed' && leave.isIdle && focused
+  const recap = useEffectEvent((roomId: string) => openRecap(roomId, 'replace'))
   useEffect(() => {
-    if (closed) openRecap(id, 'replace')
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `openRecap` is new on every render
+    if (closed) recap(id)
   }, [closed, id])
   const waiting = !!data && (state.loading || state.replaced)
   const stuck = stalled || state.replaced

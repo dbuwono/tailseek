@@ -128,9 +128,9 @@ async function shake(t: ReturnType<typeof setup>, me: { token: string }, roomId:
   return { handshakeId: handshakeId as string, status: (await confirmed.json()).status }
 }
 
-test('GET /config tells whether the demo crew is on', async () => {
-  expect(await setup(true).get('/config')).toEqual({ demoCrew: true })
-  expect(await setup(false).get('/config')).toEqual({ demoCrew: false })
+test('GET /config tells whether the demo crew is on, and the cluster the handshakes go on', async () => {
+  expect(await setup(true).get('/config')).toEqual({ demoCrew: true, cluster: 'devnet' })
+  expect(await setup(false).get('/config')).toEqual({ demoCrew: false, cluster: 'devnet' })
 })
 
 test('with the feature off the route answers 404 and adds nobody', async () => {

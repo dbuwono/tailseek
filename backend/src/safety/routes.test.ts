@@ -621,9 +621,13 @@ test('the privacy policy and the terms are HTML pages that need no session', asy
     'direct message threads',
     'does not overwrite a deleted value',
     'any database backup',
+    'Jupiter',
+    'the room ID',
   ])
     expect(privacy).toContain(fact)
-  expect(await page('/legal/terms')).toContain('not financial advice')
+  const terms = await page('/legal/terms')
+  for (const fact of ['not financial advice', 'Jupiter', 'takes no fee', 'cannot be undone'])
+    expect(terms).toContain(fact)
 })
 
 test('deleting the account deletes its room visits and the profile row', async () => {

@@ -15,7 +15,8 @@ version=$(node -p "require('$app/app.json').expo.version")
 [ -z "$(git -C "$root" status --porcelain)" ] || fail "commit or stash your changes first"
 [ -f "$app/google-services.json" ] || fail "app/google-services.json is missing (push notifications)"
 for p in STORE_FILE STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
-  grep -q "^IRBIS_UPLOAD_$p=" "$HOME/.gradle/gradle.properties" 2>/dev/null || fail "IRBIS_UPLOAD_$p is not in ~/.gradle/gradle.properties"
+  grep -q "^TAILSEEK_UPLOAD_$p=" "$HOME/.gradle/gradle.properties" 2>/dev/null ||
+    fail "TAILSEEK_UPLOAD_$p is not in ~/.gradle/gradle.properties"
 done
 
 cd "$app"
@@ -33,5 +34,6 @@ apksigner=$(ls -d "$sdk"/build-tools/* | tail -1)/apksigner
 
 out=$(mktemp -d)/tailseek.apk
 cp "$apk" "$out"
-gh release create "$tag" "$out" --repo Monk-Factory/tailseek --target "$(git -C "$root" rev-parse HEAD)" \
+# gh takes the repo from the checkout's remote, so the script survives a repo transfer.
+gh release create "$tag" "$out" --target "$(git -C "$root" rev-parse HEAD)" \
   --title "Tailseek $tag" --generate-notes "$@"

@@ -10,7 +10,7 @@ import {
 } from '@maplibre/maplibre-react-native'
 import { distanceM, type LatLng, type PublicRoom, type RoomTopToken } from '@tailseek/sdk'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Animated, StyleSheet, View } from 'react-native'
 
 import { circlePolygon } from '@/features/discover/util/circle-polygon'
@@ -332,13 +332,13 @@ export function DiscoverMap({
     setPlaced(true)
   }, [ready, loaded, fitKey, recenter, padding.bottom, padding.top])
 
+  const loadDefaultView = useEffectEvent(() => void map.current?.getBounds().then(regionChanged))
   // Load rooms for the default view when no fix or room bounds exist.
   useEffect(() => {
     if (!loaded || waitForFix || latest.current.bounds) return
     firstFit.current = false
     setPlaced(true)
-    void map.current?.getBounds().then(regionChanged)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `regionChanged` is new on every render
+    loadDefaultView()
   }, [loaded, waitForFix])
 
   useEffect(() => {

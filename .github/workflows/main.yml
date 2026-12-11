@@ -63,6 +63,8 @@ jobs:
 
     env:
       TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/tailseek_test
+      # as in backend/Dockerfile, so the tests run the SQL client the way production does
+      BUN_FEATURE_FLAG_DISABLE_SQL_AUTO_PIPELINING: '1'
 
     steps:
       - uses: actions/checkout@v4

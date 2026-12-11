@@ -356,11 +356,11 @@ export type PushTokenRequest = { token: string }
 /**
  * The data of a push. A `dm` push comes when `peer` sends the caller a message: the title is the sender's `.skr` name
  * or the address shortened to its first and last 4 characters, the body is "Sent you a message.", never the text. It
- * uses the Android channel `dm` and the tag `dm:<peer>`, so a newer message from one person replaces the older
+ * uses the Android channel `messages` and the tag `dm:<peer>`, so a newer message from one person replaces the older
  * notification. A tap opens the thread with `peer`. A token that FCM calls dead is deleted; the app sends it again at
  * its next start. A `wave`, `wave_accepted` or `handshake` push comes when `address` waves at the caller, accepts the
  * caller's wave, or completes a handshake, in room `roomId`. The title is the sender's name; the body is fixed text and
- * names the room only for a wave. They use the Android channel `social` and the tag `<t>:<address>`. A tap opens the
+ * names the room only for a wave. They use the Android channel `waves` and the tag `<t>:<address>`. A tap opens the
  * room (wave, wave_accepted) or the profile of `address` (handshake).
  */
 export type PushData =
@@ -785,7 +785,7 @@ export type IndexResponse = {
 }
 
 /** `GET /config` (no session): the switches of this server. `demoCrew` is true when `POST /rooms/:id/demo-crew` is on. */
-export type ConfigResponse = { demoCrew: boolean }
+export type ConfigResponse = { demoCrew: boolean; cluster: 'mainnet' | 'devnet' }
 /**
  * `POST /rooms/:id/demo-crew` (session): adds three demo people to an open room the caller is in, once per room; a
  * second call answers the same crew. `members` are their addresses. A wave to a demo person is accepted after 2 s, one

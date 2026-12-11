@@ -6,6 +6,7 @@ import {
   buyChips,
   countUnits,
   maxBuyUsd,
+  minOut,
   formatSol,
   formatUnits,
   impactBlock,
@@ -97,4 +98,9 @@ test('a counting amount keeps the decimals of its final figure and ends on it', 
   assert.equal(countUnits(12_300_000n, 9, 0.5, 4), '0.0061')
   assert.equal(countUnits(12_300_000n, 9, 1, 4), '0.0123')
   assert.equal(countUnits(100n, 0, 2), '100')
+})
+
+test('the swap may quote at most 1 % under the shown amount', () => {
+  assert.equal(minOut(30_000_000n), 29_700_000n)
+  assert.equal(minOut(99n), 99n)
 })

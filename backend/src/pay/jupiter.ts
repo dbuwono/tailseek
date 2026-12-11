@@ -31,24 +31,17 @@ export class SimulationError extends Error {
 /** The unsigned swap, base64, and the last block height its blockhash lands by. */
 export type JupiterSwap = { transaction: string; lastValidBlockHeight: bigint }
 
-/**
- * `legacy` asks for a legacy transaction and a route that fits one: the Solana Pay reference wallet code cannot
- * rebuild a v0 message with lookup tables. A quote and its swap must agree on it.
- */
 export type Jupiter = {
-  quote(inputMint: string, outputMint: string, amount: bigint, legacy: boolean): Promise<JupiterQuote>
+  quote(inputMint: string, outputMint: string, amount: bigint): Promise<JupiterQuote>
   /** The unsigned swap for `account`. */
-  swap(quote: JupiterQuote, account: string, legacy: boolean): Promise<JupiterSwap>
+  swap(quote: JupiterQuote, account: string): Promise<JupiterSwap>
 }
 
 type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
 
 const DIGITS = /^\d{1,20}$/
 
-/**
- * The Metis Swap API (`/swap/v1`): it answers a whole unsigned transaction, which a Solana Pay wallet signs and sends
- * itself. Swap V2's `/order` lands only through Jupiter's `/execute`, and `/build` answers loose instructions.
- */
+/** Metis (`/swap/v1`) answers a whole v0 transaction the wallet signs as is; V2's `/order` lands only via `/execute`. */
 export function createJupiter({ apiKey, fetch = globalThis.fetch }: { apiKey: string | null; fetch?: Fetch }): Jupiter {
   async function call(path: string, init: RequestInit = {}): Promise<Record<string, unknown>> {
     let res: Response
@@ -77,14 +70,13 @@ export function createJupiter({ apiKey, fetch = globalThis.fetch }: { apiKey: st
   }
 
   return {
-    async quote(inputMint, outputMint, amount, legacy) {
+    async quote(inputMint, outputMint, amount) {
       const query = new URLSearchParams({
         inputMint,
         outputMint,
         amount: String(amount),
         slippageBps: String(SLIPPAGE_BPS),
         restrictIntermediateTokens: 'true',
-        ...(legacy && { asLegacyTransaction: 'true' }),
       })
       const quote = await call(`/quote?${query}`)
       const { inAmount, outAmount, priceImpactPct } = quote
@@ -100,7 +92,7 @@ export function createJupiter({ apiKey, fetch = globalThis.fetch }: { apiKey: st
       return quote as JupiterQuote
     },
 
-    async swap(quote, account, legacy) {
+    async swap(quote, account) {
       const body = await call('/swap', {
         method: 'POST',
         body: JSON.stringify({
@@ -108,7 +100,6 @@ export function createJupiter({ apiKey, fetch = globalThis.fetch }: { apiKey: st
           userPublicKey: account,
           wrapAndUnwrapSol: true,
           dynamicComputeUnitLimit: true,
-          asLegacyTransaction: legacy,
           prioritizationFeeLamports: {
             priorityLevelWithMaxLamports: { priorityLevel: 'high', maxLamports: MAX_PRIORITY_LAMPORTS },
           },

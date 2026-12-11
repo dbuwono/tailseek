@@ -1,4 +1,4 @@
-import { type ComponentRef, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { type ComponentRef, type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { AccessibilityInfo, Modal, Pressable, View } from 'react-native'
 import Animated, {
   useAnimatedStyle,
@@ -59,12 +59,12 @@ export function TsConfirm({
   const scrim = useAnimatedStyle(() => ({ opacity: shown.get() }))
   const sheet = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - shown.get()) * height.get() }] }))
 
-  useEffect(() => {
+  const opened = useEffectEvent(() => {
     tapLight()
     if (!reduce) shown.set(withSpring(1, TS_SPRING))
-    // Only on mount: the sheet opens once.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  })
+  // Only on mount: the sheet opens once.
+  useEffect(() => opened(), [])
 
   const answer = (ok: boolean) => {
     if (answered.current) return

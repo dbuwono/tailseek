@@ -102,6 +102,9 @@ export const impactLine = (pct: number) => (pct > 1 ? `Price impact ${pct.toFixe
 /** Why the quoted price impact stops the trade (the server refuses the same), or null. */
 export const impactBlock = (pct: number) => (pct > MAX_PRICE_IMPACT ? PRICE_IMPACT_TOO_HIGH : null)
 
+/** At most 1 % under the quote the person approved; the server refuses a fresh quote below it. */
+export const minOut = (out: bigint) => out - out / 100n
+
 /** Jupiter's swap page, for a phone where no wallet takes `solana:` links. */
 export const jupiterPage = (side: TradeSide, mint: string) =>
   side === 'buy' ? `https://jup.ag/swap/SOL-${mint}` : `https://jup.ag/swap/${mint}-SOL`

@@ -5,10 +5,11 @@ import { Hono } from 'hono'
 import type { Deps } from '../app'
 import type { Identity } from '../chain'
 import { fail, gone, iso, readJson } from '../http'
+import { clientIp, createRateLimiter } from '../limits'
 import { narrativeDna } from '../metrics/metrics'
 import { createQuests } from '../quests/quests'
 import { parsePrivacyUpdate, signInProfile, toProfile, updatePrivacy } from './profiles'
-import { createSession, requireSession, type AuthEnv } from './sessions'
+import { bearerToken, createSession, endSession, requireSession, type AuthEnv } from './sessions'
 import { isExpired, issueSignIn, takeSignIn, verifySiws } from './siws'
 
 const SIGNATURE_BYTES = 64
@@ -37,6 +38,8 @@ function parseOutput(value: unknown): SignInOutputBody | null {
  */
 const IDENTITY_TTL_MS = 3_600_000
 const REFRESH_EVERY_MS = 60_000
+// Carrier CGNAT and venue Wi-Fi put many people on one IP; filling the CoinGecko lane still takes ~175 IPs.
+const NEW_PROFILES_PER_HOUR = 120
 
 export function authRoutes(deps: Deps) {
   const { db, write, env, now, chain, metrics, live } = deps
@@ -44,6 +47,7 @@ export function authRoutes(deps: Deps) {
   const app = new Hono<AuthEnv>()
   const session = requireSession(db, now)
   const identityReadAt = new Map<string, number>()
+  const allowNewProfile = createRateLimiter(now, NEW_PROFILES_PER_HOUR, 3_600_000)
   /**
    * Stores what the chain said about a wallet; a field the read failed on keeps its stored value. The profile and the
    * rooms of every profile it touched change in one write. With `create` false a deleted account stays deleted: null.
@@ -77,11 +81,20 @@ export function authRoutes(deps: Deps) {
     if (!stored) return fail(c, 401, 'nonce_used', 'This sign-in request is used or unknown. Start again.')
     if (isExpired(stored, now())) return fail(c, 401, 'nonce_expired', 'This sign-in request is older than 5 minutes.')
     if (!verifySiws(stored, output)) return fail(c, 401, 'bad_signature', 'The signature does not match.')
+    const [known] = await db`select 1 from profiles where address = ${stored.address}`
+    if (!known && !allowNewProfile(clientIp(c)))
+      return fail(c, 429, 'rate_limited', 'Too many new accounts from this network. Try again later.')
     const profile = await storeIdentity(stored.address, await chain.readIdentity(stored.address), true)
     if (!profile) return gone(c)
     metrics.start(profile.address, (wallet) => live.setMetrics(profile.id, wallet))
     const token = await createSession(db, profile.id, now())
     return c.json({ token, profile: toProfile(profile) } satisfies VerifyResponse)
+  })
+
+  app.delete('/auth/session', async (c) => {
+    const token = bearerToken(c)
+    if (token) await endSession(db, token)
+    return c.body(null, 204)
   })
 
   /** A session lasts a day, so /me reads the chain again after an hour: a Genesis Token or name gained (or a failed read at sign-in) shows without signing in again. */

@@ -92,7 +92,7 @@ app/src/features/<feature>/
 
 ## Release an APK
 
-From a clean `main`, with `app/google-services.json` in place and the upload key named by the `IRBIS_UPLOAD_*`
+From a clean `main`, with `app/google-services.json` in place and the upload key named by the `TAILSEEK_UPLOAD_*`
 properties in `~/.gradle/gradle.properties`:
 
 ```bash

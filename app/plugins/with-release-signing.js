@@ -1,7 +1,7 @@
 const { withAppBuildGradle } = require('@expo/config-plugins')
 
-const MARKER = '// irbis-release-signing'
-const PROPS = ['STORE_FILE', 'STORE_PASSWORD', 'KEY_ALIAS', 'KEY_PASSWORD'].map((p) => `IRBIS_UPLOAD_${p}`)
+const MARKER = '// tailseek-release-signing'
+const PROPS = ['STORE_FILE', 'STORE_PASSWORD', 'KEY_ALIAS', 'KEY_PASSWORD'].map((p) => `TAILSEEK_UPLOAD_${p}`)
 
 const RELEASE_CONFIG = `
         ${MARKER}
@@ -14,7 +14,7 @@ const RELEASE_CONFIG = `
             }
         }`
 
-/** Signs release builds with the keystore named by the IRBIS_UPLOAD_* Gradle properties; without them the template's debug signing stays. */
+/** Without the TAILSEEK_UPLOAD_* properties the template's debug signing stays, so a dev build needs no key. */
 function addReleaseSigning(contents) {
   if (contents.includes(MARKER)) return contents
   const withConfig = contents.replace(/(signingConfigs \{\s*debug \{[^}]*\})/, `$1${RELEASE_CONFIG}`)

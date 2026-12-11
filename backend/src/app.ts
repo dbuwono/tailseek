@@ -10,6 +10,7 @@ import { dmRoutes } from './dm/routes'
 import { databaseState, sqlState, type Sql, type Write } from './db'
 import type { Env } from './env'
 import { fail, gone } from './http'
+import { clientIp, createRateLimiter } from './limits'
 import { exploreRoutes } from './explore/routes'
 import { linkRoutes } from './links/routes'
 import { UpstreamError } from './metrics/coingecko'
@@ -60,44 +61,19 @@ type Server = {
 }
 
 const RATE_LIMIT = 120
-/** `/pay/*` calls Jupiter, whose keyless limit is 30 a minute for the whole server, so each client gets less. */
-const PAY_RATE_LIMIT = 30
-const RATE_WINDOW_MS = 60_000
+// Half of Jupiter's keyless 30 a minute for the whole server, so one client can never use it all up.
+const PAY_RATE_LIMIT = 15
+const JUPITER_PATHS = new Set(['/pay/quote', '/pay/tx'])
 const BODY_LIMIT_BYTES = 16 * 1024
 /** `/health` waits this long for the database, below the 4-second timeout of the image health check. */
 const HEALTH_DB_MS = 2_000
 
-/**
- * A fixed window shared by all keys: every count resets at the end of the window, so the Map never grows without
- * limit. Ceiling: a client can send up to twice the limit across a window edge; a sliding window fixes that.
- */
-function createRateLimiter(now: () => number, limit = RATE_LIMIT) {
-  let windowStart = now()
-  let counts = new Map<string, number>()
-  return (key: string): boolean => {
-    if (now() - windowStart >= RATE_WINDOW_MS) {
-      windowStart = now()
-      counts = new Map()
-    }
-    const count = (counts.get(key) ?? 0) + 1
-    counts.set(key, count)
-    return count <= limit
-  }
-}
-
-/**
- * The rate limit key. A request with a live session (the bearer header, or the token of a WebSocket upgrade) counts per
- * profile, because people at one venue share one Wi-Fi address, and one profile with many sessions still has one limit.
- * Every other request counts per client address: the last x-forwarded-for hop, which the host's proxy adds, else the
- * socket address. Thus a made-up token gets no limit of its own. Ceiling: the x-forwarded-for hop is only true behind a proxy that appends it.
- */
+/** Signed-in calls count per profile, since a venue shares one Wi-Fi address; a made-up token counts per address. */
 async function clientKey(c: Context<{ Bindings: Server }>, db: Sql, now: number): Promise<string> {
   const token = sessionToken(c)
   const session = token ? await readSession(c, db, token, now) : null
   if (session && !session.expired) return `profile:${session.profile.id}`
-  const forwarded = c.req.header('x-forwarded-for')
-  if (forwarded) return `ip:${forwarded.split(',').at(-1)?.trim()}`
-  return `ip:${c.env?.requestIP?.(c.req.raw)?.address ?? 'unknown'}`
+  return `ip:${clientIp(c)}`
 }
 
 /**
@@ -106,7 +82,7 @@ async function clientKey(c: Context<{ Bindings: Server }>, db: Sql, now: number)
  */
 export function createApp(deps: Deps) {
   const app = new Hono<{ Bindings: Server }>()
-  const allow = createRateLimiter(deps.now)
+  const allow = createRateLimiter(deps.now, RATE_LIMIT)
   const allowPay = createRateLimiter(deps.now, PAY_RATE_LIMIT)
 
   app.use(async (c, next) => {
@@ -117,7 +93,7 @@ export function createApp(deps: Deps) {
   app.use(async (c, next) => {
     if (c.req.url.includes('%00')) return fail(c, 400, 'bad_request', 'The URL holds a NUL character.')
     const key = await clientKey(c, deps.db, deps.now())
-    if (!allow(key) || (c.req.path.startsWith('/pay/') && !allowPay(key)))
+    if (!allow(key) || (JUPITER_PATHS.has(c.req.path) && !allowPay(key)))
       return fail(c, 429, 'rate_limited', 'Too many requests. Wait one minute.')
     await next()
   })
@@ -139,7 +115,9 @@ export function createApp(deps: Deps) {
     const database = deps.write.stuck?.() ? 'stuck' : await databaseState(deps.db, HEALTH_DB_MS)
     return database === 'stuck' ? c.json({ ok: false, database }, 503) : c.json({ ok: true, database })
   })
-  app.get('/config', (c) => c.json({ demoCrew: deps.env.demoCrew } satisfies ConfigResponse))
+  app.get('/config', (c) =>
+    c.json({ demoCrew: deps.env.demoCrew, cluster: deps.env.solanaCluster } satisfies ConfigResponse),
+  )
   app.route('/', authRoutes(deps))
   app.route('/', roomRoutes(deps))
   app.route('/', demoRoutes(deps))
