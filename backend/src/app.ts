@@ -115,7 +115,9 @@ export function createApp(deps: Deps) {
     const database = deps.write.stuck?.() ? 'stuck' : await databaseState(deps.db, HEALTH_DB_MS)
     return database === 'stuck' ? c.json({ ok: false, database }, 503) : c.json({ ok: true, database })
   })
-  app.get('/config', (c) => c.json({ demoCrew: deps.env.demoCrew } satisfies ConfigResponse))
+  app.get('/config', (c) =>
+    c.json({ demoCrew: deps.env.demoCrew, cluster: deps.env.solanaCluster } satisfies ConfigResponse),
+  )
   app.route('/', authRoutes(deps))
   app.route('/', roomRoutes(deps))
   app.route('/', demoRoutes(deps))

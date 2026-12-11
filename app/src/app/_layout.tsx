@@ -14,9 +14,11 @@ import { AppProviders } from '@/features/core/data-access/app-providers'
 import { useWallet } from '@/features/core/data-access/use-wallet'
 import { clearFix } from '@/features/discover/data-access/use-public-rooms'
 import { usePushTap, usePushToken } from '@/features/push/data-access/use-push'
+import { useClusterMismatch } from '@/features/rooms/data-access/use-demo-crew'
 import { useRoomPresence } from '@/features/rooms/data-access/use-room-presence'
 import { tabBarSpace, TabBarSpaceProvider } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsScreen } from '@/features/ui/ui/ts-screen'
+import { TsState } from '@/features/ui/ui/ts-state'
 import { TsTabBar } from '@/features/ui/ui/ts-tab-bar'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TS } from '@/features/ui/util/ts-colors'
@@ -63,6 +65,7 @@ function AppTabs() {
   const client = useQueryClient()
   const signedIn = !!session
   const insets = useSafeAreaInsets()
+  const wrongCluster = useClusterMismatch()
   // Keep the tab stack mounted so Back returns to the screen behind the picker.
   const [entered, setEntered] = useState(false)
   if (entered !== (entered ? !!session : !!session?.pickerDone)) setEntered(!entered)
@@ -77,6 +80,12 @@ function AppTabs() {
     clearFix()
   }, [client, signedIn])
 
+  if (wrongCluster)
+    return (
+      <TsScreen>
+        <TsState kind="empty" text="This app and its server are on different Solana networks." title="Wrong network" />
+      </TsScreen>
+    )
   if (!account) return <ConnectFeature />
   if (!session) return deleting ? <DeletingScreen /> : <AuthFeatureSignIn />
   if (!session.pickerDone && !entered) return <AuthFeatureTokenPicker />

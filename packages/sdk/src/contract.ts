@@ -785,7 +785,7 @@ export type IndexResponse = {
 }
 
 /** `GET /config` (no session): the switches of this server. `demoCrew` is true when `POST /rooms/:id/demo-crew` is on. */
-export type ConfigResponse = { demoCrew: boolean }
+export type ConfigResponse = { demoCrew: boolean; cluster: 'mainnet' | 'devnet' }
 /**
  * `POST /rooms/:id/demo-crew` (session): adds three demo people to an open room the caller is in, once per room; a
  * second call answers the same crew. `members` are their addresses. A wave to a demo person is accepted after 2 s, one
