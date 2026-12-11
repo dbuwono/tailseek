@@ -41,28 +41,23 @@ const hairline = (first: boolean) => ({ borderTopColor: TS.line, borderTopWidth:
 const SMALL = { fontSize: 12, lineHeight: 16 } as const
 const NAME = { fontSize: 15, lineHeight: 20 } as const
 
-/** The heading of a section with a quiet note across from it. */
-function Section({ note, title }: { note?: string; title: string }) {
+/** The heading of a section; one that names a token leads with its logo, as "BONK rooms" does on the map. */
+function Section({ title, token }: { title: string; token?: IndexToken }) {
   return (
     <View
       style={{
-        alignItems: 'baseline',
+        alignItems: 'center',
         flexDirection: 'row',
-        gap: 12,
-        justifyContent: 'space-between',
+        gap: 8,
         paddingBottom: 12,
         paddingHorizontal: TS_GUTTER,
         paddingTop: 28,
       }}
     >
-      <TsText accessibilityRole="header" variant="heading">
+      {token ? <TsTokenLogo size={24} symbol={token.symbol} uri={token.quote?.imageUrl} /> : null}
+      <TsText accessibilityRole="header" numberOfLines={1} style={{ flexShrink: 1 }} variant="heading">
         {title}
       </TsText>
-      {note ? (
-        <TsText numberOfLines={1} style={[SMALL, { flexShrink: 1 }]} variant="meta">
-          {note}
-        </TsText>
-      ) : null}
     </View>
   )
 }
@@ -325,7 +320,7 @@ function Ranking({ data }: { data: IndexResponse }) {
       ) : null}
       {heldAt.length > 0 ? (
         <>
-          <Section title={`Where ${symbol} is held`} />
+          <Section title={`Where ${symbol} is held`} token={first} />
           <TsCard style={GROUP}>
             {heldAt.map((room, i) => (
               <HeldAtRow first={i === 0} key={room.id} room={room} />

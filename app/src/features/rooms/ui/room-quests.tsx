@@ -8,12 +8,13 @@ import { memberName } from '@/features/rooms/util/member-name'
 import { isDone } from '@/features/rooms/util/quests'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
 import { TsButton } from '@/features/ui/ui/ts-button'
+import { TsEmptyLine } from '@/features/ui/ui/ts-empty-line'
 import { TsIcon, type TsIconName } from '@/features/ui/ui/ts-icon'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
 import { TsTag } from '@/features/ui/ui/ts-tag'
 import { TsText } from '@/features/ui/ui/ts-text'
-import { tapSelection } from '@/features/ui/util/haptics'
+import { tapLight, tapSelection } from '@/features/ui/util/haptics'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 const QUEST_ICONS: Partial<Record<BadgeId, TsIconName>> = {
@@ -159,29 +160,32 @@ export function RoomQuests({
       {leaders ? (
         <>
           <TsSectionHeader secondary="handshakes" title="Leaderboard" />
-          {leaders.length === 0 || leaders.every((l) => l.handshakes === 0) ? (
-            <TsText style={{ paddingHorizontal: TS_GUTTER, paddingVertical: 8 }} variant="meta">
-              No handshakes yet.
-            </TsText>
+          {leaders.some((l) => l.handshakes > 0) ? (
+            <>
+              {leaders.map((l, i) => (
+                <LeaderRow
+                  entry={l}
+                  key={l.address}
+                  last={i === leaders.length - 1}
+                  me={me}
+                  onSelect={onSelect}
+                  rank={i + 1}
+                />
+              ))}
+              <View style={{ paddingHorizontal: TS_GUTTER, paddingVertical: 12 }}>
+                <TsButton
+                  label="Share my rank"
+                  onPress={() => {
+                    tapLight()
+                    void shareMessage(leaderboardShareText(roomName, leaders, me))
+                  }}
+                  variant="secondary"
+                />
+              </View>
+            </>
           ) : (
-            leaders.map((l, i) => (
-              <LeaderRow
-                entry={l}
-                key={l.address}
-                last={i === leaders.length - 1}
-                me={me}
-                onSelect={onSelect}
-                rank={i + 1}
-              />
-            ))
+            <TsEmptyLine style={{ paddingBottom: 12 }} text="No handshakes yet." />
           )}
-          <View style={{ paddingHorizontal: TS_GUTTER, paddingVertical: 12 }}>
-            <TsButton
-              label="Share my rank"
-              onPress={() => void shareMessage(leaderboardShareText(roomName, leaders, me))}
-              variant="secondary"
-            />
-          </View>
         </>
       ) : null}
     </View>

@@ -9,6 +9,7 @@ import {
   SOL_MINT,
   tokenRoomLine,
   tokenStatLine,
+  tradeLabel,
 } from './token-view.ts'
 
 const BONK = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'
@@ -31,6 +32,14 @@ test('buy: the Jupiter link swaps from SOL to the mint', () => {
   assert.equal(jupiterSwapUrl('a/b?c', 'sell'), null)
   assert.equal(jupiterSwapUrl('a/b?c'), null)
   assert.equal(canBuy('a/b?c', 'X'), false)
+})
+
+test('the bar label drops a symbol that is missing or too long for half the width', () => {
+  assert.equal(tradeLabel('buy', 'BONK'), 'Buy BONK')
+  assert.equal(tradeLabel('sell', 'FARTCOIN'), 'Sell FARTCOIN')
+  assert.equal(tradeLabel('buy', null), 'Buy')
+  assert.equal(tradeLabel('sell', ' '), 'Sell')
+  assert.equal(tradeLabel('buy', 'LONGSYMBOL'), 'Buy')
 })
 
 test('the stat line and the event line count in singular and plural', () => {

@@ -4,31 +4,17 @@ import { View } from 'react-native'
 import { OnboardLabel, OnboardTitle } from '@/features/auth/ui/onboard-parts'
 import { ellipsify } from '@/features/core/util/ellipsify'
 import { TokenPill, type TokenPillItem } from '@/features/holdings/ui/shared-tokens'
+import { PresetChooser } from '@/features/ui/ui/preset-chooser'
 import { PresetIcon } from '@/features/ui/ui/preset-icon'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
-import { TsIcon } from '@/features/ui/ui/ts-icon'
-import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsSeal } from '@/features/ui/ui/ts-seal'
 import { TsText } from '@/features/ui/ui/ts-text'
-import { tapSelection } from '@/features/ui/util/haptics'
 import { TS, TS_CARD_SHADOW } from '@/features/ui/util/ts-colors'
-
-export const PRESET_NAMES: Record<Preset, string> = { ghost: 'Ghost', open: 'Open', social: 'Social' }
-
-/** The one wording of the three presets, here and on the join sheet. */
-export const PRESET_CHOICES: { line: string; preset: Preset }[] = [
-  { line: 'Counted in totals only.', preset: 'ghost' },
-  { line: 'Tokens and tiers. Waves on.', preset: 'social' },
-  { line: 'Tokens, .skr name, meet point.', preset: 'open' },
-]
 
 /** How many tokens the preview shows before "+N". */
 const MAX_SHOWN = 3
 
-/**
- * What people in a room see of you under a preset, from your own wallet and picks.
- * ponytail: it follows the preset's default switches; read `profile.toggles` here when Customize ships.
- */
+/** What people in a room see of you under a preset, from your own wallet and picks. */
 function Preview({ preset, profile, shown }: { preset: Preset; profile: Profile; shown: readonly TokenPillItem[] }) {
   const ghost = preset === 'ghost'
   const open = preset === 'open'
@@ -91,7 +77,7 @@ type PrivacyStepProps = {
   shown: readonly TokenPillItem[]
 }
 
-/** The last step: Ghost, Social or Open as three large rows, with a live preview of what the room sees. */
+/** The last step: a live preview of what the room sees, over the three presets. */
 export function PrivacyStep({ disabled, onChange, preset, profile, shown }: PrivacyStepProps) {
   return (
     <View>
@@ -102,59 +88,8 @@ export function PrivacyStep({ disabled, onChange, preset, profile, shown }: Priv
       </View>
       <Preview preset={preset} profile={profile} shown={shown} />
 
-      <View accessibilityLabel="Privacy" accessibilityRole="radiogroup" style={{ gap: 8, marginTop: 24 }}>
-        {PRESET_CHOICES.map((c) => {
-          const on = c.preset === preset
-          return (
-            <TsPressScale
-              accessibilityLabel={`${PRESET_NAMES[c.preset]}. ${c.line}`}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: on, disabled: !!disabled }}
-              disabled={disabled}
-              key={c.preset}
-              onPress={() => {
-                if (on) return
-                tapSelection()
-                onChange(c.preset)
-              }}
-              style={{
-                alignItems: 'center',
-                backgroundColor: TS.surface,
-                borderColor: on ? TS.text : TS.line,
-                borderRadius: 16,
-                borderWidth: 1.5,
-                boxShadow: on ? TS_CARD_SHADOW : undefined,
-                flexDirection: 'row',
-                gap: 12,
-                minHeight: 72,
-                paddingHorizontal: 16,
-                paddingVertical: 12,
-              }}
-            >
-              <PresetIcon preset={c.preset} selected={on} size={24} tile={44} />
-              <View style={{ flex: 1 }}>
-                <TsText style={{ fontSize: 17, lineHeight: 22 }} variant="rowTitle">
-                  {PRESET_NAMES[c.preset]}
-                </TsText>
-                <TsText variant="meta">{c.line}</TsText>
-              </View>
-              <View
-                style={{
-                  alignItems: 'center',
-                  backgroundColor: on ? TS.text : undefined,
-                  borderColor: on ? TS.text : TS.text3,
-                  borderRadius: 11,
-                  borderWidth: 1.5,
-                  height: 22,
-                  justifyContent: 'center',
-                  width: 22,
-                }}
-              >
-                {on ? <TsIcon color={TS.surface} name="check" size={12} strokeWidth={3.5} /> : null}
-              </View>
-            </TsPressScale>
-          )
-        })}
+      <View style={{ marginTop: 24 }}>
+        <PresetChooser disabled={disabled} onChange={onChange} preset={preset} />
       </View>
 
       <TsText className="text-center" style={{ marginTop: 14 }} variant="meta">

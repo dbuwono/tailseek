@@ -150,12 +150,9 @@ export function CreateRoomFeature() {
             value={about}
           />
           <View style={{ gap: 8 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <TsText className="font-inter-semibold" variant="meta">
-                Radius
-              </TsText>
-              <TsText className="font-inter-semibold text-ts-text" variant="meta">{`${radiusM} m`}</TsText>
-            </View>
+            <TsText className="font-inter-semibold" variant="meta">
+              Radius
+            </TsText>
             {/* The picker above the map: it is in view on the first screen, and the map scrolls under the button. */}
             <RadiusPicker disabled={pending} onChange={setRadiusM} value={radiusM} />
             <View style={{ marginTop: 4 }}>

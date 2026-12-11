@@ -15,6 +15,7 @@ import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsCard } from '@/features/ui/ui/ts-card'
 import { TsChange } from '@/features/ui/ui/ts-change'
 import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
+import { TsEmptyLine } from '@/features/ui/ui/ts-empty-line'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsPrice } from '@/features/ui/ui/ts-price'
 import { TsBone, TsSkeleton } from '@/features/ui/ui/ts-skeleton'
@@ -134,9 +135,7 @@ export function TopAtEvents() {
       {isPending ? (
         <Skeleton />
       ) : tokens.length === 0 ? (
-        <TsText className="text-ts-text-2" style={{ paddingHorizontal: TS_GUTTER }}>
-          Join a room to see what people hold.
-        </TsText>
+        <TsEmptyLine text="Join a room to see what people hold." />
       ) : (
         <ScrollView
           contentContainerStyle={{ gap: GAP, paddingBottom: 12, paddingHorizontal: TS_GUTTER, paddingTop: 2 }}

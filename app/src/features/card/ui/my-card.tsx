@@ -17,12 +17,16 @@ import { isEmptyCard } from '@/features/card/util/card-view'
 import { Holding } from '@/features/holdings/ui/holding'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsDivider } from '@/features/ui/ui/ts-divider'
+import { TsEmptyLine } from '@/features/ui/ui/ts-empty-line'
 import { TsLineIcon } from '@/features/ui/ui/ts-line-icon'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { tapLight } from '@/features/ui/util/haptics'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
+
+// The section already sits at the gutter.
+const FLUSH = { paddingHorizontal: 0 } as const
 
 type MyCardProps = {
   data: Card | undefined
@@ -84,10 +88,10 @@ export function MyCard({ data, isError, onRefresh, refetch, refreshing }: MyCard
         <RefreshButton onPress={onRefresh} refreshing={refreshing} />
       </View>
       <View accessibilityLiveRegion="polite" style={{ gap: 12, paddingHorizontal: TS_GUTTER }}>
-        {pending && !data?.holdings.length ? <TsText className="text-ts-text-2">Reading wallet…</TsText> : null}
+        {pending && !data?.holdings.length ? <TsEmptyLine style={FLUSH} text="Reading wallet…" /> : null}
         {isError && !data ? (
           <>
-            <TsText className="text-ts-text-2">{"Couldn't load your card."}</TsText>
+            <TsEmptyLine style={FLUSH} text="Couldn't load your card." />
             <View style={{ alignSelf: 'flex-start' }}>
               <TsButton label="Retry" onPress={() => void refetch()} small variant="secondary" />
             </View>
@@ -95,7 +99,7 @@ export function MyCard({ data, isError, onRefresh, refetch, refreshing }: MyCard
         ) : null}
         {empty ? (
           <>
-            <TsText className="text-ts-text-2">Nothing to show yet.</TsText>
+            <TsEmptyLine style={FLUSH} text="Nothing to show yet." />
             <View style={{ alignSelf: 'flex-start' }}>
               <TsButton
                 label="See public rooms"

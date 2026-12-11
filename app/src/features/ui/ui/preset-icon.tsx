@@ -41,8 +41,6 @@ type PresetIconProps = {
   color?: string
   /** Say it only where the icon stands alone; next to its label the icon is decoration. */
   label?: string
-  /** The row behind is jade tinted, so the soft jade tile turns white to stay visible. */
-  onTint?: boolean
   preset: Preset
   /** When this turns true the icon plays once: Ghost fades and floats in, the others pop. */
   selected?: boolean
@@ -52,7 +50,7 @@ type PresetIconProps = {
 }
 
 /** The glyph of a privacy preset, with the stroke of `TsIcon`. It stands still when Reduce Motion is on. */
-export function PresetIcon({ color, label, onTint, preset, selected, size = 22, tile }: PresetIconProps) {
+export function PresetIcon({ color, label, preset, selected, size = 22, tile }: PresetIconProps) {
   const reduce = useReducedMotion()
   const shown = useSharedValue(1)
   const was = useRef(selected)
@@ -82,7 +80,7 @@ export function PresetIcon({ color, label, onTint, preset, selected, size = 22, 
         tile
           ? {
               alignItems: 'center',
-              backgroundColor: onTint && preset === 'social' ? TS.surface : look.bg,
+              backgroundColor: look.bg,
               borderRadius: tile * 0.3,
               height: tile,
               justifyContent: 'center',

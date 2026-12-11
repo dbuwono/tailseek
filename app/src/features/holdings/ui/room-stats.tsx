@@ -8,6 +8,7 @@ import { formatDays, formatSignedPct, formatWhole } from '@/features/rooms/util/
 import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
 import { useOpenToken } from '@/features/token/data-access/use-open-token'
 import { TsDivider } from '@/features/ui/ui/ts-divider'
+import { TsEmptyLine } from '@/features/ui/ui/ts-empty-line'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsRow } from '@/features/ui/ui/ts-row'
 import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
@@ -93,9 +94,7 @@ export function RoomStats({ aggregates, logos, status }: RoomStatsProps) {
         title="Shared Bag"
       />
       {sharedBag.length === 0 ? (
-        <TsText style={{ paddingBottom: 8, paddingHorizontal: TS_GUTTER }} variant="meta">
-          Needs 3 holders of a token.
-        </TsText>
+        <TsEmptyLine style={{ paddingBottom: 8 }} text="Needs 3 holders of a token." />
       ) : (
         sharedBag.map((t, i) => (
           <TsPressScale

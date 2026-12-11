@@ -16,6 +16,7 @@ import { holdersLine, tokenFilters } from '@/features/rooms/util/radar-tokens'
 import { sharedTokens } from '@/features/rooms/util/shared-tokens'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
 import { TsChip } from '@/features/ui/ui/ts-chip'
+import { TsEmptyLine } from '@/features/ui/ui/ts-empty-line'
 import { TsIcon } from '@/features/ui/ui/ts-icon'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsSeal } from '@/features/ui/ui/ts-seal'
@@ -357,9 +358,10 @@ export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onS
         )
       })}
       {list && shown.length === 0 ? (
-        <TsText style={{ paddingHorizontal: TS_GUTTER, paddingVertical: 16 }} variant="meta">
-          {members.length === 0 ? 'Nobody visible yet.' : youShown ? 'Nobody else matches.' : 'Nobody matches.'}
-        </TsText>
+        <TsEmptyLine
+          style={{ paddingVertical: 16 }}
+          text={members.length === 0 ? 'Nobody visible yet.' : youShown ? 'Nobody else matches.' : 'Nobody matches.'}
+        />
       ) : null}
       {ghostCount > 0 ? (
         <View style={{ ...ROW, borderBottomWidth: crew.canAdd ? 1 : 0, minHeight: 56 }}>

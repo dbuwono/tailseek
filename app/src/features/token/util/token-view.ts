@@ -11,7 +11,17 @@ export function canBuy(mint: string, symbol: string | null): boolean {
   return isTradableMint(mint) && !STABLE_SYMBOLS.has((symbol ?? '').trim().toUpperCase())
 }
 
-/** The fallback for a phone without the Seeker Wallet; null for anything that is not a base58 mint. */
+/** The longest symbol that fits a half-width button after "Sell ". */
+const LABEL_SYMBOL_MAX = 8
+
+/** "Buy BONK"; the bare verb for a token with no symbol or one too long for the button. */
+export function tradeLabel(side: 'buy' | 'sell', symbol: string | null): string {
+  const verb = side === 'buy' ? 'Buy' : 'Sell'
+  const name = symbol?.trim()
+  return name && name.length <= LABEL_SYMBOL_MAX ? `${verb} ${name}` : verb
+}
+
+/** Jupiter's swap page, where a build that cannot trade in the app sends one; null for anything that is not a base58 mint. */
 export function jupiterSwapUrl(mint: string, side: 'buy' | 'sell' = 'buy'): string | null {
   if (!MINT.test(mint)) return null
   return `https://jup.ag/swap/${side === 'buy' ? `SOL-${mint}` : `${mint}-SOL`}`

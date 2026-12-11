@@ -12,17 +12,17 @@ import { Badges, NarrativeDna } from '@/features/card/ui/card-details'
 import { useBackOrHome } from '@/features/core/data-access/use-back-or-home'
 import { ellipsify } from '@/features/core/util/ellipsify'
 import { Holding } from '@/features/holdings/ui/holding'
+import { SharedTokens } from '@/features/holdings/ui/shared-tokens'
 import { symbolsOf } from '@/features/holdings/util/quote'
 import { useOpenChat, useOpenRecap } from '@/features/network/data-access/use-open-profile'
 import { useProfile } from '@/features/network/data-access/use-profile'
 import { shortDate } from '@/features/network/util/met-line'
 import { CoverButton, ProfileHeader, useStatusScrim } from '@/features/profile/ui/profile-header'
-import { sharedTokensLabel } from '@/features/rooms/util/shared-tokens'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsButton } from '@/features/ui/ui/ts-button'
-import { TsCard } from '@/features/ui/ui/ts-card'
 import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
 import { TsDivider } from '@/features/ui/ui/ts-divider'
+import { TsEmptyLine } from '@/features/ui/ui/ts-empty-line'
 import { TsHeader } from '@/features/ui/ui/ts-header'
 import { TsIcon } from '@/features/ui/ui/ts-icon'
 import { TsIconExtra } from '@/features/ui/ui/ts-icon-extra'
@@ -34,7 +34,6 @@ import { TsBone, TsSkeleton, TsSkeletonRows } from '@/features/ui/ui/ts-skeleton
 import { TsState } from '@/features/ui/ui/ts-state'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TsTextTabs } from '@/features/ui/ui/ts-text-tabs'
-import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
 import { tapLight } from '@/features/ui/util/haptics'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 import { withoutDemoPrefix } from '@/features/ui/util/poster-look'
@@ -45,58 +44,21 @@ type Tab = 'card' | 'events' | 'handshakes'
 
 /** The width kept for the Explorer link at the right of a handshake row. */
 const EXPLORER_W = 64
+const TAB_EMPTY = { paddingTop: 20 } as const
 
-/** A grey line for a tab with nothing in it. */
-function Nothing({ text }: { text: string }) {
-  return (
-    <TsText className="text-ts-text-2" style={{ paddingHorizontal: TS_GUTTER, paddingTop: 20 }}>
-      {text}
-    </TsText>
-  )
-}
-
-/** The tokens you both hold, as the one embedded card of the page: their logos, their symbols and the count. */
-function YouBothHold({ profile }: { profile: ProfileView }) {
-  const { card, quotes, sharedTokens } = profile
-  const symbols = symbolsOf(sharedTokens, card?.holdings ?? [], quotes)
-  if (symbols.length === 0) return null
-  const label = sharedTokensLabel(symbols)
-  const logos = sharedTokens.slice(0, 3).map((mint) => ({
-    symbol: symbolsOf([mint], card?.holdings ?? [], quotes)[0],
-    uri: quotes.find((q) => q.token === mint)?.imageUrl,
-  }))
-  return (
-    <TsCard
-      accessibilityLabel={label}
-      accessible
-      style={{ marginHorizontal: TS_GUTTER, marginTop: 16, paddingHorizontal: 14 }}
-    >
-      <View style={{ flexDirection: 'row' }}>
-        {logos.map((logo, i) => (
-          <View
-            key={i}
-            style={{ borderColor: TS.surface, borderRadius: 20, borderWidth: 2, marginLeft: i === 0 ? 0 : -10 }}
-          >
-            <TsTokenLogo size={32} {...logo} />
-          </View>
-        ))}
-      </View>
-      <View style={{ flex: 1 }}>
-        <TsText variant="label">You both hold</TsText>
-        <TsText numberOfLines={1} style={{ marginTop: 2 }} variant="rowTitle">
-          {label.slice('You both hold '.length)}
-        </TsText>
-      </View>
-      <TsText variant="meta">{count(symbols.length, 'token', 'tokens')}</TsText>
-    </TsCard>
-  )
+/** The tokens you both hold, with the symbol and logo the card or the quotes give; a mint neither names is left out. */
+function sharedItems({ card, quotes, sharedTokens }: ProfileView) {
+  return sharedTokens.flatMap((mint) => {
+    const [symbol] = symbolsOf([mint], card?.holdings ?? [], quotes)
+    return symbol ? [{ imageUrl: quotes.find((q) => q.token === mint)?.imageUrl, symbol }] : []
+  })
 }
 
 /** The card as the person shows it now: holdings, Narrative DNA and badges. */
 function CardTab({ profile }: { profile: ProfileView }) {
   const { card, quotes } = profile
   if (!card || card.holdings.length + card.narrativeDna.length + card.badges.length === 0)
-    return <Nothing text="Nothing on the card yet." />
+    return <TsEmptyLine style={TAB_EMPTY} text="Nothing on the card yet." />
   return (
     <>
       <View style={{ paddingHorizontal: TS_GUTTER }}>
@@ -177,9 +139,14 @@ function RoomRow({
 function NetworkSections({ profile }: { profile: ProfileView }) {
   const { events, handshakes } = profile
   const [tab, setTab] = useState<Tab>('card')
+  const shared = sharedItems(profile)
   return (
     <>
-      <YouBothHold profile={profile} />
+      {shared.length > 0 ? (
+        <View style={{ paddingHorizontal: TS_GUTTER, paddingTop: 16 }}>
+          <SharedTokens tokens={shared} />
+        </View>
+      ) : null}
       <View style={{ marginTop: 12 }}>
         <TsTextTabs
           accessibilityLabel="Profile sections"
@@ -198,7 +165,7 @@ function NetworkSections({ profile }: { profile: ProfileView }) {
           events.length > 0 ? (
             events.map((e, i) => <RoomRow key={e.roomId} last={i === events.length - 1} room={e} />)
           ) : (
-            <Nothing text="No public events yet." />
+            <TsEmptyLine style={TAB_EMPTY} text="No public events yet." />
           )
         ) : null}
         {tab === 'handshakes' ? (
@@ -207,7 +174,7 @@ function NetworkSections({ profile }: { profile: ProfileView }) {
               <RoomRow explorer={h.signature} key={i} last={i === handshakes.length - 1} room={h} />
             ))
           ) : (
-            <Nothing text="No handshakes with you yet." />
+            <TsEmptyLine style={TAB_EMPTY} text="No handshakes with you yet." />
           )
         ) : null}
       </Animated.View>
@@ -363,7 +330,11 @@ export function PersonProfileFeature() {
             />
           </View>
         ) : null}
-        {inNetwork ? <NetworkSections profile={profile} /> : <Nothing text="Shake hands to see more." />}
+        {inNetwork ? (
+          <NetworkSections profile={profile} />
+        ) : (
+          <TsEmptyLine style={TAB_EMPTY} text="Shake hands to see more." />
+        )}
       </ScrollView>
       {scrim}
     </TsScreen>
