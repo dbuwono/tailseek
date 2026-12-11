@@ -64,7 +64,7 @@ type Phase = 'form' | 'sent' | 'waiting' | 'done'
 const POLL_MS = 3_000
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 // Outlives the sheet, so closing and reopening it cannot buy a mint twice while a swap may still land.
-const held = new Map<string, HeldSwap>()
+const held = new Map<string, HeldSwap & { side: TradeSide; start: bigint }>()
 const BIG = { fontSize: 44, letterSpacing: -1.5, lineHeight: 52 } as const
 const fade = FadeIn.duration(200).reduceMotion(ReduceMotion.System)
 
@@ -114,6 +114,11 @@ export function TradeSheet({
   const [usdText, setUsdText] = useState('25')
   const [pct, setPct] = useState<number>(50)
   const [phase, setPhase] = useState<Phase>(() => (held.has(mint) ? 'waiting' : 'form'))
+  // the received side's balance before the send: a polled swap opens the success moment after it already moved
+  const [start, setStart] = useState(() => {
+    const swap = held.get(mint)
+    return swap?.side === side ? swap.start : null
+  })
   const open = useRef(true)
   useEffect(() => {
     open.current = true
@@ -252,7 +257,10 @@ export function TradeSheet({
       })
       const transaction = getTransactionDecoder().decode(getBase64Encoder().encode(tx.transaction))
       const lastValidBlockHeight = BigInt(tx.lastValidBlockHeight)
-      held.set(mint, { before: balance.data!.amount, lastValidBlockHeight })
+      const { amount: before, lamports } = balance.data!
+      const received = side === 'buy' ? before : lamports
+      held.set(mint, { before, lastValidBlockHeight, side, start: received })
+      setStart(received)
       let sent: Signature
       try {
         const [bytes] = await getTransactionSigner(account.address, slot).signAndSendTransactions([transaction])
@@ -328,6 +336,7 @@ export function TradeSheet({
           imageUrl={imageUrl}
           onClose={onClose}
           side={side}
+          startBalance={start}
           symbol={symbol}
         />
       ) : phase === 'waiting' ? (

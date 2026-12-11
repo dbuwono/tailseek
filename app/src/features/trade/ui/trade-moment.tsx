@@ -34,6 +34,8 @@ type Props = {
   imageUrl?: string | null
   onClose: () => void
   side: TradeSide
+  /** The balance before the send, when the sheet knew it. */
+  startBalance?: bigint | null
   symbol: string
 }
 
@@ -81,11 +83,23 @@ function Received({ amount, decimals, exact, small, still, unit }: ReceivedProps
 }
 
 /** A calm pulse while the swap confirms, then one burst, pop and count-up; the sheet fires the success buzz. */
-export function TradeMoment({ balance, decimals, done, estimate, explorer, imageUrl, onClose, side, symbol }: Props) {
+export function TradeMoment({
+  balance,
+  decimals,
+  done,
+  estimate,
+  explorer,
+  imageUrl,
+  onClose,
+  side,
+  startBalance,
+  symbol,
+}: Props) {
   const reduce = useReducedMotion()
   const [openedDone] = useState(done)
-  // the balance it opened on is the one before the swap, unless the sheet already saw it move
-  const [start] = useState(balance)
+  // the balance it opened on stands in only when the sheet had none, since a polled swap has already moved it
+  const [opened] = useState(balance)
+  const start = startBalance ?? opened
   const gained = done && balance !== null && start !== null && balance > start ? balance - start : null
   const amount = gained ?? (done ? estimate : null)
   const unit = side === 'buy' ? { decimals, small: 6, symbol } : { ...SOL, symbol: 'SOL' }
