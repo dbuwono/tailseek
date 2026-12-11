@@ -25,7 +25,7 @@ type DetailsProps = {
 
 /** Where to find who you met (the sheet's title names them); `children` holds an action that belongs under the details. */
 export function MeetingDetails({ children, contact, fresh, waveId }: DetailsProps) {
-  // Show the furthest state only: once a handshake is signed or sealed, "Wave accepted" is redundant.
+  // A signed or sealed handshake supersedes the accepted-wave state.
   const { status } = useHandshake(waveId)
   return (
     <View style={{ gap: 12 }}>

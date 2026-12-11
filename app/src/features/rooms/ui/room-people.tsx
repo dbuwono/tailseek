@@ -161,11 +161,7 @@ type Props = {
 
 /**
  * The People tab, as a radar or a list. The radar comes first: who is worth a handshake, around you. The list is you
- * first, then everyone you can see, one row each with what you have in common and where you stand: a wave pill,
- * Waved, Handshake once the wave is accepted, and Met once the handshake is sealed. A tap on a person opens their
- * card. The chips narrow the list; you stay in it while you match (Verified). The people you met have their own
- * section under the tab, so there is no Met chip. Ghosts are a count; no one's spot is shown. One wave runs at a time:
- * every pill waits for it. A wave from a row that fails opens that person's card, where the reason is told.
+ * Rows show shared details and wave status. Ghosts are counted without showing locations; only one wave runs at a time.
  */
 export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onSelect, waves }: Props) {
   const { profile } = useSession().session ?? {}
@@ -191,7 +187,7 @@ export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onS
     if (filter === 'verified') return m.verified
     return true
   })
-  // You are in the list under All, and under Verified when you are; sharing a token with yourself means nothing.
+  // Do not count the current profile as sharing a token with itself.
   const youShown = !!profile && (filter === 'all' || (filter === 'verified' && profile.verified))
 
   return (
@@ -270,7 +266,7 @@ export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onS
             <PersonRow
               action={
                 state.kind === 'accepted' && !state.sealed ? (
-                  // The wave was accepted; the handshake that makes it a meeting is on the card.
+                  // A completed handshake, not an accepted wave, marks a meeting.
                   <RowAction
                     accessibilityLabel={`Handshake with ${memberName(m)}`}
                     label="Handshake"

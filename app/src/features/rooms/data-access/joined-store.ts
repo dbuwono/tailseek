@@ -10,10 +10,10 @@ const cache = createJsonCache<StoredJoined>('tailseek:joined')
 /** Rooms joined in this app run. A room not in here was restored from storage, and must never join by itself. */
 const joinedNow = new Set<string>()
 
-/** Restored rooms that a heartbeat of this run found you still in. A new array on every change, so hooks re-render. */
+/** Restored rooms confirmed by a heartbeat in this run. */
 export const $confirmed = atom<readonly string[]>([])
 
-/** Room screens open now, by room: their socket sends the heartbeat, so the app-wide one leaves those rooms alone. */
+/** Open room screens whose sockets already send heartbeats. */
 const screens = new Map<string, number>()
 
 export const readJoined = (): unknown => cache.get()
@@ -29,7 +29,6 @@ export const confirmJoined = (roomId: string) => {
   if (!$confirmed.get().includes(roomId)) $confirmed.set([...$confirmed.get(), roomId])
 }
 
-/** Marks a room screen open; call the returned function when it closes. */
 export function holdRoomScreen(roomId: string) {
   screens.set(roomId, (screens.get(roomId) ?? 0) + 1)
   return () => {

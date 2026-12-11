@@ -8,9 +8,7 @@ export function walkedOut(wasInside: boolean, nowInside: boolean): boolean {
 }
 
 /**
- * What the app-wide heartbeat answer does: `confirm` while the server still counts you; `rejoin` when it timed you out
- * but you are inside a room you joined in this run (as the room socket does); else `clear`, so the app stops saying
- * "You're in". A room restored from storage is never joined again by itself: joining sends your location.
+ * Restored rooms are never rejoined automatically because joining sends your location.
  */
 export function beatStep(
   removed: RemovedReason | null,

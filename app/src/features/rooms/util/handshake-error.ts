@@ -69,8 +69,7 @@ const CANCELLED: unknown[] = [
 ]
 
 /**
- * Whether the wallet ended the request the way a user does (cancel, decline, closing the wallet): when the lookup
- * then finds no transaction, the person backed out and nothing is "still checking".
+ * Treat a missing transaction after wallet dismissal as cancellation, not a pending request.
  */
 export const endedByUser = (error: unknown): boolean => {
   const code = walletCode(error)

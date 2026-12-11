@@ -62,13 +62,13 @@ function AppTabs() {
   const client = useQueryClient()
   const signedIn = !!session
   const insets = useSafeAreaInsets()
-  // "Edit" on Me reopens the picker over the tabs, so Back lands on the tab it came from, not on a fresh one.
+  // Keep the tab stack mounted so Back returns to the screen behind the picker.
   const [entered, setEntered] = useState(false)
   if (entered !== (entered ? !!session : !!session?.pickerDone)) setEntered(!entered)
   const pushReady = signedIn && !!session.pickerDone
   usePushToken(pushReady)
   usePushTap(pushReady)
-  // Signed out, it finds no stored room and sends nothing.
+  // Signed out, there is no stored room to heartbeat.
   useRoomPresence()
   useEffect(() => {
     if (signedIn) return

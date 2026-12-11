@@ -70,7 +70,6 @@ export function useRoomPresence() {
           }
         }
       } catch {
-        // Offline or a server error: the next beat tries again; the server keeps you for 5 minutes.
       } finally {
         busy = false
       }
@@ -85,6 +84,6 @@ export function useRoomPresence() {
       clearInterval(timer)
       sub.remove()
     }
-    // A new session (sign-in) beats at once, so a restored room is checked before the map claims it.
+    // Check restored rooms immediately after sign-in.
   }, [client, token])
 }

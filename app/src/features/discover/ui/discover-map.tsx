@@ -38,7 +38,7 @@ type Props = {
   insideIds: Set<string>
   /** Bumps each time the user taps recenter. */
   recenter: number
-  /** The first fix is on its way: hold the world view back, so no rooms load for it and it never shows. */
+  /** Keep the default world view hidden until the first location fix. */
   waitForFix: boolean
   /** The visible map area, 300 ms after the view stops moving; the first one comes from the first camera fit. */
   onBoundsChange: (bbox: Bbox) => void
@@ -152,12 +152,9 @@ function RoomPin({ inside, room }: { inside: boolean; room: PublicRoom }) {
  * The whole Discover screen's map: live public rooms as their real circles on a light map. With no style it is just the
  * map ground, so the overlays on top still work. The camera fits when the first fix arrives (or the first rooms,
  * with no fix), when the fix changes, and on recenter, never on a poll. A popup opening centres its room in the clear
- * space above the sheet; closing does not move the camera. While the first fix is on its way the ground covers the
- * map's default world view and no rooms load for it, so the screen never shows "0 rooms live" over the whole world.
- * With no fix coming and no rooms to fit to, the first view comes from `getBounds`, so rooms still load. Android fires
- * the map press right after a marker press, so it is ignored for 400 ms. Your dot has a zIndex (on Android the
- * marker's translationZ), so it stays above the room pins. Hidden from TalkBack on purpose: the room popup and the
- * Explore page carry the same data.
+ * space above the sheet; closing does not move the camera. The ground hides the default world view until a fix arrives.
+ * Without a fix or rooms, `getBounds` loads rooms for the default view. Android can send a map press after a marker
+ * press, so it is ignored for 400 ms. The user marker stays above room pins. The popup and Explore carry the same data.
  */
 export function DiscoverMap({
   fix,
@@ -184,7 +181,7 @@ export function DiscoverMap({
     onSelect(id)
   }
   const [loaded, setLoaded] = useState(false)
-  /** Until the first view is set, the plain ground covers the map's default world view. */
+
   const [placed, setPlaced] = useState(false)
   const firstFit = useRef(true)
   const reduce = useReduceMotion()
@@ -225,7 +222,7 @@ export function DiscoverMap({
   const fitKey = fix ? `${fix.lat},${fix.lng}` : rooms.length > 0 ? 'rooms' : ''
   useEffect(() => {
     if (!ready || !loaded || !latest.current.bounds) return
-    // The first fit jumps, behind the cover: no fly-in from the whole world.
+    // Avoid animating from the default world view.
     camera.current?.fitBounds(latest.current.bounds, {
       duration: firstFit.current ? 0 : 600,
       padding: { bottom: padding.bottom, left: 32, right: 32, top: padding.top },
@@ -234,7 +231,7 @@ export function DiscoverMap({
     setPlaced(true)
   }, [ready, loaded, fitKey, recenter, padding.bottom, padding.top])
 
-  // Nothing to fit to (no fix coming, no rooms yet): the default view is the first view, so rooms load for it.
+  // Load rooms for the default view when no fix or room bounds exist.
   useEffect(() => {
     if (!loaded || waitForFix || latest.current.bounds) return
     firstFit.current = false

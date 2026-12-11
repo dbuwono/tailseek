@@ -363,18 +363,13 @@ export type QuestId = 'top-token' | 'diamond-hand' | 'other-dna' | 'five-hands'
 /**
  * One room quest of the caller. `progress` counts different people met by a completed handshake in this room, at most
  * `target`. A handshake counts only when, at the moment it completes, both people are in the room and the caller
- * sees the other's card (not a Ghost, no block), and only from the fields that the card shows. A handshake that
- * completed while one of the two was out of the room (a restart, a heartbeat gap) counts at the caller's next quest
- * read with both in the room, from the card the caller sees then. A hidden tier is no Diamond hand, a hidden token
- * is no holder, a hidden Narrative DNA is no other DNA. The top token is the first token of the Shared Bag that the
- * room shows at that moment. A person who deletes the account and signs in again counts as a new person.
+ * A handshake counts from the card visible to the caller when both participants are in the room. Hidden fields do not count.
  */
 export type Quest = { id: QuestId; title: string; progress: number; target: number; badge: BadgeId }
 /** `GET /rooms/:id/quests`: the four quests of the caller in this room. Errors: 404 `not_found` (no room with this ID). */
 export type QuestsResponse = { quests: Quest[] }
 /**
- * One row of the room leaderboard: `skrName` only when the card of the member shows it to the caller, and always on
- * the caller's own row.
+ * `skrName` is shown when visible on the member's card, and always on the caller's own row.
  */
 export type LeaderboardEntry = { address: string; skrName?: string | null; handshakes: number; demo: boolean }
 /**
@@ -500,9 +495,7 @@ export type WaveResponse = { waveId: string; status: WaveStatus; contact: Contac
  */
 export type AcceptWaveResponse = { contact: Contact }
 /**
- * One wave of the caller in a room. `from` and `to` are addresses; `contact` is the other person's, once accepted.
- * `sealed`: the handshake of this wave is complete, so the two met. Only `GET /rooms/:id/waves` sets it; absent is
- * not sealed.
+ * `sealed` means the wave's handshake is complete; only the waves endpoint sets it.
  */
 export type RoomWave = {
   waveId: string
@@ -551,11 +544,7 @@ export type BlockRequest = { address: string }
 export type ReportRequest = { address: string; roomId?: string | null; reason: string }
 export type RemovedReason = 'outside' | 'timeout' | 'closed'
 /**
- * `POST /rooms/:id/heartbeat { inside }`: the socket's `hb` over HTTP, for an app that is in a room but has no room
- * socket open (its room screen is closed). It keeps the member in, or removes it when `inside` is false. `removed` is
- * null while the caller is a member, `outside` when this heartbeat removed it, and `timeout` when it was not a member
- * (silent for 5 minutes, a server restart, or never joined). No coordinates. Errors: 400 `bad_request` (no boolean
- * `inside`).
+ * HTTP heartbeat for a room without an open room socket. `removed` is null, `outside`, or `timeout`.
  */
 export type HeartbeatRequest = { inside: boolean }
 export type HeartbeatResponse = { removed: RemovedReason | null }

@@ -15,7 +15,7 @@ export const MAX_HOLD_DAYS = 365
 
 const OTHER = 'Other'
 
-/** CoinGecko category patterns to the short list the card shows, first match wins. A name no pattern knows is Other. */
+/** Map CoinGecko categories to the card labels; unmatched categories become Other. */
 const NARRATIVES: [RegExp, string][] = [
   [/meme|trump|political|character|dog|cat |flipper|pump\.fun|celebrity/i, 'Meme'],
   [/\bai\b|artificial|agent/i, 'AI'],
@@ -24,7 +24,7 @@ const NARRATIVES: [RegExp, string][] = [
   [/gaming|metaverse|play|game/i, 'Gaming'],
   [/nft/i, 'NFT'],
   [/staking|defi|dex|lending|yield|amm|perp|decentralized exchange|derivatives/i, 'DeFi'],
-  // ponytail: chain ecosystems ("Solana Ecosystem") tag almost every token, so they stay Other, never Layer 1
+  // ponytail: ecosystem tags are too broad to classify tokens as Layer 1.
   [/layer 1|\bl1\b|smart contract/i, 'Layer 1'],
 ]
 const curated = (category: string) => NARRATIVES.find(([re]) => re.test(category))?.[1] ?? OTHER
@@ -185,8 +185,7 @@ function dropDays(candles: Candle[], drop: number): number[] {
 }
 
 /**
- * A buy on a day that closed at least 30% under the high of the 30 days before. Today has no close yet (its candle is
- * the live price), so a buy made today never counts.
+ * A buy on a completed day that closed at least 30% below the prior 30-day high.
  */
 export function dipBuyer(buys: number[], candles: Candle[], now: number): boolean {
   const dips = new Set(dropDays(candles, DIP_DROP))
@@ -208,7 +207,7 @@ export function narrativeDna(items: DnaInput[]): NarrativeSlice[] {
   const weights = new Map<string, number>()
   for (const { categories, weight } of items) {
     const names = [...new Set(categories.map(curated))]
-    // a token whose categories are all unmapped counts as Other, never under its raw CoinGecko names
+    // Unmapped categories count as Other, not as raw CoinGecko names.
     const own = names.filter((name) => name !== OTHER)
     for (const name of own.length > 0 ? own : names)
       weights.set(name, (weights.get(name) ?? 0) + weight / (own.length || 1))
@@ -221,7 +220,7 @@ export function narrativeDna(items: DnaInput[]): NarrativeSlice[] {
   const top = ranked.slice(0, DNA_SIZE)
   const shown = top.reduce((sum, [, weight]) => sum + weight, 0)
   const slices = top.map(([category, weight]) => ({ category, pct: Math.round((weight / total) * 100) }))
-  // everything not in the top 3 (and every unmapped category) is Other, so the shares always add to 100
+  // The remainder is Other so the displayed shares total 100.
   if (total - shown > 1e-9) slices.push({ category: OTHER, pct: Math.round(((total - shown) / total) * 100) })
   const kept = slices.filter((slice) => slice.pct > 0)
   const sum = kept.reduce((acc, slice) => acc + slice.pct, 0)

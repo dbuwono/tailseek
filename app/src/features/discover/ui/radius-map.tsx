@@ -13,7 +13,6 @@ const HEIGHT = 220
 const CIRCLE = 144
 const PAD = (HEIGHT - CIRCLE) / 2
 
-/** The box whose height is the circle's diameter: the box is wider than tall, so the height sets the zoom. */
 function circleBounds({ lat, lng }: LatLng, radiusM: number): [number, number, number, number] {
   const dLat = radiusM / M_PER_DEG
   const dLng = dLat / Math.max(Math.cos((lat * Math.PI) / 180), 0.01)
@@ -23,9 +22,8 @@ function circleBounds({ lat, lng }: LatLng, radiusM: number): [number, number, n
 /**
  * The mini map of the Create screen: the room's circle around where you stand. The circle and the dot are plain views
  * in the middle of the box, always the same size; the map under them zooms so that the real radius fills the circle.
- * So with no fix, no style or a map that failed, the circle still shows on the plain map ground. The map starts at the
- * circle and fades in once its street tiles are drawn, so the ground is the placeholder. The map takes no touches.
- * Hidden from screen readers: the radius label above it says the same.
+ * The plain ground preserves the circle when location or map tiles are unavailable. The map fades in after tiles load;
+ * touches and screen-reader access stay with the radius control.
  */
 export function RadiusMap({ fix, radiusM }: { fix: LatLng | null; radiusM: number }) {
   const style = useMapStyle()

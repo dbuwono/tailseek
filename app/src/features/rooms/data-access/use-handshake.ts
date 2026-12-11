@@ -116,7 +116,7 @@ export function useHandshake(waveId: string) {
         if (found) return found
         if (step === 'sign') throw error
       }
-      // Nothing landed and the wallet was closed or declined: the person cancelled, so say that (the memo stays guarded).
+      // No transaction after wallet dismissal means the person cancelled.
       throw endedByUser(error) ? new Error(SIGNING_CANCELLED) : new Error(STILL_CHECKING)
     }
   }
