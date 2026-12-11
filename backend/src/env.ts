@@ -9,8 +9,10 @@ export type Env = {
   jupiterApiKey: string | null
   publicBaseUrl: string
   mainnetRpcUrl: string
-  devnetRpcUrl: string
-  devnetTipMint: string | null
+  /** The cluster the handshake memos go on; the app build must use the same one. */
+  solanaCluster: SolanaCluster
+  /** The RPC the memo check reads, on `solanaCluster`. */
+  memoRpcUrl: string
   databaseUrl: string
   port: number
   demoCrew: boolean
@@ -20,6 +22,29 @@ export type Env = {
   demoSeedFor: string | null
   /** The Firebase service account that sends pushes, or null: then no push goes out. */
   fcm: FcmAccount | null
+}
+
+export type SolanaCluster = 'mainnet' | 'devnet'
+
+const PUBLIC_RPC: Record<SolanaCluster, string> = {
+  mainnet: 'https://api.mainnet-beta.solana.com',
+  devnet: 'https://api.devnet.solana.com',
+}
+
+/** Unset is devnet; any other value stops the server at startup, so a typo never checks memos on the wrong chain. */
+function solanaCluster(value: string | undefined): SolanaCluster {
+  if (!value || value === 'devnet') return 'devnet'
+  if (value === 'mainnet') return 'mainnet'
+  throw new Error('SOLANA_CLUSTER must be mainnet or devnet.')
+}
+
+/**
+ * `SOLANA_MEMO_RPC_URL`, else the RPC already set for that cluster (`SOLANA_MAINNET_RPC_URL` or the older
+ * `SOLANA_DEVNET_RPC_URL`), else its public RPC.
+ */
+function memoRpcUrl(source: Record<string, string | undefined>, cluster: SolanaCluster): string {
+  const own = cluster === 'mainnet' ? source.SOLANA_MAINNET_RPC_URL : source.SOLANA_DEVNET_RPC_URL
+  return source.SOLANA_MEMO_RPC_URL || own || PUBLIC_RPC[cluster]
 }
 
 /** The SIWS domain and URI come from this URL, so a value without http or https stops the server at startup. */
@@ -82,13 +107,14 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
   if (!databaseUrl) throw new Error('DATABASE_URL is missing: a postgres:// URL. Put it in backend/.env.')
   const port = Number(source.PORT || 8787)
   const demoCrew = source.DEMO_CREW === '1'
+  const cluster = solanaCluster(source.SOLANA_CLUSTER)
   return {
     coingeckoApiKey,
     jupiterApiKey: source.JUPITER_API_KEY || null,
     publicBaseUrl: baseUrl(source.PUBLIC_BASE_URL || `http://localhost:${port}`),
-    mainnetRpcUrl: source.SOLANA_MAINNET_RPC_URL || 'https://api.mainnet-beta.solana.com',
-    devnetRpcUrl: source.SOLANA_DEVNET_RPC_URL || 'https://api.devnet.solana.com',
-    devnetTipMint: source.DEVNET_TIP_MINT || null,
+    mainnetRpcUrl: source.SOLANA_MAINNET_RPC_URL || PUBLIC_RPC.mainnet,
+    solanaCluster: cluster,
+    memoRpcUrl: memoRpcUrl(source, cluster),
     databaseUrl,
     port,
     demoCrew,

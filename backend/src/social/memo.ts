@@ -9,7 +9,7 @@ type Options = {
   rpcUrl: string
   fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>
 }
-/** The `getTransaction` answer as devnet gives it (jsonParsed). `judge` trusts this shape; any other throws. */
+/** The `getTransaction` answer as the RPC gives it (jsonParsed). `judge` trusts this shape; any other throws. */
 type Answer = {
   result: {
     meta: { err: unknown } | null
@@ -36,7 +36,7 @@ export function handshakeMemo(roomId: string, a: string, b: string, salt: string
 
 /**
  * Whether one `getTransaction` answer counts: a top-level instruction of the memo program with exactly `memo`, a
- * signature of `signer`, and no error. An answer with no status or with a shape other than the one devnet gives
+ * signature of `signer`, and no error. An answer with no status or with a shape other than the one the RPC gives
  * throws here, and the caller makes it `rpc_error`.
  */
 function judge(body: unknown, memo: string, signer: string): MemoResult {
@@ -58,7 +58,7 @@ const rpcMessage = (body: unknown) => {
 }
 
 /**
- * Reads one devnet transaction (`getTransaction`, jsonParsed, confirmed) and says whether it counts for a handshake
+ * Reads one transaction (`getTransaction`, jsonParsed, confirmed) and says whether it counts for a handshake
  * (see `judge`). A missing transaction is `not_found`, so the app can try again once it lands. A failed, slow (5 s)
  * or strange RPC answer is `rpc_error`; the check never throws. An `rpc_error` logs the HTTP status and the RPC's own
  * error message, never the URL, which can hold a key.
@@ -79,10 +79,10 @@ export function createMemoCheck({ rpcUrl, fetch = globalThis.fetch }: Options): 
       })
       const body: unknown = await response.json().catch(() => null)
       const result = response.ok ? judge(body, memo, signer) : 'rpc_error'
-      if (result === 'rpc_error') console.error(`memo check: devnet RPC ${response.status} ${rpcMessage(body)}`)
+      if (result === 'rpc_error') console.error(`memo check: RPC ${response.status} ${rpcMessage(body)}`)
       return result
     } catch (error) {
-      console.error(`memo check: devnet RPC ${error instanceof Error ? error.name : 'failed'}`)
+      console.error(`memo check: RPC ${error instanceof Error ? error.name : 'failed'}`)
       return 'rpc_error'
     }
   }

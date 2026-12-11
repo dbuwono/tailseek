@@ -7,6 +7,7 @@ import Animated, { FadeIn } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { ApiError } from '@/features/auth/data-access/api-fetch'
+import { explorerUrl } from '@/features/cluster/data-access/cluster-store'
 import { Badges, NarrativeDna } from '@/features/card/ui/card-details'
 import { useBackOrHome } from '@/features/core/data-access/use-back-or-home'
 import { ellipsify } from '@/features/core/util/ellipsify'
@@ -147,7 +148,7 @@ function RoomRow({
         <Pressable
           accessibilityLabel="View on explorer"
           accessibilityRole="link"
-          onPress={() => void Linking.openURL(`https://explorer.solana.com/tx/${explorer}?cluster=devnet`)}
+          onPress={() => void Linking.openURL(explorerUrl(explorer))}
           style={({ pressed }) => ({
             alignItems: 'flex-end',
             bottom: 0,

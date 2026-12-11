@@ -41,7 +41,7 @@ const mainnet = createSolanaRpc(env.mainnetRpcUrl)
 const chain = createChain(mainnet)
 const pay = { jupiter: createJupiter({ apiKey: env.jupiterApiKey }), wallet: createWalletReader(mainnet) }
 const metrics = createMetrics({ db, write, coingecko, now: Date.now, tasks })
-const memos = createMemoCheck({ rpcUrl: env.devnetRpcUrl })
+const memos = createMemoCheck({ rpcUrl: env.memoRpcUrl })
 const later = (run: () => Promise<void>, ms: number) => tasks.later('timer', ms, run)
 const fcm = await loadFcm(env.fcm)
 const push = createPush({ sender: fcm, db, write, tasks, now: Date.now })

@@ -8,7 +8,7 @@ import {
   mayHaveSent,
   endedByUser,
   memoStep,
-  NOT_ON_DEVNET,
+  NOT_ONCHAIN,
   SIGNING_CANCELLED,
   STILL_CHECKING,
   WALLET_NOT_SENT,
@@ -20,14 +20,14 @@ const err = (message: string, code?: unknown) => Object.assign(new Error(message
 test('each failure has its own line', () => {
   assert.equal(
     handshakeErrorMessage(err('Not enough SOL to pay transaction fees on this cluster.', 'insufficient_sol')),
-    'Your wallet needs devnet SOL.',
+    'Your wallet needs a little SOL for the fee.',
   )
   assert.equal(handshakeErrorMessage(err('declined', -3)), 'Signing cancelled.')
   assert.equal(handshakeErrorMessage(err('declined', -1)), 'Signing cancelled.')
   assert.equal(handshakeErrorMessage(err('x', 'wrong_signer')), 'Sign with your sign-in wallet.')
   assert.equal(handshakeErrorMessage(err('x', 'tx_used')), 'That transaction was already used.')
-  assert.equal(handshakeErrorMessage(err('x', 'upstream_error')), 'Devnet did not answer. Try again.')
-  assert.equal(handshakeErrorMessage(err(NOT_ON_DEVNET, 'tx_not_found')), NOT_ON_DEVNET)
+  assert.equal(handshakeErrorMessage(err('x', 'upstream_error')), 'Solana did not answer. Try again.')
+  assert.equal(handshakeErrorMessage(err(NOT_ONCHAIN, 'tx_not_found')), NOT_ONCHAIN)
 })
 
 test('anything else gets the generic line', () => {
@@ -84,10 +84,10 @@ test('once the wallet has the transaction, only definite pre-send codes skip the
     assert.equal(mayHaveSent(err('x', code)), false, String(code))
 })
 
-test('only a network or devnet failure is worth another refresh', () => {
+test('only a network or RPC failure is worth another refresh', () => {
   assert.equal(isTransientError(err('x', 'network')), true)
   assert.equal(isTransientError(err('x', 'upstream_error')), true)
-  assert.equal(isTransientError(err(NOT_ON_DEVNET, 'tx_not_found')), false)
+  assert.equal(isTransientError(err(NOT_ONCHAIN, 'tx_not_found')), false)
   assert.equal(isTransientError(err('x', 'not_found')), false)
   assert.equal(isTransientError(undefined), false)
 })

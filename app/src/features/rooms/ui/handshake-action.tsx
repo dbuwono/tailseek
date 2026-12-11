@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import Animated, { ZoomIn } from 'react-native-reanimated'
 
+import { explorerUrl } from '@/features/cluster/data-access/cluster-store'
 import { useOpenChat } from '@/features/network/data-access/use-open-profile'
 import { useHandshake } from '@/features/rooms/data-access/use-handshake'
 import { SIGNING_CANCELLED } from '@/features/rooms/util/handshake-error'
@@ -51,7 +52,7 @@ export function HandshakeAction({ address, name, onClose, roomName, waveId }: Pr
             }}
           />
           <TsText className="text-center" variant="meta">
-            Sign one memo. It goes on devnet as proof you met.
+            Sign one memo. It goes onchain as proof you met.
           </TsText>
         </>
       ) : null}
@@ -94,13 +95,13 @@ export function HandshakeAction({ address, name, onClose, roomName, waveId }: Pr
           </TsText>
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
             <TsText className="text-ts-text-2" style={{ fontSize: 14 }}>
-              {signature ? 'Sealed on devnet ·' : 'Sealed on devnet'}
+              {signature ? 'Sealed onchain ·' : 'Sealed onchain'}
             </TsText>
             {signature ? (
               <Pressable
                 accessibilityLabel="View on explorer"
                 accessibilityRole="link"
-                onPress={() => void Linking.openURL(`https://explorer.solana.com/tx/${signature}?cluster=devnet`)}
+                onPress={() => void Linking.openURL(explorerUrl(signature))}
                 style={{ justifyContent: 'center', minHeight: 44 }}
               >
                 <TsText className="font-inter-medium" style={{ color: TS.accent, fontSize: 14 }}>

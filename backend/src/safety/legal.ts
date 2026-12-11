@@ -35,7 +35,7 @@ export const PRIVACY_PAGE = page(
 <li>The list of your top tokens (address and symbol, no amount) for the token picker, for 2 minutes. The times of your last wallet refresh and of the last rebuild for a new token, so they run once per minute and once per 10 minutes.</li>
 <li>The rooms you create: name, radius, public or private, and times. We keep the center of a room until it closes, then we delete it. The rest of the room stays. The database does not overwrite a deleted value at once: an old copy stays in its files until that space is used again, and in any database backup until the backup is deleted.</li>
 <li>For a public room: the room numbers that it showed (member counts, shared tokens, room PnL). They name nobody. We keep them after the room closes, so other people can look at a past room.</li>
-<li>Waves and handshakes: who waved to whom in which room, the status and the time. For a handshake also the memo, a random salt and the devnet transaction signatures.</li>
+<li>Waves and handshakes: who waved to whom in which room, the status and the time. For a handshake also the memo, a random salt and the transaction signatures.</li>
 <li>The reports and blocks that you make, with the reason that you give, and the reports and blocks that other people make about your address.</li>
 <li>The badges that you earn, and your quest progress: per room, which quests a handshake counted for, and with which member.</li>
 <li>Direct messages with the people in your network: the text, the sender, the time, and how far each of you has read. They are not end-to-end encrypted: the server keeps the text as you wrote it. We keep a thread until one of the two people deletes the account, also when a block hides it.</li>
@@ -60,13 +60,13 @@ export const PRIVACY_PAGE = page(
 <h2>Other services</h2>
 <ul>
 <li>CoinGecko: we send your wallet address and token addresses to get balances, trades and prices for your metrics.</li>
-<li>Solana RPC providers: we read your Genesis Token and your .skr name on mainnet, and handshake transactions on devnet.</li>
+<li>Solana RPC providers: we read your Genesis Token, your .skr name and your handshake transactions.</li>
 <li>Google Firebase Cloud Messaging, if you allow notifications: when someone sends you a message, we send Google your phone's push token, the sender's .skr name or short address, and the sender's address. Never the message text.</li>
 <li>The company that hosts this server.</li>
 </ul>
 
 <h2>On chain</h2>
-<p>A handshake is a memo transaction on Solana devnet. It is public and it stays. It holds a hash only, so it does not show the room or the place. But the transaction shows the two wallets that signed it and the time it was sent, so a reader of the chain can see that two wallets made a handshake at about that time.</p>
+<p>A handshake is a memo transaction on Solana. It is public and it stays. It holds a hash only, so it does not show the room or the place. But the transaction shows the two wallets that signed it and the time it was sent, so a reader of the chain can see that two wallets made a handshake at about that time.</p>
 
 <h2>Delete account</h2>
 <p>In the app, open Settings and tap Delete account. We delete your profile, sessions, waves, handshake rows, the reports and blocks that you made, your badges and quest progress, your direct message threads (for both people in each), your push tokens, the cached metrics and token list of your wallet and your sign-in requests. Your open rooms close and their centers go. We keep the reports and blocks that other people made about your address, so they still apply if you sign in again. We keep the name, radius and times of the rooms you created, and room numbers that name nobody. The blocks that you made go, so if you sign in again, the people you blocked can see you again. Memo transactions on chain stay.</p>
@@ -81,7 +81,7 @@ export const TERMS_PAGE = page(
   `<ul>
 <li>Tailseek is a hackathon prototype. We give it as it is, with no warranty. It can stop at any time.</li>
 <li>The numbers come from public chain data and CoinGecko. They can be wrong or late. They are not financial advice.</li>
-<li>You are responsible for your wallet and for each transaction that you sign. A handshake uses Solana devnet, where tokens have no value.</li>
+<li>You are responsible for your wallet and for each transaction that you sign. A handshake is a Solana transaction: your wallet pays its small network fee.</li>
 <li>Do not use Tailseek to harass, follow or deceive people, and do not fake your location. We can remove rooms and accounts that break these rules.</li>
 <li>Meet people in public places, and take care.</li>
 <li>We can change these terms. The date at the top shows the last change.</li>

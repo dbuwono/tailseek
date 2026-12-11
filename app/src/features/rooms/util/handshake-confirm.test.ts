@@ -5,7 +5,7 @@ import type { HandshakeStatus } from '@tailseek/sdk'
 
 import { ApiError } from '../../auth/data-access/api-fetch.ts'
 import { confirmWithRetry, keepComplete } from './handshake-confirm.ts'
-import { NOT_ON_DEVNET } from './handshake-error.ts'
+import { NOT_ONCHAIN } from './handshake-error.ts'
 
 /** A `post` that answers `tx_not_found` `misses` times, then `status`; it counts its calls. */
 function poster(misses: number, status: HandshakeStatus = 'waiting') {
@@ -42,7 +42,7 @@ test('asks again after 2 and 4 seconds while the transaction is not found', asyn
 test('after 2, 4 and 8 seconds it gives up with tx_not_found', async () => {
   const { calls, post } = poster(99)
   const { wait, waited } = waiter()
-  await assert.rejects(confirmWithRetry(post, wait), { code: 'tx_not_found', message: NOT_ON_DEVNET })
+  await assert.rejects(confirmWithRetry(post, wait), { code: 'tx_not_found', message: NOT_ONCHAIN })
   assert.equal(calls(), 4)
   assert.deepEqual(waited, [2000, 4000, 8000])
 })
