@@ -21,15 +21,17 @@ import { scheduleOnRN } from 'react-native-worklets'
 import type { RoomWaves } from '@/features/rooms/data-access/use-room-waves'
 import { memberLine } from '@/features/rooms/util/member-line'
 import { memberName } from '@/features/rooms/util/member-name'
-import { radarPick, type RadarRing, spreadAngles } from '@/features/rooms/util/people-radar'
 import {
-  badgeRow,
-  holdsToken,
-  morePillWidth,
-  radarCoins,
-  type RadarToken,
-  ringGap,
-} from '@/features/rooms/util/radar-tokens'
+  type Badge,
+  type Disc,
+  faceBadges,
+  faceCircles,
+  labelCircles,
+  placeRing,
+  radarPick,
+  type RadarRing,
+} from '@/features/rooms/util/people-radar'
+import { holdsToken, radarCoins, type RadarToken } from '@/features/rooms/util/radar-tokens'
 import { ownTokens, sharedWith } from '@/features/rooms/util/shared-tokens'
 import { metAddresses } from '@/features/rooms/util/waves'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
@@ -43,34 +45,20 @@ import { tsHash } from '@/features/ui/util/ts-hash'
 import { TS } from '@/features/ui/util/ts-colors'
 import { tokenTint } from '@/features/ui/util/token-look'
 
-const SIZE = 340
+const SIZE = 372
 const C = SIZE / 2
-/** Each ring: its radius, the size of what sits on it, its coin badge, and the clear space kept between two neighbours. */
+/**
+ * Each ring: its radius, the size of what sits on it, its coin badge, the clear space kept around each face, and the
+ * width of its label. The radii leave room for 5 best matches with their badges, and for each ring's badges to clear
+ * the next.
+ */
 const RINGS = {
-  best: { between: 8, coin: 18, label: 'Best match', r: 62, size: 44 },
-  room: { between: 4, coin: 13, label: 'In the room', r: 160, size: 10 },
-  some: { between: 8, coin: 16, label: 'Some in common', r: 116, size: 38 },
+  best: { between: 8, coin: 18, label: 'Best match', labelWidth: 66, r: 72, size: 44 },
+  room: { between: 4, coin: 13, label: 'In the room', labelWidth: 72, r: 176, size: 10 },
+  some: { between: 8, coin: 16, label: 'Some in common', labelWidth: 92, r: 128, size: 38 },
 } as const
 /** A face on the outer ring of a small room. */
 const ROOM_FACE = 30
-/** How far the badge row's centre sits inside a face's outer rim, so it docks on the orb. */
-const DOCK = 2
-/** The seal and the Met pill sit this far out past the top-left corner of a face's box. */
-const CORNER = 4
-/** The seal's size and the Met pill's height and width. */
-const SEAL = 16
-const MET_W = 28
-
-/** How far from a face's centre the seal and the Met pill past its top-left corner reach. */
-function cornerReach(size: number, verified: boolean, met: boolean) {
-  const c = size / 2
-  const seal = verified ? Math.SQRT2 * (c + CORNER - SEAL / 2) + SEAL / 2 : 0
-  const start = -CORNER + (verified ? SEAL + 2 : 0)
-  const pill = met
-    ? Math.max(...[start, start + MET_W].flatMap((x) => [-CORNER, SEAL - CORNER].map((y) => Math.hypot(x - c, y - c))))
-    : 0
-  return Math.max(seal, pill)
-}
 const ME = 52
 const STAGGER_MS = 40
 /** A filtered-out person fades to this. */
@@ -172,7 +160,8 @@ function useDim(dim: boolean) {
 type Placed = {
   /** Where the face sits around you, in degrees clockwise from 3 o'clock, as the sweep turns. */
   angle: number
-  coin: number
+  /** Where the coins, the "+n" pill, the seal and the Met pill sit on the face. */
+  badges: Badge[]
   coins: RadarToken[]
   member: VisibleMember
   met: boolean
@@ -327,7 +316,7 @@ type FaceProps = {
 
 /** One face: the orb, its coins, the seal, Met and the wave tag, the glow or fade of the filter, and the sweep's ping. */
 function RadarFace({ dim, glow, logos, mine, onSelect, order, placed, turn }: FaceProps) {
-  const { angle, coin, coins, member, met, more, ring, size, waved, x, y } = placed
+  const { angle, badges, coins, member, met, more, ring, size, waved, x, y } = placed
   const reduce = useReducedMotion()
   const faded = useDim(dim)
   // The last tint stays while the glow fades out.
@@ -339,21 +328,14 @@ function RadarFace({ dim, glow, logos, mine, onSelect, order, placed, turn }: Fa
   }, [glow, lit, reduce])
   const halo = useAnimatedStyle(() => ({ opacity: lit.get() }))
   const spring = (delay: number) => (reduce ? undefined : ZoomIn.springify().damping(14).stiffness(220).delay(delay))
-  // The badges sit on the rim facing away from you, along the ring, so they never reach the centre or a neighbour.
-  const row = badgeRow(coins.length, coin, more)
-  const out = (angle * Math.PI) / 180
-  const [ux, uy] = [Math.cos(out), Math.sin(out)]
-  // The row reads left to right, or top to bottom on the sides.
-  const flip = uy > 0 || (uy === 0 && ux < 0) ? -1 : 1
-  const [tx, ty] = [-uy * flip, ux * flip]
-  const dock = size / 2 - DOCK
-  const badgeAt = (at: number, width: number, height: number) => ({
-    height,
-    left: size / 2 + dock * ux + at * tx - width / 2,
+  const box = (b: Badge) => ({
+    height: b.h,
+    left: size / 2 + b.x - b.w / 2,
     position: 'absolute' as const,
-    top: size / 2 + dock * uy + at * ty - height / 2,
-    width,
+    top: size / 2 + b.y - b.h / 2,
+    width: b.w,
   })
+  const pill = { borderColor: TS.fill2, borderWidth: 1 }
   const says = [
     memberName(member),
     memberLine(member, mine),
@@ -423,92 +405,75 @@ function RadarFace({ dim, glow, logos, mine, onSelect, order, placed, turn }: Fa
               entering={spring(order * STAGGER_MS + 120)}
               style={{ height: size, position: 'absolute', width: size }}
             >
-              {row.coins.map((at, i) => (
-                <View key={coins[i]!.mint} style={badgeAt(at, coin, coin)}>
-                  <TsTokenCoin size={coin} symbol={coins[i]!.symbol} uri={logos.get(coins[i]!.mint)} />
-                </View>
-              ))}
+              {badges
+                .filter((b) => b.kind === 'coin')
+                .map((b, i) => (
+                  <View key={coins[i]!.mint} style={box(b)}>
+                    <TsTokenCoin size={b.w} symbol={coins[i]!.symbol} uri={logos.get(coins[i]!.mint)} />
+                  </View>
+                ))}
+              {badges
+                .filter((b) => b.kind === 'more')
+                .map((b) => (
+                  <View
+                    key="more"
+                    style={{
+                      ...box(b),
+                      ...pill,
+                      alignItems: 'center',
+                      backgroundColor: TS.surface,
+                      borderRadius: b.h / 2,
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <TsText className="font-inter-semibold text-ts-text-2" style={{ fontSize: 9, lineHeight: 12 }}>
+                      {`+${more}`}
+                    </TsText>
+                  </View>
+                ))}
             </Animated.View>
           ) : null}
-          {row.pill !== null ? (
-            <Animated.View
-              entering={spring(order * STAGGER_MS + 160)}
-              style={{
-                ...badgeAt(row.pill, morePillWidth(more), 14),
-                alignItems: 'center',
-                backgroundColor: TS.surface,
-                borderColor: TS.fill2,
-                borderRadius: 7,
-                borderWidth: 1,
-                justifyContent: 'center',
-              }}
-            >
-              <TsText className="font-inter-semibold text-ts-text-2" style={{ fontSize: 9, lineHeight: 12 }}>
-                {`+${more}`}
-              </TsText>
-            </Animated.View>
-          ) : null}
-          {member.verified || met ? (
-            <View
-              style={{
-                alignItems: 'center',
-                flexDirection: 'row',
-                gap: 2,
-                left: -CORNER,
-                position: 'absolute',
-                top: -CORNER,
-              }}
-            >
-              {member.verified ? (
-                <View
-                  style={{
-                    alignItems: 'center',
-                    backgroundColor: TS.surface,
-                    borderRadius: SEAL / 2,
-                    height: SEAL,
-                    justifyContent: 'center',
-                    width: SEAL,
-                  }}
-                >
+          {badges
+            .filter((b) => b.kind === 'seal' || b.kind === 'met')
+            .map((b) => (
+              <View
+                key={b.kind}
+                style={{
+                  ...box(b),
+                  ...(b.kind === 'met' ? pill : null),
+                  alignItems: 'center',
+                  backgroundColor: TS.surface,
+                  borderRadius: b.h / 2,
+                  justifyContent: 'center',
+                }}
+              >
+                {b.kind === 'seal' ? (
                   <TsSeal />
-                </View>
-              ) : null}
-              {met ? (
-                <View
-                  style={{
-                    backgroundColor: TS.surface,
-                    borderColor: TS.fill2,
-                    alignItems: 'center',
-                    borderRadius: SEAL / 2,
-                    borderWidth: 1,
-                    height: SEAL,
-                    justifyContent: 'center',
-                    width: MET_W,
-                  }}
-                >
+                ) : (
                   <TsText className="font-inter-semibold text-ts-text-2" style={{ fontSize: 9, lineHeight: 14 }}>
                     Met
                   </TsText>
-                </View>
-              ) : null}
-            </View>
-          ) : null}
-          {waved ? (
-            <View style={{ alignItems: 'center', left: size / 2 - 50, position: 'absolute', top: -22, width: 100 }}>
-              <View
-                style={{
-                  backgroundColor: TS.primary,
-                  borderRadius: 10,
-                  paddingHorizontal: 8,
-                  paddingVertical: 2,
-                }}
-              >
-                <TsText className="font-inter-semibold text-ts-surface" style={{ fontSize: 11, lineHeight: 16 }}>
-                  👋 waved
-                </TsText>
+                )}
               </View>
-            </View>
-          ) : null}
+            ))}
+          {badges
+            .filter((b) => b.kind === 'waved')
+            .map((b) => (
+              <View key="waved" style={{ ...box(b), alignItems: 'center' }}>
+                <View
+                  style={{
+                    backgroundColor: TS.primary,
+                    borderRadius: 10,
+                    paddingHorizontal: 8,
+                    paddingVertical: 2,
+                  }}
+                >
+                  <TsText className="font-inter-semibold text-ts-surface" style={{ fontSize: 11, lineHeight: 16 }}>
+                    👋 waved
+                  </TsText>
+                </View>
+              </View>
+            ))}
         </View>
       </Animated.View>
     </Animated.View>
@@ -540,38 +505,49 @@ function RadarPeople({
         waved: wavers.has(member.address) && !met.has(member.address),
       })),
     )
+    // Inner rings first; each ring then keeps clear of you, every label and the rings inside it.
+    const placed: Disc[] = [
+      { r: ME / 2, x: 0, y: 0 },
+      ...Object.values(RINGS).flatMap((ring) => labelCircles(ring.r, ring.labelWidth)),
+    ]
     const place = (ring: RadarRing, people: typeof pick.best, size: number = RINGS[ring].size): Placed[] => {
-      const { between, coin, r } = RINGS[ring]
+      const { between, coin, labelWidth, r } = RINGS[ring]
       const dots = ring === 'room' && size === RINGS.room.size
-      const badges = people.map((p) => radarCoins(own, p.member.holdings, ring))
-      // The widest face sets the spacing: its badge row seen from the ring, or the seal and Met past its corner.
-      const half = dots
-        ? size / 2
-        : Math.max(
-            size / 2,
-            ...badges.map(({ coins, more }) => ((badgeRow(coins.length, coin, more).span / 2) * r) / (r + size / 2)),
-            ...people.map((p) => cornerReach(size, p.member.verified, met.has(p.address))),
-          )
-      const angles = spreadAngles(
-        people.map((p) => p.address),
-        ringGap(half, between, r),
+      const looks = people.map((p) => {
+        const badges = dots ? { coins: [], more: 0 } : radarCoins(own, p.member.holdings, ring)
+        const look = {
+          coin,
+          coins: badges.coins.length,
+          met: !dots && met.has(p.address),
+          more: badges.more,
+          size,
+          verified: !dots && p.member.verified,
+          waved: !dots && p.waved,
+        }
+        return { badges, look }
+      })
+      const spots = placeRing(
+        people.map((p, i) => ({ address: p.address, look: looks[i]!.look })),
+        { between, label: labelWidth, r },
+        placed,
       )
+      spots.forEach((spot, i) => placed.push(...faceCircles(looks[i]!.look, spot)))
       return people.map((p, i) => {
+        const { angle } = spots[i]!
         // A dot sits a little in or out of its ring, so the outer ring reads as a crowd and not as a chain.
         const at = dots ? r + ((tsHash(p.address) >>> 9) % 13) - 6 : r
-        const x = C + at * Math.cos(angles[i]!)
-        const y = C + at * Math.sin(angles[i]!)
         return {
-          angle: ((Math.atan2(y - C, x - C) * 180) / Math.PI + 360) % 360,
-          coin: RINGS[ring].coin,
+          angle: (angle * 180) / Math.PI,
+          badges: faceBadges(looks[i]!.look, angle),
+          coins: looks[i]!.badges.coins,
           member: p.member,
           met: met.has(p.address),
+          more: looks[i]!.badges.more,
           ring,
           size,
           waved: p.waved,
-          x,
-          y,
-          ...badges[i]!,
+          x: C + at * Math.cos(angle),
+          y: C + at * Math.sin(angle),
         }
       })
     }

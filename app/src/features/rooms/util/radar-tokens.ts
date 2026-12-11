@@ -30,29 +30,6 @@ export function radarCoins(
   return { coins: one ? [one] : [], more: 0 }
 }
 
-/** The "+n" pill after the coins: wide enough for its digits, so the row's length is known before it draws. */
-export const morePillWidth = (more: number) => 12 + 6 * String(more).length
-
-/**
- * The badge row on a face's outer rim: the coins, each overlapping the one before by a third, then the "+n" pill.
- * Centres along the row, with 0 at the row's middle, and the row's length.
- */
-export function badgeRow(count: number, coin: number, more: number) {
-  const step = (coin * 2) / 3
-  const coinsEnd = count > 0 ? (count - 1) * step + coin : 0
-  const pill = more > 0 ? morePillWidth(more) : 0
-  const span = coinsEnd + (pill > 0 ? 2 + pill : 0)
-  return {
-    coins: Array.from({ length: count }, (_, i) => i * step + coin / 2 - span / 2),
-    pill: pill > 0 ? coinsEnd + 2 + pill / 2 - span / 2 : null,
-    span,
-  }
-}
-
-/** The angle between two neighbours on a ring of radius `r`, each `half` wide either side, with `between` clear. */
-export const ringGap = (half: number, between: number, r: number) =>
-  2 * Math.asin(Math.min(1, (2 * half + between) / (2 * r)))
-
 /** The filter chips: each token a card shows, with how many people show it, most held first, then by ticker. */
 export function tokenFilters(
   members: readonly Pick<VisibleMember, 'holdings'>[],
