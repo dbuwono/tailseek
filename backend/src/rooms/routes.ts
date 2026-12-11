@@ -10,6 +10,7 @@ import {
   type PublicRoomsMapResponse,
   type PublicRoomsResponse,
   type Room,
+  type RoomQuotesResponse,
   type SpectateResponse,
   type MemberView,
 } from '@tailseek/sdk'
@@ -41,6 +42,8 @@ type RoomRow = {
 const ROOM_TTL_MS = 12 * 3_600_000
 const MAX_OPEN_ROOMS = 3
 const MAP_LIMIT = 200
+/** The logos one `tokens/multi` call gives. */
+const ROOM_QUOTES_MAX = 50
 const FEED_DEFAULT = 20
 const FEED_MAX = 50
 
@@ -187,22 +190,25 @@ export function roomRoutes({ db, write, env, now, live, metrics }: Deps) {
     return c.json({ roomId: id, url } satisfies CreateRoomResponse)
   })
 
-  const toPublic = (row: RoomRow): PublicRoom[] => {
-    const room = toRoom(row)
-    return room
-      ? [
-          {
-            id: room.id,
-            name: room.name,
-            description: room.description,
-            lat: room.lat,
-            lng: room.lng,
-            radiusM: room.radiusM,
-            memberCount: live.count(room.id),
-            ...(row.demo && { demo: true }),
-          },
-        ]
-      : []
+  /** The open rooms of `rows`, each with the #1 token of the Shared Bag it shows; one quotes call for all logos. */
+  const toPublic = async (rows: RoomRow[]): Promise<PublicRoom[]> => {
+    const open = rows.flatMap((row) => {
+      const room = toRoom(row)
+      return room ? [{ room, demo: row.demo, top: live.sharedBag(room.id)[0] }] : []
+    })
+    const tops = open.flatMap(({ top }) => (top ? [{ token: top.token, symbol: top.symbol }] : []))
+    const logos = new Map((tops.length > 0 ? await metrics.quotes(tops) : []).map((q) => [q.token, q.imageUrl]))
+    return open.map(({ room, demo, top }) => ({
+      id: room.id,
+      name: room.name,
+      description: room.description,
+      lat: room.lat,
+      lng: room.lng,
+      radiusM: room.radiusM,
+      memberCount: live.count(room.id),
+      topToken: top ? { mint: top.token, symbol: top.symbol, imageUrl: logos.get(top.token) ?? null } : null,
+      ...(demo && { demo: true }),
+    }))
   }
 
   /**
@@ -222,7 +228,7 @@ export function roomRoutes({ db, write, env, now, live, metrics }: Deps) {
         where ${open} and r.lng between ${minLng} and ${maxLng} and r.lat between ${minLat} and ${maxLat}
         order by r.created_at desc, r.id desc limit ${MAP_LIMIT + 1}`
       return c.json({
-        rooms: rows.slice(0, MAP_LIMIT).flatMap(toPublic),
+        rooms: await toPublic(rows.slice(0, MAP_LIMIT)),
         truncated: rows.length > MAP_LIMIT,
       } satisfies PublicRoomsMapResponse)
     }
@@ -237,7 +243,7 @@ export function roomRoutes({ db, write, env, now, live, metrics }: Deps) {
       select r.* from rooms r where ${open} ${after} order by r.created_at desc, r.id desc limit ${limit + 1}`
     const page = rows.slice(0, limit)
     return c.json({
-      rooms: page.flatMap(toPublic),
+      rooms: await toPublic(page),
       nextCursor: rows.length > limit ? encodeCursor(page[page.length - 1]) : null,
     } satisfies PublicRoomsResponse)
   })
@@ -319,6 +325,22 @@ export function roomRoutes({ db, write, env, now, live, metrics }: Deps) {
     const shown = member.holdings.flatMap(({ token, symbol }) => (token ? [{ token, symbol: symbol ?? '' }] : []))
     const quotes = shown.length > 0 ? await metrics.quotes(shown) : []
     return c.json({ ...member, quotes } satisfies MemberView)
+  })
+
+  app.get('/rooms/:id/quotes', session, async (c) => {
+    const board = live.board(c.req.param('id'), c.var.profile.id)
+    if (!board) return fail(c, 403, 'forbidden', 'Join the room first.')
+    const held = new Map<string, { token: string; symbol: string; holders: number }>()
+    for (const member of board.members)
+      for (const { token, symbol } of member.holdings) {
+        if (!token) continue
+        const entry = held.get(token) ?? { token, symbol: symbol ?? '', holders: 0 }
+        entry.holders++
+        held.set(token, entry)
+      }
+    const top = [...held.values()].sort((a, b) => b.holders - a.holders).slice(0, ROOM_QUOTES_MAX)
+    const quotes = top.length > 0 ? await metrics.quotes(top) : []
+    return c.json({ quotes } satisfies RoomQuotesResponse)
   })
 
   return app

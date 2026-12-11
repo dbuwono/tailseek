@@ -184,6 +184,7 @@ test('the crew flag shows the seeded rooms and their top tokens, flagged, and le
     lng: POINT.lng,
     radiusM: 100,
     memberCount: 0,
+    topToken: null,
   }
 
   for (const path of ['/rooms/public', `/rooms/public${bbox}`]) {
@@ -192,7 +193,7 @@ test('the crew flag shows the seeded rooms and their top tokens, flagged, and le
     expect(rooms).toContainEqual(realRoom)
     expect(rooms.map((room: { id: string }) => room.id)).not.toContain(unverified)
     for (const room of rooms.filter((room: { id: string }) => room.id !== real))
-      expect(room).toMatchObject({ demo: true, memberCount: 4 })
+      expect(room).toMatchObject({ demo: true, memberCount: 4, topToken: { mint: BONK, symbol: 'BONK' } })
   }
   const top = await t.get('/explore/top-tokens')
   expect(top.demo).toBe(true)

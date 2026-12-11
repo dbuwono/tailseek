@@ -1,15 +1,18 @@
 import type { VisibleMember } from '@tailseek/sdk'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
-import Animated, { FadeIn } from 'react-native-reanimated'
+import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated'
 
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { useMyHoldings } from '@/features/auth/data-access/use-my-holdings'
+import { useRoomLogos } from '@/features/rooms/data-access/use-room-logos'
 import type { RoomWaves } from '@/features/rooms/data-access/use-room-waves'
+import { RadarTokenFilter } from '@/features/rooms/ui/radar-token-filter'
 import { RoomIcon } from '@/features/rooms/ui/room-icon'
 import { RoomRadar } from '@/features/rooms/ui/room-radar'
 import { memberLine } from '@/features/rooms/util/member-line'
 import { memberName } from '@/features/rooms/util/member-name'
+import { holdersLine, tokenFilters } from '@/features/rooms/util/radar-tokens'
 import { sharedTokens } from '@/features/rooms/util/shared-tokens'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
 import { TsChip } from '@/features/ui/ui/ts-chip'
@@ -158,6 +161,7 @@ type Props = {
   memberCount: number
   members: VisibleMember[]
   onSelect: (address: string) => void
+  roomId: string
   waves: RoomWaves
 }
 
@@ -165,13 +169,19 @@ type Props = {
  * The People tab, as a radar or a list. The radar comes first: who is worth a handshake, around you. The list is you
  * Rows show shared details and wave status. Ghosts are counted without showing locations; only one wave runs at a time.
  */
-export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onSelect, waves }: Props) {
+export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onSelect, roomId, waves }: Props) {
   const { profile } = useSession().session ?? {}
   // The same cache entry as the member card: the list only says how many tokens match.
   const holdings = useMyHoldings({ staleTime: 60_000 })
   const mine = holdings.data?.holdings
   const [filter, setFilter] = useState<Filter>('all')
   const [view, setView] = useState<PeopleView>('radar')
+  const tokens = useMemo(() => tokenFilters(members), [members])
+  const mints = useMemo(() => tokens.map((t) => t.mint), [tokens])
+  const logos = useRoomLogos(roomId, mints)
+  const [picked, setPicked] = useState<string | null>(null)
+  // A token nobody here shows any more drops the filter.
+  const focus = tokens.find((t) => t.mint === picked) ?? null
   const list = view === 'list'
   const ghost = profile?.preset === 'ghost'
   const { wave } = waves
@@ -208,15 +218,36 @@ export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onS
       {list ? (
         <TsSectionHeader secondary={String(memberCount)} title="Here now" />
       ) : (
-        <RoomRadar
-          me={profile?.address}
-          members={members}
-          // The radar waits for your tokens; when they cannot load it shows people without them.
-          mine={mine ?? (holdings.isError ? [] : undefined)}
-          onMore={() => setView('list')}
-          onSelect={onSelect}
-          waves={waves}
-        />
+        <>
+          {tokens.length > 0 ? (
+            <RadarTokenFilter logos={logos} onChange={setPicked} tokens={tokens} value={focus?.mint ?? null} />
+          ) : null}
+          <View style={{ marginTop: tokens.length > 0 ? 12 : 28 }}>
+            <RoomRadar
+              focus={focus}
+              logos={logos}
+              me={profile?.address}
+              members={members}
+              // The radar waits for your tokens; when they cannot load it shows people without them.
+              mine={mine ?? (holdings.isError ? [] : undefined)}
+              onMore={() => setView('list')}
+              onSelect={onSelect}
+              waves={waves}
+            />
+          </View>
+          {tokens.length > 0 ? (
+            // The line keeps its space, so nothing below jumps when the filter changes.
+            <View style={{ height: 18, marginBottom: 8 }}>
+              {focus ? (
+                <Animated.View entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} key={focus.mint}>
+                  <TsText accessibilityLiveRegion="polite" className="text-center font-inter-medium" variant="meta">
+                    {holdersLine(focus.holders, focus.symbol)}
+                  </TsText>
+                </Animated.View>
+              ) : null}
+            </View>
+          ) : null}
+        </>
       )}
       {list && members.length > 0 ? (
         <View style={{ flexDirection: 'row', gap: 8, paddingBottom: 8, paddingHorizontal: TS_GUTTER }}>

@@ -8,7 +8,7 @@ import {
   Marker,
   type StyleSpecification,
 } from '@maplibre/maplibre-react-native'
-import { distanceM, type LatLng, type PublicRoom } from '@tailseek/sdk'
+import { distanceM, type LatLng, type PublicRoom, type RoomTopToken } from '@tailseek/sdk'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, StyleSheet, View } from 'react-native'
@@ -19,8 +19,11 @@ import { toBbox, type Bbox } from '@/features/discover/util/map-bbox'
 import { useLoop } from '@/features/pixel/data-access/use-loop'
 import { useReduceMotion } from '@/features/pixel/data-access/use-reduce-motion'
 import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
+import { TS_SPRING } from '@/features/ui/ui/ts-press-scale'
 import { TsText } from '@/features/ui/ui/ts-text'
+import { TsTokenCoin } from '@/features/ui/ui/ts-token-logo'
 import { TS } from '@/features/ui/util/ts-colors'
+import { tokenTint } from '@/features/ui/util/token-look'
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron'
 /** The view around you: about 1.5 km each way. */
@@ -29,12 +32,17 @@ const NEAR_M = 1500
 const FAR_M = 5000
 export const M_PER_DEG = 111_320
 const HALO = 32
+/** Room space around a pin, so its coin, glow and pulse are not cut at the marker's edge. */
+const PIN_PAD = 20
+const TILE = 52
 const BBOX_DEBOUNCE_MS = 300
 
 type Props = {
   /** Screen space the overlays use, so the fit lands in the clear middle. */
   padding: { bottom: number; top: number }
   fix: LatLng | null
+  /** The token filter: rooms with it on top glow in its tint, the others fade. */
+  focus: Pick<RoomTopToken, 'mint' | 'symbol'> | null
   insideIds: Set<string>
   /** Bumps each time the user taps recenter. */
   recenter: number
@@ -115,20 +123,97 @@ function MeMarker() {
   )
 }
 
-/** A room on the map: its poster as a small thumbnail with a white edge (jade when you are inside), and the head count under it. */
-function RoomPin({ inside, room }: { inside: boolean; room: PublicRoom }) {
+/** One jade ring of the live pulse: it grows from the tile and fades, `offset` of a beat late. */
+function PulseRing({ loop, offset }: { loop: Animated.Value; offset: number }) {
+  const [phase] = useState(() => Animated.modulo(Animated.add(loop, offset), 1))
   return (
-    <View style={{ alignItems: 'center', gap: 4, width: 52 }}>
-      <View
-        style={{
-          backgroundColor: TS.surface,
-          borderColor: inside ? TS.accent : TS.surface,
-          borderRadius: 14,
-          borderWidth: 2,
-          boxShadow: '0 2px 8px rgba(10,11,13,0.2)',
-        }}
-      >
-        <TsRoomPoster name={room.name} roomId={room.id} size={48} />
+    <Animated.View
+      style={{
+        borderColor: TS.accent,
+        borderRadius: 14,
+        borderWidth: 2,
+        height: TILE,
+        opacity: phase.interpolate({ inputRange: [0, 1], outputRange: [0.6, 0] }),
+        position: 'absolute',
+        transform: [{ scale: phase.interpolate({ inputRange: [0, 1], outputRange: [1, 1.6] }) }],
+        width: TILE,
+      }}
+    />
+  )
+}
+
+/** The busiest room's live pulse: two rings half a beat apart. */
+function LivePulse() {
+  const loop = useLoop(2400)
+  return (
+    <>
+      <PulseRing loop={loop} offset={0} />
+      <PulseRing loop={loop} offset={0.5} />
+    </>
+  )
+}
+
+type PinProps = {
+  busiest: boolean
+  dim: boolean
+  /** The filter token's tint, when this room has it on top. */
+  glow: string | null
+  inside: boolean
+  room: PublicRoom
+}
+
+/**
+ * A room on the map: its poster as a small thumbnail with a white edge (jade when you are inside), its #1 Shared Bag
+ * coin, and the head count under it. The busiest room pulses unless Reduce Motion is on; the filter fades or lights it.
+ */
+function RoomPin({ busiest, dim, glow, inside, room }: PinProps) {
+  const reduce = useReduceMotion()
+  const [fade] = useState(() => new Animated.Value(dim ? 0.3 : 1))
+  const [lit] = useState(() => new Animated.Value(glow ? 1 : 0))
+  // The last tint stays while the glow fades out.
+  const [tint, setTint] = useState(glow)
+  if (glow && glow !== tint) setTint(glow)
+  useEffect(() => {
+    const to = (value: Animated.Value, toValue: number) =>
+      reduce
+        ? value.setValue(toValue)
+        : Animated.spring(value, { ...TS_SPRING, toValue, useNativeDriver: true }).start()
+    to(fade, dim ? 0.3 : 1)
+    to(lit, glow ? 1 : 0)
+  }, [dim, fade, glow, lit, reduce])
+  return (
+    <Animated.View style={{ alignItems: 'center', gap: 4, opacity: fade, padding: PIN_PAD, width: TILE + PIN_PAD * 2 }}>
+      <View>
+        {busiest && !reduce ? <LivePulse /> : null}
+        {tint ? (
+          <Animated.View
+            style={{
+              backgroundColor: tint,
+              borderRadius: 14,
+              boxShadow: `0 0 0 3px ${tint}8C, 0 0 16px 6px ${tint}66`,
+              height: TILE,
+              opacity: lit,
+              position: 'absolute',
+              width: TILE,
+            }}
+          />
+        ) : null}
+        <View
+          style={{
+            backgroundColor: TS.surface,
+            borderColor: inside ? TS.accent : TS.surface,
+            borderRadius: 14,
+            borderWidth: 2,
+            boxShadow: '0 2px 8px rgba(10,11,13,0.2)',
+          }}
+        >
+          <TsRoomPoster name={room.name} roomId={room.id} size={48} />
+        </View>
+        {room.topToken ? (
+          <View style={{ position: 'absolute', right: -8, top: -8 }}>
+            <TsTokenCoin size={22} symbol={room.topToken.symbol} uri={room.topToken.imageUrl} />
+          </View>
+        ) : null}
       </View>
       <View
         style={{
@@ -144,7 +229,7 @@ function RoomPin({ inside, room }: { inside: boolean; room: PublicRoom }) {
           {room.memberCount}
         </TsText>
       </View>
-    </View>
+    </Animated.View>
   )
 }
 
@@ -158,6 +243,7 @@ function RoomPin({ inside, room }: { inside: boolean; room: PublicRoom }) {
  */
 export function DiscoverMap({
   fix,
+  focus,
   insideIds,
   onBoundsChange,
   onClose,
@@ -206,13 +292,22 @@ export function DiscoverMap({
     () => ({
       features: rooms.map((room) => ({
         geometry: circlePolygon(room, room.radiusM),
-        properties: { id: room.id, inside: insideIds.has(room.id) },
+        properties: {
+          dim: !!focus && room.topToken?.mint !== focus.mint,
+          id: room.id,
+          inside: insideIds.has(room.id),
+        },
         type: 'Feature',
       })),
       type: 'FeatureCollection',
     }),
-    [rooms, insideIds],
+    [focus, rooms, insideIds],
   )
+  const busiestId = rooms.reduce<PublicRoom | null>(
+    (top, room) => (room.memberCount > (top?.memberCount ?? 0) ? room : top),
+    null,
+  )?.id
+  const tint = focus ? tokenTint(focus.symbol) : null
 
   const bounds = viewBounds(fix, selected, rooms)
   const latest = useRef({ bounds, rooms, sheetHeight, top: padding.top })
@@ -288,19 +383,29 @@ export function DiscoverMap({
             id="room-fill"
             paint={{
               'fill-color': TS.accent,
-              'fill-opacity': ['case', ['get', 'inside'], 0.22, 0.12],
+              'fill-opacity': ['case', ['get', 'dim'], 0.05, ['get', 'inside'], 0.22, 0.12],
             }}
             type="fill"
           />
           <Layer
             id="room-line"
-            paint={{ 'line-color': TS.accent, 'line-width': ['case', ['get', 'inside'], 2, 1.5] }}
+            paint={{
+              'line-color': TS.accent,
+              'line-opacity': ['case', ['get', 'dim'], 0.3, 1],
+              'line-width': ['case', ['get', 'inside'], 2, 1.5],
+            }}
             type="line"
           />
         </GeoJSONSource>
         {rooms.map((room) => (
           <Marker id={`room-${room.id}`} key={room.id} lngLat={[room.lng, room.lat]} onPress={() => select(room.id)}>
-            <RoomPin inside={insideIds.has(room.id)} room={room} />
+            <RoomPin
+              busiest={room.id === busiestId}
+              dim={!!focus && room.topToken?.mint !== focus.mint}
+              glow={focus && room.topToken?.mint === focus.mint ? tint : null}
+              inside={insideIds.has(room.id)}
+              room={room}
+            />
           </Marker>
         ))}
         {fix ? (
