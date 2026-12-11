@@ -63,7 +63,15 @@ export function createDb(
   url: string,
   options: { max?: number; connection?: Record<string, string>; writeTimeoutMs?: number } = {},
 ): Db {
-  const db = new SQL({ url, max: options.max ?? 10, connection: { ...CONNECTION, ...options.connection } })
+  const db = new SQL({
+    url,
+    max: options.max ?? 10,
+    // Docker Swarm's IPVS drops TCP idle past 900 s without a reset, so retire pooled sockets well before that
+    idleTimeout: 60,
+    maxLifetime: 600,
+    connectionTimeout: 5,
+    connection: { ...CONNECTION, ...options.connection },
+  })
   return { db, write: createWrite(db, options.writeTimeoutMs ?? WRITE_TIMEOUT_MS) }
 }
 
