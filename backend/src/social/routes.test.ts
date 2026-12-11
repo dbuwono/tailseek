@@ -42,6 +42,7 @@ function setup() {
   const push: Push = {
     dm() {},
     wave: ring('wave'),
+    waveApproved: ring('wave_approved'),
     waveAccepted: ring('wave_accepted'),
     handshake: ring('handshake'),
   }
@@ -700,7 +701,7 @@ test('a pending wave pushes the target once with the sender and the room; a repe
   expect(t.pushes).toHaveLength(2)
 })
 
-test('an accept pushes the wave sender once; a repeat, a block and an auto-approve push no accepted wave', async () => {
+test('an accept pushes the wave sender once; an auto-approve pushes the target as approved, not accepted', async () => {
   const t = setup()
   const { a, b, roomId } = await pair(t)
   const { waveId } = await (await t.wave(roomId, a, b)).json()
@@ -711,8 +712,11 @@ test('an accept pushes the wave sender once; a repeat, a block and an auto-appro
   const c = await t.user({ autoApprove: true })
   await t.join(roomId, c)
   t.pushes.length = 0
-  await t.wave(roomId, await t.user({ verified: true }), c)
-  expect(t.pushes.filter(({ kind }) => kind === 'wave_accepted')).toEqual([])
+  const v = await t.user({ verified: true })
+  await t.join(roomId, v)
+  t.pushes.length = 0
+  expect((await (await t.wave(roomId, v, c)).json()).status).toBe('accepted')
+  expect(t.pushes).toEqual([{ kind: 'wave_approved', to: c.id, from: { address: v.address, skrName: null }, roomId }])
 })
 
 test('a wave back pushes the first sender as accepted; a blocked accept pushes nothing', async () => {

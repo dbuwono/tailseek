@@ -40,7 +40,14 @@ type HandshakeRow = {
   status: HandshakeStatus
 }
 /** What a wave write decided: the answer, the socket messages to send after it, and a new wave to a demo person. */
-type Waved = { response: WaveResponse; notes: Note[]; demo?: string; accepted?: string; waved?: string }
+type Waved = {
+  response: WaveResponse
+  notes: Note[]
+  demo?: string
+  accepted?: string
+  waved?: string
+  approved?: string
+}
 
 const WAVE_TTL_MS = 10 * 60_000
 const MAX_PENDING = 5
@@ -211,11 +218,13 @@ export function socialRoutes(deps: Deps) {
           { profileId: me.id, message: { t: 'wave_accepted', waveId, contact: theirs } },
           { profileId: target.id, message: { t: 'wave_accepted', waveId, contact: mine } },
         ],
+        approved: target.id,
       }
     })
     if (out instanceof Response) return out
     deliver(out.notes)
     if (out.waved) push.wave(out.waved, named(me), roomId)
+    if (out.approved) push.waveApproved(out.approved, named(me), roomId)
     if (out.accepted) push.waveAccepted(out.accepted, named(me), roomId)
     if (out.demo) acceptLater(out.demo)
     return c.json(out.response satisfies WaveResponse)

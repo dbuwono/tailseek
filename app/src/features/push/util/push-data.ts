@@ -29,5 +29,5 @@ export function pushPath(data: unknown): string | null {
   const { t, roomId, address } = (data ?? {}) as Record<string, unknown>
   if (typeof t !== 'string' || !SOCIAL.has(t) || typeof address !== 'string' || !ADDRESS.test(address)) return null
   if (t === 'handshake') return `/me/profile/${address}`
-  return typeof roomId === 'string' && ROOM_ID.test(roomId) ? `/me/room/${roomId}` : null
+  return typeof roomId === 'string' && ROOM_ID.test(roomId) ? `/me/room/${roomId}?card=${address}` : null
 }
