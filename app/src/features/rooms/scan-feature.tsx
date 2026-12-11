@@ -1,4 +1,3 @@
-import type { SpectateResponse } from '@tailseek/sdk'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import { useIsFocused, useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
@@ -6,11 +5,12 @@ import { Animated, AppState, Linking, StyleSheet, useWindowDimensions, View } fr
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path } from 'react-native-svg'
 
-import { API_URL, apiFetch } from '@/features/auth/data-access/api-fetch'
+import { API_URL } from '@/features/auth/data-access/api-fetch'
 import { useBackOrHome } from '@/features/core/data-access/use-back-or-home'
 import { PresetSheet } from '@/features/discover/ui/preset-sheet'
 import { parseRoomUrl } from '@/features/discover/util/parse-room-url'
 import { useLoop } from '@/features/pixel/data-access/use-loop'
+import { roomName } from '@/features/rooms/data-access/found-room'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsHeader } from '@/features/ui/ui/ts-header'
@@ -29,28 +29,9 @@ const DIM = 'rgba(10,11,13,0.66)'
 const SOFT = 'rgba(255,255,255,0.72)'
 
 const TOAST_EVERY_MS = 2000
-const NAME_WAIT_MS = 3000
 const REOPEN_MS = 3000
 /** How far the scan line travels up and down from the middle of the window. */
 const SWEEP = FRAME / 2 - 30
-
-/** Opens the room's name when it is public (the server tells only public rooms); a private room is "Private room". */
-async function roomName(id: string) {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    const found = await Promise.race([
-      apiFetch<SpectateResponse>(`/rooms/${id}/public`),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('slow')), NAME_WAIT_MS)
-      }),
-    ])
-    return found.room.name
-  } catch {
-    return 'Private room'
-  } finally {
-    clearTimeout(timer)
-  }
-}
 
 /**
  * Scans a room QR and hands the room to the preset sheet. It never joins by itself. The scanned text is not logged.
