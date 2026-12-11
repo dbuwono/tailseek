@@ -46,10 +46,3 @@ export type PayQuoteResponse = { inAmount: string; outAmount: string; priceImpac
  * is the quote it was built from, as in `PayQuoteResponse`. Errors: 401, 400 `bad_request`, 502 `upstream_error`.
  */
 export type PayTxResponse = PayQuoteResponse & { transaction: string; lastValidBlockHeight: string }
-
-/**
- * The Solana Pay transaction request for one trade: `POST <api>/pay/swap?side=&mint=&amount=` with `{ account }`
- * answers an unsigned Jupiter swap for the wallet to sign and send.
- */
-export const payLink = (api: string, side: TradeSide, mint: string, amount: bigint): string =>
-  `solana:${encodeURIComponent(`${api}/pay/swap?side=${side}&mint=${mint}&amount=${amount}`)}`

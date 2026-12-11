@@ -63,7 +63,7 @@ type Server = {
 const RATE_LIMIT = 120
 // Half of Jupiter's keyless 30 a minute for the whole server, so one client can never use it all up.
 const PAY_RATE_LIMIT = 15
-const JUPITER_PATHS = new Set(['/pay/quote', '/pay/tx', '/pay/swap'])
+const JUPITER_PATHS = new Set(['/pay/quote', '/pay/tx'])
 const BODY_LIMIT_BYTES = 16 * 1024
 /** `/health` waits this long for the database, below the 4-second timeout of the image health check. */
 const HEALTH_DB_MS = 2_000
