@@ -1,4 +1,10 @@
-import { TRADE_MAX_LAMPORTS, TRADE_MIN_LAMPORTS, type TradeSide } from '@tailseek/sdk/trade'
+import {
+  MAX_PRICE_IMPACT,
+  PRICE_IMPACT_TOO_HIGH,
+  TRADE_MAX_LAMPORTS,
+  TRADE_MIN_LAMPORTS,
+  type TradeSide,
+} from '@tailseek/sdk/trade'
 
 const LAMPORTS_PER_SOL = 1e9
 /** Kept back from a buy: the network and priority fee, and rent for a new token account. */
@@ -65,6 +71,9 @@ export function sellBlock(amount: bigint, balance: bigint): string | null {
 
 /** The price impact line, only when it is worth a look. */
 export const impactLine = (pct: number) => (pct > 1 ? `Price impact ${pct.toFixed(1)}%` : null)
+
+/** Why the quoted price impact stops the trade (the server refuses the same), or null. */
+export const impactBlock = (pct: number) => (pct > MAX_PRICE_IMPACT ? PRICE_IMPACT_TOO_HIGH : null)
 
 /** Jupiter's swap page, for a phone where no wallet takes `solana:` links. */
 export const jupiterPage = (side: TradeSide, mint: string) =>

@@ -14,6 +14,7 @@ import {
   formatSol,
   formatUnits,
   formatUsd,
+  impactBlock,
   impactLine,
   jupiterPage,
   lamportsToUsd,
@@ -116,8 +117,9 @@ export function TradeSheet({
       ? quote.error.message
       : "Quote didn't load."
     : null
-  const ready = !!w && settled && !block && !quoteError && !!quote.data && !quote.isPlaceholderData
   const out = quote.data && !quote.isPlaceholderData ? BigInt(quote.data.outAmount) : null
+  const tooFar = out !== null && quote.data ? impactBlock(quote.data.priceImpactPct) : null
+  const ready = !!w && settled && !block && !quoteError && !tooFar && out !== null
 
   // After the wallet: poll the balance until it moves, then refresh what the rest of the app shows.
   useEffect(() => {
@@ -299,7 +301,7 @@ export function TradeSheet({
               onPress={wallet.isError ? () => void refetch() : () => void trade()}
             />
             <TsText accessibilityLiveRegion="polite" className="text-center" variant="meta">
-              {block ?? quoteError ?? 'Opens your wallet to sign.'}
+              {block ?? quoteError ?? tooFar ?? 'Opens your wallet to sign.'}
             </TsText>
           </View>
         </Animated.View>

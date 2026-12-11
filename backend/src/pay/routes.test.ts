@@ -138,6 +138,23 @@ test('a sell swaps the token into SOL and names what it gets', async () => {
   expect(calls[0]!.url.searchParams.get('outputMint')).toBe(SOL_MINT)
 })
 
+test('a swap moving the price more than 5 % is refused before Jupiter builds it; 4.9 % goes ahead', async () => {
+  const path = `/pay/swap?side=buy&mint=${JUP}&amount=100000000`
+  const high = jupiter({ impact: '0.051' })
+  const refused = await setup({ jupiter: high.client }).request(path, post())
+  expect([refused.status, await refused.json()]).toEqual([
+    400,
+    { error: 'bad_request', message: 'Price impact is too high for this amount. Try less.' },
+  ])
+  expect(high.calls.map((call) => call.url.pathname)).toEqual(['/swap/v1/quote'])
+  const fine = jupiter({ impact: '0.049' })
+  expect((await setup({ jupiter: fine.client }).request(path, post())).status).toBe(200)
+  const quoted = await setup({ jupiter: jupiter({ impact: '0.051' }).client }).request(
+    `/pay/quote?side=buy&mint=${JUP}&amount=100000000`,
+  )
+  expect(quoted.status).toBe(200)
+})
+
 test('every bad input is a 400 before Jupiter is called', async () => {
   const { client, calls } = jupiter()
   const app = setup({ jupiter: client })

@@ -5,6 +5,7 @@ import {
   buyBlock,
   formatSol,
   formatUnits,
+  impactBlock,
   impactLine,
   parseUsd,
   percentOf,
@@ -57,4 +58,10 @@ test('a sell needs something to sell and SOL for the fee', () => {
 test('price impact shows only above 1 %', () => {
   assert.equal(impactLine(0.4), null)
   assert.equal(impactLine(2.46), 'Price impact 2.5%')
+})
+
+test('a price impact above 5 % disables the trade with the server reason', () => {
+  assert.equal(impactBlock(4.9), null)
+  assert.equal(impactBlock(5), null)
+  assert.equal(impactBlock(5.1), 'Price impact is too high for this amount. Try less.')
 })

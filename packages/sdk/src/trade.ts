@@ -19,6 +19,9 @@ export const isTradableMint = (mint: string): boolean => MINT.test(mint) && mint
 /** The SOL side of one trade must be at least 0.001 SOL and at most 10 SOL, in lamports. */
 export const TRADE_MIN_LAMPORTS = 1_000_000n
 export const TRADE_MAX_LAMPORTS = 10_000_000_000n
+/** Above this price impact, in percent, a swap loses too much to the pool, so it is refused. */
+export const MAX_PRICE_IMPACT = 5
+export const PRICE_IMPACT_TOO_HIGH = 'Price impact is too high for this amount. Try less.'
 
 export type TradeSide = 'buy' | 'sell'
 

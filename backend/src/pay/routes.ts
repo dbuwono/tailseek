@@ -1,6 +1,8 @@
 import { getBase64Encoder, getCompiledTransactionMessageDecoder, getTransactionDecoder, isAddress } from '@solana/kit'
 import {
   isTradableMint,
+  MAX_PRICE_IMPACT,
+  PRICE_IMPACT_TOO_HIGH,
   SOL_MINT,
   TRADE_MAX_LAMPORTS,
   TRADE_MIN_LAMPORTS,
@@ -26,6 +28,9 @@ const AMOUNT = /^[1-9]\d{0,19}$/
 
 /** "0.1" from 100,000,000 lamports: at most 4 decimals, no trailing zeros. */
 const sol = (lamports: bigint) => (Number(lamports) / 1e9).toFixed(4).replace(/\.?0+$/, '')
+
+// Jupiter's is a fraction: 0.025 is 2.5 %
+const impactPct = (quote: JupiterQuote) => Number(quote.priceImpactPct) * 100
 
 type Trade = { side: TradeSide; mint: string; amount: bigint }
 
@@ -99,6 +104,7 @@ export function payRoutes({ env, metrics, now, pay }: Deps) {
     try {
       quote = await quoteOf(trade)
       if (typeof quote === 'string') return fail(c, 400, 'bad_request', quote)
+      if (impactPct(quote) > MAX_PRICE_IMPACT) return fail(c, 400, 'bad_request', PRICE_IMPACT_TOO_HIGH)
       transaction = await pay.jupiter.swap(quote, account)
     } catch (error) {
       return failed(c, error)
@@ -126,8 +132,7 @@ export function payRoutes({ env, metrics, now, pay }: Deps) {
       return c.json<PayQuoteResponse>({
         inAmount: quote.inAmount,
         outAmount: quote.outAmount,
-        // Jupiter's is a fraction: 0.025 is 2.5 %
-        priceImpactPct: Number(quote.priceImpactPct) * 100,
+        priceImpactPct: impactPct(quote),
       })
     } catch (error) {
       return failed(c, error)
