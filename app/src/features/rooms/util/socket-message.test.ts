@@ -24,6 +24,7 @@ test('parses each message the room reads', () => {
     { progress: 1, questId: 'five-hands', roomId: 'r', t: 'quest' },
     { reason: 'timeout', roomId: 'r', t: 'removed' },
     { message: { at: 'a', clientId: 'c', from: 'b', id: 1, text: 'gm' }, peer: 'b', t: 'dm' },
+    { peer: 'b', t: 'dm_read', upTo: 4 },
   ]
   for (const m of messages) assert.deepEqual(parseServerMessage(frame(m)), m, m.t)
 })
@@ -51,6 +52,8 @@ test('drops junk, unknown types, pins and messages missing a field the room read
     frame({ questId: 'q', roomId: 'r', t: 'quest' }),
     frame({ reason: 'kicked', roomId: 'r', t: 'removed' }),
     frame({ peer: 'b', t: 'dm' }),
+    frame({ peer: 'b', t: 'dm_read' }),
+    frame({ t: 'dm_read', upTo: 4 }),
   ])
     assert.equal(parseServerMessage(raw), null, raw)
 })

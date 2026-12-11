@@ -1,5 +1,5 @@
 import { View } from 'react-native'
-import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated'
+import Animated, { FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated'
 
 import { type ChatRow, clockTime } from '@/features/dm/util/dm-thread'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
@@ -49,6 +49,7 @@ export function DmBubble({ fresh, name, onDismiss, onRetry, row }: Props) {
         ? 'Sending…'
         : clockTime(row.at)
       : null
+  const seen = row.seen && !failed
   const bubble = (
     <View
       style={{
@@ -100,22 +101,35 @@ export function DmBubble({ fresh, name, onDismiss, onRetry, row }: Props) {
           </TsPressScale>
         ) : (
           <View
-            accessibilityLabel={`${mine ? 'You' : name}: ${row.text}${footer ? `. ${footer}` : ''}`}
+            accessibilityLabel={`${mine ? 'You' : name}: ${row.text}${footer ? `. ${footer}` : ''}${seen ? '. Seen' : ''}`}
             accessible
             style={{ maxWidth: '80%' }}
           >
             {bubble}
           </View>
         )}
-        {footer ? (
+        {footer || seen ? (
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8, marginTop: 4 }}>
-            <TsText
-              accessibilityElementsHidden
-              importantForAccessibility="no"
-              style={{ color: failed ? TS.down : TS.text3, fontSize: 12, lineHeight: 16 }}
-            >
-              {footer}
-            </TsText>
+            {footer ? (
+              <TsText
+                accessibilityElementsHidden
+                importantForAccessibility="no"
+                style={{ color: failed ? TS.down : TS.text3, fontSize: 12, lineHeight: 16 }}
+              >
+                {footer}
+              </TsText>
+            ) : null}
+            {seen ? (
+              <Animated.View entering={reduce ? undefined : FadeIn.duration(220)}>
+                <TsText
+                  accessibilityElementsHidden
+                  importantForAccessibility="no"
+                  style={{ color: TS.text3, fontSize: 12, lineHeight: 16 }}
+                >
+                  {footer ? '· Seen' : 'Seen'}
+                </TsText>
+              </Animated.View>
+            ) : null}
             {failed ? (
               <TsPressScale
                 accessibilityLabel="Delete message"

@@ -10,7 +10,7 @@ import { ellipsify } from '@/features/core/util/ellipsify'
 import { useMarkRead, useSendDm, useThread } from '@/features/dm/data-access/use-dm'
 import { DmBubble } from '@/features/dm/ui/dm-bubble'
 import { DmComposer, DmFooter } from '@/features/dm/ui/dm-composer'
-import { chatRows } from '@/features/dm/util/dm-thread'
+import { chatRows, keepMark } from '@/features/dm/util/dm-thread'
 import { useOpenProfile } from '@/features/network/data-access/use-open-profile'
 import { memberName } from '@/features/rooms/util/member-name'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
@@ -82,7 +82,11 @@ export function DmThreadFeature() {
   const { dismiss, queued, retry, send } = useSendDm(address, messages)
   const peer = thread.data?.pages[0]?.peer
   const name = peer ? memberName(peer) : ellipsify(address ?? '', 4)
-  const rows = chatRows(messages, queued, me)
+  // The highest read mark so far: a slower answer can carry a lower one, and "Seen" must not go back.
+  const [mark, setMark] = useState(0)
+  const nextMark = keepMark(mark, thread.data?.pages.map((p) => p.peerReadUpTo) ?? [])
+  if (nextMark !== mark) setMark(nextMark)
+  const rows = chatRows(messages, queued, me, new Date(), nextMark)
   useMarkRead(address, messages.find((m) => m.from !== me)?.id ?? null)
 
   // The newest id when the thread first loaded: only what comes after it animates in, never the history.

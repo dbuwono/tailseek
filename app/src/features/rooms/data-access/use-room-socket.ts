@@ -197,6 +197,7 @@ export function useRoomSocket(
           break
         }
         case 'dm':
+        case 'dm_read':
           // The chats poll outside a room; in one, a new message refreshes the thread and the inbox at once.
           void client.invalidateQueries({ queryKey: ['dm', latest.current.session?.address] })
           break

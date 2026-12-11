@@ -10,6 +10,7 @@ import {
   draftOf,
   inboxPreview,
   isClosedCode,
+  keepMark,
   newestId,
   outbox,
   sendFailure,
@@ -209,4 +210,28 @@ test('inbox preview: "You: " on yours, whitespace folded, long text cut with an 
   assert.equal(inboxPreview({ from: 'peer', text: 'abcdefghij' }, 'me', 6), 'abcde…')
   assert.equal(inboxPreview({ from: 'peer', text: 'abcd   efgh' }, 'me', 6), 'abcd…')
   assert.equal(inboxPreview({ from: 'peer', text: '👋👋👋' }, 'me', 3), '👋👋👋')
+})
+
+test('the read mark never goes down', () => {
+  assert.equal(keepMark(0, [3]), 3)
+  assert.equal(keepMark(5, [3, 4]), 5)
+  assert.equal(keepMark(2, []), 2)
+  assert.equal(keepMark(2, [3, 9, 4]), 9)
+})
+
+test('Seen goes under your newest message with an id up to the mark, once', () => {
+  const list = [
+    msg(5, 'peer', at(20, 11)),
+    msg(4, 'me', at(20, 10)),
+    msg(2, 'me', at(20, 9)),
+    msg(1, 'peer', at(20, 8)),
+  ]
+  const seen = (mark: number) =>
+    chatRows(list, [], 'me', now, mark)
+      .filter((r) => r.seen)
+      .map((r) => r.id)
+  assert.deepEqual(seen(0), [])
+  assert.deepEqual(seen(3), [2])
+  assert.deepEqual(seen(4), [4])
+  assert.deepEqual(seen(9), [4])
 })

@@ -48,11 +48,14 @@ export function DmInboxRow({ last, me, thread }: { last: boolean; me: string; th
   const { peer, unread } = thread
   const name = memberName(peer)
   const preview = inboxPreview(thread.last, me)
+  const seen = thread.last.from === me && thread.peerReadUpTo >= thread.last.id
   const ago = timeAgo(thread.last.at)
   return (
     <TsPressScale
       accessibilityHint="Opens the chat"
-      accessibilityLabel={[name, preview, ago, unread > 0 ? `${unread} unread` : null].filter(Boolean).join('. ')}
+      accessibilityLabel={[name, preview, seen ? 'Seen' : null, ago, unread > 0 ? `${unread} unread` : null]
+        .filter(Boolean)
+        .join('. ')}
       accessibilityRole="button"
       onPress={() => {
         tapSelection()
@@ -80,7 +83,7 @@ export function DmInboxRow({ last, me, thread }: { last: boolean; me: string; th
             {peer.verified ? <TsSeal size={15} /> : null}
             {peer.demo ? <TsTag label="DEMO" tone="outline" /> : null}
             <TsText style={{ marginLeft: 'auto', paddingLeft: 8 }} variant="meta">
-              {ago}
+              {seen ? `Seen · ${ago}` : ago}
             </TsText>
           </View>
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8, minHeight: 20 }}>

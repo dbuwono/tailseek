@@ -91,6 +91,8 @@ export type ChatRow = {
   /** Stable from pending to sent, so a confirmed message keeps its cell: the sender and the client ID. */
   key: string
   mine: boolean
+  /** Your newest message the other person has read: "Seen" goes under it. */
+  seen: boolean
   /** `failed` can be sent again; `rejected` never goes and can only be deleted. */
   status: 'failed' | 'pending' | 'rejected' | 'sent'
   text: string
@@ -112,7 +114,10 @@ export function clockTime(iso: string) {
   return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`
 }
 
-type Item = Omit<ChatRow, 'day' | 'groupEnd' | 'groupStart'>
+type Item = Omit<ChatRow, 'day' | 'groupEnd' | 'groupStart' | 'seen'>
+
+/** The read mark to show: the highest seen so far, since a slower answer can carry an older, lower one. */
+export const keepMark = (kept: number, incoming: readonly number[]) => Math.max(kept, ...incoming)
 
 const unsent = (item: Item) => item.status === 'failed' || item.status === 'rejected'
 
@@ -136,9 +141,11 @@ export function chatRows(
   pending: readonly Outgoing[],
   me: string,
   now = new Date(),
+  seenUpTo = 0,
 ): ChatRow[] {
   const sent = [...new Map(messages.map((m) => [m.id, m])).values()]
   const stored = new Set(sent.filter((m) => m.from === me).map((m) => m.clientId))
+  const seenId = sent.reduce((n, m) => (m.from === me && m.id <= seenUpTo ? Math.max(n, m.id) : n), 0)
   const items: Item[] = [
     ...sent.map((m) => ({
       item: {
@@ -181,6 +188,7 @@ export function chatRows(
         day: !prev || !sameDay(prev.at, item.at) ? dayLabel(item.at, now) : null,
         groupEnd: !joins(item, items[i + 1]),
         groupStart: !joins(prev, item),
+        seen: seenId > 0 && item.id === seenId,
       }
     })
     .reverse()
