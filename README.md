@@ -96,8 +96,8 @@ From a clean `main`, with `app/google-services.json` in place and the upload key
 properties in `~/.gradle/gradle.properties`:
 
 ```bash
-scripts/release-apk.sh v0.1.0 --prerelease   # the tag must match "version" in app/app.json
+scripts/release-apk.sh v0.1.0   # the tag must match "version" in app/app.json
 ```
 
 It builds the signed APK (arm64 and armv7), refuses a debug-signed one, and attaches it to a new GitHub release as
-`tailseek.apk`.
+`tailseek.apk`. Keep it a full release: `releases/latest` skips pre-releases, so the Download link would break.
