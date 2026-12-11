@@ -38,7 +38,7 @@ type Props = {
   waves: RoomWaves
 }
 
-/** The disabled "waiting" button breathes on the native thread, so it reads as pending and not as broken. */
+/** Animate the waiting state on the native thread. */
 function WavePending() {
   const turn = useLoop(1800)
   const opacity = turn.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.55, 1, 0.55] })
@@ -49,7 +49,7 @@ function WavePending() {
   )
 }
 
-/** Tier or common tokens under the name; a card with neither says nothing, not "Open card". */
+/** Show tier or shared tokens when available. */
 function cardLine(m: VisibleMember, mine: Parameters<typeof memberLine>[1]) {
   const line = memberLine(m, mine)
   return line === presetLine(m.preset) ? undefined : line
@@ -100,7 +100,7 @@ function WaveSection({ address, roomName, waves }: WaveProps) {
   )
 }
 
-/** The card of one member: the cached card first, then what the server answers. The wave action sits above the holdings, so the primary button is in view without scrolling a tall card. */
+/** Keep the wave action visible above holdings on tall cards. */
 export function MemberCard({ address, cached, onClose, roomId, roomName, waves }: Props) {
   const { authFetch, session } = useSession()
   const openProfile = useOpenProfile()
@@ -117,7 +117,7 @@ export function MemberCard({ address, cached, onClose, roomId, roomName, waves }
   const m = gone ? undefined : data
   const met = waves.stateOf(address)
   const [reporting, setReporting] = useState(false)
-  // An accepted wave opens its own sheet: close this one first so the two never stack.
+  // Close this sheet before opening the accepted-wave sheet.
   const meeting = waves.meeting
   useEffect(() => {
     if (meeting) onClose()

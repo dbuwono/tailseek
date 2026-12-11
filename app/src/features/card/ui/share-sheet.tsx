@@ -25,7 +25,7 @@ type ShareSheetProps = {
 }
 
 /**
- * The share preview: the image as it will go out, scaled to fit, with Share; the X closes it. The card on screen is the view
+ * The preview shows the image as shared; the X closes it. The card on screen is the view
  * that is captured. Share waits for the remote logos, at most 3 s.
  */
 export function ShareSheet({ card, fallbackText, logoCount, onClose, summary }: ShareSheetProps) {

@@ -46,8 +46,7 @@ export function CoverButton({
 }
 
 /**
- * A page ground behind the status bar once the cover band has scrolled away, so content never runs under the clock.
- * Spread `onScroll` on the ScrollView (with `scrollEventThrottle={16}`) and put `scrim` inside the screen, after it.
+ * Keeps content below the status bar after the cover band scrolls away. Put `scrim` after the ScrollView.
  */
 export function useStatusScrim() {
   const insets = useSafeAreaInsets()

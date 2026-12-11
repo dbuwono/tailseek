@@ -38,7 +38,7 @@ function Waiting({ text }: { text: string }) {
 }
 
 /**
- * The Bag tab, and the numbers of a room you watch: Room PnL, the Room Pulse, the Shared Bag, and Fear & Greed.
+ * Room statistics shown on the Bag tab.
  * The room numbers carry no price and no logo, so the Shared Bag is symbols with holders and average hold; a symbol opens its token.
  */
 export function RoomStats({ aggregates, status }: { aggregates: Aggregates; status: SocketStatus }) {

@@ -18,8 +18,7 @@ export function useJoinedRoom(roomId: string) {
 }
 
 /**
- * Whether to say "You're in": a room joined in this run, or a stored one that a heartbeat of this run found you still
- * in. A stored room the server has not confirmed yet is not claimed, because the server may have dropped you.
+ * A stored room is considered joined only after this run confirms it with a heartbeat.
  */
 export function useInRoom(roomId: string) {
   const joined = useJoinedRoom(roomId).data !== undefined

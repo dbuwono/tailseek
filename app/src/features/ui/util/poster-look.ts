@@ -85,7 +85,7 @@ export function posterWordEm(word: string): number {
 
 /**
  * The font size of the name on a poster of `size` dp: a quarter of the poster, then a step smaller at a time until
- * the widest word fits between the margins. All the lines also stay under the motif, which fills the top half.
+ * the widest word fits between the margins and stays below the motif.
  */
 export function posterFontSize(lines: readonly string[], size: number): number {
   const inner = size * (1 - 2 * POSTER_PAD)

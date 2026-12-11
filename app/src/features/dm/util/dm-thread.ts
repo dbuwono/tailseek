@@ -91,7 +91,7 @@ export type ChatRow = {
   /** Stable from pending to sent, so a confirmed message keeps its cell: the sender and the client ID. */
   key: string
   mine: boolean
-  /** Your newest message the other person has read: "Seen" goes under it. */
+
   seen: boolean
   /** `failed` can be sent again; `rejected` never goes and can only be deleted. */
   status: 'failed' | 'pending' | 'rejected' | 'sent'
@@ -116,7 +116,7 @@ export function clockTime(iso: string) {
 
 type Item = Omit<ChatRow, 'day' | 'groupEnd' | 'groupStart' | 'seen'>
 
-/** The read mark to show: the highest seen so far, since a slower answer can carry an older, lower one. */
+/** Keep the highest read mark when responses arrive out of order. */
 export const keepMark = (kept: number, incoming: readonly number[]) => Math.max(kept, ...incoming)
 
 const unsent = (item: Item) => item.status === 'failed' || item.status === 'rejected'

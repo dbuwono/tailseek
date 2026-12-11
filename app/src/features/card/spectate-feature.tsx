@@ -20,7 +20,7 @@ import { withoutDemoPrefix } from '@/features/ui/util/poster-look'
 
 const POLL_MS = 15_000
 
-/** The page while the room loads: its poster and lines, Room PnL, the pulse and the first of the Shared Bag. */
+/** Room preview while its data loads. */
 function SpectateSkeleton() {
   return (
     <TsSkeleton label="Loading room" style={{ flex: 1, overflow: 'hidden' }}>

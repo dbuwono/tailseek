@@ -367,7 +367,7 @@ export function IndexFeature() {
             colors={[TS.accent]}
             onRefresh={() => void refetch()}
             progressBackgroundColor={TS.surface}
-            // Below the "IRL Index" title, which scrolls with the list, not on top of it.
+            // Keep the refresh control below the scrolling title.
             progressViewOffset={64}
             refreshing={isRefetching}
             tintColor={TS.accent}

@@ -260,10 +260,10 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
         .sort((a, b) => a.at - b.at)
     },
 
-    /** The categories of a token (SOL: of the `solana` coin). A 404 gives none; a 200 of another shape is an error, so it is not cached a day. */
+    /** A 404 has no categories; an unexpected response shape is not cached. */
     async tokenInfo(token: string): Promise<{ categories: string[] }> {
       const what = 'token info'
-      // The onchain info of wrapped SOL has no narrative: SOL is a coin, so its categories come from the coin page.
+      // Wrapped SOL has no narrative on its on-chain page; use the SOL coin page.
       if (token === WSOL) {
         const coin = await get(what, '/coins/solana', {
           query: {

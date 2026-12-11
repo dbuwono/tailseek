@@ -82,7 +82,7 @@ export function DmThreadFeature() {
   const { dismiss, queued, retry, send } = useSendDm(address, messages)
   const peer = thread.data?.pages[0]?.peer
   const name = peer ? memberName(peer) : ellipsify(address ?? '', 4)
-  // The highest read mark so far: a slower answer can carry a lower one, and "Seen" must not go back.
+  // Ignore older read marks returned by slower requests.
   const [mark, setMark] = useState(0)
   const nextMark = keepMark(mark, thread.data?.pages.map((p) => p.peerReadUpTo) ?? [])
   if (nextMark !== mark) setMark(nextMark)

@@ -56,7 +56,6 @@ const STALL_MS = 10_000
 /** The room the incoming-wave card takes over the bottom of the list. */
 const WAVE_CARD = 148
 
-/** The room while the server confirms it: the shape of the identity, the tabs and the people. */
 function RoomSkeleton() {
   return (
     <TsSkeleton label="Loading room">

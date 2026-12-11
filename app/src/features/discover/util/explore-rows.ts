@@ -6,8 +6,7 @@ export type ExploreRow = { distanceM: number | null; inside: boolean; room: Publ
 
 /**
  * The Explore list: the map rooms you are inside on top, then the newest-first pages without them. The server never
- * sorts by distance, so the order of the pages stays; distances are only labels, computed here. A paged room the map
- * also loaded shows the map's copy: the map polls, the pages do not, so its head count is the one the pin shows.
+ * sorts by distance, so page order stays fixed. For rooms also on the map, use its polled head count.
  */
 export function exploreRows(
   paged: PublicRoom[],

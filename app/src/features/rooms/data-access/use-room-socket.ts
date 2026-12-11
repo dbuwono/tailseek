@@ -181,7 +181,7 @@ export function useRoomSocket(
             prev?.handshakeId === msg.handshakeId ? keepComplete(prev, { ...prev, status: msg.status }) : prev,
           )
           void client.invalidateQueries({ queryKey: ['leaderboard'] })
-          // A sealed handshake makes the two "Met": the wave list carries it.
+          // The wave list marks completed handshakes as Met.
           if (msg.status === 'complete') void client.invalidateQueries({ queryKey: ['waves', roomId] })
           break
         case 'quest': {

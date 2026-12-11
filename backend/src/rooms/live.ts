@@ -199,7 +199,7 @@ export function createLive({
 
   const notify = ({ roomId, profileId, reason }: Removal) => hub.send(profileId, { t: 'removed', roomId, reason })
 
-  /** A heartbeat, from the socket or `POST /rooms/:id/heartbeat`: why the member is out, or null when it is in. */
+  /** Returns why the member was removed, or null while still present. */
   function heartbeat(roomId: string, profileId: string, inside: boolean): RemovedReason | null {
     const removal = registry.heartbeat(roomId, profileId, inside, now())
     if (!removal) return null
@@ -354,8 +354,7 @@ export function createLive({
     metricsOf: (roomId: string, profileId: string): WalletMetrics | null =>
       registry.member(roomId, profileId)?.metrics ?? null,
     /**
-     * The room as the viewer sees it for the leaderboard: its own address and name, whether it is a Ghost, and the
-     * members it sees. Null when the viewer is not in the room.
+     * The viewer's leaderboard row and visible members, or null when they are not in the room.
      */
     board(roomId: string, viewerId: string) {
       const viewer = registry.member(roomId, viewerId)

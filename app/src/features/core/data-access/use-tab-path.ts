@@ -1,9 +1,7 @@
 import { useSegments } from 'expo-router'
 
 /**
- * Prefixes a screen path with the tab you are in, so the screen opens in that tab's own stack and Back returns to
- * where you were. Every tab's stack must declare the screen (Discover and Explore share one folder; Feed and Me carry
- * their own copy).
+ * Opens a screen in the current tab stack so Back returns to the previous screen. Each tab stack must declare it.
  */
 export function useTabPath() {
   const [tab] = useSegments()

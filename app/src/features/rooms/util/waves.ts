@@ -3,7 +3,7 @@ import type { Contact, RoomWave } from '@tailseek/sdk'
 /** A pending wave to you stops being offered this long after the app first saw it; the server expires it then. */
 export const WAVE_TTL_MS = 10 * 60 * 1000
 
-/** `sealed` on an accepted wave: its handshake is complete, so the two met (a wave alone is not meeting). */
+/** A sealed wave has a completed handshake; an accepted wave alone does not mean they met. */
 export type MemberWaveState =
   | { kind: 'none' }
   | { kind: 'waiting' }
@@ -78,12 +78,12 @@ export function takeNewlyAccepted(waves: RoomWave[], seen: Set<string>): RoomWav
   return fresh
 }
 
-/** The people you met in the room, by a sealed handshake, that have a contact: the Met list. */
+/** Sealed handshakes with contacts, for the Met list. */
 export function metContacts(waves: RoomWave[]): Contact[] {
   return waves.flatMap((w) => (w.status === 'accepted' && w.sealed && w.contact ? [w.contact] : []))
 }
 
-/** The addresses of the people you met in the room, by a sealed handshake. */
+/** Addresses of people with sealed handshakes in this room. */
 export function metAddresses(waves: RoomWave[], me: string): Set<string> {
   return new Set(waves.flatMap((w) => (w.status === 'accepted' && w.sealed ? [w.from === me ? w.to : w.from] : [])))
 }

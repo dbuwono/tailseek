@@ -12,14 +12,13 @@ import { tapSelection } from '@/features/ui/util/haptics'
 
 type Props = {
   contacts: Contact[]
-  /** Who is in the room now: their row opens the card; someone who left opens their profile. */
+
   members: VisibleMember[]
   onSelect: (address: string) => void
 }
 
 /**
- * The people you met in this room by a sealed handshake; they stay here after they leave. A row opens the card of
- * someone still here, else their profile (a handshake puts them in your network). Nothing while there are none.
+ * A sealed handshake adds someone to Met; rows open their card if present, otherwise their profile.
  */
 export function RoomMet({ contacts, members, onSelect }: Props) {
   const openProfile = useOpenProfile()

@@ -83,7 +83,7 @@ type LeaderRowProps = {
   rank: number
 }
 
-/** One leaderboard row. Someone else's opens their card, as in People; your own row is not a button. */
+/** Other leaderboard rows open their member card. */
 function LeaderRow({ entry: l, last, me, onSelect, rank }: LeaderRowProps) {
   const mine = l.address === me
   const label = `${rank}, ${memberName(l)}, ${l.handshakes} ${l.handshakes === 1 ? 'handshake' : 'handshakes'}${mine ? ', you' : ''}`

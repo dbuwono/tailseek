@@ -1,6 +1,5 @@
 /**
- * One unit, so a room header stays on one line: "closes in 40m" under an hour, "closes in 5h" under a day, else
- * "closes in 7d"; past the time "closed". Hours and days round to the nearest.
+ * Uses one rounded unit to keep the room header on one line.
  */
 export function formatClosesIn(closesAt: string, now = Date.now()) {
   const mins = Math.floor((Date.parse(closesAt) - now) / 60_000)

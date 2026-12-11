@@ -130,11 +130,8 @@ export function createQuests({ db, write, live, now }: Pick<Deps, 'db' | 'write'
       return [...(await credit(tx, handshake, a, forA)), ...(await credit(tx, handshake, b, forB))]
     },
     /**
-     * Counts the complete handshakes of the profile in the room that never counted for it, because one of the two was
-     * out of the room when it completed (a restart, a heartbeat gap): from the card the profile sees now, once both
-     * are back. Every handshake that counted has its `five-hands` credit, so a missing one marks a handshake that never
-     * counted. Takes the write lock only when one can count now. Its `quest` messages are not sent: the caller reads
-     * the progress next.
+     * Catch up handshakes missed while a participant was out; use the card visible on the next read.
+     * Lock only when credit is due; the caller reads progress directly, so no quest message is sent.
      */
     async catchUp(roomId: string, profileId: string): Promise<void> {
       const missed = await db<Handshake[]>`
@@ -150,7 +147,7 @@ export function createQuests({ db, write, live, now }: Pick<Deps, 'db' | 'write'
       for (const handshake of missed)
         if ((await earned(db, roomId, profileId, otherOf(handshake))).size > 0) due.push(handshake)
       if (due.length === 0) return
-      // Checked again under the lock: a card can change between the read and the write.
+      // Recheck under the lock because the visible card may have changed.
       await write(async (tx) => {
         for (const handshake of due)
           await credit(tx, handshake, profileId, await earned(tx, roomId, profileId, otherOf(handshake)))
