@@ -17,7 +17,7 @@ import { TsIcon, type TsIconName } from '@/features/ui/ui/ts-icon'
 import { TS_SPRING, TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { tapLight, tapSelection } from '@/features/ui/util/haptics'
-import { isChatPath, tabLayout, type TabSlot, TS_TAB_LABEL_SCALE } from '@/features/ui/util/tab-slots'
+import { isTabRoot, tabLayout, type TabSlot, TS_TAB_LABEL_SCALE } from '@/features/ui/util/tab-slots'
 import { TS, TS_GLASS_SHADOW } from '@/features/ui/util/ts-colors'
 
 // ponytail: no blur library in the app, so the bar is solid white (0.98). Go back to glass if a blur view is added.
@@ -132,7 +132,7 @@ function Tab({ focused, icon, label, onPress, onWidth, reduce, width }: TabProps
  * its width on a spring, a tab shrinks a little while pressed, and a tab change ticks (a tap on the active tab does
  * not; it still sends `tabPress`, which pops that tab's stack). With Reduce Motion everything changes at once and the
  * haptics stay. The bar floats over the screen and takes no room in the layout; screens leave `useTabBarSpace()` free
- * at the bottom; on a chat thread it slides down out of the way. `icons` maps route names to icons.
+ * at the bottom; off the four tab roots it slides down out of the way. `icons` maps route names to icons.
  */
 export function TsTabBar({
   descriptors,
@@ -145,11 +145,11 @@ export function TsTabBar({
   const router = useRouter()
   const pathname = usePathname()
   const reduce = useReducedMotion()
-  // A chat (`…/dm/<address>`) keeps its composer at the bottom, so the bar slides away there.
-  const hidden = isChatPath(pathname)
+  // A pushed screen keeps its own bar or composer at the bottom.
+  const hidden = !isTabRoot(pathname)
   const away = useSharedValue(hidden ? 1 : 0)
   useEffect(() => {
-    away.set(reduce ? Number(hidden) : withTiming(Number(hidden), { duration: 200 }))
+    away.set(reduce ? Number(hidden) : withTiming(Number(hidden), { duration: 220 }))
   }, [away, hidden, reduce])
   const drop = TS_TAB_BAR_HEIGHT + TS_TAB_BAR_GAP + insets.bottom
   const slid = useAnimatedStyle(() => ({ opacity: 1 - away.get(), transform: [{ translateY: away.get() * drop }] }))
