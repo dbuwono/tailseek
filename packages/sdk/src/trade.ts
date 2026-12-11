@@ -41,6 +41,13 @@ export type PayWalletResponse = { lamports: string; amount: string; decimals: nu
 export type PayQuoteResponse = { inAmount: string; outAmount: string; priceImpactPct: number }
 
 /**
+ * `POST /pay/tx` with `{ side, mint, amount }` (session): the unsigned Jupiter swap for the session's own wallet, base64
+ * v0, which only that wallet signs. `lastValidBlockHeight` (decimal string) is the last block it can land in; the rest
+ * is the quote it was built from, as in `PayQuoteResponse`. Errors: 401, 400 `bad_request`, 502 `upstream_error`.
+ */
+export type PayTxResponse = PayQuoteResponse & { transaction: string; lastValidBlockHeight: string }
+
+/**
  * The Solana Pay transaction request for one trade: `POST <api>/pay/swap?side=&mint=&amount=` with `{ account }`
  * answers an unsigned Jupiter swap for the wallet to sign and send.
  */
