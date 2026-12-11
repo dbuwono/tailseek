@@ -48,15 +48,6 @@ export function roomSharePct({ holders, memberCount }: Pick<TokenEventRoom, 'hol
   return memberCount && memberCount >= holders ? Math.round((holders / memberCount) * 100) : null
 }
 
-/** Under 1.2× reads as "same hold": a smaller gap is noise. */
-export function holdVsOverall(roomDays: number | null | undefined, overallDays: number | null | undefined) {
-  if (!roomDays || !overallDays) return null
-  const ratio = roomDays >= overallDays ? roomDays / overallDays : overallDays / roomDays
-  const times = Math.round(ratio * 10) / 10
-  if (times < 1.2) return 'same hold'
-  return `${times}× ${roomDays >= overallDays ? 'longer' : 'shorter'}`
-}
-
 export const TIER_ORDER: readonly Tier[] = ['diamond', 'rock', 'paper', 'tourist']
 const TIER_NAMES: Record<Tier, string> = { diamond: 'Diamond', paper: 'Paper', rock: 'Rock', tourist: 'Tourist' }
 
@@ -70,24 +61,8 @@ export function tierMix(tiers: TierCounts | undefined): { count: number; name: s
   })
 }
 
-/** The two largest only, so the row stays one line. */
-export function tierMixLine(tiers: TierCounts | undefined): string | null {
-  const mix = tierMix(tiers)
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 2)
-  return mix.length > 0 ? mix.map((row) => `${row.pct}% ${row.name}`).join(' · ') : null
-}
-
-/** A part with no number is left out, never shown as 0. */
-export function liveRoomLines(room: TokenEventRoom, overallDays: number | null | undefined): string {
+/** One line: who holds it here; the share is left out when the room size is unknown. */
+export function liveRoomLine(room: TokenEventRoom): string {
   const share = roomSharePct(room)
-  const versus = holdVsOverall(room.avgHoldDays, overallDays)
-  const first = [`${count(room.holders, 'holder', 'holders')} here`, share !== null ? `${share}% of the room` : null]
-  const second = [
-    room.avgHoldDays ? `Avg hold ${holdLabel(room.avgHoldDays)}${versus ? ` (${versus})` : ''}` : null,
-    tierMixLine(room.tiers),
-    room.roomPnlPct != null ? `Room PnL ${room.roomPnlPct > 0 ? '+' : ''}${room.roomPnlPct.toFixed(1)}%` : null,
-  ]
-  const line = (parts: (string | null)[]) => parts.filter((part) => part !== null).join(' · ')
-  return [line(first), line(second)].filter(Boolean).join('\n')
+  return `${count(room.holders, 'holder', 'holders')}${share !== null ? ` · ${share}% of the room` : ''}`
 }

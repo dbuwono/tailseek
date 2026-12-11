@@ -6,13 +6,11 @@ import {
   compactUsd,
   dexName,
   holdLabel,
-  holdVsOverall,
   liveHeadline,
-  liveRoomLines,
+  liveRoomLine,
   roomSharePct,
   shortMint,
   tierMix,
-  tierMixLine,
 } from './token-stats.ts'
 
 test('compact numbers keep three digits and take a unit from a thousand up', () => {
@@ -46,35 +44,23 @@ test('the share of the room is whole, and unknown without a sound member count',
   assert.equal(roomSharePct({ holders: 3 }), null)
 })
 
-test('a room hold is compared with the overall one only when both are known', () => {
-  assert.equal(holdVsOverall(90, 45), '2× longer')
-  assert.equal(holdVsOverall(30, 45), '1.5× shorter')
-  assert.equal(holdVsOverall(46, 45), 'same hold')
-  assert.equal(holdVsOverall(null, 45), null)
-  assert.equal(holdVsOverall(90, null), null)
-  assert.equal(holdVsOverall(0, 45), null)
+test('a hold reads in days, then months', () => {
   assert.equal(holdLabel(42), '42 d')
   assert.equal(holdLabel(150), '5 mo')
   assert.equal(holdLabel(365), '365+ d')
 })
 
-test('the tier mix lists only tiers with holders, strongest first; the line takes the two largest', () => {
+test('the tier mix lists only tiers with holders, strongest first', () => {
   assert.deepEqual(tierMix({ rock: 3, diamond: 5 }), [
     { count: 5, name: 'Diamond', pct: 63, tier: 'diamond' },
     { count: 3, name: 'Rock', pct: 38, tier: 'rock' },
   ])
   assert.deepEqual(tierMix({}), [])
   assert.deepEqual(tierMix(undefined), [])
-  assert.equal(tierMixLine({ rock: 6, diamond: 1, tourist: 3 }), '60% Rock · 30% Tourist')
-  assert.equal(tierMixLine(undefined), null)
 })
 
-test('a live room says who holds here, then how; a missing number leaves its part out', () => {
+test('a live room line says who holds it and their share of the room', () => {
   const room = { holders: 6, id: 'r', name: 'n', recordedAt: '' }
-  assert.equal(
-    liveRoomLines({ ...room, avgHoldDays: 90, memberCount: 16, roomPnlPct: 4.5, tiers: { diamond: 4 } }, 45),
-    '6 holders here · 38% of the room\nAvg hold 3 mo (2× longer) · 100% Diamond · Room PnL +4.5%',
-  )
-  assert.equal(liveRoomLines({ ...room, avgHoldDays: null, roomPnlPct: null }, 45), '6 holders here')
-  assert.equal(liveRoomLines({ ...room, holders: 1, roomPnlPct: -2 }, null), '1 holder here\nRoom PnL -2.0%')
+  assert.equal(liveRoomLine({ ...room, memberCount: 16 }), '6 holders · 38% of the room')
+  assert.equal(liveRoomLine({ ...room, holders: 1 }), '1 holder')
 })
