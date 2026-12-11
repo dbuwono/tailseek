@@ -121,7 +121,7 @@ function TopButton({ disabled, icon, label, onPress }: TopButtonProps) {
  * screen's place, once the screen is in front.
  */
 export function RoomFeature() {
-  const { id } = useLocalSearchParams<{ id: string }>()
+  const { id, card } = useLocalSearchParams<{ id: string; card?: string }>()
   const router = useRouter()
   const tabBarSpace = useTabBarSpace()
   const backOrHome = useBackOrHome()
@@ -152,7 +152,13 @@ export function RoomFeature() {
   const quests = useRoomQuests(id, state.status)
   const leaders = useRoomLeaderboard(id, state.status)
   const waves = useRoomWaves(id, state.status)
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string | null>(card ?? null)
+  // A tapped wave push opens the room on the sender's card, also when the room is already on screen.
+  const [cardParam, setCardParam] = useState(card)
+  if (card !== cardParam) {
+    setCardParam(card)
+    if (card) setSelected(card)
+  }
   const { seed, setBlocked } = badge
   const covered = selected !== null || waves.meeting !== null
   useEffect(() => setBlocked(covered), [covered, setBlocked])

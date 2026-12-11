@@ -12,6 +12,8 @@ export type Push = {
   dm(profileId: string, from: Person): void
   /** Someone waved at `profileId` in room `roomId`. */
   wave(profileId: string, from: Person, roomId: string): void
+  /** Someone waved at `profileId`, whose auto-approve accepted it at once. */
+  waveApproved(profileId: string, from: Person, roomId: string): void
   /** `from` accepted the wave of `profileId`. */
   waveAccepted(profileId: string, from: Person, roomId: string): void
   /** `from` completed a handshake with `profileId`. */
@@ -19,7 +21,7 @@ export type Push = {
 }
 type Person = { address: string; skrName: string | null }
 
-const NOOP: Push = { dm() {}, wave() {}, waveAccepted() {}, handshake() {} }
+const NOOP: Push = { dm() {}, wave() {}, waveApproved() {}, waveAccepted() {}, handshake() {} }
 const MAX_ROOM_NAME = 30
 
 type Content = { title: string; body: string; channel: 'dm' | 'social'; tag: string }
@@ -172,12 +174,12 @@ export function createPush({
         tag: `${t}:${from.address}`,
       }))
 
-  async function waveBody(roomId: string) {
+  const waveBody = (next: string) => async (roomId: string) => {
     const [room] = await db<{ name: string }[]>`select name from rooms where id = ${roomId}`
     const name = room?.name.trim()
-    if (!name) return 'Waved at you nearby. Wave back within 10 min.'
+    if (!name) return `Waved at you nearby. ${next}`
     const short = name.length > MAX_ROOM_NAME ? `${name.slice(0, MAX_ROOM_NAME - 1).trimEnd()}…` : name
-    return `Waved at you in ${short}. Wave back within 10 min.`
+    return `Waved at you in ${short}. ${next}`
   }
 
   return {
@@ -188,7 +190,8 @@ export function createPush({
         channel: 'dm',
         tag: `dm:${from.address}`,
       })),
-    wave: social('wave', waveBody),
+    wave: social('wave', waveBody('Wave back within 10 min.')),
+    waveApproved: social('wave', waveBody('Auto-approved. Go say hi.')),
     waveAccepted: social('wave_accepted', async () => 'Accepted your wave. Find each other and shake hands.'),
     handshake: social('handshake', async () => 'You met. Sealed onchain.'),
   }

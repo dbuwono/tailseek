@@ -37,8 +37,8 @@ const ROOM = '0123456789abcdef0123456789abcdef'
 
 test('pushPath routes dm, wave, accepted wave and handshake pushes', () => {
   assert.equal(pushPath({ t: 'dm', peer: A }), `/me/dm/${A}`)
-  assert.equal(pushPath({ t: 'wave', roomId: ROOM, address: A }), `/me/room/${ROOM}`)
-  assert.equal(pushPath({ t: 'wave_accepted', roomId: ROOM, address: A }), `/me/room/${ROOM}`)
+  assert.equal(pushPath({ t: 'wave', roomId: ROOM, address: A }), `/me/room/${ROOM}?card=${A}`)
+  assert.equal(pushPath({ t: 'wave_accepted', roomId: ROOM, address: A }), `/me/room/${ROOM}?card=${A}`)
   assert.equal(pushPath({ t: 'handshake', roomId: ROOM, address: A }), `/me/profile/${A}`)
 })
 
