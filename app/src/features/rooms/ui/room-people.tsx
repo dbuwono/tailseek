@@ -8,7 +8,7 @@ import { useMyHoldings } from '@/features/auth/data-access/use-my-holdings'
 import type { RoomWaves } from '@/features/rooms/data-access/use-room-waves'
 import { RoomIcon } from '@/features/rooms/ui/room-icon'
 import { RoomRadar } from '@/features/rooms/ui/room-radar'
-import { memberLine, presetLine } from '@/features/rooms/util/member-line'
+import { memberLine } from '@/features/rooms/util/member-line'
 import { memberName } from '@/features/rooms/util/member-name'
 import { sharedTokens } from '@/features/rooms/util/shared-tokens'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
@@ -97,7 +97,7 @@ type PersonRowProps = {
   /** What screen readers say for the row. */
   label: string
   leading: ReactNode
-  line: string
+  line?: string
   name: string
   /** After the name: the seal and the tags. */
   nameAfter?: ReactNode
@@ -116,9 +116,11 @@ function PersonRow({ action, label, leading, line, name, nameAfter, onPress }: P
           </TsText>
           {nameAfter}
         </View>
-        <TsText numberOfLines={1} style={{ lineHeight: 20, marginTop: 1 }} variant="meta">
-          {line}
-        </TsText>
+        {line ? (
+          <TsText numberOfLines={1} style={{ lineHeight: 20, marginTop: 1 }} variant="meta">
+            {line}
+          </TsText>
+        ) : null}
       </View>
     </>
   )
@@ -247,7 +249,6 @@ export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onS
         <PersonRow
           label={`${memberName(profile)}, you`}
           leading={<TsAvatar address={profile.address} size={44} />}
-          line={presetLine(profile.preset)}
           name={memberName(profile)}
           nameAfter={
             <>

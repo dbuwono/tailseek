@@ -157,7 +157,9 @@ export function createMetrics({
     const found = held.length > 0 ? await soft(scan(address), null) : null
     const tokens = await Promise.all(
       held.map(async (balance) => {
-        const info = cache(`info:${balance.address}`, INFO_TTL_MS, () => coingecko.tokenInfo(balance.address))
+        // WSOL has its own key: a day-old `info:` row from before the coin-page fix holds empty categories.
+        const key = balance.address === WSOL ? `info:coin:${WSOL}` : `info:${balance.address}`
+        const info = cache(key, INFO_TTL_MS, () => coingecko.tokenInfo(balance.address))
         const [{ categories }, candles] = await Promise.all([
           soft(info, { categories: [] as string[] }),
           found ? soft(dailyCloses(balance), [] as Candle[]) : [],
