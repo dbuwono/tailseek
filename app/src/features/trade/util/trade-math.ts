@@ -47,10 +47,7 @@ export function formatUnits(amount: bigint, decimals: number, small = 6): string
 
 export const formatSol = (lamports: bigint) => formatUnits(lamports, 9, 4)
 
-/**
- * `amount` on its way up from zero, `progress` 0 to 1: it keeps the decimals of the final figure so the digits do not
- * jump while they count, and ends on exactly what `formatUnits` shows.
- */
+/** Keeps the final figure's decimals so the digits don't jump while counting; ends on `formatUnits`. */
 export function countUnits(amount: bigint, decimals: number, progress: number, small = 6): string {
   const final = formatUnits(amount, decimals, small)
   if (progress >= 1) return final

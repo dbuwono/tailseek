@@ -24,15 +24,12 @@ import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
 import { TS } from '@/features/ui/util/ts-colors'
 
 type Props = {
-  /** What the wallet holds of the side it receives: the token on a buy, lamports on a sell. */
+  /** The side it receives: the token on a buy, lamports on a sell. */
   balance: bigint | null
-  /** The token's decimals; a sell pays out in SOL and ignores them. */
   decimals: number
-  /** False while the swap confirms, true once it landed. */
   done: boolean
-  /** The quote's amount out, shown with "≈" until the balance tells the real one. */
+  /** Shown with "≈" until the balance gives the real figure. */
   estimate: bigint | null
-  /** The explorer link, when there is a signature. */
   explorer: ReactNode
   imageUrl?: string | null
   onClose: () => void
@@ -44,7 +41,7 @@ const STAGE = 120
 const LOGO = 72
 const BADGE = 28
 const COUNT_MS = 600
-// the handshake seal's spring; mass 1 because withSpring's own default is heavier and wobbles on
+// the handshake seal's spring; mass 1 stops withSpring's heavier default from wobbling
 const POP = { damping: 11, mass: 1, stiffness: 170 } as const
 const SOL = { decimals: 9, small: 4 } as const
 const fade = (delay = 0) => FadeIn.delay(delay).duration(200).reduceMotion(ReduceMotion.Never)
@@ -67,7 +64,7 @@ function useCountUp(ms: number, skip: boolean) {
 
 type ReceivedProps = { amount: bigint; decimals: number; exact: boolean; small: number; still: boolean; unit: string }
 
-/** The received amount counting up to its figure. Screen readers hear the final figure once, not every step. */
+/** Screen readers hear the final figure once, not every counting step. */
 function Received({ amount, decimals, exact, small, still, unit }: ReceivedProps) {
   const progress = useCountUp(COUNT_MS, still)
   return (
@@ -83,12 +80,7 @@ function Received({ amount, decimals, exact, small, still, unit }: ReceivedProps
   )
 }
 
-/**
- * The end of a swap. While it confirms, the token's logo sits in a ring that pulses calmly. When it lands the ring
- * bursts outward, the logo springs, a check badge pops onto it and the received amount counts up; the link and the
- * Done button follow a beat later when the moment opens already landed. With Reduce Motion nothing moves: the badge
- * and the amount fade in. The success buzz comes from the sheet, at the same moment.
- */
+/** A calm pulse while the swap confirms, then one burst, pop and count-up; the sheet fires the success buzz. */
 export function TradeMoment({ balance, decimals, done, estimate, explorer, imageUrl, onClose, side, symbol }: Props) {
   const reduce = useReducedMotion()
   const [openedDone] = useState(done)
