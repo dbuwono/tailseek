@@ -744,6 +744,12 @@ test('the room list and the map carry the #1 Shared Bag token with its logo; a G
   await t.sweep()
   const bonk = { mint: 'bonkmint', symbol: 'BONK', imageUrl: 'https://img.test/bonkmint' }
   expect(await tops()).toEqual([bonk, bonk])
+  const quote = { token: 'bonkmint', symbol: 'BONK', imageUrl: bonk.imageUrl, priceUsd: 1, change24hPct: null }
+  expect((await (await t.send('GET', `/rooms/${roomId}/public`)).json()).quotes).toEqual([quote])
+  // A member who sees no card still gets the logos of the Shared Bag.
+  for (const user of users.slice(1))
+    expect((await t.send('POST', '/blocks', { address: user.address }, host.token)).status).toBe(204)
+  expect((await (await t.send('GET', `/rooms/${roomId}/quotes`, undefined, host.token)).json()).quotes).toEqual([quote])
   const ghost = { preset: 'ghost', toggles: {}, autoApprove: false, hiddenTokens: [] }
   expect((await t.send('PUT', '/me/privacy', ghost, users[2]!.token)).status).toBe(200)
   await t.sweep()

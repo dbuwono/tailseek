@@ -270,6 +270,7 @@ test('a closed public room shows the numbers it showed with the most members, an
   expect(await response.json()).toEqual({
     room: { id: roomId, name: 'Solana meetup', description: null, radiusM: 50, closedAt: '2026-12-09T10:02:00.000Z' },
     aggregates: { memberCount: 4, ghostCount: 0, sharedBag: [], roomPnlPct: null, fearGreed: null, pulsePct: null },
+    quotes: [],
     recordedAt: '2026-12-09T10:00:00.000Z',
   })
   const [{ data: stored }] = await t.deps.db<{ data: unknown }[]>`select data from room_snapshots`

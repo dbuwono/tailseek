@@ -106,7 +106,7 @@ export function MeShareCard({
         <ShareTokenRow
           height={46}
           key={h.token}
-          logo={<ShareLogo onSettled={onLogo} uri={logoOf(card, h.token)} />}
+          logo={<ShareLogo onSettled={onLogo} symbol={h.symbol} uri={logoOf(card, h.token)} />}
           right={
             <ShareText
               style={{ color: h.tier === 'diamond' ? SHARE.accent : SHARE.text2, fontSize: 15, lineHeight: 20 }}

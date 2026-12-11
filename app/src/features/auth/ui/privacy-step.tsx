@@ -3,32 +3,33 @@ import { View } from 'react-native'
 
 import { OnboardLabel, OnboardTitle } from '@/features/auth/ui/onboard-parts'
 import { ellipsify } from '@/features/core/util/ellipsify'
+import { TokenPill, type TokenPillItem } from '@/features/holdings/ui/shared-tokens'
 import { PresetIcon } from '@/features/ui/ui/preset-icon'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
 import { TsIcon } from '@/features/ui/ui/ts-icon'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsSeal } from '@/features/ui/ui/ts-seal'
-import { TsTag } from '@/features/ui/ui/ts-tag'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { tapSelection } from '@/features/ui/util/haptics'
 import { TS, TS_CARD_SHADOW } from '@/features/ui/util/ts-colors'
 
 export const PRESET_NAMES: Record<Preset, string> = { ghost: 'Ghost', open: 'Open', social: 'Social' }
 
-const CHOICES: { line: string; preset: Preset }[] = [
+/** The one wording of the three presets, here and on the join sheet. */
+export const PRESET_CHOICES: { line: string; preset: Preset }[] = [
   { line: 'Counted in totals only.', preset: 'ghost' },
   { line: 'Tokens and tiers. Waves on.', preset: 'social' },
   { line: 'Tokens, .skr name, meet point.', preset: 'open' },
 ]
 
-/** How many token symbols the preview shows before "+N". */
-const MAX_SHOWN = 5
+/** How many tokens the preview shows before "+N". */
+const MAX_SHOWN = 3
 
 /**
  * What people in a room see of you under a preset, from your own wallet and picks.
  * ponytail: it follows the preset's default switches; read `profile.toggles` here when Customize ships.
  */
-function Preview({ preset, profile, shown }: { preset: Preset; profile: Profile; shown: readonly string[] }) {
+function Preview({ preset, profile, shown }: { preset: Preset; profile: Profile; shown: readonly TokenPillItem[] }) {
   const ghost = preset === 'ghost'
   const open = preset === 'open'
   return (
@@ -60,15 +61,17 @@ function Preview({ preset, profile, shown }: { preset: Preset; profile: Profile;
       {ghost ? null : (
         <>
           <View
-            accessibilityLabel={shown.length > 0 ? `Tokens shown: ${shown.join(', ')}` : 'No tokens showing'}
+            accessibilityLabel={
+              shown.length > 0 ? `Tokens shown: ${shown.map((t) => t.symbol).join(', ')}` : 'No tokens showing'
+            }
             accessible
             style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}
           >
             {shown.length === 0 ? <TsText variant="meta">No tokens showing</TsText> : null}
-            {shown.slice(0, MAX_SHOWN).map((symbol) => (
-              <TsTag key={symbol} label={symbol} tone="neutral" />
+            {shown.slice(0, MAX_SHOWN).map((t, i) => (
+              <TokenPill fill={TS.fill} item={t} key={i} />
             ))}
-            {shown.length > MAX_SHOWN ? <TsTag label={`+${shown.length - MAX_SHOWN}`} tone="neutral" /> : null}
+            {shown.length > MAX_SHOWN ? <TokenPill fill={TS.fill} label={`+${shown.length - MAX_SHOWN}`} /> : null}
           </View>
           <TsText style={{ borderTopColor: TS.line, borderTopWidth: 1, paddingTop: 10 }} variant="meta">
             {open ? 'Waves on · .skr name and meet point show' : 'Waves on · name stays hidden'}
@@ -84,8 +87,8 @@ type PrivacyStepProps = {
   onChange: (preset: Preset) => void
   preset: Preset
   profile: Profile
-  /** Symbols of the tokens that are switched on in the bag step. */
-  shown: readonly string[]
+  /** The tokens that are switched on in the bag step. */
+  shown: readonly TokenPillItem[]
 }
 
 /** The last step: Ghost, Social or Open as three large rows, with a live preview of what the room sees. */
@@ -100,7 +103,7 @@ export function PrivacyStep({ disabled, onChange, preset, profile, shown }: Priv
       <Preview preset={preset} profile={profile} shown={shown} />
 
       <View accessibilityLabel="Privacy" accessibilityRole="radiogroup" style={{ gap: 8, marginTop: 24 }}>
-        {CHOICES.map((c) => {
+        {PRESET_CHOICES.map((c) => {
           const on = c.preset === preset
           return (
             <TsPressScale

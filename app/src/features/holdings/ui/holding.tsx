@@ -59,7 +59,7 @@ export function Holding({ h, onOpen, quote }: { h: Partial<TokenMetrics>; onOpen
       scale={0.98}
       style={{ alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 68, paddingVertical: 10 }}
     >
-      <TsTokenLogo size={40} uri={quote?.imageUrl} />
+      <TsTokenLogo size={40} symbol={h.symbol} uri={quote?.imageUrl} />
       <View style={{ flex: 1 }}>
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 5 }}>
           {named ? (

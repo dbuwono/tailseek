@@ -61,7 +61,10 @@ function YouBothHold({ profile }: { profile: ProfileView }) {
   const symbols = symbolsOf(sharedTokens, card?.holdings ?? [], quotes)
   if (symbols.length === 0) return null
   const label = sharedTokensLabel(symbols)
-  const logos = sharedTokens.map((mint) => quotes.find((q) => q.token === mint)?.imageUrl).slice(0, 3)
+  const logos = sharedTokens.slice(0, 3).map((mint) => ({
+    symbol: symbolsOf([mint], card?.holdings ?? [], quotes)[0],
+    uri: quotes.find((q) => q.token === mint)?.imageUrl,
+  }))
   return (
     <TsCard
       accessibilityLabel={label}
@@ -69,12 +72,12 @@ function YouBothHold({ profile }: { profile: ProfileView }) {
       style={{ marginHorizontal: TS_GUTTER, marginTop: 16, paddingHorizontal: 14 }}
     >
       <View style={{ flexDirection: 'row' }}>
-        {logos.map((uri, i) => (
+        {logos.map((logo, i) => (
           <View
             key={i}
             style={{ borderColor: TS.surface, borderRadius: 20, borderWidth: 2, marginLeft: i === 0 ? 0 : -10 }}
           >
-            <TsTokenLogo size={32} uri={uri} />
+            <TsTokenLogo size={32} {...logo} />
           </View>
         ))}
       </View>

@@ -123,7 +123,7 @@ export function TokenFeature() {
       <TsHeader onBack={back} />
       <ScrollView contentContainerStyle={{ paddingBottom: buy ? 16 : tabBarSpace }} style={{ flex: 1 }}>
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12, padding: TS_GUTTER, paddingTop: 8 }}>
-          <TsTokenLogo size={56} uri={data.quote?.imageUrl} />
+          <TsTokenLogo size={56} symbol={data.symbol ?? undefined} uri={data.quote?.imageUrl} />
           <TsText accessibilityRole="header" numberOfLines={1} style={{ flex: 1 }} variant="heading">
             {symbol}
           </TsText>

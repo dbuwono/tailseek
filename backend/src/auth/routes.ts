@@ -112,7 +112,9 @@ export function authRoutes(deps: Deps) {
   })
 
   app.get('/me/holdings', session, async (c) => {
-    return c.json({ holdings: await metrics.holdings(c.var.profile.address) } satisfies HoldingsResponse)
+    const holdings = await metrics.holdings(c.var.profile.address)
+    const quotes = holdings.length > 0 ? await metrics.quotes(holdings) : []
+    return c.json({ holdings, quotes } satisfies HoldingsResponse)
   })
 
   /**

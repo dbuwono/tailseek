@@ -18,6 +18,7 @@ import { TsBone, TsSkeleton, TsSkeletonRows } from '@/features/ui/ui/ts-skeleton
 import { TsState } from '@/features/ui/ui/ts-state'
 import { TsSwitch } from '@/features/ui/ui/ts-switch'
 import { TsText } from '@/features/ui/ui/ts-text'
+import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
 import { tapSelection } from '@/features/ui/util/haptics'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
@@ -89,6 +90,8 @@ export function AuthFeatureTokenPicker() {
 
   const step = steps[at]
   const list = holdings.data?.holdings ?? []
+  // A server from before the logos sends no quotes.
+  const logoOf = (t: string) => holdings.data?.quotes?.find((q) => q.token === t)?.imageUrl
   const previous = session.profile.hiddenTokens
   const isOff = (t: string) => previous.includes(t) !== flipped.has(t)
   const flip = (t: string) => {
@@ -145,6 +148,7 @@ export function AuthFeatureTokenPicker() {
                       count={5}
                       flush
                       height={65}
+                      leading={40}
                       trailing={<TsBone height={30} radius={15} width={50} />}
                     />
                   </View>
@@ -173,22 +177,26 @@ export function AuthFeatureTokenPicker() {
                             <View
                               accessibilityLabel={`${h.symbol}, always hidden`}
                               accessible
-                              style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}
+                              style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}
                             >
+                              <TsTokenLogo size={40} symbol={h.symbol} uri={logoOf(h.token)} />
                               <View style={{ flex: 1 }}>
                                 <TsText className="text-ts-text-2" variant="rowTitle">
                                   {h.symbol}
                                 </TsText>
                                 <TsText variant="meta">Stablecoin</TsText>
                               </View>
-                              <OnboardIcon color={TS.text3} name="lock" size={14} strokeWidth={2} />
-                              <TsText className="text-ts-text-3" variant="meta">
-                                Always hidden
-                              </TsText>
+                              <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+                                <OnboardIcon color={TS.text3} name="lock" size={14} strokeWidth={2} />
+                                <TsText className="text-ts-text-3" variant="meta">
+                                  Always hidden
+                                </TsText>
+                              </View>
                             </View>
                           ) : (
                             <TsSwitch
                               label={h.symbol}
+                              leading={<TsTokenLogo size={40} symbol={h.symbol} uri={logoOf(h.token)} />}
                               onChange={() => flip(h.token)}
                               subtitle={
                                 h.holdDays !== null
@@ -232,7 +240,7 @@ export function AuthFeatureTokenPicker() {
               }}
               preset={preset}
               profile={me.data?.profile ?? session.profile}
-              shown={shown.map((h) => h.symbol)}
+              shown={shown.map((h) => ({ imageUrl: logoOf(h.token), symbol: h.symbol }))}
             />
           ) : null}
         </Animated.View>

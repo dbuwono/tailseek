@@ -13,6 +13,7 @@ import { TsRow } from '@/features/ui/ui/ts-row'
 import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
 import { TsTag } from '@/features/ui/ui/ts-tag'
 import { TsText } from '@/features/ui/ui/ts-text'
+import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 /** A signed percent as a big number, green or red by the value it shows, with dimmed decimals ("+12" then ".4%"). */
@@ -37,11 +38,18 @@ function Waiting({ text }: { text: string }) {
   return <TsText variant="meta">{text}</TsText>
 }
 
+type RoomStatsProps = {
+  aggregates: Aggregates
+  /** Mint to image URL; a token without one shows its monogram. */
+  logos: ReadonlyMap<string, string | null>
+  status: SocketStatus
+}
+
 /**
  * Room statistics shown on the Bag tab.
- * The room numbers carry no price and no logo, so the Shared Bag is symbols with holders and average hold; a symbol opens its token.
+ * The Shared Bag is each token's logo and symbol with its holders and average hold; a row opens its token.
  */
-export function RoomStats({ aggregates, status }: { aggregates: Aggregates; status: SocketStatus }) {
+export function RoomStats({ aggregates, logos, status }: RoomStatsProps) {
   const { fearGreed, ghostCount, memberCount, pulsePct, roomPnlPct, sharedBag } = aggregates
   const band = fearGreed === null ? null : fearGreedBand(fearGreed)
   const openToken = useOpenToken()
@@ -100,6 +108,7 @@ export function RoomStats({ aggregates, status }: { aggregates: Aggregates; stat
             <TsRow
               chevron
               last={i === sharedBag.length - 1}
+              leading={<TsTokenLogo size={40} symbol={t.symbol} uri={logos.get(t.token)} />}
               subtitle={`${t.holders} of ${memberCount} hold · avg ${formatDays(t.avgHoldDays)}d`}
               title={t.symbol}
             />

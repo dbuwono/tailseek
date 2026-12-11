@@ -14,6 +14,7 @@ import { clearJoined } from '@/features/rooms/data-access/joined-store'
 import { useAddDemoCrew, useDemoCrewOn } from '@/features/rooms/data-access/use-demo-crew'
 import { useJoinedRoom } from '@/features/rooms/data-access/use-joined-room'
 import { usePresence } from '@/features/rooms/data-access/use-presence'
+import { useRoomLogos } from '@/features/rooms/data-access/use-room-logos'
 import { useBadgeToast, useRoomLeaderboard, useRoomQuests } from '@/features/rooms/data-access/use-room-quests'
 import { useRoomSocket } from '@/features/rooms/data-access/use-room-socket'
 import { useRoomWaves } from '@/features/rooms/data-access/use-room-waves'
@@ -182,6 +183,7 @@ export function RoomFeature() {
     return () => clearTimeout(timer)
   }, [waiting, attempt])
   const [tab, setTab] = useState<'people' | 'quests' | 'stats'>('people')
+  const bagLogos = useRoomLogos(id, tab === 'stats' ? state.aggregates.sharedBag.map((t) => t.token) : [])
   const mine = useMyHoldings({ staleTime: 60_000 }).data?.holdings
   const demoCrewOn = useDemoCrewOn()
   const crew = useAddDemoCrew(id)
@@ -332,7 +334,7 @@ export function RoomFeature() {
               <RoomMet contacts={metContacts(waves.waves)} members={members} onSelect={setSelected} />
             </>
           ) : tab === 'stats' ? (
-            <RoomStats aggregates={aggregates} status={state.status} />
+            <RoomStats aggregates={aggregates} logos={bagLogos} status={state.status} />
           ) : (
             <RoomQuests
               leaders={leaders.data?.handshakes}

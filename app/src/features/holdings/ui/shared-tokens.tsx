@@ -5,14 +5,17 @@ import { TsText } from '@/features/ui/ui/ts-text'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
 import { TS } from '@/features/ui/util/ts-colors'
 
-type Item = { imageUrl: string | null; symbol: string }
+export type TokenPillItem = { imageUrl?: string | null; symbol: string }
 
-function Pill({ item, label }: { item?: Item; label?: string }) {
+type TokenPillProps = { fill?: string; item?: TokenPillItem; label?: string }
+
+/** A token as a 32 dp pill, its logo then its symbol; with `label` alone, the `+N` pill. White unless `fill` is given. */
+export function TokenPill({ fill = TS.surface, item, label }: TokenPillProps) {
   return (
     <View
       style={{
         alignItems: 'center',
-        backgroundColor: TS.surface,
+        backgroundColor: fill,
         borderRadius: 16,
         flexDirection: 'row',
         gap: 6,
@@ -21,7 +24,7 @@ function Pill({ item, label }: { item?: Item; label?: string }) {
         paddingRight: 12,
       }}
     >
-      {item ? <TsTokenLogo size={24} uri={item.imageUrl} /> : null}
+      {item ? <TsTokenLogo size={24} symbol={item.symbol} uri={item.imageUrl} /> : null}
       <TsText className="font-inter-semibold" style={{ fontSize: 14, lineHeight: 20 }}>
         {item ? item.symbol : label}
       </TsText>
@@ -33,7 +36,7 @@ function Pill({ item, label }: { item?: Item; label?: string }) {
  * The icebreaker: the tokens you both hold, 3 pills with their logo and symbol, and `+N`, on a jade tint (it brings its
  * own ground, so it reads on any screen). Nothing shows with no token.
  */
-export function SharedTokens({ tokens }: { tokens: readonly Item[] }) {
+export function SharedTokens({ tokens }: { tokens: readonly TokenPillItem[] }) {
   if (tokens.length === 0) return null
   const symbols = tokens.map((t) => t.symbol)
   const { more } = sharedTokenChips(symbols)
@@ -48,9 +51,9 @@ export function SharedTokens({ tokens }: { tokens: readonly Item[] }) {
       </TsText>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {tokens.slice(0, symbols.length - more).map((t, i) => (
-          <Pill item={t} key={i} />
+          <TokenPill item={t} key={i} />
         ))}
-        {more > 0 ? <Pill label={`+${more}`} /> : null}
+        {more > 0 ? <TokenPill label={`+${more}`} /> : null}
       </View>
     </View>
   )

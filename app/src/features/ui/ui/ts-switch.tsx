@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 
 import { TsText } from '@/features/ui/ui/ts-text'
@@ -8,6 +9,8 @@ type TsSwitchProps = {
   boxed?: boolean
   disabled?: boolean
   label: string
+  /** At the left: a token logo, an icon. */
+  leading?: ReactNode
   onChange: (v: boolean) => void
   /** A grey line under the label that says what the switch does. */
   subtitle?: string
@@ -18,7 +21,7 @@ type TsSwitchProps = {
  * An on/off row: the label, an optional grey line, and a 50 × 30 dp switch at the right that is jade when on. The whole
  * row is the touch target. Same props as PixelToggle, plus the subtitle and the boxed look.
  */
-export function TsSwitch({ boxed, disabled, label, onChange, subtitle, value }: TsSwitchProps) {
+export function TsSwitch({ boxed, disabled, label, leading, onChange, subtitle, value }: TsSwitchProps) {
   return (
     <Pressable
       accessibilityHint={subtitle}
@@ -41,6 +44,7 @@ export function TsSwitch({ boxed, disabled, label, onChange, subtitle, value }: 
         },
       ]}
     >
+      {leading}
       <View style={{ flex: 1 }}>
         <TsText variant="rowTitle">{label}</TsText>
         {subtitle ? <TsText variant="meta">{subtitle}</TsText> : null}
