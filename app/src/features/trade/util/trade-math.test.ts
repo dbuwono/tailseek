@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import {
   buyBlock,
   buyChips,
+  countUnits,
   maxBuyUsd,
   formatSol,
   formatUnits,
@@ -85,4 +86,15 @@ test('buy chips are the largest presets the wallet can pay, then Max; a wallet b
 
 test('Max never passes the per-trade cap', () => {
   assert.equal(maxBuyUsd(100_000_000_000n, 100), 1000)
+})
+
+test('a counting amount keeps the decimals of its final figure and ends on it', () => {
+  assert.equal(countUnits(1_234_560_000n, 6, 1), '1,234')
+  assert.equal(countUnits(1_234_560_000n, 6, 0.5), '617')
+  assert.equal(countUnits(128_950_000n, 6, 0), '0.00')
+  assert.equal(countUnits(128_950_000n, 6, 0.5), '64.47')
+  assert.equal(countUnits(128_950_000n, 6, 1), '128.95')
+  assert.equal(countUnits(12_300_000n, 9, 0.5, 4), '0.0061')
+  assert.equal(countUnits(12_300_000n, 9, 1, 4), '0.0123')
+  assert.equal(countUnits(100n, 0, 2), '100')
 })

@@ -19,6 +19,7 @@ import { useWallet } from '@/features/core/data-access/use-wallet'
 import { quoteLabel } from '@/features/holdings/util/quote'
 import { usePayQuote } from '@/features/trade/data-access/use-pay-quote'
 import { usePayWallet } from '@/features/trade/data-access/use-pay-wallet'
+import { TradeMoment } from '@/features/trade/ui/trade-moment'
 import { confirmSent, QUOTE_MAX_AGE_MS, tradeFailure } from '@/features/trade/util/trade-send'
 import {
   buyChips,
@@ -301,18 +302,17 @@ export function TradeSheet({
       title={`${verb} ${symbol}`}
     >
       {phase === 'done' || phase === 'sent' ? (
-        <Animated.View entering={fade} key={phase} style={{ alignItems: 'center', gap: 6, paddingVertical: 16 }}>
-          <TsText accessibilityLiveRegion="polite" variant="heading">
-            {phase === 'done' ? 'Swap done' : 'Swap sent'}
-          </TsText>
-          <TsText className="text-ts-text-2">
-            {phase === 'done' ? 'Your balance is updated.' : 'Confirming onchain…'}
-          </TsText>
-          {explorer}
-          <View style={{ alignSelf: 'stretch', marginTop: 16 }}>
-            <TsButton label="Done" onPress={onClose} />
-          </View>
-        </Animated.View>
+        <TradeMoment
+          balance={w ? (side === 'buy' ? w.amount : w.lamports) : null}
+          decimals={w?.decimals ?? 0}
+          done={phase === 'done'}
+          estimate={quote.data ? BigInt(quote.data.outAmount) : null}
+          explorer={explorer}
+          imageUrl={imageUrl}
+          onClose={onClose}
+          side={side}
+          symbol={symbol}
+        />
       ) : phase !== 'form' ? (
         <Animated.View entering={fade} key={phase} style={{ alignItems: 'center', gap: 6, paddingVertical: 16 }}>
           <TsText accessibilityLiveRegion="polite" variant="rowTitle">
