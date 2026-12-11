@@ -14,6 +14,7 @@ import { atom } from 'nanostores'
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 
 import { apiFetch } from '@/features/auth/data-access/api-fetch'
+import { useSession } from '@/features/auth/data-access/session-provider'
 import { IRL_INDEX_KEY } from '@/features/discover/data-access/use-irl-index'
 import { UNKNOWN_ACCURACY_M } from '@/features/discover/util/fix-accuracy'
 import { newestFix } from '@/features/discover/util/newest-fix'
@@ -32,10 +33,11 @@ export type SharedFix = { accuracyM: number; at: number; fix: LatLng }
  */
 export function useMapRooms(bbox: Bbox | null) {
   const focused = useIsFocused()
+  const { token } = useSession()
   return useQuery({
     enabled: bbox !== null,
     placeholderData: keepPreviousData,
-    queryFn: () => apiFetch<PublicRoomsMapResponse>(`/rooms/public?bbox=${bbox!.join(',')}`),
+    queryFn: () => apiFetch<PublicRoomsMapResponse>(`/rooms/public?bbox=${bbox!.join(',')}`, { token }),
     queryKey: ['rooms', 'map', bbox],
     refetchInterval: focused ? POLL_MS : false,
     retry: false,
@@ -44,11 +46,14 @@ export function useMapRooms(bbox: Bbox | null) {
 
 /** Explore pages: newest first, 20 at a time. No poll: pull-to-refresh refetches and starts again from page 1. */
 export function useExploreRooms() {
+  const { token } = useSession()
   return useInfiniteQuery({
     getNextPageParam: (last: PublicRoomsResponse) => last.nextCursor,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
-      apiFetch<PublicRoomsResponse>(`/rooms/public?limit=${PAGE_SIZE}${pageParam ? `&cursor=${pageParam}` : ''}`),
+      apiFetch<PublicRoomsResponse>(`/rooms/public?limit=${PAGE_SIZE}${pageParam ? `&cursor=${pageParam}` : ''}`, {
+        token,
+      }),
     queryKey: EXPLORE_KEY,
     retry: false,
   })

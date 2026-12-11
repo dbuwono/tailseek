@@ -90,6 +90,27 @@ test('WebSocket upgrades with a token in the query count per profile, not per ve
   expect((await upgrade()).status).toBe(401)
 })
 
+test('behind a Cloudflare edge the limit counts per CF-Connecting-IP; from anywhere else that header is ignored', async () => {
+  const app = makeApp()
+  const viaEdge = (client: string) => ({
+    headers: { 'x-forwarded-for': '1.2.3.4, 104.16.0.1', 'cf-connecting-ip': client },
+  })
+  for (let i = 0; i < 120; i++) await app.request('/config', viaEdge('5.5.5.5'))
+  expect((await app.request('/config', viaEdge('5.5.5.5'))).status).toBe(429)
+  expect((await app.request('/config', viaEdge('6.6.6.6'))).status).toBe(200)
+  const spoofed = (i: number) => ({ headers: { 'x-forwarded-for': '7.7.7.7', 'cf-connecting-ip': `9.9.${i}.1` } })
+  for (let i = 0; i < 120; i++) await app.request('/config', spoofed(i))
+  expect((await app.request('/config', spoofed(200))).status).toBe(429)
+})
+
+test('IPv6 clients count per /64, so rotating inside one line opens no new limit', async () => {
+  const app = makeApp()
+  for (let i = 0; i < 120; i++) await app.request('/config', fromIp(`2001:db8:1:2::${i.toString(16)}`))
+  expect((await app.request('/config', fromIp('2001:0db8:0001:0002:ffff:0:0:9'))).status).toBe(429)
+  expect((await app.request('/config', fromIp('2001:db8:1:3::1'))).status).toBe(200)
+  expect((await app.request('/config', fromIp('::ffff:1.2.3.4'))).status).toBe(200)
+})
+
 test('a body over 16 KB gets 413', async () => {
   const response = await makeApp().request('/health', {
     method: 'POST',

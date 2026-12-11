@@ -64,7 +64,7 @@ export const API_TIMEOUT_MS = 20_000
 /** Calls the backend: JSON in, JSON out. A body makes it a POST unless `method` says otherwise. */
 export async function apiFetch<T>(
   path: string,
-  { body, method, token }: { body?: unknown; method?: string; token?: string } = {},
+  { body, method, token }: { body?: unknown; method?: string; token?: string | null } = {},
 ): Promise<T> {
   const abort = new AbortController()
   const timer = setTimeout(() => abort.abort(), API_TIMEOUT_MS)

@@ -270,13 +270,13 @@ test('the wallet read answers balances as strings and the SOL price', async () =
   expect((await failing.request(`/pay/wallet?account=${ACCOUNT}&mint=${JUP}`)).status).toBe(502)
 })
 
-test('/pay allows 30 requests a minute per client, under the global limit', async () => {
-  const app = setup()
+test('the Jupiter routes allow 15 calls a minute per client; the wallet read is not one of them', async () => {
+  const app = setup({}, true)
   const from = (ip: string) => ({ headers: { 'x-forwarded-for': ip } })
-  for (let i = 0; i < 30; i++) expect((await app.request('/pay/swap', from('2.2.2.2'))).status).toBe(200)
-  expect((await app.request('/pay/swap', from('2.2.2.2'))).status).toBe(429)
-  expect((await app.request('/config', from('2.2.2.2'))).status).toBe(200)
-  expect((await app.request('/pay/swap', from('3.3.3.3'))).status).toBe(200)
+  for (let i = 0; i < 15; i++) expect((await app.request('/pay/quote', from('2.2.2.2'))).status).toBe(400)
+  expect((await app.request('/pay/quote', from('2.2.2.2'))).status).toBe(429)
+  expect((await app.request(`/pay/wallet?account=${ACCOUNT}&mint=${JUP}`, from('2.2.2.2'))).status).toBe(200)
+  expect((await app.request('/pay/quote', from('3.3.3.3'))).status).toBe(400)
 })
 
 const BUY = { side: 'buy', mint: JUP, amount: '100000000' }
