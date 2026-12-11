@@ -38,8 +38,8 @@ function parseOutput(value: unknown): SignInOutputBody | null {
  */
 const IDENTITY_TTL_MS = 3_600_000
 const REFRESH_EVERY_MS = 60_000
-// Each new wallet costs CoinGecko and RPC reads, and fresh keypairs are free; a venue's sign-ups still fit.
-const NEW_PROFILES_PER_HOUR = 30
+// Carrier CGNAT and venue Wi-Fi put many people on one IP; filling the CoinGecko lane still takes ~175 IPs.
+const NEW_PROFILES_PER_HOUR = 120
 
 export function authRoutes(deps: Deps) {
   const { db, write, env, now, chain, metrics, live } = deps

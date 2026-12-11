@@ -103,7 +103,7 @@ test('verify with a valid signature returns a token and the profile, and starts 
   })
 })
 
-test('one address makes at most 30 new profiles an hour; a known wallet and another address still sign in', async () => {
+test('one IP makes at most 120 new profiles an hour; a known wallet and another IP still sign in', async () => {
   const t = setup()
   const fromIp = async (wallet: Wallet, ip: string) => {
     const input = (
@@ -120,7 +120,11 @@ test('one address makes at most 30 new profiles an hour; a known wallet and anot
   }
   const first = await makeWallet()
   expect((await fromIp(first, '8.8.8.8')).status).toBe(200)
-  for (let i = 1; i < 30; i++) expect((await fromIp(await makeWallet(), '8.8.8.8')).status).toBe(200)
+  for (let i = 1; i < 120; i++) {
+    // a sign-in is two requests, so a minute per 50 stays under the per-minute request limit
+    if (i % 50 === 0) t.state.clock += 60_000
+    expect((await fromIp(await makeWallet(), '8.8.8.8')).status).toBe(200)
+  }
   expect(await errorOf(await fromIp(await makeWallet(), '8.8.8.8'))).toEqual([429, 'rate_limited'])
   expect((await fromIp(first, '8.8.8.8')).status).toBe(200)
   expect((await fromIp(await makeWallet(), '8.8.4.4')).status).toBe(200)
