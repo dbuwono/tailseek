@@ -250,6 +250,15 @@ test('My card: every metric and tier from one scan; no stablecoin; a second read
   expect(t.count(/\/balances$/)).toBe(2)
 })
 
+test('SOL categories are read even when a day-old info row with none is cached', async () => {
+  const t = await setup(FULL)
+  await t.deps.db`insert into token_cache (key, data, expires_at)
+    values (${`info:${WSOL}`}, ${{ categories: [] }}, ${new Date(START + DAY).toISOString()})`
+  await t.deps.metrics.load(OWNER)
+  const dna = (await t.get('/me/card')).narrativeDna as { category: string }[]
+  expect(dna.map((slice) => slice.category)).toContain('Layer 1')
+})
+
 test('GET /me/holdings answers from one balances call while the trade scan still runs', async () => {
   let release = () => {}
   const t = await setup(FULL, { hold: new Promise<void>((resolve) => (release = resolve)) })
