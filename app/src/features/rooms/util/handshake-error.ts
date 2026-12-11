@@ -3,7 +3,7 @@ import { errorCode } from '../../auth/data-access/api-fetch.ts'
 /** Milliseconds to wait before each retry of a confirm that answered `tx_not_found`. */
 export const CONFIRM_RETRY_MS = [2000, 4000, 8000]
 
-export const NOT_ON_DEVNET = 'The transaction is not on devnet yet. Try again in a minute.'
+export const NOT_ONCHAIN = 'The transaction is not onchain yet. Try again in a minute.'
 
 export const WALLET_TIMED_OUT = 'Wallet timed out. Try again.'
 export const WALLET_NOT_SENT = 'Wallet did not send it. Try again.'
@@ -85,7 +85,7 @@ function walletCode(error: unknown): number | string | undefined {
   return typeof code === 'number' ? code : errorCode(error)
 }
 
-/** A failed refresh worth trying again on a later mount: the network or devnet did not answer. */
+/** A failed refresh worth trying again on a later mount: the network or the Solana RPC did not answer. */
 export const isTransientError = (error: unknown): boolean => {
   const code = errorCode(error)
   return code === 'network' || code === 'upstream_error'
@@ -102,7 +102,7 @@ export function mayHaveSent(error: unknown): boolean {
 export type MemoStep = 'found' | 'sign' | 'wait'
 
 /**
- * What to do with a memo whose earlier send may have landed: use the transaction found on devnet, wait while that
+ * What to do with a memo whose earlier send may have landed: use the transaction found onchain, wait while that
  * send's blockhash is still valid (`blockHeight` at most `lastValidBlockHeight`), or sign a new one. Read the block
  * height before looking the memo up, so a send that landed in time is already visible when the height has passed.
  */
@@ -124,13 +124,13 @@ export function memoStep({
 /** What to tell the user when the handshake fails; matches on `code` only, so it needs no wallet imports. */
 export function handshakeErrorMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : undefined
-  if (message === NOT_ON_DEVNET || message === STILL_CHECKING || message === SIGNING_CANCELLED) return message
+  if (message === NOT_ONCHAIN || message === STILL_CHECKING || message === SIGNING_CANCELLED) return message
   const code = walletCode(error)
-  if (code === 'insufficient_sol') return 'Your wallet needs devnet SOL.'
+  if (code === 'insufficient_sol') return 'Your wallet needs a little SOL for the fee.'
   if (CANCELLED.includes(code)) return SIGNING_CANCELLED
   if (code === 'wrong_signer') return 'Sign with your sign-in wallet.'
   if (code === 'tx_used') return 'That transaction was already used.'
-  if (code === 'upstream_error') return 'Devnet did not answer. Try again.'
+  if (code === 'upstream_error') return 'Solana did not answer. Try again.'
   if (TIMED_OUT.includes(code)) return WALLET_TIMED_OUT
   if (code === NOT_SUBMITTED) return WALLET_NOT_SENT
   return 'Handshake failed. Try again.'

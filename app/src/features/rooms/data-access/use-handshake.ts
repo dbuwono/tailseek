@@ -43,11 +43,11 @@ const confirmSignature = (authFetch: AuthFetch, handshakeId: string, signature: 
   )
 
 async function lookupMemo(
-  devnet: SolanaClient,
+  chain: SolanaClient,
   address: Parameters<SolanaClient['rpc']['getSignaturesForAddress']>[0],
   memo: string,
 ) {
-  const infos = await devnet.rpc.getSignaturesForAddress(address, { limit: 10 }).send()
+  const infos = await chain.rpc.getSignaturesForAddress(address, { limit: 10 }).send()
   return findMemoSignature(
     infos.filter((i) => !rejected.has(i.signature)).map((i) => ({ err: i.err, memo: i.memo, signature: i.signature })),
     memo,
@@ -55,8 +55,8 @@ async function lookupMemo(
 }
 
 /**
- * The handshake of one accepted wave, kept in `['handshake', waveId]`. It always signs and looks up on devnet
- * (`APP_CLUSTER`), never on a cluster the user picks. `start` asks for the memo, looks on devnet for a transaction that
+ * The handshake of one accepted wave, kept in `['handshake', waveId]`. It always signs and looks up on the build's
+ * cluster (`APP_CLUSTER`), never on one the user picks. `start` asks for the memo, looks on it for a transaction that
  * already carries it, signs one with the signed-in wallet account only when there is none, and confirms the
  * signature; after a restart the stored handshake is confirmed again without signing. The socket turns `waiting` into
  * `complete`. A wallet that times out or fails to submit is looked up again a few times; until that send's blockhash
@@ -84,11 +84,11 @@ export function useHandshake(waveId: string) {
   const signMemo = async (memo: string): Promise<string> => {
     const account = wallet.account
     if (!account) throw new Error('No wallet account.')
-    const devnet = createSolanaClient(APP_CLUSTER)
+    const chain = createSolanaClient(APP_CLUSTER)
     const check = async () => {
       const lastValidBlockHeight = pendingSends.get(memo)
-      const blockHeight = lastValidBlockHeight === undefined ? undefined : await devnet.rpc.getBlockHeight().send()
-      const found = await lookupMemo(devnet, account.address, memo)
+      const blockHeight = lastValidBlockHeight === undefined ? undefined : await chain.rpc.getBlockHeight().send()
+      const found = await lookupMemo(chain, account.address, memo)
       const step = memoStep({ blockHeight, found: found !== null, lastValidBlockHeight })
       if (step !== 'wait') pendingSends.delete(memo)
       return { found, step }
@@ -100,7 +100,7 @@ export function useHandshake(waveId: string) {
     try {
       return await executeWalletSignAndSendTransaction({
         account,
-        client: devnet,
+        client: chain,
         getTransactionSigner: wallet.getTransactionSigner,
         onSign: (height) => {
           lastValidBlockHeight = height
