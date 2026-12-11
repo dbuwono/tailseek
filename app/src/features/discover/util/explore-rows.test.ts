@@ -11,6 +11,7 @@ const room = (id: string, lat: number, radiusM = 100) => ({
   memberCount: 1,
   name: id,
   radiusM,
+  topToken: null,
 })
 const ids = (rows: { room: { id: string } }[]) => rows.map((r) => r.room.id)
 

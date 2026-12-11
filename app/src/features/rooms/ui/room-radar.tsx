@@ -5,45 +5,70 @@ import Animated, {
   cancelAnimation,
   Easing,
   LinearTransition,
+  type SharedValue,
+  useAnimatedReaction,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withRepeat,
+  withSpring,
   withTiming,
   ZoomIn,
 } from 'react-native-reanimated'
 import Svg, { Circle, Path } from 'react-native-svg'
+import { scheduleOnRN } from 'react-native-worklets'
 
 import type { RoomWaves } from '@/features/rooms/data-access/use-room-waves'
 import { memberLine } from '@/features/rooms/util/member-line'
 import { memberName } from '@/features/rooms/util/member-name'
-import { radarPick, spreadAngles } from '@/features/rooms/util/people-radar'
+import {
+  type Badge,
+  type Disc,
+  faceBadges,
+  faceCircles,
+  labelCircles,
+  placeRing,
+  radarPick,
+  type RadarRing,
+} from '@/features/rooms/util/people-radar'
+import { holdsToken, radarCoins, type RadarToken } from '@/features/rooms/util/radar-tokens'
 import { ownTokens, sharedWith } from '@/features/rooms/util/shared-tokens'
 import { metAddresses } from '@/features/rooms/util/waves'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
 import { TS_SPRING, TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsSeal } from '@/features/ui/ui/ts-seal'
 import { TsText } from '@/features/ui/ui/ts-text'
+import { TsTokenCoin } from '@/features/ui/ui/ts-token-logo'
 import { avatarLook } from '@/features/ui/util/avatar-look'
-import { tapSelection } from '@/features/ui/util/haptics'
+import { tapLight, tapSelection } from '@/features/ui/util/haptics'
 import { tsHash } from '@/features/ui/util/ts-hash'
 import { TS } from '@/features/ui/util/ts-colors'
+import { tokenTint } from '@/features/ui/util/token-look'
 
-const SIZE = 340
+const SIZE = 372
 const C = SIZE / 2
-/** Each ring: its radius, the size of what sits on it, and the clear space kept between two neighbours. */
+/**
+ * Each ring: its radius, the size of what sits on it, its coin badge, the clear space kept around each face, and the
+ * width of its label. The radii leave room for 5 best matches with their badges, and for each ring's badges to clear
+ * the next.
+ */
 const RINGS = {
-  best: { between: 8, label: 'Best match', r: 62, size: 44 },
-  room: { between: 4, label: 'In the room', r: 160, size: 10 },
-  some: { between: 8, label: 'Some in common', r: 112, size: 38 },
+  best: { between: 8, coin: 18, label: 'Best match', labelWidth: 66, r: 72, size: 44 },
+  room: { between: 4, coin: 13, label: 'In the room', labelWidth: 72, r: 176, size: 10 },
+  some: { between: 8, coin: 16, label: 'Some in common', labelWidth: 92, r: 128, size: 38 },
 } as const
 /** A face on the outer ring of a small room. */
 const ROOM_FACE = 30
 const ME = 52
 const STAGGER_MS = 40
+/** A filtered-out person fades to this. */
+const DIM = 0.3
 
+const SWEEP_MS = 6000
 const SWEEP_DEG = 70
 const SWEEP_STEPS = 14
+/** How long the ring of a ping grows and fades once the sweep passes a face. */
+const PING_MS = 700
 const point = (deg: number) => `${C + C * Math.cos((deg * Math.PI) / 180)} ${C + C * Math.sin((deg * Math.PI) / 180)}`
 /** The jade wedge as thin slices that fade from the leading edge back; SVG has no conic blend. */
 const SWEEP = Array.from({ length: SWEEP_STEPS }, (_, i) => {
@@ -55,13 +80,11 @@ const SWEEP = Array.from({ length: SWEEP_STEPS }, (_, i) => {
   }
 })
 
-/** The slow jade sweep: one turn every 6 s. It is only mounted when Reduce Motion is off. */
-function Sweep() {
-  const turn = useSharedValue(0)
-  useEffect(() => {
-    turn.set(withRepeat(withTiming(360, { duration: 6000, easing: Easing.linear }), -1))
-    return () => cancelAnimation(turn)
-  }, [turn])
+/** Best matches that already got their ping buzz, for as long as the app runs. */
+const buzzed = new Set<string>()
+
+/** The slow jade sweep; its leading edge is at `turn` degrees. It is only mounted when Reduce Motion is off. */
+function Sweep({ turn }: { turn: SharedValue<number> }) {
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get()}deg` }] }))
   return (
     <Animated.View pointerEvents="none" style={[{ height: SIZE, position: 'absolute', width: SIZE }, style]}>
@@ -74,9 +97,87 @@ function Sweep() {
   )
 }
 
-type Placed = { member: VisibleMember; met: boolean; size: number; waved: boolean; x: number; y: number }
+/**
+ * The faint jade ring a face gives as the sweep passes it. The time since the pass comes from the face's angle and the
+ * sweep itself, on the UI thread; `onPass` runs on the JS side only at the pass.
+ */
+function Ping({
+  angle,
+  onPass,
+  size,
+  turn,
+}: {
+  angle: number
+  onPass?: () => void
+  size: number
+  turn: SharedValue<number>
+}) {
+  const ring = size + 10
+  const grow = (size + 38) / ring
+  const style = useAnimatedStyle(() => {
+    const p = ((((turn.get() - angle + 360) % 360) / 360) * SWEEP_MS) / PING_MS
+    if (p >= 1) return { opacity: 0, transform: [{ scale: 1 }] }
+    return { opacity: 0.55 * (1 - p), transform: [{ scale: 1 + (grow - 1) * (1 - (1 - p) * (1 - p)) }] }
+  })
+  // At angle 0 the sweep starts past the face; 1° keeps one pass per turn.
+  const at = Math.max(angle, 1)
+  useAnimatedReaction(
+    () => turn.get() >= at,
+    (passed, before) => {
+      if (onPass && passed && before === false) scheduleOnRN(onPass)
+    },
+  )
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        {
+          borderColor: TS.accent,
+          borderRadius: ring / 2,
+          borderWidth: 2,
+          height: ring,
+          left: (size - ring) / 2,
+          position: 'absolute',
+          top: (size - ring) / 2,
+          width: ring,
+        },
+        style,
+      ]}
+    />
+  )
+}
+
+/** Fades to `DIM` and back with the kit's spring; at once with Reduce Motion. */
+function useDim(dim: boolean) {
+  const reduce = useReducedMotion()
+  const fade = useSharedValue(dim ? DIM : 1)
+  useEffect(() => {
+    fade.set(reduce ? (dim ? DIM : 1) : withSpring(dim ? DIM : 1, TS_SPRING))
+  }, [dim, fade, reduce])
+  return useAnimatedStyle(() => ({ opacity: fade.get() }))
+}
+
+type Placed = {
+  /** Where the face sits around you, in degrees clockwise from 3 o'clock, as the sweep turns. */
+  angle: number
+  /** Where the coins, the "+n" pill, the seal and the Met pill sit on the face. */
+  badges: Badge[]
+  coins: RadarToken[]
+  member: VisibleMember
+  met: boolean
+  more: number
+  ring: RadarRing
+  size: number
+  waved: boolean
+  x: number
+  y: number
+}
 
 type Props = {
+  /** The token filter: its holders glow in its tint, everyone else fades. */
+  focus: RadarToken | null
+  /** Token logos by mint; a coin without one shows its ticker's letter. */
+  logos: ReadonlyMap<string, string | null>
   /** Your own address, for the orb in the centre. */
   me?: string
   members: VisibleMember[]
@@ -91,15 +192,22 @@ type Props = {
 /**
  * Everyone you can see in the room around you: best matches as large orbs on the inner ring, people with a token or two
  * in common on the middle ring, the rest on the outer ring (small faces in a small room, dots in a crowd), and a "+N more" chip. An angle is a hash
- * of the address and never a direction. A tap on an orb opens the card. The orbs spring in one after another when the
- * radar first shows and a new person pops in; with Reduce Motion nothing sweeps or springs. Until your own
- * tokens have loaded it is the rings and you, so the first people shown are already on their rings.
+ * of the address and never a direction. A face wears coins: the tokens you both hold, or on the outer ring the one its
+ * card shows first. A tap on an orb opens the card. The orbs spring in one after another when the radar first shows
+ * and a new person pops in, and the sweep pings each face it passes. With Reduce Motion nothing sweeps, pings or
+ * springs. Until your own tokens have loaded it is the rings and you, so the first people shown are already on their rings.
  */
 export function RoomRadar({ me, mine, ...people }: Props) {
   const reduce = useReducedMotion()
+  const turn = useSharedValue(0)
+  useEffect(() => {
+    if (reduce) return
+    turn.set(withRepeat(withTiming(360, { duration: SWEEP_MS, easing: Easing.linear }), -1))
+    return () => cancelAnimation(turn)
+  }, [reduce, turn])
   return (
-    <View style={{ alignSelf: 'center', height: SIZE, marginBottom: 8, marginTop: 28, width: SIZE }}>
-      {reduce ? null : <Sweep />}
+    <View style={{ alignSelf: 'center', height: SIZE, marginBottom: 8, width: SIZE }}>
+      {reduce ? null : <Sweep turn={turn} />}
       <Svg height={SIZE} pointerEvents="none" style={{ position: 'absolute' }} width={SIZE}>
         <Circle cx={C} cy={C} fill="none" r={RINGS.best.r} stroke={TS.fill2} />
         <Circle cx={C} cy={C} fill="none" r={RINGS.some.r} stroke={TS.fill2} />
@@ -138,20 +246,251 @@ export function RoomRadar({ me, mine, ...people }: Props) {
           <TsAvatar address={me} size={ME - 6} />
         </View>
       ) : null}
-      {mine ? <RadarPeople mine={mine} {...people} /> : null}
+      {mine ? <RadarPeople mine={mine} turn={reduce ? undefined : turn} {...people} /> : null}
     </View>
   )
 }
 
-/** The people of the radar: the dots, the faces with their badges, and the "+N more" chip. */
+/** A dot of the crowd on the outer ring: no coin, only the fade of the filter. */
+function RadarDot({
+  dim,
+  member,
+  order,
+  x,
+  y,
+}: {
+  dim: boolean
+  member: VisibleMember
+  order: number
+  x: number
+  y: number
+}) {
+  const reduce = useReducedMotion()
+  const faded = useDim(dim)
+  return (
+    <Animated.View
+      accessibilityElementsHidden
+      entering={
+        reduce
+          ? undefined
+          : ZoomIn.springify()
+              .damping(14)
+              .stiffness(220)
+              .delay(order * STAGGER_MS)
+      }
+      importantForAccessibility="no-hide-descendants"
+      layout={
+        reduce ? undefined : LinearTransition.springify().damping(TS_SPRING.damping).stiffness(TS_SPRING.stiffness)
+      }
+      pointerEvents="none"
+      style={{ height: 10, left: x - 5, position: 'absolute', top: y - 5, width: 10 }}
+    >
+      <Animated.View
+        style={[
+          {
+            backgroundColor: avatarLook(member.address, member.demo).from,
+            borderColor: TS.surface,
+            borderRadius: 5,
+            borderWidth: 2,
+            height: 10,
+            width: 10,
+          },
+          faded,
+        ]}
+      />
+    </Animated.View>
+  )
+}
+
+type FaceProps = {
+  /** The filter token's tint when this person holds it. */
+  glow: string | null
+  dim: boolean
+  logos: ReadonlyMap<string, string | null>
+  mine: readonly PickerHolding[]
+  onSelect: (address: string) => void
+  order: number
+  placed: Placed
+  turn?: SharedValue<number>
+}
+
+/** One face: the orb, its coins, the seal, Met and the wave tag, the glow or fade of the filter, and the sweep's ping. */
+function RadarFace({ dim, glow, logos, mine, onSelect, order, placed, turn }: FaceProps) {
+  const { angle, badges, coins, member, met, more, ring, size, waved, x, y } = placed
+  const reduce = useReducedMotion()
+  const faded = useDim(dim)
+  // The last tint stays while the glow fades out.
+  const [tint, setTint] = useState(glow)
+  if (glow && glow !== tint) setTint(glow)
+  const lit = useSharedValue(glow ? 1 : 0)
+  useEffect(() => {
+    lit.set(reduce ? (glow ? 1 : 0) : withSpring(glow ? 1 : 0, TS_SPRING))
+  }, [glow, lit, reduce])
+  const halo = useAnimatedStyle(() => ({ opacity: lit.get() }))
+  const spring = (delay: number) => (reduce ? undefined : ZoomIn.springify().damping(14).stiffness(220).delay(delay))
+  const box = (b: Badge) => ({
+    height: b.h,
+    left: size / 2 + b.x - b.w / 2,
+    position: 'absolute' as const,
+    top: size / 2 + b.y - b.h / 2,
+    width: b.w,
+  })
+  const pill = { borderColor: TS.fill2, borderWidth: 1 }
+  const says = [
+    memberName(member),
+    memberLine(member, mine),
+    member.verified ? 'verified' : null,
+    met ? 'met' : null,
+    waved ? 'waved at you' : null,
+  ]
+  const buzz =
+    ring === 'best' && !buzzed.has(member.address)
+      ? () => {
+          if (buzzed.has(member.address)) return
+          buzzed.add(member.address)
+          tapLight()
+        }
+      : undefined
+  return (
+    <Animated.View
+      entering={spring(order * STAGGER_MS)}
+      layout={
+        reduce ? undefined : LinearTransition.springify().damping(TS_SPRING.damping).stiffness(TS_SPRING.stiffness)
+      }
+      style={{ height: size, left: x - size / 2, position: 'absolute', top: y - size / 2, width: size }}
+    >
+      <Animated.View style={[{ height: size, width: size }, faded]}>
+        {turn ? <Ping angle={angle} onPass={buzz} size={size} turn={turn} /> : null}
+        {tint ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              {
+                backgroundColor: tint,
+                borderRadius: size / 2,
+                boxShadow: `0 0 0 3px ${tint}80, 0 0 16px 6px ${tint}66`,
+                height: size,
+                position: 'absolute',
+                width: size,
+              },
+              halo,
+            ]}
+          />
+        ) : null}
+        <TsPressScale
+          accessibilityHint="Opens the card"
+          accessibilityLabel={says.filter((s) => s !== null).join(', ')}
+          accessibilityRole="button"
+          hitSlop={(44 - size) / 2}
+          onPress={() => {
+            tapSelection()
+            onSelect(member.address)
+          }}
+          scale={0.92}
+          style={{ borderRadius: size / 2, boxShadow: '0 4px 12px rgba(10,11,13,0.14)' }}
+        >
+          {/* Android clips a filtered view to its box, so only the orb goes grey, never the badges past its edge. */}
+          <View style={{ filter: dim ? 'grayscale(1)' : undefined }}>
+            <TsAvatar address={member.address} demo={member.demo} size={size} />
+          </View>
+        </TsPressScale>
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          pointerEvents="none"
+          style={{ height: size, position: 'absolute', width: size }}
+        >
+          {coins.length > 0 ? (
+            <Animated.View
+              entering={spring(order * STAGGER_MS + 120)}
+              style={{ height: size, position: 'absolute', width: size }}
+            >
+              {badges
+                .filter((b) => b.kind === 'coin')
+                .map((b, i) => (
+                  <View key={coins[i]!.mint} style={box(b)}>
+                    <TsTokenCoin size={b.w} symbol={coins[i]!.symbol} uri={logos.get(coins[i]!.mint)} />
+                  </View>
+                ))}
+              {badges
+                .filter((b) => b.kind === 'more')
+                .map((b) => (
+                  <View
+                    key="more"
+                    style={{
+                      ...box(b),
+                      ...pill,
+                      alignItems: 'center',
+                      backgroundColor: TS.surface,
+                      borderRadius: b.h / 2,
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <TsText className="font-inter-semibold text-ts-text-2" style={{ fontSize: 9, lineHeight: 12 }}>
+                      {`+${more}`}
+                    </TsText>
+                  </View>
+                ))}
+            </Animated.View>
+          ) : null}
+          {badges
+            .filter((b) => b.kind === 'seal' || b.kind === 'met')
+            .map((b) => (
+              <View
+                key={b.kind}
+                style={{
+                  ...box(b),
+                  ...(b.kind === 'met' ? pill : null),
+                  alignItems: 'center',
+                  backgroundColor: TS.surface,
+                  borderRadius: b.h / 2,
+                  justifyContent: 'center',
+                }}
+              >
+                {b.kind === 'seal' ? (
+                  <TsSeal />
+                ) : (
+                  <TsText className="font-inter-semibold text-ts-text-2" style={{ fontSize: 9, lineHeight: 14 }}>
+                    Met
+                  </TsText>
+                )}
+              </View>
+            ))}
+          {badges
+            .filter((b) => b.kind === 'waved')
+            .map((b) => (
+              <View key="waved" style={{ ...box(b), alignItems: 'center' }}>
+                <View
+                  style={{
+                    backgroundColor: TS.primary,
+                    borderRadius: 10,
+                    paddingHorizontal: 8,
+                    paddingVertical: 2,
+                  }}
+                >
+                  <TsText className="font-inter-semibold text-ts-surface" style={{ fontSize: 11, lineHeight: 16 }}>
+                    👋 waved
+                  </TsText>
+                </View>
+              </View>
+            ))}
+        </View>
+      </Animated.View>
+    </Animated.View>
+  )
+}
+
+/** The people of the radar: the dots, the faces with their coins and badges, and the "+N more" chip. */
 function RadarPeople({
+  focus,
+  logos,
   members,
   mine,
   onMore,
   onSelect,
+  turn,
   waves,
-}: Omit<Props, 'me' | 'mine'> & { mine: readonly PickerHolding[] }) {
-  const reduce = useReducedMotion()
+}: Omit<Props, 'me' | 'mine'> & { mine: readonly PickerHolding[]; turn?: SharedValue<number> }) {
   const { incoming, me: self, waves: all } = waves
   const { dots, faces, more } = useMemo(() => {
     // One pass over the waves and one over your tokens, so a member costs only its own tokens.
@@ -166,22 +505,49 @@ function RadarPeople({
         waved: wavers.has(member.address) && !met.has(member.address),
       })),
     )
-    const place = (ring: keyof typeof RINGS, people: typeof pick.best, size: number = RINGS[ring].size): Placed[] => {
-      const { between, r } = RINGS[ring]
-      const angles = spreadAngles(
-        people.map((p) => p.address),
-        (size + between) / r,
+    // Inner rings first; each ring then keeps clear of you, every label and the rings inside it.
+    const placed: Disc[] = [
+      { r: ME / 2, x: 0, y: 0 },
+      ...Object.values(RINGS).flatMap((ring) => labelCircles(ring.r, ring.labelWidth)),
+    ]
+    const place = (ring: RadarRing, people: typeof pick.best, size: number = RINGS[ring].size): Placed[] => {
+      const { between, coin, labelWidth, r } = RINGS[ring]
+      const dots = ring === 'room' && size === RINGS.room.size
+      const looks = people.map((p) => {
+        const badges = dots ? { coins: [], more: 0 } : radarCoins(own, p.member.holdings, ring)
+        const look = {
+          coin,
+          coins: badges.coins.length,
+          met: !dots && met.has(p.address),
+          more: badges.more,
+          size,
+          verified: !dots && p.member.verified,
+          waved: !dots && p.waved,
+        }
+        return { badges, look }
+      })
+      const spots = placeRing(
+        people.map((p, i) => ({ address: p.address, look: looks[i]!.look })),
+        { between, label: labelWidth, r },
+        placed,
       )
+      spots.forEach((spot, i) => placed.push(...faceCircles(looks[i]!.look, spot)))
       return people.map((p, i) => {
+        const { angle } = spots[i]!
         // A dot sits a little in or out of its ring, so the outer ring reads as a crowd and not as a chain.
-        const at = ring === 'room' && size === RINGS.room.size ? r + ((tsHash(p.address) >>> 9) % 13) - 6 : r
+        const at = dots ? r + ((tsHash(p.address) >>> 9) % 13) - 6 : r
         return {
+          angle: (angle * 180) / Math.PI,
+          badges: faceBadges(looks[i]!.look, angle),
+          coins: looks[i]!.badges.coins,
           member: p.member,
           met: met.has(p.address),
+          more: looks[i]!.badges.more,
+          ring,
           size,
           waved: p.waved,
-          x: C + at * Math.cos(angles[i]!),
-          y: C + at * Math.sin(angles[i]!),
+          x: C + at * Math.cos(angle),
+          y: C + at * Math.sin(angle),
         }
       })
     }
@@ -193,132 +559,34 @@ function RadarPeople({
   }, [all, incoming, members, mine, self])
   // Who was here when the radar first showed: they come in one after another, anyone later pops in at once.
   const [first] = useState(() => new Map([...faces, ...dots].map((p, i) => [p.member.address, i])))
-  const entering = (address: string) =>
-    reduce
-      ? undefined
-      : ZoomIn.springify()
-          .damping(14)
-          .stiffness(220)
-          .delay((first.get(address) ?? 0) * STAGGER_MS)
-  const layout = reduce
-    ? undefined
-    : LinearTransition.springify().damping(TS_SPRING.damping).stiffness(TS_SPRING.stiffness)
+  const tint = focus ? tokenTint(focus.symbol) : null
+  const holds = (m: VisibleMember) => !focus || holdsToken(m.holdings, focus.mint)
 
   return (
     <>
       {dots.map(({ member, x, y }) => (
-        <Animated.View
-          accessibilityElementsHidden
-          entering={entering(member.address)}
-          importantForAccessibility="no-hide-descendants"
+        <RadarDot
+          dim={!holds(member)}
           key={member.address}
-          layout={layout}
-          pointerEvents="none"
-          style={{
-            backgroundColor: avatarLook(member.address, member.demo).from,
-            borderColor: TS.surface,
-            borderRadius: 5,
-            borderWidth: 2,
-            height: 10,
-            left: x - 5,
-            position: 'absolute',
-            top: y - 5,
-            width: 10,
-          }}
+          member={member}
+          order={first.get(member.address) ?? 0}
+          x={x}
+          y={y}
         />
       ))}
-      {faces.map(({ member, met, size, waved, x, y }) => {
-        const says = [
-          memberName(member),
-          memberLine(member, mine),
-          member.verified ? 'verified' : null,
-          met ? 'met' : null,
-          waved ? 'waved at you' : null,
-        ]
-        return (
-          <Animated.View
-            entering={entering(member.address)}
-            key={member.address}
-            layout={layout}
-            style={{ height: size, left: x - size / 2, position: 'absolute', top: y - size / 2, width: size }}
-          >
-            <TsPressScale
-              accessibilityHint="Opens the card"
-              accessibilityLabel={says.filter((s) => s !== null).join(', ')}
-              accessibilityRole="button"
-              hitSlop={(44 - size) / 2}
-              onPress={() => {
-                tapSelection()
-                onSelect(member.address)
-              }}
-              scale={0.92}
-              style={{ borderRadius: size / 2, boxShadow: '0 4px 12px rgba(10,11,13,0.14)' }}
-            >
-              <TsAvatar address={member.address} demo={member.demo} size={size} />
-            </TsPressScale>
-            <View
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-              pointerEvents="none"
-              style={{ height: size, position: 'absolute', width: size }}
-            >
-              {member.verified ? (
-                <View
-                  style={{
-                    alignItems: 'center',
-                    backgroundColor: TS.surface,
-                    borderRadius: 8,
-                    bottom: -2,
-                    height: 16,
-                    justifyContent: 'center',
-                    position: 'absolute',
-                    right: -2,
-                    width: 16,
-                  }}
-                >
-                  <TsSeal />
-                </View>
-              ) : null}
-              {met ? (
-                <View
-                  style={{
-                    backgroundColor: TS.surface,
-                    borderColor: TS.fill2,
-                    borderRadius: 8,
-                    borderWidth: 1,
-                    height: 16,
-                    justifyContent: 'center',
-                    left: -4,
-                    paddingHorizontal: 5,
-                    position: 'absolute',
-                    top: -4,
-                  }}
-                >
-                  <TsText className="font-inter-semibold text-ts-text-2" style={{ fontSize: 9, lineHeight: 14 }}>
-                    Met
-                  </TsText>
-                </View>
-              ) : null}
-              {waved ? (
-                <View style={{ alignItems: 'center', left: size / 2 - 50, position: 'absolute', top: -22, width: 100 }}>
-                  <View
-                    style={{
-                      backgroundColor: TS.primary,
-                      borderRadius: 10,
-                      paddingHorizontal: 8,
-                      paddingVertical: 2,
-                    }}
-                  >
-                    <TsText className="font-inter-semibold text-ts-surface" style={{ fontSize: 11, lineHeight: 16 }}>
-                      👋 waved
-                    </TsText>
-                  </View>
-                </View>
-              ) : null}
-            </View>
-          </Animated.View>
-        )
-      })}
+      {faces.map((placed) => (
+        <RadarFace
+          dim={!holds(placed.member)}
+          glow={focus && holds(placed.member) ? tint : null}
+          key={placed.member.address}
+          logos={logos}
+          mine={mine}
+          onSelect={onSelect}
+          order={first.get(placed.member.address) ?? 0}
+          placed={placed}
+          turn={turn}
+        />
+      ))}
       {more > 0 ? (
         <TsPressScale
           accessibilityHint="Shows the list"

@@ -94,7 +94,7 @@ test('a room gets a 128-bit ID and a URL, and a public room appears on the map l
   expect(url).toBe(`https://api.tailseek.test/r/${roomId}`)
   const list = await (await t.send('GET', '/rooms/public')).json()
   expect(list.rooms).toEqual([
-    { id: roomId, name: 'Solana meetup', description: null, ...CENTER, radiusM: 50, memberCount: 0 },
+    { id: roomId, name: 'Solana meetup', description: null, ...CENTER, radiusM: 50, memberCount: 0, topToken: null },
   ])
   expect(list.nextCursor).toBeNull()
 })
@@ -628,27 +628,47 @@ test('a socket closes with code sessionExpired on its first message after the se
  * Every wallet holds 100 USD of one token, BONK unless `held` says otherwise, bought at 0.9 USD for a price of 1 USD: 10 USD
  * unrealized PnL. The trade scan gets 429.
  */
-const holders = (held = { address: 'bonkmint', symbol: 'BONK' }) =>
+const holderFetch =
+  (held = { address: 'bonkmint', symbol: 'BONK' }) =>
+  async (input: string | URL | Request) => {
+    const path = new URL(String(input)).pathname
+    if (path.endsWith('/balances'))
+      return Response.json({
+        data: { attributes: { total_value_usd: '100', balances: [{ ...held, value_usd: '100', price_usd: '1' }] } },
+      })
+    if (path.endsWith('/pnl'))
+      return Response.json({
+        data: {
+          attributes: {
+            token_stats: [
+              { address: held.address, total_buy_count: 1, total_sell_count: 0, average_buy_price_usd: '0.9' },
+            ],
+          },
+        },
+      })
+    if (path.endsWith('/info')) return Response.json({ data: { attributes: { categories: ['Meme'] } } })
+    return new Response('slow down', { status: 429 })
+  }
+const holders = (held?: { address: string; symbol: string }) =>
+  createCoinGecko({ apiKey: 'test-key', fetch: holderFetch(held) })
+/** `holders`, and CoinGecko also answers the quotes: every token costs 1 USD and has a logo. */
+const holdersWithLogos = () =>
   createCoinGecko({
     apiKey: 'test-key',
     fetch: async (input) => {
       const path = new URL(String(input)).pathname
-      if (path.endsWith('/balances'))
+      const mints = decodeURIComponent(path.split('/').pop()!).split(',')
+      if (path.includes('/token_price/'))
         return Response.json({
-          data: { attributes: { total_value_usd: '100', balances: [{ ...held, value_usd: '100', price_usd: '1' }] } },
+          data: { attributes: { token_prices: Object.fromEntries(mints.map((m) => [m, '1'])) } },
         })
-      if (path.endsWith('/pnl'))
+      if (path.includes('/tokens/multi/'))
         return Response.json({
-          data: {
-            attributes: {
-              token_stats: [
-                { address: held.address, total_buy_count: 1, total_sell_count: 0, average_buy_price_usd: '0.9' },
-              ],
-            },
-          },
+          data: mints.map((address) => ({
+            attributes: { address, symbol: 'bonk', image_url: `https://img.test/${address}` },
+          })),
         })
-      if (path.endsWith('/info')) return Response.json({ data: { attributes: { categories: ['Meme'] } } })
-      return new Response('slow down', { status: 429 })
+      return holderFetch()(input)
     },
   })
 
@@ -702,6 +722,54 @@ test('holdings numbers change only on the sweep tick; the counts change at once;
   expect((await t.send('PUT', '/me/privacy', privacy, users[3]!.token)).status).toBe(200)
   await t.sweep()
   expect(t.deps.live.aggregates(roomId).sharedBag).toMatchObject([{ holders: 4 }])
+})
+
+test('the room list and the map carry the #1 Shared Bag token with its logo; a Ghost takes it below 3 holders', async () => {
+  const t = setup(holdersWithLogos())
+  const host = await t.user(true)
+  const users = [host, await t.user(), await t.user()]
+  const roomId = await t.createRoom(host.token, { isPublic: true })
+  for (const user of users) {
+    await t.join(roomId, user.token)
+    await t.deps.metrics.load(user.address)
+  }
+  const bbox = `?bbox=${CENTER.lng - 1},${CENTER.lat - 1},${CENTER.lng + 1},${CENTER.lat + 1}`
+  const tops = async () =>
+    Promise.all(
+      ['/rooms/public', `/rooms/public${bbox}`].map(
+        async (path) => (await (await t.send('GET', path)).json()).rooms[0].topToken,
+      ),
+    )
+  expect(await tops()).toEqual([null, null])
+  await t.sweep()
+  const bonk = { mint: 'bonkmint', symbol: 'BONK', imageUrl: 'https://img.test/bonkmint' }
+  expect(await tops()).toEqual([bonk, bonk])
+  const ghost = { preset: 'ghost', toggles: {}, autoApprove: false, hiddenTokens: [] }
+  expect((await t.send('PUT', '/me/privacy', ghost, users[2]!.token)).status).toBe(200)
+  await t.sweep()
+  expect(await tops()).toEqual([null, null])
+})
+
+test('GET /rooms/:id/quotes gives the logos of the tokens the cards show the caller, never a Ghost card', async () => {
+  const t = setup(holdersWithLogos())
+  const [host, guest, outsider] = [await t.user(), await t.user(), await t.user()]
+  const roomId = await t.createRoom(host.token)
+  for (const user of [host, guest]) {
+    await t.join(roomId, user.token)
+    await t.deps.metrics.load(user.address)
+  }
+  expect(await errorOf(await t.send('GET', `/rooms/${roomId}/quotes`, undefined, outsider.token))).toEqual([
+    403,
+    'forbidden',
+  ])
+  const quotes = async () =>
+    (await (await t.send('GET', `/rooms/${roomId}/quotes`, undefined, guest.token)).json()).quotes
+  expect(await quotes()).toEqual([
+    { token: 'bonkmint', symbol: 'BONK', imageUrl: 'https://img.test/bonkmint', priceUsd: 1, change24hPct: null },
+  ])
+  const ghost = { preset: 'ghost', toggles: {}, autoApprove: false, hiddenTokens: [] }
+  expect((await t.send('PUT', '/me/privacy', ghost, host.token)).status).toBe(200)
+  expect(await quotes()).toEqual([])
 })
 
 test('no room message changes both the counts and the holdings numbers, even when a join waits at the tick', async () => {

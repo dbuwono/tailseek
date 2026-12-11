@@ -140,7 +140,13 @@ export type Room = {
   closesAt: string
 }
 
-/** `demo` is set only on a seeded or demo crew room, listed while the server has `DEMO_CREW=1`. */
+/** A room's #1 token: its mint, the symbol the cards show, and the CoinGecko logo or null. */
+export type RoomTopToken = { mint: string; symbol: string; imageUrl: string | null }
+
+/**
+ * `demo` is set only on a seeded or demo crew room, listed while the server has `DEMO_CREW=1`. `topToken` is the first
+ * token of the Shared Bag the room shows (see `Aggregates`), so null below 3 card holders.
+ */
 export type PublicRoom = {
   id: string
   name: string
@@ -149,6 +155,7 @@ export type PublicRoom = {
   lng: number
   radiusM: number
   memberCount: number
+  topToken: RoomTopToken | null
   demo?: true
 }
 
@@ -204,6 +211,12 @@ export type VisibleMember = {
 
 /** `GET /rooms/:id/members/:address`: the member and the market quote of each shown holding, for the logos. */
 export type MemberView = VisibleMember & { quotes: TokenQuote[] }
+
+/**
+ * `GET /rooms/:id/quotes`: the quote of each token the members you see show on their cards, most held first, at most
+ * 50; for the logos of the radar. Errors: 403 `forbidden` when the caller is not in the room.
+ */
+export type RoomQuotesResponse = { quotes: TokenQuote[] }
 
 export type Contact = { address: string; skrName: string | null; meetPoint: string | null; demo: boolean }
 /**

@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router'
 import { useState, type ReactNode } from 'react'
 import { Linking, Pressable, StyleSheet, View } from 'react-native'
-import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated'
+import Animated, { FadeInDown, LinearTransition, ReduceMotion, ZoomIn } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useLocationFix } from '@/features/discover/data-access/use-location-fix'
@@ -12,6 +12,7 @@ import { DiscoverMap } from '@/features/discover/ui/discover-map'
 import { NearestPeek } from '@/features/discover/ui/nearest-peek'
 import { PRESET_SHEET_HEIGHT, PresetSheet } from '@/features/discover/ui/preset-sheet'
 import { RoomSheet, roomSheetHeight } from '@/features/discover/ui/room-sheet'
+import { TokenRooms } from '@/features/discover/ui/token-rooms'
 import { UNKNOWN_ACCURACY_M } from '@/features/discover/util/fix-accuracy'
 import { MAP } from '@/features/discover/util/light-style'
 import { indexPill } from '@/features/discover/util/irl-index'
@@ -33,8 +34,11 @@ import { TS, TS_GLASS_SHADOW, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 /** The title, the gap, the live pill and the top-token pill under it: the map fit and the notes start below them. */
 const HEADER = 12 + 36 + 12 + 34 + 8 + 34
-/** About how tall the bottom panel is above the tab bar; the map fit always keeps clear of it, so it never jumps when the panel comes or goes. */
+/** About how tall the bottom panel is above the tab bar, until it is measured. */
 const PANEL = 190
+/** Clear space between the panel and the lowest pin of a map fit. */
+const PANEL_GAP = 16
+const SPRING = LinearTransition.springify().damping(18).stiffness(220).reduceMotion(ReduceMotion.System)
 
 /** A 34 dp glass pill over the map: the live count, or a short note. */
 function Pill({ children, dot }: { children: ReactNode; dot?: boolean }) {
@@ -60,9 +64,98 @@ function Pill({ children, dot }: { children: ReactNode; dot?: boolean }) {
   )
 }
 
-function PillText({ children }: { children: string }) {
+/**
+ * The IRL Index pill, in two parts: the body shows only the rooms with the #1 token on top (✕ clears that), the
+ * chevron opens the IRL Index. Each part is its own 44 dp target.
+ */
+function IndexPill({
+  logo,
+  on,
+  onIndex,
+  onToggle,
+  symbol,
+}: {
+  logo?: string | null
+  on: boolean
+  onIndex: () => void
+  onToggle: () => void
+  symbol: string
+}) {
+  const slop = { bottom: 5, top: 5 }
+  const segment = { alignItems: 'center', height: 34, justifyContent: 'center', width: 44 } as const
   return (
-    <TsText className="font-inter-semibold" numberOfLines={1} style={{ fontSize: 14, lineHeight: 20 }}>
+    <Animated.View
+      layout={SPRING}
+      style={{
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        backgroundColor: on ? TS.primary : TS.glass,
+        borderColor: on ? TS.primary : TS.line,
+        borderRadius: 17,
+        borderWidth: 1,
+        boxShadow: TS_GLASS_SHADOW,
+        flexDirection: 'row',
+        height: 34,
+      }}
+    >
+      <TsPressScale
+        accessibilityHint={`Shows only the rooms with ${symbol} on top`}
+        accessibilityLabel={indexPill(symbol)}
+        accessibilityRole="button"
+        accessibilityState={{ selected: on }}
+        hitSlop={slop}
+        onPress={() => {
+          tapSelection()
+          onToggle()
+        }}
+        style={{ alignItems: 'center', flexDirection: 'row', gap: 8, height: 34, paddingLeft: 14, paddingRight: 10 }}
+      >
+        <TsTokenLogo size={20} symbol={symbol} uri={logo} />
+        <PillText on={on}>{indexPill(symbol)}</PillText>
+      </TsPressScale>
+      {on ? (
+        <Animated.View entering={ZoomIn.springify().damping(18).stiffness(220).reduceMotion(ReduceMotion.System)}>
+          <TsPressScale
+            accessibilityLabel="Clear the filter"
+            accessibilityRole="button"
+            hitSlop={slop}
+            onPress={() => {
+              tapLight()
+              onToggle()
+            }}
+            scale={0.9}
+            style={{ ...segment, marginLeft: -10 }}
+          >
+            <TsIcon color={TS.surface} name="close" size={14} strokeWidth={2.2} />
+          </TsPressScale>
+        </Animated.View>
+      ) : null}
+      <View style={{ backgroundColor: on ? 'rgba(255,255,255,0.24)' : TS.line, height: 18, width: 1 }} />
+      <TsPressScale
+        accessibilityHint="Opens the IRL Index"
+        accessibilityLabel="IRL Index"
+        accessibilityRole="button"
+        hitSlop={slop}
+        onPress={() => {
+          tapLight()
+          onIndex()
+        }}
+        scale={0.9}
+        style={segment}
+      >
+        <TsIcon color={on ? TS.surface : TS.text3} name="chevron" size={16} strokeWidth={2} />
+      </TsPressScale>
+    </Animated.View>
+  )
+}
+
+function PillText({ children, on }: { children: string; on?: boolean }) {
+  return (
+    <TsText
+      className={on ? 'font-inter-semibold text-ts-surface' : 'font-inter-semibold'}
+      numberOfLines={1}
+      style={{ fontSize: 14, lineHeight: 20 }}
+    >
       {children}
     </TsText>
   )
@@ -70,8 +163,9 @@ function PillText({ children }: { children: string }) {
 
 /**
  * The Discover tab: the map is the screen, under the status bar and the tab bar. Over it are the title with the live
- * count, a pill with the top token at events that opens Explore, short notes, and at the bottom one white panel: the nearest room, or the ask for your location. A tapped
- * room opens its preview sheet in place of the panel.
+ * count, a pill with the top token at events that filters the map to the rooms with it on top, short notes, and at the
+ * bottom one white panel: the nearest room (or the filtered rooms), or the ask for your location. A tapped room opens
+ * its preview sheet in place of the panel.
  */
 export function DiscoverFeature() {
   const insets = useSafeAreaInsets()
@@ -89,6 +183,8 @@ export function DiscoverFeature() {
   const [joinBusy, setJoinBusy] = useState(false)
   const [recenter, setRecenter] = useState(0)
   const [mapOffline, setMapOffline] = useState(false)
+  const [filtered, setFiltered] = useState(false)
+  const [panelHeight, setPanelHeight] = useState<number | null>(null)
   const [confirm, confirmSheet] = useTsConfirm()
   const showCredits = () =>
     void confirm({
@@ -114,7 +210,14 @@ export function DiscoverFeature() {
   // The room the panel offers: the closest one you are inside, else the closest one.
   const nearest = picked?.ranked.find((r) => insideIds.has(r.room.id)) ?? picked?.ranked[0] ?? null
   const truncated = rooms.data?.truncated === true
+  const focus = filtered && topToken?.symbol ? { mint: topToken.token, symbol: topToken.symbol } : null
+  const focusRooms = focus
+    ? (picked?.ranked.map((r) => r.room) ?? list).filter((r) => r.topToken?.mint === focus.mint)
+    : []
   const liveLabel = `${list.length} ${list.length === 1 ? 'room' : 'rooms'} live`
+  // An index without a quote (CoinGecko down) still has the logo the map's rooms carry.
+  const topLogo =
+    topToken?.quote?.imageUrl ?? list.find((r) => r.topToken?.mint === topToken?.token)?.topToken?.imageUrl
 
   const select = (id: string) => {
     if (joinBusy) return
@@ -137,13 +240,14 @@ export function DiscoverFeature() {
       <View style={StyleSheet.absoluteFill}>
         <DiscoverMap
           fix={fix ?? null}
+          focus={focus}
           insideIds={insideIds}
           onBoundsChange={setBbox}
           onClose={close}
           onFailed={setMapOffline}
           onSelect={select}
           openId={openId}
-          padding={{ bottom: tabBarSpace + PANEL, top: insets.top + HEADER + 16 }}
+          padding={{ bottom: (panelHeight ?? tabBarSpace + PANEL) + PANEL_GAP, top: insets.top + HEADER + 16 }}
           recenter={recenter}
           rooms={list}
           selected={picked?.nearest ?? null}
@@ -197,21 +301,13 @@ export function DiscoverFeature() {
               ) : null}
             </View>
             {topToken?.symbol ? (
-              <TsPressScale
-                accessibilityHint="Opens the IRL Index"
-                accessibilityLabel={indexPill(topToken.symbol)}
-                accessibilityRole="button"
-                onPress={() => {
-                  tapSelection()
-                  router.push('/index-week')
-                }}
-                style={{ alignSelf: 'flex-start' }}
-              >
-                <Pill>
-                  <TsTokenLogo size={20} uri={topToken.quote?.imageUrl} />
-                  <PillText>{indexPill(topToken.symbol)}</PillText>
-                </Pill>
-              </TsPressScale>
+              <IndexPill
+                logo={topLogo}
+                on={filtered}
+                onIndex={() => router.push('/index-week')}
+                onToggle={() => setFiltered((on) => !on)}
+                symbol={topToken.symbol}
+              />
             ) : null}
           </View>
           <View style={{ alignItems: 'flex-end', gap: 8 }}>
@@ -318,9 +414,11 @@ export function DiscoverFeature() {
               />
             ) : null}
           </View>
-          {noPermission || nearest ? (
+          {focus || noPermission || nearest ? (
             <Animated.View
               entering={FadeInDown.springify().damping(18).stiffness(220).reduceMotion(ReduceMotion.System)}
+              layout={SPRING}
+              onLayout={(e) => setPanelHeight(Math.round(e.nativeEvent.layout.height))}
               style={{
                 backgroundColor: TS.surface,
                 borderColor: TS.line,
@@ -332,7 +430,20 @@ export function DiscoverFeature() {
               }}
             >
               <View style={{ height: 20 }} />
-              {nearest && !noPermission ? (
+              {focus ? (
+                <TokenRooms
+                  distances={distances}
+                  insideIds={insideIds}
+                  logo={topLogo}
+                  onJoin={(id) => {
+                    setOpenId(id)
+                    setJoining(true)
+                  }}
+                  onOpen={select}
+                  rooms={focusRooms}
+                  symbol={focus.symbol}
+                />
+              ) : nearest && !noPermission ? (
                 <NearestPeek
                   distanceM={nearest.distanceM}
                   inside={insideIds.has(nearest.room.id)}

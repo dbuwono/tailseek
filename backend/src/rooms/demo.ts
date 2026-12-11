@@ -7,7 +7,7 @@ import type { ProfileRow } from '../auth/profiles'
 import { requireSession, type AuthEnv } from '../auth/sessions'
 import type { Sql, Tx } from '../db'
 import { fail, iso } from '../http'
-import { DEMO_NAMES } from '../metrics/demo'
+import { DEMO_CREW_NAMES, DEMO_NAMES } from '../metrics/demo'
 
 type RoomRow = { id: string; host_profile_id: string; lat: number; lng: number; radius_m: number }
 
@@ -81,7 +81,7 @@ export function demoRoutes({ db, write, env, now, live, metrics, hub, later }: D
   /** Three fresh demo profiles, each with a visit of the room, in crew order. */
   async function makeCrew(tx: Tx, roomId: string) {
     const crew: ProfileRow[] = []
-    for (const name of shuffled(DEMO_NAMES).slice(0, CREW_SIZE)) {
+    for (const name of shuffled(DEMO_CREW_NAMES).slice(0, CREW_SIZE)) {
       const [row] = await tx<ProfileRow[]>`
         insert into profiles (id, address, skr_name, preset, demo, created_at)
         values (${crypto.randomUUID()}, ${randomAddress()}, ${name}, 'open', true, ${iso(now())}) returning *`

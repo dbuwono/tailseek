@@ -13,7 +13,6 @@ const START = Date.parse('2026-12-09T10:00:00Z')
 const DAY = 86_400_000
 const POINT = { lat: -6.2, lng: 106.8166 }
 const SIG = '5'.repeat(87)
-const BONK = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'
 
 /** A fresh server with the demo crew on (a restart can turn it off), a clock the test moves, and a devnet that counts every memo check. */
 function setup() {
@@ -167,14 +166,16 @@ test('the crew flag shows the seeded rooms and their top tokens, flagged, and le
   const unverified = await t.room((await t.user()).id)
   const ids = await t.seed()
   await t.sweep()
+  const tops: string[] = []
   for (const id of ids) {
     const [row] = await t.deps.db<
-      { data: { sharedBag: { token: string; holders: number }[] } }[]
+      { data: { sharedBag: { symbol: string; holders: number }[] } }[]
     >`select data from room_snapshots where room_id = ${id}`
     const bag = row!.data.sharedBag
-    expect(bag[0]).toMatchObject({ token: BONK, holders: 4 })
+    tops.push(`${bag[0]!.symbol} ${bag[0]!.holders}`)
     expect(bag.filter((token) => token.holders >= 3).length).toBeGreaterThanOrEqual(2)
   }
+  expect(tops).toEqual(['BONK 4', 'WIF 4', 'BONK 3', 'POPCAT 3'])
   const bbox = `?bbox=${POINT.lng - 0.05},${POINT.lat - 0.05},${POINT.lng + 0.05},${POINT.lat + 0.05}`
   const realRoom = {
     id: real,
@@ -184,6 +185,7 @@ test('the crew flag shows the seeded rooms and their top tokens, flagged, and le
     lng: POINT.lng,
     radiusM: 100,
     memberCount: 0,
+    topToken: null,
   }
 
   for (const path of ['/rooms/public', `/rooms/public${bbox}`]) {
@@ -193,10 +195,12 @@ test('the crew flag shows the seeded rooms and their top tokens, flagged, and le
     expect(rooms.map((room: { id: string }) => room.id)).not.toContain(unverified)
     for (const room of rooms.filter((room: { id: string }) => room.id !== real))
       expect(room).toMatchObject({ demo: true, memberCount: 4 })
+    const topOf = (id: string) => rooms.find((room: { id: string }) => room.id === id).topToken.symbol
+    expect(ids.map(topOf)).toEqual(['BONK', 'WIF', 'BONK', 'POPCAT'])
   }
   const top = await t.get('/explore/top-tokens')
   expect(top.demo).toBe(true)
-  expect(top.tokens[0]).toMatchObject({ symbol: 'BONK', events: 4, holders: 16 })
+  expect(top.tokens[0]).toMatchObject({ symbol: 'BONK', events: 3, holders: 10 })
   expect(top.tokens.map((token: { symbol: string }) => token.symbol).sort()).toEqual(
     ['BONK', 'JTO', 'JUP', 'POPCAT', 'PYTH', 'WIF'].sort(),
   )

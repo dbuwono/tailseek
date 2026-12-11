@@ -56,36 +56,149 @@ export function radarPick<T extends RadarPerson>(
   return { best, dots, more: people.length - best.length - faces.length - room.length - dots.length, room, some: faces }
 }
 
-/** Where an address sits on its ring, in radians: a hash, so it is always the same and says nothing about where they stand. */
-export function radarAngle(address: string): number {
-  return ((tsHash(`${address}|radar`) % 360) * Math.PI) / 180
+/** The "+n" pill after the coins: wide enough for its digits, so its size is known before it draws. */
+export const morePillWidth = (more: number) => 12 + 6 * String(more).length
+
+const CORNER = 4
+const SEAL = 16
+const MET_W = 28
+const PILL_H = 14
+/** The "👋 waved" tag over a face. */
+const WAVED_W = 76
+const WAVED_H = 20
+/** Rotations tried per ring: the first that keeps every gap wins. */
+const TURNS = 24
+
+/** What a face wears, for its size on the radar. */
+export type FaceLook = {
+  coin: number
+  coins: number
+  met: boolean
+  more: number
+  size: number
+  verified: boolean
+  waved: boolean
 }
+/** A badge's centre and size, from the centre of its face. */
+export type Badge = { h: number; kind: 'coin' | 'met' | 'more' | 'seal' | 'waved'; w: number; x: number; y: number }
+export type Disc = { r: number; x: number; y: number }
+/** A face's place, from the radar's centre, and the angle that points away from you, in radians. */
+export type Spot = { angle: number; x: number; y: number }
 
 /**
- * The angle of each address on one ring, in the order given: the hashed angle, moved as little as needed so that no two
- * are closer than `minGap` radians. The ring is cut at its widest gap, people are pushed forward off the one before,
- * and then back off the one after. With more people than fit, they share the ring equally.
+ * A face's badges. The coins hug the rim on the side away from you, each overlapping the orb by about a third and the
+ * one before by a third, with the "+n" pill flush after them; the seal and the Met pill sit past the top-left corner,
+ * and the wave tag over the top.
  */
-export function spreadAngles(addresses: readonly string[], minGap: number): number[] {
-  const n = addresses.length
-  if (n === 0) return []
-  const gap = Math.min(minGap, TAU / n)
-  const sorted = addresses
-    .map((address, index) => ({ address, angle: radarAngle(address), index }))
-    .sort((a, b) => a.angle - b.angle || (a.address < b.address ? -1 : 1))
-  let start = 0
-  let widest = -1
-  sorted.forEach((s, k) => {
-    const before = (s.angle - sorted[(k + n - 1) % n]!.angle + TAU) % TAU
-    if (before > widest) [widest, start] = [before, k]
+export function faceBadges(look: FaceLook, angle: number): Badge[] {
+  const { coin, coins, more, size } = look
+  const half = size / 2
+  const ring = half + coin / 6
+  const step = (coin * 2) / 3 / ring
+  const pill = more > 0 && coins > 0 ? morePillWidth(more) : 0
+  // The angular span of the row, centred on the outward direction.
+  const span = (coins - 1) * step + (pill > 0 ? (coin / 2 + pill / 2) / ring : 0)
+  const at = (offset: number, w: number, h: number, kind: Badge['kind']): Badge => ({
+    h,
+    kind,
+    w,
+    x: ring * Math.cos(angle - span / 2 + offset),
+    y: ring * Math.sin(angle - span / 2 + offset),
   })
-  const line = sorted.map((_, k) => sorted[(start + k) % n]!)
-  const origin = line[0]!.angle
-  const at = line.map((s) => (s.angle - origin + TAU) % TAU)
-  for (let k = 1; k < n; k++) at[k] = Math.max(at[k]!, at[k - 1]! + gap)
-  if (n > 1) at[n - 1] = Math.min(at[n - 1]!, TAU - gap)
-  for (let k = n - 2; k >= 0; k--) at[k] = Math.min(at[k]!, at[k + 1]! - gap)
-  const out = new Array<number>(n)
-  line.forEach((s, k) => (out[s.index] = (at[k]! + origin + TAU) % TAU))
+  const badges = Array.from({ length: coins }, (_, i) => at(i * step, coin, coin, 'coin'))
+  if (pill > 0) badges.push(at((coins - 1) * step + (coin / 2 + pill / 2) / ring, pill, PILL_H, 'more'))
+  const corner = -(half + CORNER - SEAL / 2)
+  if (look.verified) badges.push({ h: SEAL, kind: 'seal', w: SEAL, x: corner, y: corner })
+  if (look.met)
+    badges.push({
+      h: SEAL,
+      kind: 'met',
+      w: MET_W,
+      x: -(half + CORNER) + (look.verified ? SEAL + 2 : 0) + MET_W / 2,
+      y: corner,
+    })
+  if (look.waved) badges.push({ h: WAVED_H, kind: 'waved', w: WAVED_W, x: 0, y: -(half + 2 + WAVED_H / 2) })
+  return badges
+}
+
+/** A row of circles covering a box as wide as or wider than it is tall. */
+function boxCircles(cx: number, cy: number, w: number, h: number): Disc[] {
+  const count = Math.max(1, Math.ceil((w - h) / (h / 2)) + 1)
+  const from = cx - w / 2 + h / 2
+  const span = w - h
+  return Array.from({ length: count }, (_, i) => ({
+    r: h / 2,
+    x: count === 1 ? cx : from + (span * i) / (count - 1),
+    y: cy,
+  }))
+}
+
+/** Everything a face covers, as circles from the radar's centre: the orb and each badge. */
+export function faceCircles(look: FaceLook, spot: Spot): Disc[] {
+  return [
+    { r: look.size / 2, x: spot.x, y: spot.y },
+    ...faceBadges(look, spot.angle).flatMap((b) => boxCircles(spot.x + b.x, spot.y + b.y, b.w, b.h)),
+  ]
+}
+
+/** A ring's label: a box from just right of 12 o'clock on the ring, as circles. */
+export const labelCircles = (r: number, width: number): Disc[] => boxCircles(4 + width / 2, -r, width, 14)
+
+/** The least clear space between two sets of circles. */
+function clearance(a: readonly Disc[], b: readonly Disc[]): number {
+  let least = Infinity
+  for (const p of a) for (const q of b) least = Math.min(least, Math.hypot(p.x - q.x, p.y - q.y) - p.r - q.r)
+  return least
+}
+
+const spotAt = (angle: number, r: number): Spot => ({ angle, x: r * Math.cos(angle), y: r * Math.sin(angle) })
+
+/**
+ * Where each face of one ring goes, in the order given: n faces evenly spaced in the order of their hash, the whole set
+ * turned by a hash of who is on it, so an angle never says where someone stands. First around the whole ring, then
+ * across the arc the ring's label leaves free. Of the turns tried, the first that keeps `between` clear of every other
+ * face, badge, label and whatever is already placed wins; if none does, the one with the most room.
+ */
+export function placeRing(
+  faces: readonly { address: string; look: FaceLook }[],
+  ring: { between: number; label: number; r: number },
+  placed: readonly Disc[],
+): Spot[] {
+  const n = faces.length
+  if (n === 0) return []
+  const { between, label, r } = ring
+  const order = faces
+    .map((face, index) => ({ hash: tsHash(`${face.address}|radar`), index, look: face.look }))
+    .sort((a, b) => a.hash - b.hash || a.index - b.index)
+  const shift = tsHash(order.map((o) => o.hash).join('|')) / 2 ** 32
+  // The label's span, from 12 o'clock clockwise, widened by an orb; the turns keep the badges off it.
+  const pad = Math.max(...order.map((o) => o.look.size / 2)) + between
+  const from = Math.asin(Math.max(-1, Math.min(1, (4 - pad) / r)))
+  const to = Math.min(Math.asin(Math.min(1, (4 + label + pad) / r)), Math.acos(Math.max(-1, 1 - (7 + pad) / r)))
+  const modes = [
+    { arc: TAU, start: 0 },
+    { arc: TAU - (to - from), start: to },
+  ]
+  let best: { room: number; spots: Spot[] } | null = null
+  search: for (const { arc, start } of modes)
+    for (let k = 0; k < TURNS; k++) {
+      const step = arc / n
+      const at = (i: number) =>
+        arc === TAU ? (shift + k / TURNS + i) * step : start + (i + ((shift + k / TURNS) % 1)) * step
+      const spots = order.map((_, i) => spotAt(at(i) - Math.PI / 2, r))
+      const covers = order.map((o, i) => faceCircles(o.look, spots[i]!))
+      let room = Infinity
+      covers.forEach((c, i) => {
+        room = Math.min(room, clearance(c, placed))
+        for (let j = i + 1; j < n; j++) room = Math.min(room, clearance(c, covers[j]!))
+      })
+      if (!best || room > best.room) best = { room, spots }
+      if (room >= between) break search
+    }
+  const out = new Array<Spot>(n)
+  order.forEach((o, i) => {
+    const spot = best!.spots[i]!
+    out[o.index] = { ...spot, angle: ((spot.angle % TAU) + TAU) % TAU }
+  })
   return out
 }

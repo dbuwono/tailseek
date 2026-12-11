@@ -13,6 +13,7 @@ const room = (id: string, lat: number, radiusM: number): PublicRoom => ({
   memberCount: 1,
   name: id,
   radiusM,
+  topToken: null,
 })
 // 0.001 degrees of latitude is about 111 m.
 const fix = { lat: 0, lng: 0 }

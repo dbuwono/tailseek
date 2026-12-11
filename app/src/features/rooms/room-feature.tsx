@@ -326,6 +326,7 @@ export function RoomFeature() {
                 memberCount={aggregates.memberCount}
                 members={members}
                 onSelect={setSelected}
+                roomId={room.id}
                 waves={waves}
               />
               <RoomMet contacts={metContacts(waves.waves)} members={members} onSelect={setSelected} />
