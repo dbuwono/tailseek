@@ -22,6 +22,7 @@ import { recapRoutes } from './rooms/recap'
 import { roomRoutes } from './rooms/routes'
 import { safetyRoutes } from './safety/routes'
 import { networkRoutes } from './network/routes'
+import { payRoutes, type Pay } from './pay/routes'
 import type { MemoCheck } from './social/memo'
 import type { Tasks } from './tasks'
 import { feedRoutes } from './social/feed'
@@ -46,6 +47,8 @@ export type Deps = {
   memos: MemoCheck
   /** Notifications to phones: a new direct message. */
   push: Push
+  /** Trades through Jupiter and the mainnet reads of the trade sheet. */
+  pay: Pay
   /** Runs `run` once after `ms`: the demo crew's waves and answers. Tests pass their own; production uses `tasks`. */
   later: (run: () => Promise<void>, ms: number) => void
 }
@@ -56,6 +59,8 @@ type Server = {
 }
 
 const RATE_LIMIT = 120
+/** `/pay/*` calls Jupiter, whose keyless limit is 30 a minute for the whole server, so each client gets less. */
+const PAY_RATE_LIMIT = 30
 const RATE_WINDOW_MS = 60_000
 const BODY_LIMIT_BYTES = 16 * 1024
 /** `/health` waits this long for the database, below the 4-second timeout of the image health check. */
@@ -65,7 +70,7 @@ const HEALTH_DB_MS = 2_000
  * A fixed window shared by all keys: every count resets at the end of the window, so the Map never grows without
  * limit. Ceiling: a client can send up to twice the limit across a window edge; a sliding window fixes that.
  */
-function createRateLimiter(now: () => number) {
+function createRateLimiter(now: () => number, limit = RATE_LIMIT) {
   let windowStart = now()
   let counts = new Map<string, number>()
   return (key: string): boolean => {
@@ -75,7 +80,7 @@ function createRateLimiter(now: () => number) {
     }
     const count = (counts.get(key) ?? 0) + 1
     counts.set(key, count)
-    return count <= RATE_LIMIT
+    return count <= limit
   }
 }
 
@@ -101,6 +106,7 @@ async function clientKey(c: Context<{ Bindings: Server }>, db: Sql, now: number)
 export function createApp(deps: Deps) {
   const app = new Hono<{ Bindings: Server }>()
   const allow = createRateLimiter(deps.now)
+  const allowPay = createRateLimiter(deps.now, PAY_RATE_LIMIT)
 
   app.use(async (c, next) => {
     const started = performance.now()
@@ -109,7 +115,8 @@ export function createApp(deps: Deps) {
   })
   app.use(async (c, next) => {
     if (c.req.url.includes('%00')) return fail(c, 400, 'bad_request', 'The URL holds a NUL character.')
-    if (!allow(await clientKey(c, deps.db, deps.now())))
+    const key = await clientKey(c, deps.db, deps.now())
+    if (!allow(key) || (c.req.path.startsWith('/pay/') && !allowPay(key)))
       return fail(c, 429, 'rate_limited', 'Too many requests. Wait one minute.')
     await next()
   })
@@ -144,6 +151,7 @@ export function createApp(deps: Deps) {
   app.route('/', questRoutes(deps))
   app.route('/', dmRoutes(deps))
   app.route('/', pushRoutes(deps))
+  app.route('/', payRoutes(deps))
 
   app.get('/ws', async (c) => {
     const token = sessionToken(c)
