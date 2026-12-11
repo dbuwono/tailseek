@@ -21,6 +21,7 @@ import { useNetwork } from '@/features/network/data-access/use-network'
 import { NetworkPanel } from '@/features/network/ui/network-panel'
 import { CoverButton, ProfileHeader, useStatusScrim } from '@/features/profile/ui/profile-header'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
+import { PresetIcon } from '@/features/ui/ui/preset-icon'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsCard } from '@/features/ui/ui/ts-card'
 import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
@@ -130,18 +131,7 @@ export function ProfileFeature() {
         <DmMessagesCard />
 
         <TsCard style={{ marginHorizontal: TS_GUTTER, marginTop: 12, paddingHorizontal: 14 }}>
-          <View
-            style={{
-              alignItems: 'center',
-              backgroundColor: TS.accentSoft,
-              borderRadius: 18,
-              height: 36,
-              justifyContent: 'center',
-              width: 36,
-            }}
-          >
-            <TsIconExtra color={TS.accent} name="eye" size={20} />
-          </View>
+          <PresetIcon preset={profile.preset} size={20} tile={36} />
           <View style={{ flex: 1 }}>
             <TsText variant="rowTitle">{`Privacy · ${capital(profile.preset)}`}</TsText>
             <TsText variant="meta">

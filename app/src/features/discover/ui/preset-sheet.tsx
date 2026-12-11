@@ -5,6 +5,7 @@ import { View } from 'react-native'
 import { useSession } from '@/features/auth/data-access/session-provider'
 import { askLocationPermission } from '@/features/discover/data-access/use-location-fix'
 import { useJoinRoom } from '@/features/discover/data-access/use-join-room'
+import { PresetIcon } from '@/features/ui/ui/preset-icon'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsSheet } from '@/features/ui/ui/ts-sheet'
@@ -22,10 +23,17 @@ const CHOICES: { label: string; line: string; preset: Preset }[] = [
   { label: 'Open', line: 'Social plus .skr name and meet point.', preset: 'open' },
 ]
 
-type OptionProps = { disabled: boolean; label: string; line: string; onPress: () => void; selected: boolean }
+type OptionProps = {
+  disabled: boolean
+  label: string
+  line: string
+  onPress: () => void
+  preset: Preset
+  selected: boolean
+}
 
 /** One preset as a large selectable row: the picked one has a jade edge, a jade tint and a filled radio dot. */
-function Option({ disabled, label, line, onPress, selected }: OptionProps) {
+function Option({ disabled, label, line, onPress, preset, selected }: OptionProps) {
   return (
     <TsPressScale
       accessibilityLabel={`${label}. ${line}`}
@@ -47,6 +55,7 @@ function Option({ disabled, label, line, onPress, selected }: OptionProps) {
         paddingVertical: 10,
       }}
     >
+      <PresetIcon onTint={selected} preset={preset} selected={selected} tile={40} />
       <View style={{ flex: 1 }}>
         <TsText variant="rowTitle">{label}</TsText>
         <TsText variant="meta">{line}</TsText>
@@ -109,6 +118,7 @@ export function PresetSheet({ onBusy, onClose, onJoined, room }: Props) {
               if (c.preset !== preset) tapSelection()
               setPreset(c.preset)
             }}
+            preset={c.preset}
             selected={c.preset === preset}
           />
         ))}
