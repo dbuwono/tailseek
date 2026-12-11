@@ -47,6 +47,20 @@ export function formatUnits(amount: bigint, decimals: number, small = 6): string
 
 export const formatSol = (lamports: bigint) => formatUnits(lamports, 9, 4)
 
+/**
+ * `amount` on its way up from zero, `progress` 0 to 1: it keeps the decimals of the final figure so the digits do not
+ * jump while they count, and ends on exactly what `formatUnits` shows.
+ */
+export function countUnits(amount: bigint, decimals: number, progress: number, small = 6): string {
+  const final = formatUnits(amount, decimals, small)
+  if (progress >= 1) return final
+  const digits = final.split('.')[1]?.length ?? 0
+  const scale = BigInt(`1${'0'.repeat(decimals)}`)
+  const part = (amount * BigInt(Math.round(Math.max(progress, 0) * 1000))) / 1000n
+  const frac = (part % scale).toString().padStart(decimals, '0').slice(0, digits)
+  return `${group((part / scale).toString())}${digits ? `.${frac}` : ''}`
+}
+
 /** "$24.80". */
 export const formatUsd = (usd: number) =>
   `$${usd.toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 })}`
