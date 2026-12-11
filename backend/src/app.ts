@@ -11,6 +11,7 @@ import { databaseState, sqlState, type Sql, type Write } from './db'
 import type { Env } from './env'
 import { fail, gone } from './http'
 import { exploreRoutes } from './explore/routes'
+import { linkRoutes } from './links/routes'
 import { UpstreamError } from './metrics/coingecko'
 import type { Metrics } from './metrics/engine'
 import type { Live } from './rooms/live'
@@ -128,6 +129,7 @@ export function createApp(deps: Deps) {
   )
 
   app.route('/', siteRoutes())
+  app.route('/', linkRoutes())
   /**
    * 503 only when this server is stuck: a write runs past 3 times its limit, or `select 1` does not answer in 2 s. The
    * Dockerfile health check restarts the server then. A database that refuses at once gives 200 with `down`: a restart

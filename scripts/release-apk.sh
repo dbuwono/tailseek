@@ -19,6 +19,8 @@ for p in STORE_FILE STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
 done
 
 cd "$app"
+# Prebuild loads only the development env files, and app.config.ts takes the App Link host from the API URL.
+set -a; . ./.env.production; set +a
 # A release is always mainnet; the shell env wins over app/.env* when gradle bundles the JS.
 export EXPO_PUBLIC_SOLANA_CLUSTER=mainnet
 ANDROID_HOME=$sdk npx expo prebuild -p android --clean --no-install
