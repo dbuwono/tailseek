@@ -52,6 +52,7 @@ export const PRIVACY_PAGE = page(
 <li>For the rate limit, the IP address of each request, in memory only, for about 1 minute.</li>
 <li>While you are in a room: the room, your preset, your switches and your wallet metrics, in memory only. For the room PnL rule, the USD parts of the room PnL values shown, by member, until the room closes (at most 12 hours).</li>
 <li>Our logs hold the route pattern (with no ID), the status and the time of each request, and error messages. We do not write an address, a room ID, a request body or a location to them.</li>
+<li>Your trades. We build the swap for your wallet and keep no record of it.</li>
 </ul>
 
 <h2>Who sees what</h2>
@@ -60,8 +61,9 @@ export const PRIVACY_PAGE = page(
 <h2>Other services</h2>
 <ul>
 <li>CoinGecko: we send your wallet address and token addresses to get balances, trades and prices for your metrics.</li>
-<li>Solana RPC providers: we read your Genesis Token, your .skr name and your handshake transactions.</li>
-<li>Google Firebase Cloud Messaging, if you allow notifications: when someone sends you a message, waves at you, accepts your wave or completes a handshake with you, we send Google your phone's push token, the sender's .skr name or short address, the sender's address and, for a wave, the room name. Never the message text.</li>
+<li>Jupiter, when you buy or sell: we send it your wallet address, the token and the amount, to get a quote and build the swap.</li>
+<li>Solana RPC providers: we read your Genesis Token, your .skr name, your handshake transactions and, for a trade, your SOL and token balances. The app also asks an RPC provider from your phone whether your handshake or swap has landed.</li>
+<li>Google Firebase Cloud Messaging, if you allow notifications: when someone sends you a message, waves at you, accepts your wave or completes a handshake with you, we send Google your phone's push token, the sender's .skr name or short address and the sender's address. For a wave, an accepted wave or a handshake, also the room ID, and for a wave the room name. Never the message text.</li>
 <li>The company that hosts this server.</li>
 </ul>
 
@@ -82,6 +84,7 @@ export const TERMS_PAGE = page(
 <li>Tailseek is a hackathon prototype. We give it as it is, with no warranty. It can stop at any time.</li>
 <li>The numbers come from public chain data and CoinGecko. They can be wrong or late. They are not financial advice.</li>
 <li>You are responsible for your wallet and for each transaction that you sign. A handshake is a Solana transaction: your wallet pays its small network fee.</li>
+<li>Buying and selling goes through Jupiter, a separate service, and your wallet signs and sends each swap. Tailseek never holds your funds and takes no fee. You pay Solana's network fees, the pools on the route take their fees in the price, and a swap can fill up to 1% under its quote. A swap that lands cannot be undone.</li>
 <li>Do not use Tailseek to harass, follow or deceive people, and do not fake your location. We can remove rooms and accounts that break these rules.</li>
 <li>Meet people in public places, and take care.</li>
 <li>We can change these terms. The date at the top shows the last change.</li>
