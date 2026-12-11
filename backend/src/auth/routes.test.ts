@@ -103,6 +103,31 @@ test('verify with a valid signature returns a token and the profile, and starts 
   })
 })
 
+test('one address makes at most 30 new profiles an hour; a known wallet and another address still sign in', async () => {
+  const t = setup()
+  const fromIp = async (wallet: Wallet, ip: string) => {
+    const input = (
+      await (await t.send('POST', '/auth/nonce', { address: wallet.address }, { 'x-forwarded-for': ip })).json()
+    ).signInInput as SignInInput
+    return t.send(
+      'POST',
+      '/auth/verify',
+      { signInInput: input, signInOutput: await wallet.sign(input) },
+      {
+        'x-forwarded-for': ip,
+      },
+    )
+  }
+  const first = await makeWallet()
+  expect((await fromIp(first, '8.8.8.8')).status).toBe(200)
+  for (let i = 1; i < 30; i++) expect((await fromIp(await makeWallet(), '8.8.8.8')).status).toBe(200)
+  expect(await errorOf(await fromIp(await makeWallet(), '8.8.8.8'))).toEqual([429, 'rate_limited'])
+  expect((await fromIp(first, '8.8.8.8')).status).toBe(200)
+  expect((await fromIp(await makeWallet(), '8.8.4.4')).status).toBe(200)
+  t.state.clock += 3_600_000
+  expect((await fromIp(await makeWallet(), '8.8.8.8')).status).toBe(200)
+})
+
 test('the database keeps only the SHA-256 of the session token', async () => {
   const t = setup()
   const { token } = await t.signIn(await makeWallet())
