@@ -160,7 +160,6 @@ test('poster text: the size steps down until the widest word fits, and never gro
     }
   }
   assert.equal(posterFontSize(['ID'], 88), 21)
-  // the lines never reach the motif in the top half, however short the words
   assert.ok(3 * posterFontSize(['ID', 'ID', 'ID'], 88) <= 88 * 0.39)
   assert.ok(2 * posterFontSize(['Hacker', 'House'], 88) <= 88 * 0.39)
   assert.ok(posterFontSize(['Memecoin'], 88) < posterFontSize(['Blok'], 88))
@@ -171,7 +170,6 @@ test('avatar look: ten hues, with no orange next to coral and amber', () => {
   assert.ok(!AVATAR_HUES.map((hue): string => hue.from).includes('#D9480F'))
 })
 
-/** The hue of a `#RRGGBB` colour in degrees. */
 function hue(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
   const max = Math.max(r, g, b)

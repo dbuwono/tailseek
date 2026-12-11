@@ -61,7 +61,6 @@ test('a crowd is capped at 12 faces and 24 dots, the rest is the +N', () => {
   assert.equal(some.length, 7)
   assert.equal(dots.length, 24)
   assert.equal(more, 2320 - 36)
-  // Best matches past the 5 take the next faces, before anyone with less in common.
   assert.ok(some.every((p) => p.common === 5))
   assert.equal(new Set([...best, ...some, ...dots].map((p) => p.address)).size, 36)
 })
@@ -90,7 +89,6 @@ const orb = (size = 44, extra: Partial<FaceLook> = {}): FaceLook => ({
 })
 const faces = (n: number, look = orb()) => crowd(n).map((p) => ({ address: p.address, look }))
 
-/** The least clear space between any two of the groups of circles. */
 function leastRoom(groups: readonly (readonly Disc[])[]): number {
   let least = Infinity
   groups.forEach((a, i) =>

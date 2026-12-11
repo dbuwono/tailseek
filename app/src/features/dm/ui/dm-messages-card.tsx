@@ -11,7 +11,6 @@ import { TsText } from '@/features/ui/ui/ts-text'
 import { tapSelection } from '@/features/ui/util/haptics'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-/** The Messages entry near the top of Me: the unread count across your chats, and a tap opens the inbox. */
 export function DmMessagesCard() {
   const router = useRouter()
   const { data } = useInbox()

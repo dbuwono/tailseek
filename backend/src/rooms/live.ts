@@ -25,28 +25,8 @@ type Numbers = { sharedBag: SharedToken[]; roomPnlPct: number | null; fearGreed:
 const PIN_INTERVAL_MS = 5_000
 const PUBLISH_DELAY_MS = 100
 
-/**
- * The live side of rooms: the registry, the room updates over the hub, the pin relay and the room close. Each member
- * gets its own `room` message, because what a member sees depends on the viewer. Changes within 100 ms go out as one
- * update per room, so a burst of joins costs a few sends, not one per join. Ceiling: each update sends every viewer
- * the full list, n² member views per update: about 10,000 for a room of 100. With B4 holdings a member view is about
- * 2 KB, so one update is about 20 MB of JSON; send diffs if a load test with holdings is too slow.
- *
- * The member and Ghost counts change at once. The numbers from holdings (`sharedBag`, `roomPnlPct`) and Fear & Greed
- * change on the 30-second sweep, in a message of their own after the waiting update, so a join or new metrics alone
- * never change the counts and these numbers in one message. After a leave, a re-join or a privacy change, the next
- * update carries the new numbers too (see `recount`), so the Shared Bag never counts a card that is gone. A room of
- * fewer than 3 members shows no tick numbers, so the members who stay never see the numbers of a group that no longer
- * exists. The Shared Bag counts only what the member cards show, and the room PnL passes the gate of `gatedPnl`.
- * Limit: after new metrics, the Shared Bag can count the old holdings until the next sweep.
- *
- * The Room Pulse follows the Shared Bag that the room shows, and goes to the members of the room.
- *
- * The methods that go with a database write (`join`, `refresh`, `close`, `sweep`) take the `tx` of that write. They
- * do their awaits first and their registry steps last, in one synchronous block, so no other write runs between a
- * check and the registry change. The other methods change memory only. The update timer and the room record run
- * through `tasks`.
- */
+/** Send viewer-specific room updates so membership never bypasses a privacy setting. */
+/** Apply registry changes after the transaction's reads so a write cannot race its own checks. */
 export function createLive({
   db,
   hub,
@@ -69,7 +49,7 @@ export function createLive({
   const records = new Map<string, Promise<unknown>>()
   let fearGreed: number | null = null
 
-  /** A room shows its holdings numbers and its pulse only with at least 3 members and no recount waiting. */
+  /** Withhold numbers during a recount so viewers cannot see aggregates based on hidden or departed members. */
   const showsNumbers = (roomId: string, count: number) => count >= MIN_GROUP && !recounts.has(roomId)
 
   const visibleTo = (viewer: Member, members: Member[]): VisibleMember[] =>
@@ -88,15 +68,7 @@ export function createLive({
     members: visibleTo(viewer, members),
   })
 
-  /**
-   * Keeps the numbers that an open room, public or private, shows with the most members in `room_snapshots`, for spectate after the
-   * room closes. On the same member count, numbers with a Shared Bag or a room PnL beat numbers without, and else the
-   * later ones win. They are the numbers every viewer got, so the record names nobody and tells no more than the room
-   * did. It is written while the room is open, so a restart or a room that ends empty at its time keeps it. A failed
-   * write is logged and skipped: the record is extra, and the update already went out. The writes of one room run one
-   * after the other in call order, so on an equal rank the later numbers win, as they did. The numbers are copied
-   * when the record is queued: the write runs later, and it stores the numbers as they were sent.
-   */
+  /** Snapshot the numbers already shown so a public record cannot reveal additional attendee data. */
   function record(roomId: string, aggregates: Aggregates) {
     const at = iso(now())
     const data = structuredClone(aggregates)
@@ -132,7 +104,6 @@ export function createLive({
     }
   }
 
-  /** Sets the numbers of a room and gives the pulse its Shared Bag. Without numbers the room has no pulse. */
   function setNumbers(roomId: string, next?: Numbers) {
     if (!next) {
       ticked.delete(roomId)
@@ -147,13 +118,7 @@ export function createLive({
     dirty.add(roomId)
   }
 
-  /**
-   * The room PnL to show: null below 3 members with a PnL value. Else the new value only when its parts differ in at
-   * least 3 members (added, removed or changed) from the parts of every value shown in the room since it opened, and
-   * else the value shown last. Thus no two values that a viewer sees differ by the parts of only one or two members,
-   * also when members leave and come back. The list keeps one entry per value shown, until the room closes; a check
-   * reads about 3 members of each entry, because `pnlChanges` stops at 3.
-   */
+  /** Require changes from at least three contributors so viewers cannot infer individual PnL by subtraction. */
   function gatedPnl(roomId: string, members: Member[], value: number | null): number | null {
     if (value === null) return null
     const parts = pnlParts(members)
@@ -164,17 +129,12 @@ export function createLive({
     return value
   }
 
-  /** The numbers of one room from its members now, after the room PnL gate. */
   function numbers(roomId: string) {
     const members = registry.members(roomId)
     const { sharedBag, roomPnlPct } = computeAggregates(members)
     return { sharedBag, roomPnlPct: gatedPnl(roomId, members, roomPnlPct), fearGreed }
   }
 
-  /**
-   * Recomputes the numbers from holdings for every room. A room whose numbers changed gets its waiting update first,
-   * with the old numbers, then the new numbers at once; a room with a recount waiting gets both in one message.
-   */
   function tick() {
     for (const roomId of ticked.keys()) if (registry.count(roomId) === 0) setNumbers(roomId)
     for (const roomId of registry.rooms()) {
@@ -187,11 +147,7 @@ export function createLive({
     }
   }
 
-  /**
-   * After a member left, joined the same room again or changed its privacy: the next update of the room carries new
-   * numbers. Until it goes out, a viewer gets no holdings numbers, so a joiner never sees a number that counts a card
-   * that is gone. A burst of changes within 100 ms makes one recount, not one per change.
-   */
+  /** Hide holdings numbers until recount so a joiner cannot see data from a departed or hidden card. */
   function recount(roomId: string) {
     recounts.add(roomId)
     publish(roomId)
@@ -199,7 +155,6 @@ export function createLive({
 
   const notify = ({ roomId, profileId, reason }: Removal) => hub.send(profileId, { t: 'removed', roomId, reason })
 
-  /** Returns why the member was removed, or null while still present. */
   function heartbeat(roomId: string, profileId: string, inside: boolean): RemovedReason | null {
     const removal = registry.heartbeat(roomId, profileId, inside, now())
     if (!removal) return null
@@ -231,10 +186,7 @@ export function createLive({
 
   const canPin = (member: Member) => member.preset === 'open' && member.toggles.pin
 
-  /**
-   * Relays a pin only from an Open member with the pin switch on, from inside the radius, at most every 5 seconds, and
-   * only to the members whose view of the sender has `pinOn`. The position is never stored: only the offset leaves.
-   */
+  /** Relay only allowed offsets so exact coordinates are never stored or sent to other members. */
   function relayPin(profileId: string, roomId: string, position: LatLng) {
     const sender = registry.member(roomId, profileId)
     const place = registry.place(roomId)
@@ -276,13 +228,7 @@ export function createLive({
   })
 
   return {
-    /**
-     * Adds the member and sends the update to the room, and to the room it left. A second join of the same room keeps
-     * the pin time, so a re-join does not reset the pin limit, and recounts the numbers, because the new preset can
-     * show less. A join to an empty room drops the old holdings numbers, so the joiner never sees the numbers of the
-     * members who left; the room PnL gate keeps its list. Returns what the joiner sees. Run it last in the write of the
-     * join: its one read comes first, then the registry steps.
-     */
+    /** Preserve pin throttling across rejoins so reconnecting cannot bypass the limit. */
     async join(tx: Tx, roomId: string, place: Place, row: ProfileRow, meetPoint: string | null) {
       const member = await toMember(tx, row, meetPoint)
       stillHeld(tx)
@@ -299,17 +245,11 @@ export function createLive({
       if (registry.leave(roomId, profileId)) recount(roomId)
     },
     heartbeat,
-    /** Takes the profile out of the room it is in, as a leave, for an account that is gone. */
     forget(profileId: string) {
       const roomId = registry.roomOf(profileId)
       if (roomId !== undefined && registry.leave(roomId, profileId)) recount(roomId)
     },
-    /**
-     * Reads the profile and its blocks again for the room the profile is in, so the others see a change at once. Every
-     * profile writer calls it: privacy, sign-in, and the sign-in that takes a Genesis Token away. The pin state ends
-     * when the member can no longer pin. Run it in the write that changed the profile or its blocks. Its reads come
-     * first; then it finds the member again, so a leave during the reads leaves nothing to change.
-     */
+    /** Refresh room visibility with the profile write so privacy and block changes take effect together. */
     async refresh(tx: Tx, profileId: string) {
       const roomId = registry.roomOf(profileId)
       if (roomId === undefined) return
@@ -329,10 +269,7 @@ export function createLive({
       })
       recount(roomId)
     },
-    /**
-     * Puts the wallet metrics on the member, in whatever room it is now. The room numbers follow at the next tick. The
-     * same metrics again send nothing, so a poll that gives the stored metrics does not update the room.
-     */
+    /** Ignore identical metrics so routine wallet polls do not trigger redundant room broadcasts. */
     setMetrics(profileId: string, metrics: WalletMetrics) {
       const roomId = registry.roomOf(profileId)
       const member = roomId === undefined ? undefined : registry.member(roomId, profileId)
@@ -340,22 +277,14 @@ export function createLive({
       member.metrics = metrics
       publish(roomId)
     },
-    /** The Fear & Greed value for every room, sent at the next tick. */
     setFearGreed(value: number | null) {
       fearGreed = value
     },
     aggregates: (roomId: string): Aggregates => aggregatesOf(roomId, registry.members(roomId)),
-    /**
-     * The Shared Bag of the last room update, which the members see until the next update, also while a recount
-     * waits. Empty before the first update.
-     */
+    /** Return the last broadcast bag so quests use the same token ranking members see. */
     sharedBag: (roomId: string): SharedToken[] => shownBags.get(roomId) ?? [],
-    /** The wallet metrics of a member of the room, or null. */
     metricsOf: (roomId: string, profileId: string): WalletMetrics | null =>
       registry.member(roomId, profileId)?.metrics ?? null,
-    /**
-     * The viewer's leaderboard row and visible members, or null when they are not in the room.
-     */
     board(roomId: string, viewerId: string) {
       const viewer = registry.member(roomId, viewerId)
       if (!viewer) return null
@@ -368,17 +297,12 @@ export function createLive({
         members,
       }
     },
-    /** The record that `record` kept for a room, or null. */
     async past(q: Sql, roomId: string): Promise<{ aggregates: Aggregates; recordedAt: string } | null> {
       const [row] = await q<{ recorded_at: Date; data: Aggregates }[]>`
         select recorded_at, data from room_snapshots where room_id = ${roomId}`
       return row ? { aggregates: row.data, recordedAt: iso(row.recorded_at) } : null
     },
     count: registry.count,
-    /**
-     * `inRoom` is false when the viewer is not a member, `ghost` true when the viewer is a Ghost in the room; `member`
-     * is null when the viewer may not see the target.
-     */
     view(roomId: string, viewerId: string, address: string) {
       const viewer = registry.member(roomId, viewerId)
       const target = registry.members(roomId).find((member) => member.address === address)
@@ -388,25 +312,17 @@ export function createLive({
         member: viewer && target ? visibleMember(viewer, target) : null,
       }
     },
-    /** The meet point of a member of the room, or null when the member set none, is a Ghost or is not in the room. */
     meetPoint(roomId: string, profileId: string): string | null {
       const member = registry.member(roomId, profileId)
       return member && member.preset !== 'ghost' ? member.meetPoint : null
     },
-    /**
-     * Closes one room in the write of the caller: the center is deleted and every member gets `removed` with reason
-     * `closed`. Idempotent.
-     */
+    /** Delete the centre on close so a finished room does not retain its coordinates. */
     async close(tx: Tx, roomId: string) {
       await tx`update rooms set lat = null, lng = null, closed_at = ${iso(now())} where id = ${roomId} and closed_at is null`
       stillHeld(tx)
       closeMembers(roomId)
     },
-    /**
-     * Every 30 s. In one write: closes the rooms past `closesAt`, and their members get `removed` with reason
-     * `closed`. Then, from memory only and outside the write lock: removes the members silent for 5 minutes and
-     * updates the room numbers from holdings, so no transaction stays open while the room updates are built and sent.
-     */
+    /** Send and rebuild room updates outside the lock so fan-out cannot hold open a write transaction. */
     async sweep(write: Write) {
       await write(async (tx) => {
         const at = iso(now())

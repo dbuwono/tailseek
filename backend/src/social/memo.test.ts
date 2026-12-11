@@ -7,7 +7,6 @@ const SIGNER = 'Hf5UkVVekG1oeiDyW4nT5Qjj3i6o8NSBKsnqLQVGrdz3'
 const OTHER = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'
 const MEMO = handshakeMemo('r1', SIGNER, OTHER, 'salt')
 
-/** A `getTransaction` result in the jsonParsed shape that devnet returned on 2026-12-09. */
 function transaction({
   memo = MEMO,
   programId = MEMO_PROGRAM,
@@ -32,7 +31,6 @@ function transaction({
   }
 }
 
-/** A memo check whose RPC answers `reply` and records each request body. */
 function checker(reply: unknown | (() => Response | Promise<Response>)) {
   const bodies: unknown[] = []
   const check = createMemoCheck({

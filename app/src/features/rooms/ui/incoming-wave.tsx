@@ -17,17 +17,12 @@ type Props = {
   busy: boolean
   error: string | null
   members: VisibleMember[]
-  /** Your own tokens, for "2 in common"; undefined while they load. */
   mine?: readonly PickerHolding[]
   onAccept: (waveId: string) => void
   onDecline: (waveId: string) => void
   waves: RoomWave[]
 }
 
-/**
- * The newest pending wave to you, as a card floating over the bottom of the room with Accept and Not now; a tag says
- * how many more wait. Each wave rises in on a spring (at once with Reduce Motion). Nothing with no wave.
- */
 export function IncomingWave({ busy, error, members, mine, onAccept, onDecline, waves }: Props) {
   const tabBarSpace = useTabBarSpace()
   const wave = waves[0]

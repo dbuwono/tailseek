@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Builds the signed release APK and publishes it as a GitHub release.
-# Usage: scripts/release-apk.sh v0.1.0 [--prerelease]   (the tag must match "version" in app/app.json)
 set -euo pipefail
 
 tag=${1:?usage: scripts/release-apk.sh vX.Y.Z [--prerelease]}
@@ -20,9 +18,9 @@ for p in STORE_FILE STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
 done
 
 cd "$app"
-# Prebuild loads only the development env files, and app.config.ts takes the App Link host from the API URL.
+# Export the release API URL before prebuild so Android App Links use the correct host.
 set -a; . ./.env.production; set +a
-# A release is always mainnet; the shell env wins over app/.env* when gradle bundles the JS.
+# Set mainnet in the shell so the release bundle takes precedence over local environment files.
 export EXPO_PUBLIC_SOLANA_CLUSTER=mainnet
 ANDROID_HOME=$sdk npx expo prebuild -p android --clean --no-install
 (cd android && ANDROID_HOME=$sdk ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a)

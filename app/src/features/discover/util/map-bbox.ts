@@ -1,6 +1,6 @@
 export type Bbox = [minLng: number, minLat: number, maxLng: number, maxLat: number]
 
-/** The global grid the view snaps to: 0.1 degrees is about 11 km, so the server learns only which cells, never a close centre. */
+/** Snap to a coarse grid so the server cannot infer the exact map centre. */
 const CELL = 0.1
 
 const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value))
@@ -15,12 +15,7 @@ const snapOut = ([west, south, east, north]: readonly number[]): Bbox => [
   cell(clamp(north, 90), Math.ceil),
 ]
 
-/**
- * The map view as the server's bbox, on the 0.1 degree grid. The box is the cell that holds the view's centre plus its 8
- * neighbours, so it depends only on that cell and never on where in it the user is. Only a view wider than that block
- * is snapped outward instead. Clamped to the world. Panning inside a cell gives the same box, so it reuses the cached
- * query. Null when nothing is left, e.g. a view that wraps the antimeridian: the server rejects those.
- */
+/** A snapped view shares its cache key while panning within a cell and conceals the exact centre. */
 export function toBbox(view: readonly number[]): Bbox | null {
   const [west, south, east, north] = view
   const around = (centre: number, limit: number): [number, number] => {

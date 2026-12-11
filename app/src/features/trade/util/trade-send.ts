@@ -13,20 +13,18 @@ function text(error: unknown): string {
   return typeof message === 'string' ? message : ''
 }
 
-/** Sorts a wallet error by what it proves about the send; the codes are the handshake's (`handshake-error.ts`). */
 export function tradeFailure(error: unknown): TradeFailure {
   if (EXPIRED.test(text(error))) return 'expired'
   if (!mayHaveSent(error)) return endedByUser(error) ? 'cancelled' : 'not_sent'
   return 'check'
 }
 
-/** A swap the wallet may have sent, and the token balance before it. */
 export type HeldSwap = { before: bigint; lastValidBlockHeight: bigint }
 
 // The balance comes from the server's RPC, which can trail the phone's by a few blocks.
 const TRAIL_BLOCKS = 30n
 
-/** `gone` only once the blockhash cannot land, as an early "not sent" invites a second buy; read the height first. */
+/** Wait for expiry before releasing the swap so the user cannot accidentally buy twice. */
 export function heldStep(swap: HeldSwap, blockHeight: bigint, amount: bigint): 'landed' | 'wait' | 'gone' {
   if (amount !== swap.before) return 'landed'
   return blockHeight > swap.lastValidBlockHeight + TRAIL_BLOCKS ? 'gone' : 'wait'
@@ -34,10 +32,7 @@ export function heldStep(swap: HeldSwap, blockHeight: bigint, amount: bigint): '
 
 export type SignatureState = { err: unknown; confirmationStatus: string | null } | null
 
-/**
- * Polls a sent signature until it is confirmed, failed onchain, or expired: the block height is read before the
- * status, so a status still missing once the height passed `lastValidBlockHeight` can never land. RPC errors throw.
- */
+/** Read block height first so a signature still missing after expiry cannot be confused with a pending send. */
 export async function confirmSent({
   blockHeight,
   gapMs = 2_000,

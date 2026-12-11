@@ -2,7 +2,6 @@ import Svg, { Path } from 'react-native-svg'
 
 import { TS } from '@/features/ui/util/ts-colors'
 
-/** Line icons as one path on a 24 unit grid, for `TsLineIcon` and `TsRoundButton`. */
 export const TS_PATHS = {
   back: 'M15 5l-7 7 7 7',
   check: 'M5 12.5l4.5 4.5L19 7.5',
@@ -25,7 +24,7 @@ export type TsPathName = keyof typeof TS_PATHS
 
 type TsLineIconProps = { color?: string; name: TsPathName; size?: number; strokeWidth?: number }
 
-/** A line icon from `TS_PATHS` with a 1.75 stroke and round ends. It is decoration: the label next to it speaks. */
+/** Let the adjacent label announce the action so the icon does not repeat it. */
 export function TsLineIcon({ color = TS.text, name, size = 22, strokeWidth = 1.75 }: TsLineIconProps) {
   return (
     <Svg

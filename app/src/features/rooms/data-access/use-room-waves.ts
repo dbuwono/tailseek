@@ -20,7 +20,6 @@ import {
 
 const TICK_MS = 30_000
 
-/** The wave that was just accepted and who it is with. */
 export type Meeting = { contact: Contact; waveId: string }
 
 export type RoomWaves = {
@@ -35,12 +34,7 @@ export type RoomWaves = {
   waves: RoomWave[]
 }
 
-/**
- * The waves of one room: `['waves', roomId]` is the source of truth, refetched whenever the socket opens, and the
- * socket writes `wave` and `wave_accepted` into it. A wave that turns accepted, by whatever path, buzzes once and
- * sets `meeting`; the waves already accepted when the list first loads do not. The cache is only edited once it holds the server's
- * list, so that first load is always the baseline.
- */
+/** Treat the first wave list as a baseline so an old acceptance never buzzes on load. */
 export function useRoomWaves(roomId: string, status: SocketStatus): RoomWaves {
   const client = useQueryClient()
   const { authFetch, session } = useSession()

@@ -54,7 +54,6 @@ const TABS = [
 ] as const
 
 const STALL_MS = 10_000
-/** The room the incoming-wave card takes over the bottom of the list. */
 const WAVE_CARD = 148
 
 function RoomSkeleton() {
@@ -83,7 +82,6 @@ function RoomSkeleton() {
 
 type TopButtonProps = { disabled?: boolean; icon?: 'scan'; label: string; onPress: () => void }
 
-/** A 36 dp text pill in the top bar (Show QR); its tap area is 44 dp. */
 function TopButton({ disabled, icon, label, onPress }: TopButtonProps) {
   return (
     <TsPressScale
@@ -112,15 +110,7 @@ function TopButton({ disabled, icon, label, onPress }: TopButtonProps) {
   )
 }
 
-/**
- * The room you joined, live over the socket: People, Bag and Quests tabs. Leave room is the last row under every tab and asks first. Whether you host it
- * is read again each time the screen comes back, so a room closed from the QR screen loses its Show QR. Leave goes
- * back even when the request fails (the server times members out), and drops the room only once the screen is gone,
- * so it does not flash "You left this room." while it slides away, and only when you did not join again meanwhile.
- * A socket replaced by another one shows Retry at once. An incoming wave floats over the bottom of the list. The host
- * can add a demo crew while the server has it on and none is in the room. When the room closes, the recap takes this
- * screen's place, once the screen is in front.
- */
+/** Clear membership after navigating away so a departing screen does not flash an error. */
 export function RoomFeature() {
   const { id, card } = useLocalSearchParams<{ id: string; card?: string }>()
   const router = useRouter()
@@ -154,7 +144,6 @@ export function RoomFeature() {
   const leaders = useRoomLeaderboard(id, state.status)
   const waves = useRoomWaves(id, state.status)
   const [selected, setSelected] = useState<string | null>(card ?? null)
-  // A tapped wave push opens the room on the sender's card, also when the room is already on screen.
   const [cardParam, setCardParam] = useState(card)
   if (card !== cardParam) {
     setCardParam(card)
@@ -256,7 +245,6 @@ export function RoomFeature() {
     }).then((ok) => ok && leave.mutate())
   const { aggregates, members } = state
   const open = state.status === 'open'
-  // The room carries no demo flag: a seeded room is known by its "DEMO ·" prefix, shown as a line instead.
   const title = withoutDemoPrefix(room.name)
   return (
     <TsScreen>

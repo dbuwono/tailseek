@@ -12,7 +12,6 @@ export function gridToPaths(grid: readonly string[], palette: Record<string, str
   return [...byChar].map(([ch, d]) => ({ d, fill: palette[ch] }))
 }
 
-/** Joins glyphs side by side with one empty column between them (for the pixel-serif wordmark). */
 export function joinGlyphs(glyphs: readonly (readonly string[])[]): string[] {
   const rows = Math.max(...glyphs.map((g) => g.length))
   return Array.from({ length: rows }, (_, y) => glyphs.map((g) => g[y] ?? '.'.repeat(g[0].length)).join('.'))

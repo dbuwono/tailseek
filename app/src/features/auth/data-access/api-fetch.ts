@@ -2,7 +2,7 @@ import type { ApiErrorCode } from '@tailseek/sdk'
 
 const DEV_API_URL = 'http://10.0.2.2:8787'
 
-/** The backend URL: a release build must set an https `EXPO_PUBLIC_API_URL`. 10.0.2.2 is the host as the Android emulator sees it. */
+/** Release builds require HTTPS; the emulator reaches its host through 10.0.2.2. */
 export function resolveApiUrl(url: string | undefined, dev: boolean): string {
   const resolved = url || (dev ? DEV_API_URL : '')
   if (!resolved) throw new Error('EXPO_PUBLIC_API_URL is not set for this release build.')
@@ -13,7 +13,6 @@ export function resolveApiUrl(url: string | undefined, dev: boolean): string {
 /** Node (unit tests) has no __DEV__; treat it as dev. */
 export const API_URL = resolveApiUrl(process.env.EXPO_PUBLIC_API_URL, typeof __DEV__ === 'undefined' || __DEV__)
 
-/** Every code the server can answer with, as a runtime set. */
 const API_ERROR_CODES: Record<ApiErrorCode, true> = {
   bad_radius: true,
   bad_description: true,
@@ -45,10 +44,8 @@ const API_ERROR_CODES: Record<ApiErrorCode, true> = {
 const isApiErrorCode = (value: string | undefined): value is ApiErrorCode =>
   value !== undefined && Object.hasOwn(API_ERROR_CODES, value)
 
-/** `network`: the server could not be reached at all. Every other code comes from the server. */
 export class ApiError extends Error {
   readonly code: ApiErrorCode | 'network'
-  /** The seconds to wait, when a `rate_limited` answer says. */
   readonly retryAfter?: number
 
   constructor(code: ApiErrorCode | 'network', message: string, retryAfter?: number) {
@@ -61,7 +58,6 @@ export class ApiError extends Error {
 /** A request that has not answered by then is dropped as a network error, so no screen waits on it forever. */
 export const API_TIMEOUT_MS = 20_000
 
-/** Calls the backend: JSON in, JSON out. A body makes it a POST unless `method` says otherwise. */
 export async function apiFetch<T>(
   path: string,
   { body, method, token }: { body?: unknown; method?: string; token?: string | null } = {},
@@ -97,7 +93,6 @@ export async function apiFetch<T>(
   return data as T
 }
 
-/** The `{ error, message, retryAfter }` of a failed response; anything of another shape is nothing. */
 function errorBody(data: unknown): { error?: string; message?: string; retryAfter?: number } {
   if (!data || typeof data !== 'object') return {}
   const { error, message, retryAfter } = data as Record<string, unknown>
@@ -108,7 +103,6 @@ function errorBody(data: unknown): { error?: string; message?: string; retryAfte
   }
 }
 
-/** The `code` of an error that carries one (an `ApiError`, or anything shaped like it). */
 export function errorCode(error: unknown): string | undefined {
   const code = (error as { code?: unknown } | null | undefined)?.code
   return typeof code === 'string' ? code : undefined

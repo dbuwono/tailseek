@@ -30,7 +30,6 @@ const BADGE_ICONS: Record<BadgeId, TsIconName> = {
   'top-token-trio': 'star',
 }
 
-/** The object of a post as an embedded card: the token with its price, the room with its poster, or the badge. */
 function Embed({ ago, item }: { ago: string; item: FeedItem }) {
   const openToken = useOpenToken()
   if (item.kind === 'holding') {
@@ -103,10 +102,6 @@ function Embed({ ago, item }: { ago: string; item: FeedItem }) {
   )
 }
 
-/**
- * One move of a person in your network, as a full-width post: the avatar, then the name with the seal and the time
- * ago, a short line, and the object as an embedded card. A tap opens the profile. The list draws the hairlines.
- */
 export function FeedPost({ item }: { item: FeedItem }) {
   const { actor } = item
   const name = actorName(actor)

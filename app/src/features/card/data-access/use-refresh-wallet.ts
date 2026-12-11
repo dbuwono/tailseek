@@ -22,11 +22,6 @@ export function useRereadWallet() {
   })
 }
 
-/**
- * Reads your wallet again (`POST /me/holdings/refresh`, which answers 202 at once), then refetches your card and token
- * list. The card is `pending` until the new build ends, so it polls as it does at sign-in; `refreshing` stays on
- * until the card is fresh, for 30 s at most. A failure, such as the once-a-minute limit, gives a short `toast` for 3 s.
- */
 export function useRefreshWallet() {
   const card = useMyCard()
   const [toast, setToast] = useState<string | null>(null)

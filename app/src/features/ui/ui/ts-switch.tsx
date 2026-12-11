@@ -5,22 +5,15 @@ import { TsText } from '@/features/ui/ui/ts-text'
 import { TS, TS_CARD_SHADOW } from '@/features/ui/util/ts-colors'
 
 type TsSwitchProps = {
-  /** Draws the row as a white card with a hairline, for a setting that stands alone on a form (Create: Public room). */
   boxed?: boolean
   disabled?: boolean
   label: string
-  /** At the left: a token logo, an icon. */
   leading?: ReactNode
   onChange: (v: boolean) => void
-  /** A grey line under the label that says what the switch does. */
   subtitle?: string
   value: boolean
 }
 
-/**
- * An on/off row: the label, an optional grey line, and a 50 × 30 dp switch at the right that is jade when on. The whole
- * row is the touch target. Same props as PixelToggle, plus the subtitle and the boxed look.
- */
 export function TsSwitch({ boxed, disabled, label, leading, onChange, subtitle, value }: TsSwitchProps) {
   return (
     <Pressable

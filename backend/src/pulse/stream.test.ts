@@ -4,7 +4,6 @@ import { createPriceStream } from './stream'
 
 const IDENTIFIER = JSON.stringify({ channel: 'OnchainSimpleTokenPrice' })
 
-/** A socket that records what the stream sends; `emit` gives it a message from CoinGecko. */
 class FakeSocket {
   sent: unknown[] = []
   closed = false
@@ -32,10 +31,6 @@ const tokensMessage = (action: string, tokens: string[]) => ({
   data: JSON.stringify({ 'network_id:token_addresses': tokens.map((token) => `solana:${token}`), action }),
 })
 
-/**
- * A stream on fake sockets and a clock the test moves. `waits` holds the delay of each reconnect; `wake` runs the
- * oldest waiting reconnect; `check` runs the silence check once.
- */
 function setup() {
   const clock = { now: 0 }
   const sockets: FakeSocket[] = []

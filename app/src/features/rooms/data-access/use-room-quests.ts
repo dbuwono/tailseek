@@ -11,7 +11,6 @@ import { earnedOnce, earnedToast, seedDone } from '@/features/rooms/util/quests'
 
 const TOAST_MS = 4000
 
-/** The quests of the room; `['quests', roomId]` is the truth and is refetched whenever the socket opens. */
 export function useRoomQuests(roomId: string, status: SocketStatus) {
   const { authFetch, session } = useSession()
   const query = useQuery<Quest[]>({
@@ -23,7 +22,6 @@ export function useRoomQuests(roomId: string, status: SocketStatus) {
   return query
 }
 
-/** The room leaderboard, refetched when the socket opens and (by the socket) after a handshake. No retry on 403. */
 export function useRoomLeaderboard(roomId: string, status: SocketStatus) {
   const { authFetch, session } = useSession()
   const query = useQuery<LeaderboardResponse>({
@@ -36,10 +34,6 @@ export function useRoomLeaderboard(roomId: string, status: SocketStatus) {
   return query
 }
 
-/**
- * The badge toast. Badges earned while `setBlocked(true)` (a sheet covers the screen) wait, and the timer starts once
- * it is free; badges earned together show in one toast.
- */
 export function useBadgeToast(roomId: string) {
   const [blocked, setBlocked] = useState(false)
   const [labels, setLabels] = useState<string[]>([])

@@ -35,11 +35,8 @@ import type { Hub, SocketData } from './ws/hub'
 
 export type Deps = {
   env: Env
-  /** The pool: reads, and the single-statement writes that `writes.test.ts` allows. */
   db: Sql
-  /** The one way to write: a transaction under the write lock (db.ts). */
   write: Write
-  /** All background work: logged, never escaping, awaited by the test preload. */
   tasks: Tasks
   now: () => number
   chain: Chain
@@ -47,11 +44,9 @@ export type Deps = {
   hub: Hub
   live: Live
   memos: MemoCheck
-  /** Notifications to phones: a new direct message. */
   push: Push
-  /** Trades through Jupiter and the mainnet reads of the trade sheet. */
   pay: Pay
-  /** Runs `run` once after `ms`: the demo crew's waves and answers. Tests pass their own; production uses `tasks`. */
+  /** Inject the timer so tests can control when demo waves run. */
   later: (run: () => Promise<void>, ms: number) => void
 }
 
@@ -61,14 +56,13 @@ type Server = {
 }
 
 const RATE_LIMIT = 120
-// Half of Jupiter's keyless 30 a minute for the whole server, so one client can never use it all up.
 const PAY_RATE_LIMIT = 15
 const JUPITER_PATHS = new Set(['/pay/quote', '/pay/tx'])
 const BODY_LIMIT_BYTES = 16 * 1024
 /** `/health` waits this long for the database, below the 4-second timeout of the image health check. */
 const HEALTH_DB_MS = 2_000
 
-/** Signed-in calls count per profile, since a venue shares one Wi-Fi address; a made-up token counts per address. */
+/** Limit signed-in calls by profile so people on the same venue Wi-Fi get independent quotas. */
 async function clientKey(c: Context<{ Bindings: Server }>, db: Sql, now: number): Promise<string> {
   const token = sessionToken(c)
   const session = token ? await readSession(c, db, token, now) : null
@@ -76,10 +70,7 @@ async function clientKey(c: Context<{ Bindings: Server }>, db: Sql, now: number)
   return `ip:${clientIp(c)}`
 }
 
-/**
- * The HTTP app: limits first, then routes. The log line names the route pattern, such as `/rooms/:id/join`: never a
- * room ID (a private room ID is its access key), a body, a header value or a query string.
- */
+/** Log route patterns only because a private room ID grants access and request data can identify users. */
 export function createApp(deps: Deps) {
   const app = new Hono<{ Bindings: Server }>()
   const allow = createRateLimiter(deps.now, RATE_LIMIT)
@@ -106,11 +97,7 @@ export function createApp(deps: Deps) {
 
   app.route('/', siteRoutes())
   app.route('/', linkRoutes())
-  /**
-   * 503 only when this server is stuck: a write runs past 3 times its limit, or `select 1` does not answer in 2 s. The
-   * Dockerfile health check restarts the server then. A database that refuses at once gives 200 with `down`: a restart
-   * cannot fix it, and the pool connects again when the database is back.
-   */
+  /** Restart only when the server stalls because restarting cannot fix an unavailable database. */
   app.get('/health', async (c) => {
     const database = deps.write.stuck?.() ? 'stuck' : await databaseState(deps.db, HEALTH_DB_MS)
     return database === 'stuck' ? c.json({ ok: false, database }, 503) : c.json({ ok: true, database })
@@ -144,13 +131,7 @@ export function createApp(deps: Deps) {
   })
 
   app.notFound((c) => fail(c, 404, 'not_found', `No route for ${c.req.method} ${c.req.path}`))
-  /**
-   * A foreign key failure (23503) means that the profile of the request is gone: the account was deleted while the
-   * request waited for its body. It answers 401, as a request with no session does, and the log names the constraint,
-   * so a foreign key bug that is not a deleted account shows in the log. Any other database error is a
-   * bug: every unique key is written with `on conflict` or checked in the same `write` as its insert. It answers 500
-   * and the log names the SQLSTATE and the constraint, never a value.
-   */
+  /** Log SQLSTATE and constraint names so database failures can be diagnosed without logging user data. */
   app.onError((error, c) => {
     const state = sqlState(error)
     const constraint = (error as { constraint?: string }).constraint ?? ''

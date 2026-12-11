@@ -27,7 +27,6 @@ const PAGE = `<!doctype html>
 </body>
 </html>`
 
-/** The public face of the backend's domain: a one-screen page and the app icon the wallet shows. */
 export function siteRoutes() {
   const app = new Hono()
   app.get('/', (c) => c.html(PAGE))

@@ -10,12 +10,7 @@ import Animated, {
 
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-/**
- * What a screen or a list shows while its first load runs: grey blocks in the shape of the content, so nothing jumps
- * when the data comes. Everything inside breathes together, slowly; with Reduce Motion it stands still. A screen
- * reader hears the one `label` and none of the blocks. Build the shape from `TsBone`, `TsSkeletonHeading` and
- * `TsSkeletonRows`. Errors and empty lists stay with `TsState`.
- */
+/** Match the loaded layout to stop content from shifting when the data arrives. */
 export function TsSkeleton({ label = 'Loading', style, ...props }: ViewProps & { label?: string }) {
   const reduce = useReducedMotion()
   const dim = useSharedValue(1)
@@ -35,19 +30,14 @@ export function TsSkeleton({ label = 'Loading', style, ...props }: ViewProps & {
 }
 
 type TsBoneProps = {
-  /** A block of this height. */
   height?: number
-  /** A line of text with this line height: the bar is lower than the line and centred in it, as the letters are. */
   line?: number
-  /** 6 dp for a bar; give a poster's or a card's own radius. A `size` without it is a circle. */
   radius?: number
-  /** A square of this side: a circle for an avatar or a logo, or a poster with `radius`. */
   size?: number
   style?: StyleProp<ViewStyle>
   width?: DimensionValue
 }
 
-/** One grey block of a skeleton, hidden from screen readers. */
 export function TsBone({ height, line, radius, size, style, width }: TsBoneProps) {
   const h = size ?? (line ? Math.round(line * 0.55) : height)
   return (
@@ -68,7 +58,6 @@ export function TsBone({ height, line, radius, size, style, width }: TsBoneProps
   )
 }
 
-/** The place of a `TsSectionHeader`. */
 export function TsSkeletonHeading({ width = 132 }: { width?: DimensionValue }) {
   return (
     <View style={{ paddingBottom: 8, paddingHorizontal: TS_GUTTER, paddingTop: 20 }}>
@@ -77,7 +66,6 @@ export function TsSkeletonHeading({ width = 132 }: { width?: DimensionValue }) {
   )
 }
 
-/** The widths of the two lines of a row, so the rows do not look stamped. */
 const LINES = [
   ['46%', '68%'],
   ['58%', '44%'],
@@ -88,17 +76,12 @@ type TsSkeletonRowsProps = {
   count?: number
   /** No page gutter: the rows already sit in a padded container. */
   flush?: boolean
-  /** The height of the real row. */
   height?: number
-  /** The side of the leading avatar, logo or poster; none without it. */
   leading?: number
-  /** A poster's radius; a circle without it. */
   leadingRadius?: number
-  /** At the right of every row: a round button, a switch. */
   trailing?: ReactNode
 }
 
-/** The place of a list of `TsRow`-like rows: a leading shape, two lines, hairlines between. */
 export function TsSkeletonRows({
   count = 6,
   flush,

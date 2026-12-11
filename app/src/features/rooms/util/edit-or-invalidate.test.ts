@@ -8,7 +8,6 @@ import { editOrInvalidate } from './edit-or-invalidate.ts'
 const KEY = ['waves', 'r']
 const add = (prev: string[]) => [...prev, 'new']
 
-/** A client whose query at KEY answers `answer` and counts its fetches. */
 function setup(answer: string[]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   let fetches = 0

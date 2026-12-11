@@ -7,18 +7,12 @@ import { fail, iso, readJson } from '../http'
 
 const TOKEN = new RegExp(`^[A-Za-z0-9_:-]{${PUSH_LIMITS.minTokenLength},${PUSH_LIMITS.maxTokenLength}}$`)
 
-/** The token of the body, or null when it is not one as `PUSH_LIMITS` says. */
 async function tokenOf(c: Context) {
   const token = (await readJson(c))?.token
   return typeof token === 'string' && TOKEN.test(token) ? token : null
 }
 
-/**
- * `PUT /me/push-token` and `DELETE /me/push-token` (see `PushTokenRequest`). The put moves the token to the caller and
- * keeps the caller's `PUSH_LIMITS.maxTokens` newest, in one write. A caller whose account went while the request
- * waited meets the profile key, which `app.ts` answers as a gone account. The delete needs no session: only the phone
- * and Google know the token, so the token is the proof, and the app can send it after its session ended.
- */
+/** Accept token deletion after sign-out because the phone's registration token proves ownership. */
 export function pushRoutes({ db, write, now }: Deps) {
   const app = new Hono<AuthEnv>()
   const session = requireSession(db, now)

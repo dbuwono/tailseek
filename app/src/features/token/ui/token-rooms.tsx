@@ -73,7 +73,7 @@ function LiveRoomRow({ last, room }: { last: boolean; room: TokenEventRoom }) {
   )
 }
 
-/** Counts the rooms already show, and nothing else: no member is named or drawn here. */
+/** Show aggregates so the token page cannot identify individual room members. */
 export function TokenRoomsHead({ data }: { data: TokenDetailResponse }) {
   const { stats } = data
   const live = data.liveRooms ?? []

@@ -8,10 +8,7 @@ import { fixAccuracy } from '@/features/discover/util/fix-accuracy'
 const WATCH_MS = 10_000
 const WATCH_METERS = 10
 
-/**
- * While the room screen is mounted and the app is in the foreground, watches the position and keeps the shared fix
- * fresh. It never asks for permission, never runs in the background, and the position stays on the phone.
- */
+/** Keep room presence coordinates on-device and collect them only in the foreground. */
 export function usePresence() {
   useEffect(() => {
     let live = true

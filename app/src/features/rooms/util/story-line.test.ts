@@ -28,7 +28,6 @@ test('story line: a null part is left out', () => {
 })
 
 test('story line: hold is weighted by holders and skips tokens without a hold', () => {
-  // (3 × 10 + 9 × 50) / 12 = 40; the null token adds no days and no holders.
   assert.equal(
     storyLine({ memberCount: 9, roomPnlPct: null, sharedBag: [token(3, 10), token(9, 50), token(6, null)] }),
     'Avg hold 40 d',

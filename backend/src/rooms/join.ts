@@ -8,11 +8,7 @@ export type JoinRoom = { center: LatLng; radiusM: number; closesAt: string }
 const METERS_PER_RADIAN = 6_371_000
 const RAD = Math.PI / 180
 
-/**
- * The join check of a room that still has its center, in the spec order: past `closesAt` first (the sweep may not
- * have run yet), then a mocked fix, then a coarse fix, then the distance. A room whose center is gone is closed; the
- * caller answers that before it calls this.
- */
+/** Check closing time first because the sweep may not have caught up. */
 export function checkJoin(fix: Fix, room: JoinRoom, now: number): JoinError | null {
   if (iso(now) >= room.closesAt) return 'room_closed'
   if (fix.mocked) return 'mocked_location'
@@ -21,10 +17,7 @@ export function checkJoin(fix: Fix, room: JoinRoom, now: number): JoinError | nu
   return null
 }
 
-/**
- * Meters east (`dxM`) and north (`dyM`) of the center. A flat projection is exact enough inside 500 m. The longitude
- * difference wraps at ±180, so a room on the antimeridian gets small offsets.
- */
+/** Wrap longitude differences so rooms near the antimeridian get local offsets. */
 export function offsetM(center: LatLng, p: LatLng): { dxM: number; dyM: number } {
   const dLng = ((p.lng - center.lng + 540) % 360) - 180
   return {

@@ -26,7 +26,6 @@ const holding = (token: string, patch: Partial<TokenMetrics> = {}): TokenMetrics
   ...patch,
 })
 
-/** A CoinGecko that prices every token at 2 USD, +3 %, with a logo, and counts its calls. */
 function pricing() {
   const state = { calls: 0 }
   const coingecko = createCoinGecko({
@@ -164,7 +163,6 @@ test('a closed room gives the snapshot numbers, the first 3 tokens with quotes, 
     handshakes: 1,
     met: [{ address: bob.address, skrName: 'bob.skr', verified: true, demo: false }],
   })
-  // bob is in your network, so he is named as in you.met
   expect(res.topHandshaker).toEqual({ address: bob.address, skrName: 'bob.skr', handshakes: 2, demo: false })
 })
 
@@ -227,7 +225,6 @@ test('the top handshaker shows a name only when Open then and now, with the swit
   const bob = await t.user({ preset: 'open', skrName: 'bob.skr' })
   const r = await t.room('Pitch')
   for (const p of [me, bob]) await t.visit(p, r, p === bob ? 'open' : 'social')
-  // bob shakes two others, not the viewer: outside your network the room rule names him
   const carol = await t.user()
   const dave = await t.user()
   for (const p of [carol, dave]) await t.visit(p, r)
@@ -245,7 +242,6 @@ test('the top handshaker shows a name only when Open then and now, with the swit
   const unverified = await t.user()
   await t.visit(unverified, r)
   expect((await t.view(r, unverified.token)).topHandshaker?.skrName).toBeNull()
-  // was Open in the room, now Social with no explicit toggle saved
   await t.deps.db`update profiles set preset = 'social' where id = ${bob.id}`
   expect((await t.view(r, me.token)).topHandshaker).toEqual({
     address: bob.address,
@@ -271,7 +267,6 @@ test('the caller as the top handshaker is named, also with a Social card that hi
     handshakes: 2,
     demo: false,
   })
-  // Someone outside your network still sees the room rule.
   const dave = await t.user({ verified: true })
   await t.visit(dave, r)
   expect((await t.view(r, dave.token)).topHandshaker?.skrName).toBeNull()

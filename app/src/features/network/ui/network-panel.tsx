@@ -11,11 +11,9 @@ import { TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 const SHOWN = 3
 
-/** The Network section on Me: the count, the newest three people, and See all when there are more. */
 export function NetworkPanel() {
   const router = useRouter()
   const { data, isError, refetch } = useNetwork()
-  // A handshake made in a room shows up when you come back to Me.
   useFocusEffect(
     useCallback(() => {
       void refetch()

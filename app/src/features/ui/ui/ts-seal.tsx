@@ -2,7 +2,6 @@ import Svg, { Path, Rect } from 'react-native-svg'
 
 import { TS } from '@/features/ui/util/ts-colors'
 
-/** The verified Seeker seal: a jade rosette (two rounded squares, one turned 45°) with a white check. */
 export function TsSeal({ size = 14 }: { size?: number }) {
   const square = { fill: TS.accent, height: 17, rx: 4, width: 17, x: 3.5, y: 3.5 }
   return (

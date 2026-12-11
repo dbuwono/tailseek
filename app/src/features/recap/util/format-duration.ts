@@ -1,4 +1,3 @@
-/** How long a room ran: "45m", "3h 20m", "3h", "2d 4h". `to` null means still open, so it counts up to `now`. */
 export function formatDuration(from: string, to: string | null, now = Date.now()): string {
   const ms = (to === null ? now : new Date(to).getTime()) - new Date(from).getTime()
   if (!(ms >= 0)) return '—'

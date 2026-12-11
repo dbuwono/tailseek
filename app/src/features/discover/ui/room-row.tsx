@@ -19,10 +19,6 @@ import { tapLight } from '@/features/ui/util/haptics'
 import { withoutDemoPrefix } from '@/features/ui/util/poster-look'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-/**
- * One live room as a row: the poster, the name with a tag at the right ("Joined", "Inside", or how far it is, after
- * "DEMO" on a seeded room), and the head count. The whole row is one button: it opens a room you are in, joins one you are inside, and watches any other.
- */
 export function RoomRow({ last, onPress, row }: { last: boolean; onPress: () => void; row: ExploreRow }) {
   const { distanceM, inside, room } = row
   const router = useRouter()
@@ -82,7 +78,6 @@ export function RoomRow({ last, onPress, row }: { last: boolean; onPress: () => 
   )
 }
 
-/** The place of `count` room rows while the rooms load. */
 export function RoomRowsSkeleton({ count }: { count: number }) {
   return (
     <TsSkeleton label="Loading rooms">
@@ -114,7 +109,6 @@ export function RoomRowsSkeleton({ count }: { count: number }) {
   )
 }
 
-/** The live public rooms as rows, for Explore and for the full list: the loaded pages, with the rooms you are inside on top. */
 export function useExploreRows() {
   const rooms = useExploreRooms()
   const mapRooms = useCachedMapRooms()
@@ -123,10 +117,6 @@ export function useExploreRows() {
   return { rooms, rows: exploreRows(paged, mapRooms, shared?.fix ?? null, shared?.accuracyM ?? UNKNOWN_ACCURACY_M) }
 }
 
-/**
- * What a tap on a room row does when you are not in the room: the join sheet for a room you are inside, the watch
- * screen for any other. `sheet` goes at the end of the screen.
- */
 export function useRoomOpen() {
   const router = useRouter()
   const tabPath = useTabPath()

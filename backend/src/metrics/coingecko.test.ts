@@ -5,10 +5,6 @@ import { rejection } from '../test-db'
 
 const OWNER = 'BPFLoaderUpgradeab1e11111111111111111111111'
 
-/**
- * A client whose fetch answers with `reply(url)` and records every URL and sleep. The clock moves only when a sleep
- * ends, as a timer does: sleeps that start together all start at the same time.
- */
 function client(reply: (url: URL) => unknown) {
   const urls: URL[] = []
   const sleeps: number[] = []

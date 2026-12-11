@@ -3,15 +3,9 @@ import type { DmMessage } from '@tailseek/sdk'
 import { feedDay } from '../../feed/util/feed-sections.ts'
 import { shortDate } from '../../network/util/met-line.ts'
 
-/** Messages of one sender this close together share a group: tighter spacing, one time under the last. */
 const GROUP_MS = 2 * 60_000
 
-/**
- * A message you sent that the server has not stored yet. `after` is the newest server id in the thread when it went
- * out, so it stays above anything that comes later. `failure` is null while on its way; `retry` when the same send may
- * still work (no connection, the server busy, the session gone); `final` when it never will (the text refused, the
- * chat closed).
- */
+/** Anchor pending messages so incoming replies cannot move them ahead of the messages they answer. */
 export type Outgoing = { after: number; at: string; clientId: string; failure: 'final' | 'retry' | null; text: string }
 
 export type OutboxAction =
@@ -21,11 +15,7 @@ export type OutboxAction =
   | { after: number; clientId: string; type: 'retry' }
   | { stored: ReadonlySet<string>; type: 'prune' }
 
-/**
- * The outbox of one thread after `action`. A send joins the end; a confirm or a dismiss leaves; a fail marks it; a
- * retry clears the mark and moves it after the newest message; a prune drops what the server already holds (a send
- * whose answer was lost). It gives back the same list when nothing changes.
- */
+/** Prune messages already on the server so a lost response cannot cause a duplicate. */
 export function outbox(list: readonly Outgoing[], action: OutboxAction): readonly Outgoing[] {
   switch (action.type) {
     case 'send':
@@ -42,28 +32,22 @@ export function outbox(list: readonly Outgoing[], action: OutboxAction): readonl
   }
 }
 
-/** Codes that a later try of the same send can get past; every other answer (a 4xx) will come again. */
 const PASSING = new Set(['internal', 'network', 'rate_limited', 'session_expired', 'unauthorized', 'upstream_error'])
 
-/** How a failed send is marked, from the error code: `retry` when trying again can work, else `final`. */
 export const sendFailure = (code: string | undefined): 'final' | 'retry' =>
   code === undefined || PASSING.has(code) ? 'retry' : 'final'
 
 /** No such chat (or a block), or no handshake yet: answers that a refetch will not change. */
 export const isClosedCode = (code: string | undefined) => code === 'not_found' || code === 'not_in_network'
 
-/** The thread poll: every `ms` while the screen is on top, and never once the chat is closed. */
 export const threadPoll = (focused: boolean, code: string | undefined, ms: number) =>
   focused && !isClosedCode(code) ? ms : false
 
-/** Whether to move the read mark to `upTo`: only forward, only on screen, only while the app is in front. */
 export const shouldMark = (upTo: number | null, marked: number, visible: boolean): upTo is number =>
   visible && upTo !== null && upTo > marked
 
-/** The newest server id of a thread, 0 when it has none. */
 export const newestId = (messages: readonly DmMessage[]) => messages.reduce((n, m) => Math.max(n, m.id), 0)
 
-/** The history pages as the cache holds them, with the confirmed `message` at the front, unless it is already there. */
 export function withSent<T extends { pages: { messages: DmMessage[] }[] }>(data: T | undefined, message: DmMessage) {
   if (!data || data.pages.length === 0 || data.pages.some((p) => p.messages.some((m) => m.id === message.id)))
     return data
@@ -71,7 +55,6 @@ export function withSent<T extends { pages: { messages: DmMessage[] }[] }>(data:
   return { ...data, pages: [{ ...first, messages: [message, ...first.messages] }, ...rest] }
 }
 
-/** The text that would go out, and whether it may: something left after the trim, at most `max` characters. */
 export function draftOf(raw: string, max: number) {
   const text = raw.trim()
   const length = [...text].length
@@ -81,11 +64,8 @@ export function draftOf(raw: string, max: number) {
 export type ChatRow = {
   at: string
   clientId: string
-  /** "Today", "Yesterday" or "12 Dec" above the first message of a day; null inside a day. */
   day: string | null
-  /** The last of its group: the time goes under it and its corner on the sender's side is the tail. */
   groupEnd: boolean
-  /** The first of its group: it gets the wide gap above it. */
   groupStart: boolean
   id: number | null
   /** Stable from pending to sent, so a confirmed message keeps its cell: the sender and the client ID. */
@@ -93,20 +73,17 @@ export type ChatRow = {
   mine: boolean
 
   seen: boolean
-  /** `failed` can be sent again; `rejected` never goes and can only be deleted. */
   status: 'failed' | 'pending' | 'rejected' | 'sent'
   text: string
 }
 
 const sameDay = (a: string, b: string) => new Date(a).toDateString() === new Date(b).toDateString()
 
-/** "Today", "Yesterday", else the short date ("12 Dec", with the year when it is not this year). */
 export function dayLabel(iso: string, now = new Date()) {
   const day = feedDay(iso, now)
   return day === 'TODAY' ? 'Today' : day === 'YESTERDAY' ? 'Yesterday' : shortDate(iso, now)
 }
 
-/** "3:04 PM" in the phone's time zone. */
 export function clockTime(iso: string) {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
@@ -121,7 +98,6 @@ export const keepMark = (kept: number, incoming: readonly number[]) => Math.max(
 
 const unsent = (item: Item) => item.status === 'failed' || item.status === 'rejected'
 
-/** One sender, the same day, at most two minutes apart, and neither unsent (an unsent one carries its own line). */
 const joins = (a: Item | undefined, b: Item | undefined) =>
   !!a &&
   !!b &&
@@ -131,11 +107,7 @@ const joins = (a: Item | undefined, b: Item | undefined) =>
   sameDay(a.at, b.at) &&
   Math.abs(Date.parse(b.at) - Date.parse(a.at)) <= GROUP_MS
 
-/**
- * The rows of a thread, newest first for an inverted list, with the groups and day labels. The server's messages go by
- * id, one of each. Each outgoing one the server does not hold yet goes right after the message that was newest when you
- * sent it (`after`), so a reply that lands first shows under it, and the server's id later puts it in the same place.
- */
+/** Anchor each pending row to the last server ID it saw so replies cannot reorder it. */
 export function chatRows(
   messages: readonly DmMessage[],
   pending: readonly Outgoing[],
@@ -194,7 +166,6 @@ export function chatRows(
     .reverse()
 }
 
-/** The one line of an inbox row: whitespace folded, cut to `max` characters with an ellipsis, "You: " when yours. */
 export function inboxPreview(last: Pick<DmMessage, 'from' | 'text'>, me: string, max = 80) {
   const chars = [...last.text.replace(/\s+/g, ' ').trim()]
   const text =

@@ -5,7 +5,6 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg'
 
 import { TS } from '@/features/ui/util/ts-colors'
 
-/** On the 24 unit grid of `TsIcon`: a ghost, two circles that overlap, a name tag. */
 const GLYPHS: Record<Preset, React.ReactNode> = {
   ghost: (
     <>
@@ -28,7 +27,6 @@ const GLYPHS: Record<Preset, React.ReactNode> = {
   ),
 }
 
-/** The tile gets louder as the preset shows more of you: grey, soft jade, solid jade. */
 const TILES: Record<Preset, { bg: string; ink: string }> = {
   ghost: { bg: TS.fill, ink: TS.text2 },
   open: { bg: TS.accent, ink: TS.surface },
@@ -42,14 +40,11 @@ type PresetIconProps = {
   /** Say it only where the icon stands alone; next to its label the icon is decoration. */
   label?: string
   preset: Preset
-  /** When this turns true the icon plays once: Ghost fades and floats in, the others pop. */
   selected?: boolean
   size?: number
-  /** Side of a rounded tinted tile behind the glyph, for picker rows. */
   tile?: number
 }
 
-/** The glyph of a privacy preset, with the stroke of `TsIcon`. It stands still when Reduce Motion is on. */
 export function PresetIcon({ color, label, preset, selected, size = 22, tile }: PresetIconProps) {
   const reduce = useReducedMotion()
   const shown = useSharedValue(1)

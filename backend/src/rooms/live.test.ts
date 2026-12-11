@@ -14,7 +14,6 @@ const PLACE = { center: { lat: -6.2, lng: 106.8166 }, radiusM: 50 }
 const BONK: WalletMetrics = { holdings: [holding('bonk')], dna: [], valueUsd: 0, unrealizedPnlUsd: 0 }
 const FLUSHED_MS = 150
 
-/** Metrics with no token and a PnL value: `valueUsd` and the unrealized PnL in USD. */
 const priced = (valueUsd: number, unrealizedPnlUsd: number): WalletMetrics => ({
   holdings: [],
   dna: [],
@@ -24,12 +23,6 @@ const priced = (valueUsd: number, unrealizedPnlUsd: number): WalletMetrics => ({
 
 type Handlers = Parameters<Hub['listen']>[0]
 
-/**
- * Live rooms on a hub that only records what it sends, with helpers that join a Social profile to a room (`r` by
- * default), store the Ghost preset for a profile, and send a heartbeat for room `r`. The pulse runs on a fake price
- * stream: `price` gives it one price, `carried` is the last token list it gave the stream. `sweep`, `refresh` and
- * `close` run in a write, as the server runs them.
- */
 function setup() {
   const { db, write } = testDb
   const sent: { profileId: string; message: WsServerMessage }[] = []
@@ -131,7 +124,6 @@ test('the room PnL takes a new value only when at least 3 members changed their 
   expect(pnl()).toBe(17)
 })
 
-/** Joins each profile with metrics of `valueUsd` 1000 and an unrealized PnL of 100 times its number, then ticks. */
 async function fill(t: ReturnType<typeof setup>, numbers: number[]) {
   for (const n of numbers) {
     await t.join(`p${n}`)

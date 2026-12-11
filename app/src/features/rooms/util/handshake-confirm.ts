@@ -3,7 +3,6 @@ import type { ConfirmHandshakeResponse, HandshakeStatus } from '@tailseek/sdk'
 import { errorCode } from '../../auth/data-access/api-fetch.ts'
 import { CONFIRM_RETRY_MS, NOT_ONCHAIN } from './handshake-error.ts'
 
-/** `status` is null from the moment the memo is signed until the server has counted it. */
 export type HandshakeData = { handshakeId: string; signature: string; status: HandshakeStatus | null }
 
 /** The status that stays: a finished handshake is never taken back to waiting by a late answer. */
@@ -11,10 +10,6 @@ export function keepComplete(prev: HandshakeData | null | undefined, next: Hands
   return prev?.status === 'complete' ? prev : next
 }
 
-/**
- * Confirms the signature, asking again after 2, 4 and 8 seconds while the server cannot see the transaction yet.
- * After the last try it throws `tx_not_found` with `NOT_ONCHAIN`; any other failure is thrown at once.
- */
 export async function confirmWithRetry(
   post: () => Promise<ConfirmHandshakeResponse>,
   wait: (ms: number) => Promise<unknown>,

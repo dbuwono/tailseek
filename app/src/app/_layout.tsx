@@ -31,10 +31,9 @@ export default function Layout() {
   )
 }
 
-/** Discover and Explore share one route folder; Discover's index owns "/", so the app opens on it. */
+/** Discover owns the shared index so it opens at launch. */
 const TAB_ICONS = { '(discover)': 'discover', '(explore)': 'explore', feed: 'feed', me: 'me' } as const
 
-/** Caches that belong to the signed-in account's room. */
 const ROOM_KEYS = new Set(['handshake', 'leaderboard', 'member', 'quests', 'room', 'waves'])
 
 /** Shown while the account is being deleted, so the sign-in screen cannot start a new sign-in. */
@@ -51,14 +50,7 @@ function DeletingScreen() {
   )
 }
 
-/**
- * No wallet, no tabs: a signed-out start shows the Connect and sign-in screens, so deep links into tabs do not survive
- * it (use Tabs.Protected if they must). Android detaches hidden tabs by default, which tears down the map's GL surface
- * and redraws it on return, so detachInactiveScreens stays off.
- *
- * The tab bar floats over the screens, which run to the bottom edge behind it. TabBarSpaceProvider says how much the
- * bar covers: a list takes that as its bottom padding, and a panel, sheet or button at the bottom stays above it.
- */
+/** Detaching inactive tabs would tear down the map's Android GL surface on every tab switch. */
 function AppTabs() {
   const { account } = useWallet()
   const { deleting, session } = useSession()
@@ -72,7 +64,6 @@ function AppTabs() {
   const pushReady = signedIn && !!session.pickerDone
   usePushToken(pushReady)
   usePushTap(pushReady)
-  // Signed out, there is no stored room to heartbeat.
   useRoomPresence()
   useEffect(() => {
     if (signedIn) return

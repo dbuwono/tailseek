@@ -8,7 +8,6 @@ const NAME_WAIT_MS = 3000
 /** The room of a link that opened the app, kept in memory so it waits through Connect and sign-in. */
 export const $roomLink = atom<string | null>(null)
 
-/** Opens the room's name when it is public (the server tells only public rooms); a private room is "Private room". */
 export async function roomName(id: string) {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {

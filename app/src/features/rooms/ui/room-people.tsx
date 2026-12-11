@@ -51,7 +51,6 @@ const ROW = {
 } as const
 
 type ActionProps = {
-  /** What screen readers say: the label with who or what it acts on ("Wave at rina.skr"). */
   accessibilityLabel: string
   disabled?: boolean
   icon?: 'wave'
@@ -60,7 +59,6 @@ type ActionProps = {
   primary?: boolean
 }
 
-/** The 34 dp pill at the right of a row (Wave, Wave back, Add); its tap area is 44 dp. */
 function RowAction({ accessibilityLabel, disabled, icon, label, onPress, primary }: ActionProps) {
   return (
     <TsPressScale
@@ -96,16 +94,12 @@ function RowAction({ accessibilityLabel, disabled, icon, label, onPress, primary
 }
 
 type PersonRowProps = {
-  /** What stands at the right: the wave pill, or where the wave stands. */
   action?: ReactNode
-  /** What screen readers say for the row. */
   label: string
   leading: ReactNode
   line?: string
   name: string
-  /** After the name: the seal and the tags. */
   nameAfter?: ReactNode
-  /** With it the avatar and the text are one button; the action at the right stays its own. */
   onPress?: () => void
 }
 
@@ -155,7 +149,6 @@ function PersonRow({ action, label, leading, line, name, nameAfter, onPress }: P
 }
 
 type Props = {
-  /** The host's "Add demo crew" row: shown with `canAdd`, and a note once the crew is `added`. */
   crew: { added: boolean; busy: boolean; canAdd: boolean; failed: boolean; onAdd: () => void }
   ghostCount: number
   hosted: boolean
@@ -166,13 +159,9 @@ type Props = {
   waves: RoomWaves
 }
 
-/**
- * The People tab, as a radar or a list. The radar comes first: who is worth a handshake, around you. The list is you
- * Rows show shared details and wave status. Ghosts are counted without showing locations; only one wave runs at a time.
- */
+/** Count ghosts without showing their positions to respect their privacy setting. */
 export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onSelect, roomId, waves }: Props) {
   const { profile } = useSession().session ?? {}
-  // The same cache entry as the member card: the list only says how many tokens match.
   const holdings = useMyHoldings({ staleTime: 60_000 })
   const mine = holdings.data?.holdings
   const [filter, setFilter] = useState<Filter>('all')
@@ -181,13 +170,11 @@ export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onS
   const mints = useMemo(() => tokens.map((t) => t.mint), [tokens])
   const logos = useRoomLogos(roomId, mints)
   const [picked, setPicked] = useState<string | null>(null)
-  // A token nobody here shows any more drops the filter.
   const focus = tokens.find((t) => t.mint === picked) ?? null
   const list = view === 'list'
   const ghost = profile?.preset === 'ghost'
   const { wave } = waves
-  // The row a wave was sent from. The failure is read from the mutation itself, not from a callback given to `mutate`,
-  // which is dropped when another call follows.
+  // Read the mutation state because a newer call can suppress the earlier call's callback.
   const fromRow = useRef<string | null>(null)
   const failedFor = wave.isError ? wave.variables : undefined
   useEffect(() => {
@@ -200,7 +187,7 @@ export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onS
     if (filter === 'verified') return m.verified
     return true
   })
-  // Do not count the current profile as sharing a token with itself.
+  // Exclude the current profile so its own holdings cannot inflate the match count.
   const youShown = !!profile && (filter === 'all' || (filter === 'verified' && profile.verified))
 
   return (
@@ -229,7 +216,6 @@ export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onS
               logos={logos}
               me={profile?.address}
               members={members}
-              // The radar waits for your tokens; when they cannot load it shows people without them.
               mine={mine ?? (holdings.isError ? [] : undefined)}
               onMore={() => setView('list')}
               onSelect={onSelect}
@@ -294,12 +280,10 @@ export function RoomPeople({ crew, ghostCount, hosted, memberCount, members, onS
       {(list ? shown : []).map((m, i) => {
         const state = waves.stateOf(m.address)
         return (
-          // Fades in when the person first shows, a little later down the list; not again on an update.
           <Animated.View entering={FadeIn.duration(220).delay(Math.min(i, 8) * 30)} key={m.address}>
             <PersonRow
               action={
                 state.kind === 'accepted' && !state.sealed ? (
-                  // A completed handshake, not an accepted wave, marks a meeting.
                   <RowAction
                     accessibilityLabel={`Handshake with ${memberName(m)}`}
                     label="Handshake"

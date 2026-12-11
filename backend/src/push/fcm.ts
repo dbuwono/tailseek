@@ -3,20 +3,13 @@ import type { PushData } from '@tailseek/sdk'
 import type { Sql, Write } from '../db'
 import { kindOf, once, type Tasks } from '../tasks'
 
-/** The service account as `FCM_SERVICE_ACCOUNT` gives it. */
 export type FcmAccount = { projectId: string; clientEmail: string; privateKey: string }
-/** The account with its private key imported, ready to sign. */
 export type FcmSender = { projectId: string; clientEmail: string; key: CryptoKey }
 export type Push = {
-  /** Tells every phone of `profileId` that `from` sent a message. It runs through `tasks` and never throws. */
   dm(profileId: string, from: Person): void
-  /** Someone waved at `profileId` in room `roomId`. */
   wave(profileId: string, from: Person, roomId: string): void
-  /** Someone waved at `profileId`, whose auto-approve accepted it at once. */
   waveApproved(profileId: string, from: Person, roomId: string): void
-  /** `from` accepted the wave of `profileId`. */
   waveAccepted(profileId: string, from: Person, roomId: string): void
-  /** `from` completed a handshake with `profileId`. */
   handshake(profileId: string, from: Person, roomId: string): void
 }
 type Person = { address: string; skrName: string | null }
@@ -28,24 +21,18 @@ type Content = { title: string; body: string; channel: 'messages' | 'waves'; tag
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging'
-/** An access token lives 1 hour; a new one is asked 5 minutes before it ends. */
 const ACCESS_TTL_S = 3600
 const ACCESS_MARGIN_MS = 5 * 60_000
 /** Each Google request stops after 10 seconds, so a hung request never holds a push task. */
 const TIMEOUT_MS = 10_000
-/** The FCM error codes of a token that never works again: the app is gone, or the token is of another project. */
 const DEAD = new Set(['UNREGISTERED', 'SENDER_ID_MISMATCH'])
 
 const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
 
-/** The name a notification shows: the `.skr` name, else the address cut to its first and last 4 characters. */
 export const senderName = ({ address, skrName }: { address: string; skrName: string | null }) =>
   skrName ?? `${address.slice(0, 4)}…${address.slice(-4)}`
 
-/**
- * Imports the private key once, at boot. A key that does not import only warns and turns push off, because a push must
- * never stop the chat. The warning never shows the key.
- */
+/** Disable push on invalid signing credentials so chat still starts and the private key stays out of logs. */
 export async function loadFcm(account: FcmAccount | null): Promise<FcmSender | null> {
   if (!account) return null
   try {
@@ -59,7 +46,7 @@ export async function loadFcm(account: FcmAccount | null): Promise<FcmSender | n
   }
 }
 
-/** The OAuth assertion of the service account: a JWT signed with RS256 through Web Crypto, so no package is needed. */
+/** Use Web Crypto so signed assertions require no additional dependency. */
 async function assertion(sender: FcmSender, nowMs: number) {
   const iat = Math.floor(nowMs / 1000)
   const claims = { iss: sender.clientEmail, scope: SCOPE, aud: TOKEN_URL, iat, exp: iat + ACCESS_TTL_S }
@@ -68,23 +55,13 @@ async function assertion(sender: FcmSender, nowMs: number) {
   return `${unsigned}.${Buffer.from(signature).toString('base64url')}`
 }
 
-/** The FCM error code of a failed send (`error.details[].errorCode`), or null when the body has none. */
 async function errorCode(res: Response) {
   const body = (await res.json().catch(() => null)) as { error?: { details?: { errorCode?: unknown }[] } } | null
   const code = body?.error?.details?.find((detail) => typeof detail?.errorCode === 'string')?.errorCode
   return typeof code === 'string' ? code : null
 }
 
-/**
- * Push through FCM HTTP v1. Without a sender every call does nothing. One access token serves every send until 5
- * minutes before it ends; one request asks for it while others wait, and a 401 drops it. FCM keeps a push for a phone
- * that is off for 1 day at most. A notification holds the
- * sender's name and address and the phone's token, never the message text. The phones of a profile get their sends at
- * the same time, and one failure never stops the others. A token whose error code is in `DEAD` is deleted; any other
- * failure is logged with its status and code only, never with a token or an address, and the token stays.
- * Known limit: a push that runs while the phone's token moves to another wallet can reach that phone; the window is one
- * FCM request.
- */
+/** Keep message text out of notifications and keep tokens and wallet addresses out of delivery logs. */
 export function createPush({
   sender,
   db,
@@ -149,7 +126,6 @@ export function createPush({
     else console.error(`push failed: ${res.status} ${code ?? ''}`.trimEnd())
   }
 
-  /** Sends to every phone of `profileId`; `content` runs only when the profile has a token. */
   function notify(profileId: string, data: PushData, content: () => Promise<Content>) {
     tasks.run('push', async () => {
       const rows = await db<{ token: string }[]>`select token from push_tokens where profile_id = ${profileId}`

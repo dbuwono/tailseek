@@ -7,7 +7,6 @@ import { tokenMonogram, tokenTint } from '@/features/ui/util/token-look'
 
 type Props = {
   size?: number
-  /** With it, a missing logo shows the ticker's letter on its tint instead of a neutral circle. */
   symbol?: string
   uri?: string | null
 }
@@ -15,7 +14,6 @@ type Props = {
 // The symbol next to a logo already names the token.
 const DECORATIVE = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const
 
-/** A token's round logo from its remote image; a monogram or a neutral circle when there is none or it does not load. */
 export function TsTokenLogo({ size = 36, symbol, uri }: Props) {
   const [failed, setFailed] = useState<string | null>(null)
   const shape = { backgroundColor: TS.fill2, borderRadius: size / 2, height: size, width: size }
@@ -45,7 +43,6 @@ export function TsTokenLogo({ size = 36, symbol, uri }: Props) {
   )
 }
 
-/** A coin badge: the token logo in a white ring with a small shadow, docked on an orb, a chip or a map pin. */
 export function TsTokenCoin({ size, symbol, uri }: { size: number; symbol: string; uri?: string | null }) {
   const ring = size < 16 ? 1.5 : 2
   return (

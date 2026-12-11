@@ -1,7 +1,4 @@
-/**
- * The signature of the first transaction whose memo is `memo`; the RPC writes memos as `[length] text`, joined by
- * `; `. A transaction that failed (`err` set) never counts.
- */
+/** Parse the RPC's length-prefixed memo format and exclude failed transactions from recovery. */
 export function findMemoSignature(
   infos: { err?: unknown; memo: string | null; signature: string }[],
   memo: string,

@@ -6,7 +6,6 @@ import { TS } from '@/features/ui/util/ts-colors'
 
 type TsSectionLinkProps = { accessibilityLabel: string; label?: string; onPress: () => void }
 
-/** The jade link across from a section heading that opens the whole list. Its touch target is 44 dp. */
 export function TsSectionLink({ accessibilityLabel, label = 'See all', onPress }: TsSectionLinkProps) {
   return (
     <Pressable

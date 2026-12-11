@@ -2,13 +2,7 @@ import { expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
-/**
- * The structure check for the one rule of the data layer: a statement that writes (insert, update, delete) runs on
- * `tx`, the handle of `write`, except the single statements on this list, each atomic on its own with no decision that
- * depends on a read. A new write on `db` or on a `q: Sql` helper fails here with its file, before it can race in
- * production. The tag name `tx` is the convention that makes the check a regular expression; the `Tx` type makes a
- * wrong handle a compile error in the helpers.
- */
+/** Check write handles in tests so a new database statement cannot bypass transaction serialization. */
 const ALLOWED = new Set([
   'auth/sessions.ts: delete from sessions',
   'auth/sessions.ts: insert into sessions',

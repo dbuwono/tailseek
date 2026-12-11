@@ -3,7 +3,6 @@ import type { LatLng } from '@tailseek/sdk'
 const EARTH_RADIUS_M = 6_371_000
 const RAD = Math.PI / 180
 
-/** A closed ring of steps + 1 points, radiusM from the centre (spherical approximation), as a [lng, lat] GeoJSON Polygon. */
 export function circlePolygon(center: LatLng, radiusM: number, steps = 48): GeoJSON.Polygon {
   const lat = center.lat * RAD
   const lng = center.lng * RAD

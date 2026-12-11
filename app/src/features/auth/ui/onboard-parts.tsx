@@ -9,7 +9,6 @@ import { TsText } from '@/features/ui/ui/ts-text'
 import { tapLight } from '@/features/ui/util/haptics'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-/** Line icons of the onboarding screens, on the 24 unit grid of `TsIcon`. Move them there when the kit is merged. */
 const ICONS = {
   eyeOff: (
     <>
@@ -55,7 +54,6 @@ export function OnboardIcon({
   )
 }
 
-/** The bar of an onboarding step: back (when there is a step to go back to), then how far along you are (not for a single step). */
 export function OnboardHeader({
   backDisabled,
   onBack,
@@ -113,7 +111,6 @@ export function OnboardHeader({
   )
 }
 
-/** The big title of a step with one grey line under it. */
 export function OnboardTitle({ sub, title }: { sub: string; title: string }) {
   return (
     <View style={{ gap: 6 }}>
@@ -125,7 +122,6 @@ export function OnboardTitle({ sub, title }: { sub: string; title: string }) {
   )
 }
 
-/** A small grey label over a group ("In this wallet"). */
 export function OnboardLabel({ children }: { children: string }) {
   return (
     <TsText className="font-inter-semibold" variant="meta">
@@ -136,16 +132,11 @@ export function OnboardLabel({ children }: { children: string }) {
 
 type Action = { disabled?: boolean; label: string; onPress: () => void }
 
-/**
- * The bottom of a step: a problem if there is one, the one primary button, and at most one quiet text button under it.
- * The primary button gives a light tap.
- */
 export function OnboardFooter({
   children,
   primary,
   secondary,
 }: {
-  /** Above the button: a `TsNotice`. */
   children?: ReactNode
   primary: Action
   secondary?: Action

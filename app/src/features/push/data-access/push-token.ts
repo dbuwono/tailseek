@@ -6,7 +6,6 @@ import { apiFetch } from '@/features/auth/data-access/api-fetch'
 
 /** The channel the backend names in each message push. Android shows a push only on a channel that exists. */
 export const DM_CHANNEL = 'messages'
-/** The channel of wave and handshake pushes. */
 export const SOCIAL_CHANNEL = 'waves'
 const BUZZ = [0, 60, 80, 60]
 /** Sign-out waits this long for the delete, so a bad connection cannot hold it. */
@@ -20,7 +19,6 @@ export function pushUnavailable(error: unknown) {
   console.warn('Push is unavailable on this phone.', error)
 }
 
-/** The native FCM token of this phone, or null when FCM cannot give one. */
 export async function deviceToken(): Promise<string | null> {
   try {
     const { data } = await Notifications.getDevicePushTokenAsync()
@@ -31,13 +29,12 @@ export async function deviceToken(): Promise<string | null> {
   }
 }
 
-/** Sends the token to the backend for the signed-in profile. A failure waits for the next start or refresh. */
 export async function putPushToken(token: string, session: string) {
   const body: PushTokenRequest = { token }
   await apiFetch('/me/push-token', { body, method: 'PUT', token: session }).catch(() => undefined)
 }
 
-/** Deletes this phone's token. It needs no session: call it before the session is cleared. Never throws. */
+/** Delete the push token before clearing the session so notifications stop after sign-out. */
 export async function forgetPushToken() {
   const token = await deviceToken()
   if (!token) return
@@ -57,7 +54,6 @@ async function buzzingChannel(id: string, old: string, name: string) {
   if (silent) await Notifications.deleteNotificationChannelAsync(old)
 }
 
-/** Creates the push channels and asks for the notification permission (the system dialog, Android 13+). */
 export async function preparePush() {
   try {
     await buzzingChannel(DM_CHANNEL, 'dm', 'Messages')

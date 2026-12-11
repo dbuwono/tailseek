@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react'
 import { PresetSheet } from '@/features/discover/ui/preset-sheet'
 import { $roomLink, roomName } from '@/features/rooms/data-access/found-room'
 
-/** The room of a link that opened the app, offered on the map as a scanned QR offers it: join, or close. */
 export function RoomLinkSheet() {
   const id = useStore($roomLink)
   const [found, setFound] = useState<{ id: string; name: string } | null>(null)

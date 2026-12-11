@@ -15,11 +15,6 @@ const MINUTE = 60_000
 
 type Tx = { memo: string | string[]; signer: string; failed?: boolean }
 
-/**
- * A fresh app with a clock the test moves. `txs` is the fake devnet: a signature maps to the memos and the signer of
- * its transaction, and `rpcDown` makes every read fail. While `gate` is set, each read waits for it. `sent` keeps
- * every socket message by profile. `timers` keeps each `later` run (the demo accept) for the test to start.
- */
 function setup() {
   const state = { clock: START, rpcDown: false, reads: 0, gate: null as Promise<void> | null }
   const timers: { run: () => Promise<void>; ms: number }[] = []
@@ -103,7 +98,6 @@ const block = async (t: ReturnType<typeof setup>, who: { id: string }, whom: { a
 const json = async (response: Response) => [response.status, await response.json()]
 const errorOf = async (response: Response) => [response.status, (await response.json()).error]
 
-/** A room with two Social members, `a` and `b`, both joined. */
 async function pair(t: ReturnType<typeof setup>, b: Parameters<ReturnType<typeof setup>['user']>[0] = {}) {
   const a = await t.user()
   const other = await t.user(b)
@@ -273,7 +267,6 @@ test('a declined wave looks pending to its sender until it expires; it and a wav
   expect(t.messages(a, 'wave_accepted')).toEqual([])
 })
 
-/** An accepted wave between `a` and `b`, and the handshake that `a` starts for it. */
 async function handshake(t: ReturnType<typeof setup>) {
   const people = await pair(t)
   const { waveId } = await (await t.wave(people.roomId, people.a, people.b)).json()
@@ -328,7 +321,6 @@ test('the handshake completes when both signed the memo, and both people hear it
   expect(await json(await confirm(t, handshakeId, a, SIG_A))).toEqual([200, { status: 'waiting' }])
   expect(await sealed(a)).toEqual([[waveId, undefined]])
   expect(await json(await confirm(t, handshakeId, b, SIG_B))).toEqual([200, { status: 'complete' }])
-  // The wave lists say the two met, so the app labels them Met only now.
   expect(await sealed(a)).toEqual([[waveId, true]])
   expect(await sealed(b)).toEqual([[waveId, true]])
   expect(t.messages(a, 'handshake')).toEqual([
@@ -373,10 +365,6 @@ test('a confirm maps each failed check to its own error', async () => {
   expect(await errorOf(await confirm(t, handshakeId, stranger, SIG_A))).toEqual([404, 'not_found'])
 })
 
-/**
- * Holds every devnet read behind a gate. The returned `release` waits until `reads` reads wait at the gate, runs
- * `meanwhile`, then lets them go.
- */
 function hold(t: ReturnType<typeof setup>) {
   let open = () => {}
   t.state.gate = new Promise<void>((resolve) => (open = resolve))
@@ -554,12 +542,6 @@ test('a member lists its open waves in the room, with the contact once accepted,
   ])
 })
 
-/**
- * Sends `requests` while a test transaction holds `for update` locks on the profile and wave rows with these IDs. A
- * write of a route on one of the rows (an insert waits on its foreign key check) waits in the database after the reads
- * of its request. The locks go after 200 ms. Without one `write` per route, every request reads before any request
- * writes; with it, the first write waits and the others wait in the queue of `write`.
- */
 async function contended<T>(t: ReturnType<typeof setup>, ids: string[], requests: () => Promise<T>): Promise<T> {
   let end = () => {}
   const ended = new Promise<void>((resolve) => (end = resolve))

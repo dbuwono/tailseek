@@ -9,7 +9,6 @@ import { makeDeps } from './test-deps'
 const minute = 60_000
 const makeApp = (now: () => number = () => 0) => createApp(makeDeps({ now }))
 
-/** Two live sessions for one profile, and one for a second profile, made straight in the database. */
 async function withSessions() {
   const app = makeApp()
   const { db } = testDb

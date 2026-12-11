@@ -6,7 +6,6 @@ import { captureRef } from 'react-native-view-shot'
 import { shareImageWith } from '@/features/card/data-access/share-image-with'
 import { shareMessage } from '@/features/card/util/share-message'
 
-/** Shares the view as a 1080×1350 PNG; when that cannot be done, it shares `fallbackText`. */
 export function shareImage(ref: RefObject<ComponentRef<typeof View> | null>, fallbackText: string) {
   return shareImageWith(
     {

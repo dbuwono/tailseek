@@ -21,7 +21,6 @@ const isBytes = (value: unknown, min: number, max: number): value is number[] =>
   value.length <= max &&
   value.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255)
 
-/** Checks the wallet result at the trust boundary: a 64-byte signature and a signed message of 1 KB at most. */
 function parseOutput(value: unknown): SignInOutputBody | null {
   if (!value || typeof value !== 'object') return null
   const { signature, signedMessage } = value as Record<string, unknown>
@@ -30,15 +29,9 @@ function parseOutput(value: unknown): SignInOutputBody | null {
   return { signature, signedMessage }
 }
 
-/**
- * Sign-in (`/auth/nonce`, `/auth/verify`) and the signed-in profile (`/me`, `/me/privacy`, `/me/holdings`,
- * `/me/holdings/refresh`, `/me/card`). Verify reads only the nonce from `signInInput`; everything else comes from the
- * stored copy. A sign-in starts the wallet scan, so My card is often ready when the app asks. A privacy change reaches
- * the room at once.
- */
 const IDENTITY_TTL_MS = 3_600_000
 const REFRESH_EVERY_MS = 60_000
-// Carrier CGNAT and venue Wi-Fi put many people on one IP; filling the CoinGecko lane still takes ~175 IPs.
+// Allow for carrier NAT and venues where many new wallets share one IP.
 const NEW_PROFILES_PER_HOUR = 120
 
 export function authRoutes(deps: Deps) {
@@ -48,11 +41,7 @@ export function authRoutes(deps: Deps) {
   const session = requireSession(db, now)
   const identityReadAt = new Map<string, number>()
   const allowNewProfile = createRateLimiter(now, NEW_PROFILES_PER_HOUR, 3_600_000)
-  /**
-   * Stores what the chain said about a wallet; a field the read failed on keeps its stored value. The profile and the
-   * rooms of every profile it touched change in one write. With `create` false a deleted account stays deleted: null.
-   * `identityReadAt` is in memory, so a restart costs each user one extra read; it holds one number per profile.
-   */
+  /** Keep identity reads in memory so refresh throttling needs no database write. */
   const storeIdentity = async (address: string, identity: Identity, create: boolean) => {
     const profile = await write(async (tx) => {
       const stored = await signInProfile(tx, address, identity, now(), create)
@@ -71,6 +60,7 @@ export function authRoutes(deps: Deps) {
     return c.json({ signInInput: await issueSignIn(db, body.address, env.publicBaseUrl, now()) })
   })
 
+  /** Verify against the stored SIWS payload so the client cannot substitute sign-in fields. */
   app.post('/auth/verify', async (c) => {
     const body = await readJson(c)
     const nonce = (body?.signInInput as { nonce?: unknown } | undefined)?.nonce
@@ -97,7 +87,7 @@ export function authRoutes(deps: Deps) {
     return c.body(null, 204)
   })
 
-  /** A session lasts a day, so /me reads the chain again after an hour: a Genesis Token or name gained (or a failed read at sign-in) shows without signing in again. */
+  /** Refresh on /me so a new Genesis Token or name appears without requiring another signature. */
   app.get('/me', session, async (c) => {
     const stale = now() - (identityReadAt.get(c.var.profile.id) ?? 0) > IDENTITY_TTL_MS
     let profile = c.var.profile
@@ -130,12 +120,7 @@ export function authRoutes(deps: Deps) {
     return c.json({ holdings, quotes } satisfies HoldingsResponse)
   })
 
-  /**
-   * Reads the caller's wallet again: makes its cached metrics stale (they stay shown, and a failed build keeps them),
-   * deletes its picker list (never a shared per-token cache), starts a new build that does not join a running one, and
-   * answers 202 at once. `/me/card` is `pending` until the build ends. Once per minute per profile; the time is
-   * stored, so a restart does not reset it.
-   */
+  /** Persist the per-profile refresh limit so a restart cannot reset it. */
   app.post('/me/holdings/refresh', session, async (c) => {
     const { id, address } = c.var.profile
     const at = now()
@@ -163,7 +148,6 @@ export function authRoutes(deps: Deps) {
     return c.body(null, 202)
   })
 
-  /** My card. Once per 2 minutes it first checks the token list, so a token bought shows without a refresh. */
   app.get('/me/card', session, async (c) => {
     const address = c.var.profile.address
     await metrics.recheck(address)

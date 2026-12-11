@@ -23,16 +23,12 @@ import { TS, TS_GLASS_SHADOW } from '@/features/ui/util/ts-colors'
 // The app has no blur library, so the bar is a near-solid white.
 const GLASS = { backgroundColor: TS.glass, borderColor: TS.line, borderWidth: 1, boxShadow: TS_GLASS_SHADOW } as const
 const ICON = 22
-/** The tabs and the capsule: the bar less its 1 dp edge and 3 dp padding on each side. */
 const TAB_HEIGHT = TS_TAB_BAR_HEIGHT - 8
 const LABEL = { className: 'font-inter-semibold', maxFontSizeMultiplier: TS_TAB_LABEL_SCALE, numberOfLines: 1 } as const
 const LABEL_STYLE = { fontSize: 14, lineHeight: 20 } as const
 const CAPSULE = { backgroundColor: TS.primary, borderRadius: TAB_HEIGHT / 2 } as const
 
-/**
- * The black capsule behind the active tab. It mounts once the bar is measured, already in place, and from then on
- * slides to the active slot and takes its width on the one spring; with Reduce Motion it jumps.
- */
+/** Wait for measurement so the capsule mounts at the correct position without an initial slide. */
 function Capsule({ reduce, slot }: { reduce: boolean; slot: TabSlot }) {
   const x = useSharedValue(slot.x)
   const width = useSharedValue(slot.width)
@@ -44,7 +40,7 @@ function Capsule({ reduce, slot }: { reduce: boolean; slot: TabSlot }) {
   return <Animated.View style={[{ ...CAPSULE, bottom: 0, left: 0, position: 'absolute', top: 0 }, moved]} />
 }
 
-/** A tab's box at a width that follows `width` on the one spring. It mounts at that width: there is no frame at 0. */
+/** Start at the target width so the first frame cannot collapse the tab. */
 function Sized({ children, reduce, width }: { children: ReactNode; reduce: boolean; width: number }) {
   const size = useSharedValue(width)
   useEffect(() => {
@@ -57,20 +53,12 @@ type TabProps = {
   focused: boolean
   icon: TsIconName
   label: string
-  /** The width of this tab's capsule when it is the active one; 0 until the bar is measured. */
   onWidth: number
   onPress: () => void
   reduce: boolean
-  /** The width of the tab right now; undefined until the bar is measured, and the tabs then share the bar evenly. */
   width?: number
 }
 
-/**
- * One tab: only its icon in grey, or the white icon and label of the active tab with the blip on the icon's corner.
- * Its width, the label and the colours move on the one spring, in step with the capsule behind it, and the icon bumps
- * up once when its tab is picked; every change with Reduce Motion is instant. Until the bar is measured the active
- * tab is already black and white, at an even share of the bar and without its label.
- */
 function Tab({ focused, icon, label, onPress, onWidth, reduce, width }: TabProps) {
   const target = focused ? 1 : 0
   const on = useSharedValue(target)
@@ -82,8 +70,6 @@ function Tab({ focused, icon, label, onPress, onWidth, reduce, width }: TabProps
     was.current = focused
     if (focused && !reduce) bump.set(withSequence(withTiming(1.12, { duration: 110 }), withSpring(1, TS_SPRING)))
   }, [bump, focused, on, reduce, target])
-  // The icon and the label's box stand centred, 14 dp from each end of the capsule. The box is the 6 dp gap, the label
-  // and 2 dp, so the label ends 16 dp from the right end.
   const room = Math.max(0, onWidth - ICON - 28)
   const active = useAnimatedStyle(() => ({ opacity: on.get() }))
   const idle = useAnimatedStyle(() => ({ opacity: 1 - on.get() }))
@@ -125,15 +111,6 @@ function Tab({ focused, icon, label, onPress, onWidth, reduce, width }: TabProps
   )
 }
 
-/**
- * The floating tab bar: a white pill 56 dp tall, 12 dp above the bottom inset with 16 dp side gaps, and a round scan
- * button of the same height on its right. A tab is its icon; the active one is a black capsule with the icon, the
- * label and the jade blip, and a screen reader hears every tab's name. The capsule slides to the active tab and takes
- * its width on a spring, a tab shrinks a little while pressed, and a tab change ticks (a tap on the active tab does
- * not; it still sends `tabPress`, which pops that tab's stack). With Reduce Motion everything changes at once and the
- * haptics stay. The bar floats over the screen and takes no room in the layout; screens leave `useTabBarSpace()` free
- * at the bottom; off the four tab roots it slides down out of the way. `icons` maps route names to icons.
- */
 export function TsTabBar({
   descriptors,
   emitter,

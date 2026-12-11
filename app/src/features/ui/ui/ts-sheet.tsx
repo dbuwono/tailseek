@@ -16,26 +16,17 @@ const SCRIM = 'rgba(10,11,13,0.45)'
 
 type TsSheetProps = {
   children: ReactNode
-  /** Holds the sheet open (no X, no swipe, no scrim tap) while a request runs. */
   closeDisabled?: boolean
-  /** Shown left of the title, e.g. the member's avatar. */
   leading?: ReactNode
-  /** Makes the leading part and the title one button, e.g. a member's avatar and name that open their profile. */
   onHeaderPress?: () => void
-  /**
-   * In a Modal over the whole app, with a dim scrim and the bottom safe area. Without it the sheet floats inside its
-   * screen and the screen stays live around it (a map tap can still close it); it then reaches down behind the
-   * floating tab bar, so place it directly inside `TsScreen`.
-   */
+  /** Mount a non-modal sheet inside TsScreen so map gestures can still dismiss it. */
   modal?: boolean
   onClose: () => void
   subtitle?: string
   title: string
-  /** Shown right after the title, e.g. the verified seal. */
   titleAfter?: ReactNode
 }
 
-/** The header body: a plain row, or one pressable (feedback and a light haptic) when it opens something. */
 function HeaderTap({ children, onPress }: { children: ReactNode; onPress?: () => void }) {
   const style = { alignItems: 'flex-start', flex: 1, flexDirection: 'row', gap: 12 } as const
   if (!onPress) return <View style={style}>{children}</View>
@@ -54,11 +45,6 @@ function HeaderTap({ children, onPress }: { children: ReactNode; onPress?: () =>
   )
 }
 
-/**
- * The one bottom sheet of the light look: white, full width, 28 dp top corners, a grabber, then a title row with the
- * X. Its content scrolls when it is taller than three quarters of the screen. It takes the props of PixelSheet, less
- * the pixel-only ones (`accent`, `edge`, `titleIsName`), so a caller swaps the name and drops those.
- */
 export function TsSheet({
   children,
   closeDisabled,

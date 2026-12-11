@@ -20,13 +20,7 @@ import { isFinalJoinError } from '@/features/rooms/util/socket-message'
 
 const BEAT_MS = 30_000
 
-/**
- * Presence for the room you are in while its room screen is closed (spec 5.2: a heartbeat every 30 s while the app is
- * in the foreground). Without it the server dropped you after 5 minutes on the map while the app still said "You're
- * in". It beats at once on start and on every return to the foreground, so a room restored from storage is confirmed
- * or cleared before the map claims it. An open room screen beats over its socket, so this skips that room. `inside`
- * uses the last shared fix, which only Discover and the room screen refresh.
- */
+/** Heartbeat off-screen rooms so the server does not expire a user who is still in the app. */
 export function useRoomPresence() {
   const client = useQueryClient()
   const { authFetch, session } = useSession()

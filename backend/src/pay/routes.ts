@@ -34,15 +34,12 @@ const QUOTE_CACHE_SIZE = 500
 const U64_MAX = 2n ** 64n - 1n
 const AMOUNT = /^[1-9]\d{0,19}$/
 
-/** "0.1" from 100,000,000 lamports: at most 4 decimals, no trailing zeros. */
 const sol = (lamports: bigint) => (Number(lamports) / 1e9).toFixed(4).replace(/\.?0+$/, '')
 
-// Jupiter's is a fraction: 0.025 is 2.5 %
 const impactPct = (quote: JupiterQuote) => Number(quote.priceImpactPct) * 100
 
 type Trade = { side: TradeSide; mint: string; amount: bigint }
 
-/** The trade of a query or a JSON body, or the reason it is not one. A buy's lamports must already be inside the SOL bounds. */
 function readTrade(input: unknown): Trade | string {
   const { side, mint = '', amount = '' } = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   if (side !== 'buy' && side !== 'sell') return 'side must be buy or sell.'
@@ -81,7 +78,6 @@ export function payRoutes({ db, metrics, now, pay }: Deps) {
     return quote
   }
 
-  /** Jupiter's failures as answers: its refusal is the caller's 400, the rest a 502. */
   function failed(c: Context, error: unknown) {
     if (error instanceof NoRouteError) return fail(c, 400, 'bad_request', 'Jupiter has no route for this trade.')
     if (error instanceof SimulationError)
@@ -93,7 +89,7 @@ export function payRoutes({ db, metrics, now, pay }: Deps) {
     throw error
   }
 
-  /** A fresh quote, never the cached one, so the bounds and the impact cap judge what the wallet will sign. */
+  /** Check a fresh quote so limits apply to the transaction the wallet will sign. */
   async function checkedSwap(
     c: Context,
     trade: Trade,
@@ -106,7 +102,7 @@ export function payRoutes({ db, metrics, now, pay }: Deps) {
       quote = await quoteOf(trade)
       if (typeof quote === 'string') return fail(c, 400, 'bad_request', quote)
       if (impactPct(quote) > MAX_PRICE_IMPACT) return fail(c, 400, 'bad_request', PRICE_IMPACT_TOO_HIGH)
-      // the wallet opens on this quote at once, so one worse than what the person approved never reaches it
+      // Reject a worse fresh quote before the wallet opens so it cannot bypass the approved minimum.
       if (minOut !== null && BigInt(quote.outAmount) < minOut)
         return fail(c, 400, 'bad_request', 'The price moved. Check the new amount.')
       swap = await pay.jupiter.swap(quote, account)
@@ -120,10 +116,7 @@ export function payRoutes({ db, metrics, now, pay }: Deps) {
     return { quote, swap }
   }
 
-  /**
-   * The app's swap: the checked swap for the session's own address, never one the client names, as v0 with lookup
-   * tables because the app's wallet signs it as is and those routes trade better.
-   */
+  /** Build for the authenticated wallet so a caller cannot choose another payer. */
   app.post('/pay/tx', session, async (c) => {
     const body = await readJson(c)
     const trade = readTrade(body)
@@ -143,7 +136,6 @@ export function payRoutes({ db, metrics, now, pay }: Deps) {
     })
   })
 
-  /** The live estimate of the trade sheet. */
   app.get('/pay/quote', async (c) => {
     const trade = readTrade(c.req.query())
     if (typeof trade === 'string') return fail(c, 400, 'bad_request', trade)
@@ -160,7 +152,6 @@ export function payRoutes({ db, metrics, now, pay }: Deps) {
     }
   })
 
-  /** The balances the trade sheet bounds its amounts by, and the SOL price it turns dollars into lamports with. */
   app.get('/pay/wallet', async (c) => {
     const { account = '', mint = '' } = c.req.query()
     if (!isAddress(account)) return fail(c, 400, 'bad_request', 'account must be a Solana address.')
@@ -186,10 +177,7 @@ export function payRoutes({ db, metrics, now, pay }: Deps) {
   return app
 }
 
-/**
- * True when the base64 transaction is unsigned and `account` is its fee payer and its only signer: then the wallet
- * signs it alone, and nothing else (a hidden second signer, a different payer) can ride along.
- */
+/** Check payer and signer slots so a returned transaction cannot insert another required signer. */
 export function signsAlone(base64: string, account: string): boolean {
   try {
     const transaction = getTransactionDecoder().decode(getBase64Encoder().encode(base64))

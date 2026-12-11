@@ -25,10 +25,7 @@ const RADII = [ROOM_LIMITS.minRadiusM, 100, 200, 300, ROOM_LIMITS.maxRadiusM]
 
 type RadiusPickerProps = { disabled: boolean; onChange: (r: number) => void; value: number }
 
-/**
- * The radius options in the look of `TsSegmented`, but as a radio group that says "100 metres": the kit's control is a
- * tab list and reads its short label.
- */
+/** Use a radio group so screen readers announce the radius in metres. */
 function RadiusPicker({ disabled, onChange, value }: RadiusPickerProps) {
   return (
     <View
@@ -83,11 +80,7 @@ function RadiusPicker({ disabled, onChange, value }: RadiusPickerProps) {
 /** Code points, as the backend counts `ROOM_LIMITS.maxDescriptionLength`; an emoji is one, not two. */
 const points = (text: string) => [...text].length
 
-/**
- * Name, an optional about, radius and (for verified users) public or private; the circle is centred on where you
- * stand, and the mini map shows it. `sent` guards the submit: `isPending` flips only after a render, so a second tap in
- * the same frame would make a second room.
- */
+/** Guard before rendering because a second tap can arrive before isPending updates. */
 export function CreateRoomFeature() {
   const router = useRouter()
   const tabBarSpace = useTabBarSpace()

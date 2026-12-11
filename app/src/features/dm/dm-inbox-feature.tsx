@@ -12,7 +12,6 @@ import { TsScreen } from '@/features/ui/ui/ts-screen'
 import { TsSkeleton, TsSkeletonRows } from '@/features/ui/ui/ts-skeleton'
 import { TsState } from '@/features/ui/ui/ts-state'
 
-/** Your chats, the newest message first. Opened from Messages on Me. */
 export function DmInboxFeature() {
   const router = useRouter()
   const tabBarSpace = useTabBarSpace()

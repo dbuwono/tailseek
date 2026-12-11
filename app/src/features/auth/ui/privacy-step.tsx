@@ -11,10 +11,8 @@ import { TsSeal } from '@/features/ui/ui/ts-seal'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TS, TS_CARD_SHADOW } from '@/features/ui/util/ts-colors'
 
-/** How many tokens the preview shows before "+N". */
 const MAX_SHOWN = 3
 
-/** What people in a room see of you under a preset, from your own wallet and picks. */
 function Preview({ preset, profile, shown }: { preset: Preset; profile: Profile; shown: readonly TokenPillItem[] }) {
   const ghost = preset === 'ghost'
   const open = preset === 'open'
@@ -73,11 +71,9 @@ type PrivacyStepProps = {
   onChange: (preset: Preset) => void
   preset: Preset
   profile: Profile
-  /** The tokens that are switched on in the bag step. */
   shown: readonly TokenPillItem[]
 }
 
-/** The last step: a live preview of what the room sees, over the three presets. */
 export function PrivacyStep({ disabled, onChange, preset, profile, shown }: PrivacyStepProps) {
   return (
     <View>

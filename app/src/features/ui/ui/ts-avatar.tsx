@@ -16,7 +16,6 @@ import Svg, {
 import { AVATAR_PART_FILLS, type AvatarFace, avatarLook } from '@/features/ui/util/avatar-look'
 import { TS } from '@/features/ui/util/ts-colors'
 
-/** How far a CSS "farthest-corner" radial reaches from (x, y) in a unit box, times `pct`. */
 const reach = (x: number, y: number, pct: number) => pct * Math.hypot(Math.max(x, 1 - x), Math.max(y, 1 - y))
 
 const INK = TS.text
@@ -24,7 +23,6 @@ const STROKE = { fill: 'none', stroke: INK, strokeLinecap: 'round', strokeWidth:
 
 const WHITE = TS.surface
 
-/** Both eyes at `y`, the left at `l` and the right at `rr`. `fine` adds the details that only read from 28 dp. */
 function Eyes({ fine, kind, l, rr, y }: { fine: boolean; kind: AvatarFace['eyes']; l: number; rr: number; y: number }) {
   const r = 5.5
   if (kind === 'shades')
@@ -98,7 +96,6 @@ function Eyes({ fine, kind, l, rr, y }: { fine: boolean; kind: AvatarFace['eyes'
   })
 }
 
-/** The cheeks, eyes and mouth, in a 100-unit box. */
 function Face({ face, fine }: { face: AvatarFace; fine: boolean }) {
   const [dx, dy] = face.look
   const grin = face.mouth === 'grin' || face.mouth === 'tongue'
@@ -141,7 +138,6 @@ function Face({ face, fine }: { face: AvatarFace; fine: boolean }) {
   )
 }
 
-/** The hat, in a 100-unit box: a backwards cap with its strap gap in `to`, or a party hat with a `from` stripe. */
 function Hat({ from, kind, to }: { from: string; kind: NonNullable<AvatarFace['accessory']>; to: string }) {
   if (kind === 'cap')
     return (
@@ -162,21 +158,14 @@ function Hat({ from, kind, to }: { from: string; kind: NonNullable<AvatarFace['a
 
 type TsAvatarProps = {
   address: string
-  /** A demo person: the grey marble, whatever the address. */
   demo?: boolean
-  /** A 2 dp ring in this colour inside `size`, e.g. the card colour in a stack. */
   ring?: string
   size?: number
 }
 
-/**
- * A person as a marble orb with a little face: a diagonal blend with a cloud and a highlight, and eyes, a look, a
- * mouth and sometimes a hat, always the same for the same address. No letters are ever written inside it. It is decoration: the name next
- * to it speaks for screen readers.
- */
 export const TsAvatar = memo(function TsAvatar({ address, demo, ring, size = 40 }: TsAvatarProps) {
   const { face, from, glow, spot, to, tone } = useMemo(() => avatarLook(address, demo), [address, demo])
-  // One set of gradient ids per avatar, so no orb can pick up the gradient of another. useId gives ":r1:"; SVG ids take no colon.
+  // Give each avatar SVG-safe IDs so gradients cannot leak between instances.
   const id = useId().replace(/:/g, '')
   const d = ring ? size - 4 : size
   const orb = { cx: d / 2, cy: d / 2, r: d / 2 }
@@ -222,7 +211,7 @@ export const TsAvatar = memo(function TsAvatar({ address, demo, ring, size = 40 
         <Circle {...orb} fill={`url(#${id}tone)`} />
         <Circle {...orb} fill={`url(#${id}glow)`} />
         {face.accessory ? (
-          // The cap runs past the orb, so the orb clips it. The clip sits outside the scale, in the units of the orb.
+          // Clip in the orb's coordinate space so hats stay inside its outline.
           <G clipPath={`url(#${id}orb)`}>
             <G scale={d / 100}>
               <Hat from={from} kind={face.accessory} to={to} />
@@ -238,7 +227,6 @@ export const TsAvatar = memo(function TsAvatar({ address, demo, ring, size = 40 
   )
 })
 
-/** Up to `max` small avatars that overlap by a third, each with a ring in the colour of the ground they sit on. */
 export function TsAvatarStack({
   addresses,
   max = 3,

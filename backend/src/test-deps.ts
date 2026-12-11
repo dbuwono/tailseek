@@ -9,14 +9,7 @@ import { createTasks } from './tasks'
 import { testDb, track } from './test-db'
 import { createHub } from './ws/hub'
 
-/**
- * Deps for tests: the shared test database of the preload (emptied before each test), the given clock, a chain with
- * no Genesis Token, and metrics from a CoinGecko client whose every call fails unless the test passes its own. The
- * pulse has no price stream and no poll. The memo check finds no devnet transaction unless the test passes its own.
- * `later` drops what it gets unless the test passes its own. Jupiter fails every call and the wallet
- * read throws, unless the test passes its own `pay`. The `Tasks` is tracked, so the preload stops and awaits
- * its work after the test. Only tests import this file.
- */
+/** Track background work so each test can drain it before the next one starts. */
 export function makeDeps({ coingecko, ...patch }: Partial<Deps> & { now: () => number; coingecko?: CoinGecko }): Deps {
   const { db, write } = testDb
   const tasks = track(patch.tasks ?? createTasks())

@@ -12,12 +12,10 @@ export const TOKEN_TINTS = [
   '#C2298A',
 ] as const
 
-/** A token's own colour, always the same for the same ticker. */
 export function tokenTint(symbol: string): string {
   return TOKEN_TINTS[tsHash(symbol.toUpperCase()) % TOKEN_TINTS.length]
 }
 
-/** The letter on a coin with no logo: the first letter or digit of the ticker, "?" when it has none. */
 export function tokenMonogram(symbol: string): string {
   return symbol.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase() ?? '?'
 }

@@ -4,7 +4,7 @@
 @import 'heroui-native/styles';
 @source '../node_modules/heroui-native/lib';
 
-/* Night theme (spec C13): dark sky, glow, pixel edges. Fonts are embedded by the expo-font plugin in app.json. */
+/* Native builds embed these fonts via expo-font in app.json so they are available at startup. */
 @theme {
   --color-px-night: #0e0619;
   --color-px-dusk: #2a0f4a;

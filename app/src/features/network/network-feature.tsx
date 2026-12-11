@@ -15,7 +15,6 @@ import { TsState } from '@/features/ui/ui/ts-state'
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-/** Everyone in your network under headings by when you last met, newest first. Opened from See all on Me. */
 export function NetworkFeature() {
   const router = useRouter()
   const tabBarSpace = useTabBarSpace()

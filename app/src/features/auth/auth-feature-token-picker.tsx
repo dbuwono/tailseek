@@ -26,18 +26,10 @@ import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 const POLL_MS = 10_000
 
 type Step = 'bag' | 'privacy' | 'seeker'
-/** A wallet new to this device walks all three; "Edit" on Me reopens the two that hold a choice. */
 const FIRST_STEPS: Step[] = ['seeker', 'bag', 'privacy']
 const EDIT_STEPS: Step[] = ['bag', 'privacy']
 
-/**
- * After sign-in, and again from "Edit" on Me: the Seeker check (first time only), one switch per token of the wallet,
- * then the privacy preset. Nothing is saved until the last Continue, which writes the preset and the hidden tokens in
- * one request. Switched-off tokens, and every stablecoin, go into `hiddenTokens`. The trade scan fills the hold days in
- * the background, so both reads repeat while `metricsStatus` is pending; a failed poll keeps the list and the picks on
- * screen. A save writes the session as it is when the save returns, not as it was when Continue was pressed. A flipped
- * token shows the opposite of what the profile says.
- */
+/** Save token visibility and the preset together so other members never see a partial update. */
 export function AuthFeatureTokenPicker() {
   const { authFetch, session, setSession } = useSession()
   const latest = useRef(session)
@@ -65,17 +57,15 @@ export function AuthFeatureTokenPicker() {
   })
   const saving = save.isPending
 
-  /** Every step change drops the result of an old save, so its notice and "Try again" do not come back. */
+  /** Clear stale save errors when changing steps so Retry cannot target an old step. */
   const go = (to: number) => {
     save.reset()
     setAt(to)
   }
-  /** Leaves without saving: into the app after a failed wallet read, or back to Me from Edit. */
   const skip = () => {
     if (session) setSession({ ...session, pickerDone: true })
   }
-  // Android back does what the header back does. On the first step of a first run there is none, so it leaves the app
-  // as it always did. Subscribed again on every render, so it never holds an old step or session.
+  // Resubscribe on each render so Android Back always uses the current step and session.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (at === 0 && first) return false
@@ -91,7 +81,6 @@ export function AuthFeatureTokenPicker() {
 
   const step = steps[at]
   const list = holdings.data?.holdings ?? []
-  // A server from before the logos sends no quotes.
   const logoOf = (t: string) => holdings.data?.quotes?.find((q) => q.token === t)?.imageUrl
   const previous = session.profile.hiddenTokens
   const isOff = (t: string) => previous.includes(t) !== flipped.has(t)
@@ -123,7 +112,6 @@ export function AuthFeatureTokenPicker() {
     <TsScreen>
       <OnboardHeader
         backDisabled={saving}
-        // Edit has somewhere to go back to from its first step: Me, with nothing changed.
         onBack={at > 0 ? () => go(at - 1) : first ? undefined : skip}
         step={at + 1 + (first ? 1 : 0)}
         total={steps.length + (first ? 1 : 0)}

@@ -7,10 +7,7 @@ export type WalletReader = (owner: string, mint: string) => Promise<TradeWallet>
 
 const TIMEOUT_MS = 5_000
 
-/**
- * The SOL balance of `owner`, its balance of `mint` over every token account (Token and Token-2022), and the mint's
- * decimals, on mainnet. The three reads run together and stop after 5 s; a failure throws.
- */
+/** Include both token programs so the trade sheet does not undercount spendable balances. */
 export function createWalletReader(rpc: Rpc): WalletReader {
   return async (owner, mint) => {
     const abortSignal = AbortSignal.timeout(TIMEOUT_MS)

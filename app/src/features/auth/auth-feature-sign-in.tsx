@@ -15,10 +15,6 @@ import { TsScreen } from '@/features/ui/ui/ts-screen'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TS, TS_CARD_SHADOW, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-/**
- * Server-issued Sign-In With Solana: the backend writes the message (`/auth/nonce`), the wallet signs it, the backend
- * checks it (`/auth/verify`) and returns a session token.
- */
 function useServerSignIn() {
   const { account, signIn } = useWallet()
   const { setSession } = useSession()
@@ -56,13 +52,12 @@ function Fact({ label, top, value }: { label: string; top?: boolean; value: stri
   )
 }
 
-/** After connect: one signature proves the wallet is yours. It costs nothing and sends nothing. */
+/** Signing proves wallet ownership without authorizing a transaction. */
 export function AuthFeatureSignIn() {
   const { account } = useWallet()
   const { signOut } = useSession()
   const signIn = useServerSignIn()
   const problem = signIn.error ? describeSignInError(signIn.error) : null
-  // A wallet this device has onboarded goes straight in after the signature, so there are no further steps to show.
   const first = !account || !hasPicked(account.address)
   const useAnother = () => void signOut().catch(() => undefined)
 

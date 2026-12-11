@@ -4,16 +4,13 @@ import { tapLight } from '@/features/ui/util/haptics'
 import { TS } from '@/features/ui/util/ts-colors'
 
 type DangerButtonProps = {
-  /** The request runs: the button shows `busyLabel` and takes no tap. */
   busy?: boolean
   busyLabel: string
   label: string
   onPress: () => void
-  /** 44 dp tall with 14 dp text, like a small `TsButton`; the default is 52 dp. */
   small?: boolean
 }
 
-/** The red pill that confirms something that cannot be undone (Delete, Block). It has the shape of `TsButton`. */
 export function DangerButton({ busy, busyLabel, label, onPress, small }: DangerButtonProps) {
   // The label follows the text, so a screen reader hears "Deleting…" too.
   const text = busy ? busyLabel : label

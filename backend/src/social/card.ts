@@ -5,12 +5,7 @@ import type { WalletMetrics } from '../metrics/engine'
 import { narrativeDna } from '../metrics/metrics'
 import { shownHoldings, visibleHolding } from '../rooms/view'
 
-/**
- * The card rule (spec 3.1), in one place for the profile and the feed: the card of a person outside a room, from their
- * current preset and switches and the cached metrics. A Ghost has none. A holding keeps only the fields its switches
- * allow, and a hidden token or a stablecoin is out (the filter of the room card). A wallet badge shows only when the
- * shown holdings still earn it, so a hidden tier hides `diamond-hands`.
- */
+/** Build profile and feed cards with the same visibility checks so neither leaks hidden holdings. */
 export function cardOf(
   row: ProfileRow,
   { status, metrics }: { status: MetricsStatus; metrics: WalletMetrics | null },
@@ -35,13 +30,10 @@ export function cardOf(
   }
 }
 
-/** The badges that holdings earn: card data, so only the card rule shows them. The others (handshakes, quests) are not. */
+/** Treat wallet badges as card data because they can disclose hidden holding metrics. */
 const WALLET_BADGES: ReadonlySet<BadgeId> = new Set(['diamond-hands', 'dip-buyer'])
 
-/**
- * The badges of a person that show outside a room: the wallet badges as the card shows them (none for a Ghost, whose
- * card is null), and every handshake or quest badge, a Ghost included.
- */
+/** Keep handshake and quest badges visible because they do not expose otherwise hidden wallet fields. */
 export function shownBadges(card: ProfileCard | null, badges: Badge[]): Badge[] {
   return badges.filter((badge) => !WALLET_BADGES.has(badge.id) || card?.badges.some(({ id }) => id === badge.id))
 }

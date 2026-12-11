@@ -20,15 +20,11 @@ type RoomRow = {
   closed_at: Date | null
 }
 
-/** `GET /rooms/:id/recap` (spec 4.3). Rules 3.3 (no amounts) and 3.5 (blocks win). */
+/** Honour blocks and omit exact balances so a recap cannot bypass privacy controls. */
 export function recapRoutes({ db, now, live, metrics }: Deps) {
   const app = new Hono<AuthEnv>()
 
-  /**
-   * The member with the most complete handshakes in the room: not a Ghost at last, no block with the viewer. The
-   * address text columns are `collate "C"`, so the tie order by address is the byte order, the same as the
-   * leaderboard's code-unit order for base58.
-   */
+  /** Match address collation to the leaderboard so tied ranks agree across views. */
   async function topHandshaker(roomId: string, viewer: ProfileRow): Promise<RecapResponse['topHandshaker']> {
     const rows = await db<(ProfileRow & { last_preset: 'social' | 'open'; n: number })[]>`
       select p.*, v.last_preset, count(*)::int as n
@@ -39,7 +35,6 @@ export function recapRoutes({ db, now, live, metrics }: Deps) {
     for (const top of rows) {
       if (await isBlocked(db, viewer.id, top.id)) continue
       const { preset, toggles } = toProfile(top)
-      // The caller can always see their own name.
       const shown =
         top.id === viewer.id ||
         (seesOpenFields({ preset: top.last_preset }, viewer.sgt_mint !== null) && preset === 'open' && toggles.skrName)
@@ -67,7 +62,7 @@ export function recapRoutes({ db, now, live, metrics }: Deps) {
       .map((person) => ({ person, n: person.handshakes.filter((h) => h.roomId === room.id).length }))
       .filter(({ n }) => n > 0)
     const top = await topHandshaker(room.id, me)
-    // Someone in your network is named by the Contact rule, as in `you.met`, so one person never shows two ways.
+    // Use the contact name for network members so a person appears consistently throughout the recap.
     const known = top && network.find((person) => person.address === top.address)
     return c.json({
       room: {

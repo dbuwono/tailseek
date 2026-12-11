@@ -24,10 +24,7 @@ const FIELDS = new Set<string>(PRIVACY_FIELDS)
 export const isPreset = (value: unknown): value is Preset =>
   typeof value === 'string' && Object.hasOwn(PRESET_TOGGLES, value)
 
-/**
- * The contract view of a row. The row stores only the switches the user sent; the others take the preset defaults
- * here, so a preset change also changes the switches the user never touched.
- */
+/** Store only explicit overrides so untouched switches follow the current preset. */
 export function toProfile(row: ProfileRow): Profile {
   return {
     address: row.address,
@@ -40,12 +37,7 @@ export function toProfile(row: ProfileRow): Profile {
   }
 }
 
-/**
- * Finds or creates the profile of a wallet and stores what the chain says about it, in one transaction. A field the
- * chain could not read (undefined) keeps its stored value. One Genesis Token mint verifies one profile: the mint is
- * first taken from any other profile, so the unique column never fails. `displaced` names those profiles. With
- * `create` false a missing profile stays missing and the result is null: a deleted account stays deleted.
- */
+/** Preserve unread fields so a temporary chain failure cannot clear a user's identity. */
 export async function signInProfile(
   tx: Tx,
   owner: string,
@@ -72,7 +64,6 @@ export async function signInProfile(
   return { profile: profile!, displaced }
 }
 
-/** Checks a privacy body at the trust boundary. Returns null for any unknown preset, switch or token. */
 export function parsePrivacyUpdate(body: Record<string, unknown> | null): PrivacyUpdate | null {
   if (!body) return null
   const { preset, toggles, autoApprove, hiddenTokens } = body
@@ -86,7 +77,6 @@ export function parsePrivacyUpdate(body: Record<string, unknown> | null): Privac
   return { preset, toggles: sent, autoApprove, hiddenTokens: [...new Set(hiddenTokens)] }
 }
 
-/** Stores a checked privacy update. Null when the profile is gone. */
 export async function updatePrivacy(tx: Tx, id: string, update: PrivacyUpdate): Promise<ProfileRow | null> {
   const [row] = await tx<ProfileRow[]>`
     update profiles set preset = ${update.preset}, toggles = ${update.toggles}, auto_approve = ${update.autoApprove},

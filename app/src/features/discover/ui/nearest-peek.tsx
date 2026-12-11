@@ -15,22 +15,15 @@ import { roomTitle } from '@/features/ui/util/poster-look'
 type Props = {
   distanceM: number
   inside: boolean
-  /** Opens the join sheet of the room. */
   onJoin: () => void
-  /** Opens the room's preview sheet. */
   onOpen: () => void
   room: PublicRoom
 }
 
 type RowProps = Omit<Props, 'distanceM'> & {
-  /** In a list of rooms the line ends in the distance, and the row itself is the way to view the room. */
   distanceM?: number
 }
 
-/**
- * One room as a peek row: poster, name and the line under it. A tap on the row opens its preview; the button opens the
- * room when you are in it, joins when you are inside, and else (only without a distance) opens the preview.
- */
 export function PeekRow({ distanceM, inside, onJoin, onOpen, room }: RowProps) {
   const router = useRouter()
   const member = useInRoom(room.id)
@@ -93,7 +86,6 @@ export function PeekRow({ distanceM, inside, onJoin, onOpen, room }: RowProps) {
   )
 }
 
-/** The nearest room, at the bottom of the map: "Nearest / 40 m", then the room as one row. */
 export function NearestPeek({ distanceM, ...row }: Props) {
   return (
     <View>

@@ -44,7 +44,6 @@ type RoomRow = {
 const ROOM_TTL_MS = 12 * 3_600_000
 const MAX_OPEN_ROOMS = 3
 const MAP_LIMIT = 200
-/** The logos one `tokens/multi` call gives. */
 const ROOM_QUOTES_MAX = 50
 const FEED_DEFAULT = 20
 const FEED_MAX = 50
@@ -63,12 +62,10 @@ const isNumber = (value: unknown): value is number => typeof value === 'number' 
 const isLat = (value: unknown): value is number => isNumber(value) && Math.abs(value) <= 90
 const isLng = (value: unknown): value is number => isNumber(value) && Math.abs(value) <= 180
 
-/** `minLng,minLat,maxLng,maxLat`, or null when it is not 4 finite numbers in range with min < max. */
 function parseBbox(raw: string): [number, number, number, number] | null {
   const parts = raw.split(',')
   if (parts.length !== 4 || parts.some((part) => part.trim() === '')) return null
   const [minLng, minLat, maxLng, maxLat] = parts.map(Number)
-  // A box across the antimeridian (minLng > maxLng) is rejected.
   if (!isLng(minLng) || !isLng(maxLng) || !isLat(minLat) || !isLat(maxLat)) return null
   if (minLng >= maxLng || minLat >= maxLat) return null
   return [minLng, minLat, maxLng, maxLat]
@@ -79,7 +76,6 @@ const encodeCursor = (row: { created_at: Date | string; id: string }) =>
     'base64url',
   )
 
-/** The keyset position inside a cursor, or null when the cursor is not one this server made. */
 function decodeCursor(raw: string): { createdAt: string; id: string } | null {
   const [createdAt, id, ...rest] = Buffer.from(raw, 'base64url').toString().split('|')
   if (rest.length > 0 || !id || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(createdAt)) return null
@@ -88,13 +84,12 @@ function decodeCursor(raw: string): { createdAt: string; id: string } | null {
   return { createdAt, id }
 }
 
-/** The description of a create body: null when missing or blank, undefined when it breaks the `safeText` rule. */
 function descriptionOf(value: unknown): string | null | undefined {
   if (value === undefined || value === null || (typeof value === 'string' && value.trim() === '')) return null
   return safeText(value, ROOM_LIMITS.maxDescriptionLength) ?? undefined
 }
 
-/** Checks a create body at the trust boundary. A bad radius has its own error code, so the app can say why. */
+/** Keep a distinct radius error so the app can tell the host what to correct. */
 function parseCreate(
   body: Record<string, unknown> | null,
 ): (Omit<CreateRoomRequest, 'description'> & { description: string | null }) | 'bad_radius' | 'bad_description' | null {
@@ -109,7 +104,7 @@ function parseCreate(
   return { name, description, lat, lng, radiusM, isPublic }
 }
 
-/** Checks a join body. The fix lives only in the request handler: it is never logged, stored or sent on. */
+/** Keep the join fix in the request so a member's exact location is never retained or shared. */
 function parseJoin(
   body: Record<string, unknown> | null,
 ): { fix: Fix; preset: Preset; meetPoint: string | null } | null {
@@ -123,7 +118,6 @@ function parseJoin(
   return { fix: { lat, lng, accuracyM, mocked }, preset, meetPoint: meet || null }
 }
 
-/** The contract view of an open room, or null when the room is closed and its center is gone. */
 function toRoom(row: RoomRow): Room | null {
   if (row.lat === null || row.lng === null || row.closed_at !== null) return null
   return {
@@ -138,12 +132,8 @@ function toRoom(row: RoomRow): Room | null {
   }
 }
 
-/**
- * Room routes (spec sections 5.2, 5.6, C9). The public list and spectate need no session; a private room ID is never
- * listed, so its QR is the only way in. Only a host with a Genesis Token creates a public room, so throwaway wallets
- * cannot flood the map. The list and spectate check the token again when they read, so a host who loses it drops off.
- * A demo room is listed (flagged `demo`) and spectated only with `DEMO_CREW=1`, and its host needs no token.
- */
+/** Keep private room IDs out of listings because the QR link is the access key. */
+/** Require a verified host for public rooms so throwaway wallets cannot flood discovery. */
 export function roomRoutes({ db, write, env, now, live, metrics }: Deps) {
   const app = new Hono<AuthEnv>()
   const session = requireSession(db, now)
@@ -192,7 +182,7 @@ export function roomRoutes({ db, write, env, now, live, metrics }: Deps) {
     return c.json({ roomId: id, url } satisfies CreateRoomResponse)
   })
 
-  /** The open rooms of `rows`, each with the #1 token of the Shared Bag it shows; one quotes call for all logos. */
+  /** Batch map logos so room listings do not make a market-data request for every room. */
   const toPublic = async (rows: RoomRow[]): Promise<PublicRoom[]> => {
     const open = rows.flatMap((row) => {
       const room = toRoom(row)
@@ -213,10 +203,7 @@ export function roomRoutes({ db, write, env, now, live, metrics }: Deps) {
     }))
   }
 
-  /**
-   * Two modes, both unauthenticated. `?bbox=` is the map: the listed rooms whose center is in the box (the viewport the
-   * user panned to, never the user's position). Otherwise it is the feed: `?limit=&cursor=`, newest first, keyset.
-   */
+  /** Accept a viewport so the map can list rooms without sending the user's position. */
   app.get('/rooms/public', async (c) => {
     const open = db`${listed()} and r.closed_at is null and r.closes_at > ${iso(now())}`
     const bbox = c.req.query('bbox')
@@ -250,14 +237,9 @@ export function roomRoutes({ db, write, env, now, live, metrics }: Deps) {
     } satisfies PublicRoomsResponse)
   })
 
-  /** The logos of a Shared Bag, from the 5-minute quote cache. */
   const bagQuotes = async ({ sharedBag }: Aggregates): Promise<TokenQuote[]> =>
     sharedBag.length > 0 ? metrics.quotes(sharedBag) : []
 
-  /**
-   * An open public room gives its live numbers. A room that is closed, or past its end time before the sweep closes
-   * it, gives the record that `live` kept, if it has one.
-   */
   app.get('/rooms/:id/public', async (c) => {
     const [row] = await db<RoomRow[]>`select r.* from rooms r where r.id = ${c.req.param('id')} and ${listed()}`
     const room = row && row.closes_at.getTime() > now() ? toRoom(row) : null
@@ -332,7 +314,6 @@ export function roomRoutes({ db, write, env, now, live, metrics }: Deps) {
     const { inRoom, member } = live.view(c.req.param('id'), c.var.profile.id, c.req.param('address'))
     if (!inRoom) return fail(c, 403, 'forbidden', 'Join the room first.')
     if (!member) return fail(c, 404, 'not_found', 'No visible member with this address.')
-    // The logos and prices of the shown holdings; a CoinGecko failure gives null fields, never an error.
     const shown = member.holdings.flatMap(({ token, symbol }) => (token ? [{ token, symbol: symbol ?? '' }] : []))
     const quotes = shown.length > 0 ? await metrics.quotes(shown) : []
     return c.json({ ...member, quotes } satisfies MemberView)

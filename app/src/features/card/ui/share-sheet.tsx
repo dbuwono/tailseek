@@ -9,25 +9,18 @@ import { tapLight } from '@/features/ui/util/haptics'
 import { TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 const LOGO_WAIT_MS = 3000
-/** What the sheet puts around the card: its padding across, and its grabber, title, buttons and insets down. */
 const CHROME_W = 2 * TS_GUTTER
 const CHROME_H = 220
 
 type ShareSheetProps = {
-  /** The share card. It calls `onLogo` once for each of its `logoCount` remote logos, loaded or failed. */
   card: (onLogo: () => void) => ReactNode
-  /** Shared instead when the image cannot be made or sent. */
   fallbackText: string
   logoCount: number
   onClose: () => void
-  /** What a screen reader says for the image. */
   summary: string
 }
 
-/**
- * The preview shows the image as shared; the X closes it. The card on screen is the view
- * that is captured. Share waits for the remote logos, at most 3 s.
- */
+/** Wait for logos to settle so capture does not race image loading. */
 export function ShareSheet({ card, fallbackText, logoCount, onClose, summary }: ShareSheetProps) {
   const ref = useRef<ComponentRef<typeof View>>(null)
   const { height, width } = useWindowDimensions()

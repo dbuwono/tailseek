@@ -27,16 +27,10 @@ import { TS, TS_CARD_SHADOW, TS_GUTTER } from '@/features/ui/util/ts-colors'
 import { withoutDemoPrefix } from '@/features/ui/util/poster-look'
 
 const QR_SIZE = 240
-/** About 4.5 modules for a link this long (version 4–5 code at QR_SIZE); scanners need at least 4. */
+/** Give QR scanners enough pixels per module to read a room link reliably. */
 const QUIET = 32
 
-/**
- * The QR of a room you host, with share, join and end. The QR is the only way into a private room. Dark modules on a
- * white card, because scanners read inverted codes unreliably; the quiet zone is inside the white. Once the room is
- * ended, it is dropped from this phone and its recap takes the place of every screen above the tab's first one. When
- * it is not yours or already gone, the app goes back to the map instead, because a room screen under this one would
- * show a dead room.
- */
+/** Use dark modules on white because scanners read inverted QR codes unreliably. */
 export function RoomQrFeature() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
@@ -60,7 +54,7 @@ export function RoomQrFeature() {
     forget()
     router.dismissTo('/')
   }
-  /** Back from the recap goes to the tab's first screen, not to the closed room. */
+  /** Reset the stack so Back from recap cannot reopen a closed room. */
   function closed() {
     forget()
     const stacked = router.canDismiss()

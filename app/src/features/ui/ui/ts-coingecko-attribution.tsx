@@ -8,7 +8,6 @@ import { tapLight } from '@/features/ui/util/haptics'
 
 export const COINGECKO_URL = 'https://www.coingecko.com/?utm_source=tailseek&utm_medium=referral'
 
-/** The official lockup at a given height; it keeps the kit's 1000 × 219 ratio. */
 export function CoingeckoLockup({ height = 20, onDark = false }: { height?: number; onDark?: boolean }) {
   return (
     <SvgXml
@@ -19,7 +18,7 @@ export function CoingeckoLockup({ height = 20, onDark = false }: { height?: numb
   )
 }
 
-/** The attribution CoinGecko asks for next to its data, once a screen: their logo, linked to coingecko.com. */
+/** Show CoinGecko attribution alongside its data to meet the provider's credit requirement. */
 export function TsCoingeckoAttribution() {
   return (
     <TsPressScale

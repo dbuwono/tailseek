@@ -24,15 +24,10 @@ function Waiting({ text }: { text: string }) {
 
 type RoomStatsProps = {
   aggregates: Aggregates
-  /** Mint to image URL; a token without one shows its monogram. */
   logos: ReadonlyMap<string, string | null>
   status: SocketStatus
 }
 
-/**
- * Room statistics shown on the Bag tab.
- * The Shared Bag is each token's logo and symbol with its holders and average hold; a row opens its token.
- */
 export function RoomStats({ aggregates, logos, status }: RoomStatsProps) {
   const { fearGreed, ghostCount, memberCount, pulsePct, roomPnlPct, sharedBag } = aggregates
   const band = fearGreed === null ? null : fearGreedBand(fearGreed)

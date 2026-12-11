@@ -12,11 +12,7 @@ const DURATION = 240
 
 type Size = { collapsed: number; full: number }
 
-/**
- * A room's description, 3 lines at most. Longer text gets "More", which opens it in place: the height animates (or
- * jumps with Reduce Motion), and the ellipsis comes back only after it has closed. An unseen copy of the whole text is
- * measured, so the font size the person chose counts.
- */
+/** Measure a full copy at the current font scale so the expanded text fits. */
 export function RoomAbout({ text }: { text: string }) {
   const reduce = useReducedMotion()
   const [size, setSize] = useState<Size | null>(null)

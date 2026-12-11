@@ -30,14 +30,8 @@ const CARD_HEIGHT = 172
 const GAP = 12
 const CARD = { alignItems: 'stretch', flexDirection: 'column', gap: 0, height: CARD_HEIGHT, padding: 14 } as const
 
-/** A token of the index, or one of the last 7 days, which has no movement. */
 type HeroToken = TopToken & Partial<Pick<IndexToken, 'delta' | 'movement'>>
 
-/**
- * One token of the hero: its rank as a big numeral, how it moved since last week next to it, and the logo across from them, the symbol, how many people hold it at
- * how many events, the 24 h change across from the symbol and the price under them, when CoinGecko knows them. The whole card is one button that
- * opens the token; a screen reader hears it as one line.
- */
 function TokenCard({ rank, token }: { rank: number; token: HeroToken }) {
   const { change24hPct = null, imageUrl, priceUsd = null } = token.quote ?? {}
   const openToken = useOpenToken()
@@ -80,7 +74,6 @@ function TokenCard({ rank, token }: { rank: number; token: HeroToken }) {
   )
 }
 
-/** Three grey cards while the tokens load. */
 function Skeleton() {
   return (
     <TsSkeleton
@@ -103,13 +96,7 @@ function Skeleton() {
   )
 }
 
-/**
- * The hero of Explore: the first 10 of this week's IRL Index, as a row of large cards that snaps card by card and
- * ticks when it lands on another one. "See all" opens the whole ranking. Before the week has a token (Monday
- * morning), or if the index does not answer, the cards are the tokens of the last 7 days, without movement. The cards rise in when they load. While it loads it is a
- * skeleton; with no token, or on an error, it is one quiet line, so it never holds the rooms back. "Data provided by
- * CoinGecko" stands under the cards when any of them shows a price.
- */
+/** Keep the room list usable even if the ranking is empty or fails to load. */
 export function TopAtEvents() {
   const router = useRouter()
   const index = useIrlIndex()

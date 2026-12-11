@@ -39,7 +39,6 @@ type Props = {
   waves: RoomWaves
 }
 
-/** Animate the waiting state on the native thread. */
 function WavePending() {
   const turn = useLoop(1800)
   const opacity = turn.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.55, 1, 0.55] })
@@ -50,7 +49,6 @@ function WavePending() {
   )
 }
 
-/** Show tier or shared tokens when available. */
 function cardLine(m: VisibleMember, mine: Parameters<typeof memberLine>[1]) {
   const line = memberLine(m, mine)
   return line === presetLine(m.preset) ? undefined : line
@@ -58,7 +56,6 @@ function cardLine(m: VisibleMember, mine: Parameters<typeof memberLine>[1]) {
 
 type WaveProps = { address: string; roomName: string; waves: RoomWaves }
 
-/** The wave controls of one member: Wave, waiting, Wave back, or the meeting details once accepted. */
 function WaveSection({ address, roomName, waves }: WaveProps) {
   const { preset } = useSession().session?.profile ?? {}
   const { wave } = waves
@@ -105,10 +102,8 @@ function WaveSection({ address, roomName, waves }: WaveProps) {
 export function MemberCard({ address, cached, onClose, roomId, roomName, waves }: Props) {
   const { authFetch, session } = useSession()
   const openProfile = useOpenProfile()
-  // Nothing shows while your tokens load, or with no match.
   const mine = useMyHoldings({ staleTime: 60_000 }).data?.holdings
   const { data, error } = useQuery<MemberView>({
-    // The cached card has no quotes yet: the logos fill in when the answer comes.
     placeholderData: cached && { ...cached, quotes: [] },
     queryFn: () => authFetch<MemberView>(`/rooms/${roomId}/members/${address}`),
     queryKey: ['member', roomId, address],
@@ -118,7 +113,7 @@ export function MemberCard({ address, cached, onClose, roomId, roomName, waves }
   const m = gone ? undefined : data
   const met = waves.stateOf(address)
   const [reporting, setReporting] = useState(false)
-  // Close this sheet before opening the accepted-wave sheet.
+  // Close the member sheet to avoid stacking it under the accepted-wave sheet.
   const meeting = waves.meeting
   useEffect(() => {
     if (meeting) onClose()

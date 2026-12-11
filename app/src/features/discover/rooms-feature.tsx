@@ -11,10 +11,6 @@ import { TsState } from '@/features/ui/ui/ts-state'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TS } from '@/features/ui/util/ts-colors'
 
-/**
- * Every live public room, behind "See all rooms" on Explore: rows with their posters, newest first and 20 at a time,
- * with the rooms you are inside on top. Pull down to refresh.
- */
 export function RoomsFeature() {
   const router = useRouter()
   const tabBarSpace = useTabBarSpace()

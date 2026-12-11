@@ -20,13 +20,9 @@ import {
   withSent,
 } from '@/features/dm/util/dm-thread'
 
-/**
- * Outside a room there is no socket, so chats poll: an open thread every 3 s, the inbox every 20 s and on focus. Both
- * stop while the screen is not on top, and react-query pauses them while the app is in the background.
- */
+/** Poll chats because the room socket is unavailable outside rooms. */
 const THREAD_POLL_MS = 3_000
 const INBOX_POLL_MS = 20_000
-/** How long a failed read mark waits before it goes again. */
 const MARK_RETRY_MS = 5_000
 
 const path = (peer: string) => `/dm/${encodeURIComponent(peer)}`
@@ -50,7 +46,6 @@ function useAppActive() {
   return active
 }
 
-/** Your threads from `/dm`, newest first. It refetches when its screen comes into focus. */
 export function useInbox() {
   const { authFetch, session } = useSession()
   const focused = useIsFocused()
@@ -70,7 +65,6 @@ export function useInbox() {
   return query
 }
 
-/** The messages with `peer`, newest first, a page at a time with `before`. Polls while on top and the chat is open. */
 export function useThread(peer: string) {
   const { authFetch, session } = useSession()
   const focused = useIsFocused()
@@ -86,11 +80,6 @@ export function useThread(peer: string) {
   })
 }
 
-/**
- * Sends to `peer` at once into the outbox, then posts. A confirmed message moves into the history cache; a failed one
- * is marked `retry` or `final` (see `sendFailure`) until you retry or delete it. `messages` is the loaded history: an
- * outgoing message it already holds leaves the outbox, and a new one goes after its newest id.
- */
 export function useSendDm(peer: string, messages: readonly DmMessage[]) {
   const { authFetch, session } = useSession()
   const client = useQueryClient()
@@ -108,7 +97,7 @@ export function useSendDm(peer: string, messages: readonly DmMessage[]) {
     const thread = ['dm', me, 'thread', peer]
     try {
       const { message } = await authFetch<DmSendResponse>(path(peer), { body: { clientId, text } })
-      // A poll that started before the send must not land after it and drop the message for 3 s.
+      // Cancel stale polls so a pre-send response cannot hide a confirmed message.
       await client.cancelQueries({ queryKey: thread })
       client.setQueryData(thread, (prev: Parameters<typeof withSent>[0]) => withSent(prev, message))
       edit(key, { clientId, type: 'confirm' })
@@ -127,7 +116,6 @@ export function useSendDm(peer: string, messages: readonly DmMessage[]) {
       edit(key, { after, clientId: o.clientId, type: 'retry' })
       void post(o.clientId, o.text)
     },
-    /** `text` is already trimmed and within `DM_LIMITS.maxChars`. */
     send: (text: string) => {
       const clientId = crypto.randomUUID()
       edit(key, { message: { after, at: new Date().toISOString(), clientId, text }, type: 'send' })
@@ -136,10 +124,6 @@ export function useSendDm(peer: string, messages: readonly DmMessage[]) {
   }
 }
 
-/**
- * Moves your read mark up to `upTo` (the newest message from the peer) while the thread is on screen and the app is in
- * front. A failed mark goes again after a few seconds.
- */
 export function useMarkRead(peer: string, upTo: number | null) {
   const { authFetch, session } = useSession()
   const client = useQueryClient()

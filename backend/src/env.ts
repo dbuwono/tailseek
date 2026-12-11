@@ -5,22 +5,17 @@ import type { FcmAccount } from './push/fcm'
 
 export type Env = {
   coingeckoApiKey: string
-  /** Jupiter's key (`x-api-key`), or null: then the keyless limit of 0.5 requests per second applies. */
   jupiterApiKey: string | null
   publicBaseUrl: string
   mainnetRpcUrl: string
-  /** The cluster the handshake memos go on; the app build must use the same one. */
+  /** Both builds must use the same cluster so the server can find the app's signed memos. */
   solanaCluster: SolanaCluster
-  /** The RPC the memo check reads, on `solanaCluster`. */
   memoRpcUrl: string
   databaseUrl: string
   port: number
   demoCrew: boolean
-  /** The point the demo rooms are seeded around, only with `DEMO_CREW=1`. */
   demoSeed: LatLng | null
-  /** The address of the profile that the seed connects to demo people. */
   demoSeedFor: string | null
-  /** The Firebase service account that sends pushes, or null: then no push goes out. */
   fcm: FcmAccount | null
 }
 
@@ -38,10 +33,6 @@ function solanaCluster(value: string | undefined): SolanaCluster {
   throw new Error('SOLANA_CLUSTER must be mainnet or devnet.')
 }
 
-/**
- * `SOLANA_MEMO_RPC_URL`, else the RPC already set for that cluster (`SOLANA_MAINNET_RPC_URL` or the older
- * `SOLANA_DEVNET_RPC_URL`), else its public RPC.
- */
 function memoRpcUrl(source: Record<string, string | undefined>, cluster: SolanaCluster): string {
   const own = cluster === 'mainnet' ? source.SOLANA_MAINNET_RPC_URL : source.SOLANA_DEVNET_RPC_URL
   return source.SOLANA_MEMO_RPC_URL || own || PUBLIC_RPC[cluster]
@@ -55,10 +46,7 @@ function baseUrl(value: string): string {
   return value
 }
 
-/**
- * The seed point: `<lat>,<lng>` in range, and an address in `DEMO_SEED_FOR` if set. A bad value only warns and turns
- * the seed off, because a demo must never stop the server.
- */
+/** Disable malformed demo configuration so it cannot prevent normal rooms from starting. */
 function seedPoint(value: string, forAddress: string | undefined): LatLng | null {
   const [lat, lng, ...rest] = value.split(',').map((part) => (part.trim() === '' ? NaN : Number(part)))
   if (rest.length > 0 || !(Math.abs(lat!) <= 90) || !(Math.abs(lng!) <= 180)) {
@@ -72,10 +60,7 @@ function seedPoint(value: string, forAddress: string | undefined): LatLng | null
   return { lat: lat!, lng: lng! }
 }
 
-/**
- * The service account in `FCM_SERVICE_ACCOUNT`: the base64 of the JSON key file. A bad value only warns and turns
- * push off, because a push must never stop the chat. The warning never shows the value.
- */
+/** Disable malformed push configuration without logging the credential or stopping chat. */
 function fcmAccount(value: string): FcmAccount | null {
   try {
     const key: unknown = JSON.parse(Buffer.from(value, 'base64').toString())
@@ -94,12 +79,7 @@ function fcmAccount(value: string): FcmAccount | null {
   return null
 }
 
-/**
- * Reads the environment once at startup. An empty value counts as unset. The CoinGecko key and the database URL have
- * no default: no metric works without the key, and no route works without the database.
- * The RPC defaults are the public Solana endpoints; the host sets better ones. `DEMO_SEED` counts only with
- * `DEMO_CREW=1`, and a bad one only warns.
- */
+/** Require the database and market-data credential at startup because the app depends on both. */
 export function loadEnv(source: Record<string, string | undefined> = process.env): Env {
   const coingeckoApiKey = source.COINGECKO_API_KEY
   if (!coingeckoApiKey) throw new Error('COINGECKO_API_KEY is missing. Put it in backend/.env.')

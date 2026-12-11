@@ -18,7 +18,6 @@ const DAY = 24 * 3_600_000
 
 type Wallet = Awaited<ReturnType<typeof makeWallet>>
 
-/** A real Ed25519 key. `sign` signs the SIWS text of an input, as a wallet does. */
 async function makeWallet() {
   const keys = (await crypto.subtle.generateKey('Ed25519', false, ['sign', 'verify'])) as CryptoKeyPair
   const address: string = getAddressDecoder().decode(
@@ -32,7 +31,6 @@ async function makeWallet() {
   return { address, sign }
 }
 
-/** A fresh app on the emptied test database, a clock the test moves, and a stub chain. */
 function setup() {
   const state = { clock: START, chainFails: false, identities: new Map<string, Identity>() }
   const chain = {
@@ -121,7 +119,6 @@ test('one IP makes at most 120 new profiles an hour; a known wallet and another 
   const first = await makeWallet()
   expect((await fromIp(first, '8.8.8.8')).status).toBe(200)
   for (let i = 1; i < 120; i++) {
-    // a sign-in is two requests, so a minute per 50 stays under the per-minute request limit
     if (i % 50 === 0) t.state.clock += 60_000
     expect((await fromIp(await makeWallet(), '8.8.8.8')).status).toBe(200)
   }

@@ -4,12 +4,7 @@ import { once } from '../tasks'
 
 export type Cached = ReturnType<typeof createCache>
 
-/**
- * A read-through cache in `token_cache`, with one load in flight per key. Thus many requests for one token or one
- * wallet at once cost one CoinGecko call: the key is claimed before the database read (`once`), so two callers never
- * both miss. A failed load is not cached. Each write deletes the expired rows. The value goes into a `json` column as
- * it is, an object or an array.
- */
+/** Claim the in-flight key before reading the cache so concurrent misses share one upstream call. */
 export function createCache(db: Sql, now: () => number) {
   const inflight = new Map<string, Promise<unknown>>()
 
@@ -29,10 +24,7 @@ export function createCache(db: Sql, now: () => number) {
     return value
   }
 
-  /**
-   * The keys that miss go to `loadMissing` in one call, and the keys it returns are stored. A key that it leaves out
-   * is not cached. A failed load keeps the cached hits and is returned as `failure`, the reason for the misses.
-   */
+  /** Keep hits when loading misses fails so one upstream failure does not discard available data. */
   async function readOrLoadMany<T>(
     keys: string[],
     ttlMs: number,
@@ -57,11 +49,7 @@ export function createCache(db: Sql, now: () => number) {
   const cache = <T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> =>
     once(inflight as Map<string, Promise<T>>, key, () => readOrLoad(key, ttlMs, load))
 
-  /**
-   * Many keys in one read and one load of the misses, such as the quotes of a card. Each key is claimed at once, so
-   * a key already in flight from another caller is shared, not loaded twice. Each value is the cached or loaded value,
-   * or the reason it is missing: a failed load rejects only the keys that missed the cache.
-   */
+  /** Share each requested key so overlapping batches do not fetch the same token twice. */
   cache.many = <T>(
     keys: string[],
     ttlMs: number,

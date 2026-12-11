@@ -6,11 +6,10 @@ import { ShareMark } from '@/features/card/ui/share-mark'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
 import { CoingeckoLockup } from '@/features/ui/ui/ts-coingecko-attribution'
 
-/** The layout box of a share image, in dp. It is 4:5, so the capture scales to 1080×1350 on any phone. */
+/** Keep the share layout at 4:5 so every device can capture it at the same aspect ratio. */
 export const SHARE_W = 432
 export const SHARE_H = 540
 
-/** The Jade Eye dark tokens. The share images are the only dark surfaces of the app: a posted image reads better dark. */
 export const SHARE = {
   accent: '#5FE0C2',
   bg: '#0A0F0D',
@@ -31,7 +30,7 @@ const FONT = {
   semibold: 'Inter-SemiBold',
 }
 
-/** Text of a share image, in Inter (or the display face) and white: it ignores the phone's font size, so nothing clips in the fixed box. */
+/** Ignore dynamic type in the share image so text fits the fixed capture box. */
 export function ShareText({ style, weight = 'regular', ...props }: TextProps & { weight?: keyof typeof FONT }) {
   return (
     <Text
@@ -45,7 +44,6 @@ export function ShareText({ style, weight = 'regular', ...props }: TextProps & {
   )
 }
 
-/** The small grey capitals over a block ("CONNECTIONS"). */
 export function ShareLabel({ children }: { children: string }) {
   return (
     <ShareText
@@ -57,7 +55,6 @@ export function ShareLabel({ children }: { children: string }) {
   )
 }
 
-/** A small triangle, up in green or down in red, `size` dp wide. */
 export function ShareTriangle({ size, tone }: { size: number; tone: 'down' | 'up' }) {
   return (
     <Svg height={size} viewBox="0 0 8 8" width={size}>
@@ -68,7 +65,6 @@ export function ShareTriangle({ size, tone }: { size: number; tone: 'down' | 'up
 
 type ShareLogoProps = { onSettled: () => void; symbol: string; uri?: string | null }
 
-/** A round 32 dp token logo. `onSettled` fires once it has loaded or failed; with no URL or a failure, the monogram. */
 export function ShareLogo({ onSettled, symbol, uri }: ShareLogoProps) {
   const [failed, setFailed] = useState(false)
   const shape = { backgroundColor: SHARE.fill, borderRadius: 16, height: 32, width: 32 }
@@ -87,7 +83,6 @@ export function ShareLogo({ onSettled, symbol, uri }: ShareLogoProps) {
   )
 }
 
-/** One token row of a share image: the logo, the symbol, and something at the right (a tier, a change). */
 export function ShareTokenRow({
   height,
   logo,
@@ -110,10 +105,6 @@ export function ShareTokenRow({
   )
 }
 
-/**
- * The one big number of a share image, 88 dp, under its label. With a `tone` it is green or red behind a triangle,
- * and the value comes without its sign. A long value shrinks to stay on one line.
- */
 export function ShareBigNumber({ label, tone, value }: { label: string; tone?: 'down' | 'up'; value: string }) {
   return (
     <View style={{ flexShrink: 1 }}>
@@ -139,11 +130,6 @@ export function ShareBigNumber({ label, tone, value }: { label: string; tone?: '
   )
 }
 
-/**
- * The frame of every share image: a flat near-black ground with three faint jade arcs from the top right corner, the
- * Seek mark and the wordmark on top with what the image is ("My card"), and the tagline and the CoinGecko line at the
- * bottom. A fixed 432×540 box with 28 dp of padding; the children stack between the two bars.
- */
 export function ShareFrame({ children, label }: { children: ReactNode; label: string }) {
   return (
     <View style={{ backgroundColor: SHARE.bg, height: SHARE_H, overflow: 'hidden', padding: 28, width: SHARE_W }}>

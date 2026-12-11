@@ -13,13 +13,10 @@ const PRICE_BATCH = 100
 const INFO_BATCH = 50
 const NATIVE_SOL = '11111111111111111111111111111111'
 
-/** The wrapped SOL mint. PnL, trades and transfers name SOL by this mint, so balances use it too. */
+/** Use wrapped SOL as the key so balances and CoinGecko's trade data join correctly. */
 export const WSOL = 'So11111111111111111111111111111111111111112'
 
-/**
- * One wallet balance, without the amount: no caller needs it, so it never leaves this module. `coinId` is set for a
- * token that CoinGecko lists as a coin, such as SOL.
- */
+/** Keep exact wallet balances inside the upstream adapter because consumers do not need them. */
 export type Balance = { address: string; symbol: string; valueUsd: number; priceUsd: number; coinId: string | null }
 export type Balances = { totalValueUsd: number; balances: Balance[] }
 export type TokenPnl = {
@@ -31,28 +28,19 @@ export type TokenPnl = {
   soldAmount: number
   unrealizedPnlUsd: number | null
 }
-/**
- * The rows of one scan window. `truncated` is true when rows are missing: the window had more than 10 pages, or a row
- * had no valid time.
- */
 export type Window<T> = { rows: T[]; truncated: boolean }
-/**
- * One swap row. `toAmount` is in whole tokens of `to` (the decimals already applied) and `toPriceUsd` is USD per whole
- * token, so their product is the USD paid (checked on public BONK trade rows, 5 decimals, in SOL and USDC pools).
- */
+/** Multiply whole-token amount by unit price so decimals are not applied twice. */
 export type Trade = { at: number; from: string; to: string; toAmount: number; toPriceUsd: number }
 export type Transfer = { at: number; token: string; inbound: boolean }
 export type Candle = { at: number; close: number }
-/** One token as CoinGecko shows it. `symbol` is empty when CoinGecko does not know the token. */
 export type Quote = { symbol: string; imageUrl: string | null; priceUsd: number | null; change24hPct: number | null }
-/** `coinId` picks the chart source: a listed coin draws all markets, not one pool. */
+/** Use the coin chart when available because it covers all markets. */
 export type Market = { coinId: string | null; market: TokenMarket | null }
 export type Series = Pick<TokenChartResponse, 'points' | 'source'>
 export type CoinGecko = ReturnType<typeof createCoinGecko>
 
 const HOUR_MS = 3_600_000
 const SERIES_POINTS = 200
-/** Pool candles sized to cover the same time as the coin chart of each range. */
 const SERIES: Record<ChartRange, { days: number; timeframe: string; aggregate: string; limit: string }> = {
   '24h': { days: 1, timeframe: 'minute', aggregate: '15', limit: '96' },
   '7d': { days: 7, timeframe: 'hour', aggregate: '1', limit: '168' },
@@ -60,7 +48,6 @@ const SERIES: Record<ChartRange, { days: number; timeframe: string; aggregate: s
   '1y': { days: 365, timeframe: 'day', aggregate: '1', limit: '365' },
 }
 
-/** CoinGecko failed, timed out or sent a body of an unknown shape. Routes answer 502 `upstream_error`. */
 export class UpstreamError extends Error {
   override name = 'UpstreamError'
 }
@@ -114,23 +101,14 @@ function attributes(what: string, body: unknown): Row {
   return found as Row
 }
 
-/**
- * Drops a row without a valid time, because a NaN time would win every earliest-time check. The window then counts as
- * truncated: a dropped row can be the earliest buy.
- */
+/** Discard invalid timestamps and mark the scan partial because the missing row could be the earliest buy. */
 function timed<T extends { at: number }>({ rows, truncated }: Window<T>): Window<T> {
   const kept = rows.filter((row) => Number.isFinite(row.at))
   return { rows: kept, truncated: truncated || kept.length < rows.length }
 }
 
-/**
- * The CoinGecko Pro client, under the key's limit of 500 calls a minute. Background calls (the wallet scan) stop at 350
- * in any 60 seconds and wait in one queue, so only the first of them sleeps. An interactive call (the picker) can use
- * the last 50, and waits at most 1 second, else it fails with UpstreamError: thus a scan never holds a screen for a
- * minute. Each call stops after 8 seconds, before the 10-second idle timeout of `Bun.serve`, so the client gets 502
- * and not a dropped connection. An error message names the call and the status only: never the key, and never the
- * wallet address. `serverNow` is the CoinGecko clock, from the `Date` header of the last answer.
- */
+/** Reserve capacity for interactive reads so wallet scans cannot stall a screen. */
+/** Keep wallet addresses and API keys out of upstream failure messages. */
 export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.now, sleep = Bun.sleep }: Options) {
   const sent: number[] = []
   let queue: Promise<void> = Promise.resolve()
@@ -200,10 +178,7 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
     /** The time on the CoinGecko clock: never ahead of it, because the `Date` header has whole seconds. */
     serverNow: () => now() + offset,
 
-    /**
-     * The Solana balances of a wallet, at most 50 rows (data gate), and the USD value of the whole wallet. Native SOL
-     * and wrapped SOL become one row, SOL on the `solana` coin, with the sum of both values.
-     */
+    /** Merge native and wrapped SOL so the wallet view counts SOL once. */
     async walletBalances(owner: string, interactive = false): Promise<Balances> {
       const what = 'wallet balances'
       const query = { networks: 'solana', sort: 'value_usd_desc' }
@@ -231,7 +206,6 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
       return { totalValueUsd: num(body.total_value_usd), balances: [...balances.values()] }
     },
 
-    /** Buy and sell counts, amounts and the average buy price per token, all time, at most 100 tokens (data gate). */
     async walletPnl(owner: string): Promise<TokenPnl[]> {
       const what = 'wallet PnL'
       const body = attributes(what, await get(what, `/onchain/wallets/${owner}/pnl`, { query: { networks: 'solana' } }))
@@ -246,7 +220,7 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
       }))
     },
 
-    /** The swaps of one window of 30 days or less, in seconds. A route split gives several rows: keep them all. */
+    /** Keep all swap rows because an aggregator may split one trade across pools. */
     async walletTrades(owner: string, from: number, to: number): Promise<Window<Trade>> {
       const path = `/onchain/networks/solana/wallets/${owner}/trades`
       const { rows, truncated } = await pages('wallet trades', path, from, to)
@@ -260,7 +234,6 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
       return timed({ rows: trades, truncated })
     },
 
-    /** The token transfers of one window of 30 days or less. Native SOL transfers are not in this endpoint. */
     async walletTransfers(owner: string, from: number, to: number): Promise<Window<Transfer>> {
       const path = `/onchain/networks/solana/wallets/${owner}/transfers`
       const { rows, truncated } = await pages('wallet transfers', path, from, to)
@@ -272,10 +245,7 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
       return timed({ rows: transfers, truncated })
     },
 
-    /**
-     * The daily USD close of the last 365 days, oldest first, from the most liquid pool. A token without a pool gives
-     * no candles. The pool can be new, so the candles can start late: the caller checks the first day.
-     */
+    /** A pool can be younger than the holding, so check that the chart reaches the first buy. */
     async tokenOhlcvDay(token: string): Promise<Candle[]> {
       const what = 'token OHLCV'
       const query = { limit: CANDLE_DAYS, currency: 'usd' }
@@ -288,7 +258,7 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
         .sort((a, b) => a.at - b.at)
     },
 
-    /** The daily USD price of a listed coin for the last 365 days, oldest first: all markets, not one pool. */
+    /** Use the coin chart for listed assets because it includes trades outside the largest pool. */
     async coinDailyCloses(coinId: string): Promise<Candle[]> {
       const what = 'coin chart'
       const query = { vs_currency: 'usd', days: CANDLE_DAYS, interval: 'daily' }
@@ -301,7 +271,7 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
         .sort((a, b) => a.at - b.at)
     },
 
-    /** Interactive lane: a screen waits. The coin page wins where it has a value, since it covers all markets. */
+    /** Prefer coin data so listed prices represent the whole market. */
     async tokenMarket(token: string): Promise<Market> {
       const what = 'token market'
       const [found, info] = await Promise.all([
@@ -389,7 +359,7 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
       }
     },
 
-    /** Under 2 points inside the range is no history, not a flat line. */
+    /** Suppress a chart with fewer than two points so unavailable history cannot look like a flat price. */
     async priceSeries(token: string, coinId: string | null, range: ChartRange): Promise<Series> {
       const what = 'price series'
       const { days, timeframe, aggregate, limit } = SERIES[range]
@@ -417,7 +387,7 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
       return { source: coinId ? 'coingecko' : 'geckoterminal', points: thin(points, SERIES_POINTS) }
     },
 
-    /** A 404 has no categories; an unexpected response shape is not cached. */
+    /** Leave malformed replies uncached so a transient upstream failure cannot erase categories. */
     async tokenInfo(token: string): Promise<{ categories: string[] }> {
       const what = 'token info'
       // Wrapped SOL has no narrative on its on-chain page; use the SOL coin page.
@@ -444,10 +414,6 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
       return { categories }
     },
 
-    /**
-     * The base token addresses of the trending Solana pools, in rank order, one per pool (a token can repeat). The
-     * address is read from the `base_token` relationship id (`solana_<address>`). Interactive lane: a screen waits.
-     */
     async trendingPools(): Promise<string[]> {
       const what = 'trending pools'
       const query = { include: 'base_token' }
@@ -465,11 +431,8 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
       return { fearGreed: numOrNull(body?.data?.fear_and_greed_index?.value) }
     },
 
-    /**
-     * The USD price of each token, from its pools, 100 tokens a call: the limit of the Analyst plan in the CoinGecko
-     * docs. A token that CoinGecko does not price is not in the map. The call uses the interactive lane: the pulse of
-     * open rooms is live, so it fails fast and tries again with the next poll, and never waits behind a wallet scan.
-     */
+    /** Use the interactive lane so live room prices do not wait behind wallet scans. */
+    /** Batch prices within the CoinGecko Analyst plan limit. */
     async tokenPrices(tokens: string[]): Promise<Map<string, number>> {
       const what = 'token prices'
       const prices = new Map<string, number>()
@@ -492,11 +455,7 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
       return prices
     },
 
-    /**
-     * The price, the 24 h change and the logo of each token, on the interactive lane: 100 tokens a call for the price
-     * and 50 for the logo (`image_url` of `tokens/multi`, the limit of the Analyst plan). Every asked token is in the
-     * map; what CoinGecko does not know is null. Any failed call is an UpstreamError, so the caller does not cache it.
-     */
+    /** Batch quotes and logos separately because CoinGecko applies different limits to those endpoints. */
     async quotes(tokens: string[]): Promise<Map<string, Quote>> {
       const what = 'token quotes'
       const quotes = new Map<string, Quote>(

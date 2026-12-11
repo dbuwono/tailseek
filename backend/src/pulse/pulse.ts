@@ -1,7 +1,6 @@
 import type { WsServerMessage } from '@tailseek/sdk'
 
 export type PulseMessage = Extract<WsServerMessage, { t: 'pulse' }>
-/** What the price stream reports: one USD price of one token. */
 export type StreamEvents = { price(token: string, usd: number): void }
 export type PriceStream = { carry(tokens: string[]): void }
 export type Pulse = ReturnType<typeof createPulse>
@@ -12,10 +11,6 @@ type Options = {
   now: () => number
   every: (run: () => Promise<void>, ms: number) => void
 }
-/**
- * The pulse of one room. `weights` holds the holder count per Shared Bag token, `base` the prices at the last change
- * of the bag or of its priced tokens, and `level` the pulse factor up to that change.
- */
 type Room = {
   level: number
   weights: Map<string, number>
@@ -32,21 +27,8 @@ const round2 = (value: number) => Math.round(value * 100) / 100
 const sameBag = (a: Map<string, number>, b: Map<string, number>) =>
   a.size === b.size && [...a].every(([token, holders]) => b.get(token) === holders)
 
-/**
- * Room Pulse: the % change of a room's Shared Bag since the room got it. Each holder of a Shared Bag token counts as
- * the same USD amount of that token. Thus the pulse uses only what the room already shows (tokens and holder counts)
- * and public prices: no balance and no USD value of a member. The pulse chains the return of the bag between its
- * changes, so a new Shared Bag, a new holder count or a first price of a token does not move it, and the same bag
- * again changes nothing. A room whose bag empties forgets its pulse, so a later group starts again at 0.
- *
- * A room gets `pulse` at most every 5 seconds, and only when the value changed. Ceiling: a price within 5 seconds of
- * the last pulse shows only with the next price after that. The stream carries the first 100 tracked tokens. Every 30
- * seconds the REST poll prices each tracked token that had no price in the last 25 seconds: a quiet token, a token
- * that the stream refused, a token past the first 100, and all of them while the stream is down or silent. One poll
- * runs at a time. A failure is logged by its message, which names no key and no wallet. A token that no room holds
- * leaves the stream at once, so with no open room the stream costs nothing. Cost: about 9.4 credits per streamed token
- * per hour (measured), so 100 tokens cost about 940 credits an hour.
- */
+/** Weight the pulse by holder count so it uses public prices without reading anyone's balance. */
+/** Chain returns across basket changes so membership and first prices cannot move the pulse by themselves. */
 export function createPulse({ openStream, poll, now, every }: Options) {
   const rooms = new Map<string, Room>()
   const prices = new Map<string, number>()
@@ -118,13 +100,10 @@ export function createPulse({ openStream, poll, now, every }: Options) {
   }, POLL_INTERVAL_MS)
 
   const api = {
-    /** Sets the one consumer of `pulse` messages: the live rooms. */
     listen(next: (message: PulseMessage) => void) {
       listener = next
     },
-    /** The last pulse sent to the room, or null when it has none. */
     pct: (roomId: string): number | null => rooms.get(roomId)?.pct ?? null,
-    /** Gives the room its Shared Bag as the holder count per token. An empty bag forgets the room. */
     track(roomId: string, weights: Map<string, number>) {
       if (weights.size === 0) return api.untrack(roomId)
       const room = rooms.get(roomId) ?? { level: 1, weights: new Map(), base: new Map(), pct: null, sentAt: -Infinity }
@@ -133,7 +112,6 @@ export function createPulse({ openStream, poll, now, every }: Options) {
       rooms.set(roomId, room)
       retrack()
     },
-    /** Forgets the room and its pulse. */
     untrack(roomId: string) {
       rooms.delete(roomId)
       retrack()

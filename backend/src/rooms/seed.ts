@@ -12,11 +12,6 @@ import { seatCrew } from './demo'
 const OPEN_MS = 7 * 86_400_000
 const METERS_PER_DEGREE = 111_320
 
-/**
- * The seeded rooms: metres east and north of the seed point, a radius and a crew from `DEMO_WALLETS`. The first sits
- * on the point, wide enough to join from there. Each room's Shared Bag has at least two tokens of 3 holders; BONK tops
- * two rooms and WIF and POPCAT one each, so BONK leads the IRL Index and a token filter on the map picks rooms out.
- */
 const ROOMS = [
   {
     name: 'DEMO · Solana Builders Breakfast',
@@ -52,7 +47,7 @@ const ROOMS = [
   },
 ]
 
-/** The demo people `DEMO_SEED_FOR` has met, by room. None in the first room, so a live wave there still works. */
+/** Leave the first room unconnected so a live demo can still show a first wave there. */
 const MET: [room: number, name: string][] = [
   [1, 'sari'],
   [1, 'ayu'],
@@ -60,12 +55,11 @@ const MET: [room: number, name: string][] = [
   [3, 'gilang'],
 ]
 
-/** 32 bytes from a fixed label: the same IDs and addresses on every boot, so a restart finds its rows. */
+/** Derive demo IDs from fixed labels so a restart can find the same records. */
 const fixed = (label: string) => createHash('sha256').update(`tailseek-demo-seed|${label}`).digest()
 const fixedId = (label: string) => fixed(label).toString('hex', 0, 16)
 const ROOM_IDS = ROOMS.map((_, i) => fixedId(`room:${i}`))
 
-/** A flat projection: exact enough within 2 km, away from the poles. */
 const offset = (p: LatLng, dxM: number, dyM: number): LatLng => ({
   lat: p.lat + dyM / METERS_PER_DEGREE,
   lng: p.lng + dxM / (METERS_PER_DEGREE * Math.cos((p.lat * Math.PI) / 180)),
@@ -73,7 +67,7 @@ const offset = (p: LatLng, dxM: number, dyM: number): LatLng => ({
 
 type Seeded = { room: { id: string; lat: number; lng: number; radius_m: number }; crew: ProfileRow[] }
 
-/** The rooms and their crews, upserted, so a second boot finds the same rows and opens the rooms again. */
+/** Upsert demo rooms so a restart does not produce duplicate events. */
 async function upsertRooms(tx: Tx, point: LatLng, at: string, closesAt: string): Promise<Seeded[]> {
   const rooms: Seeded[] = []
   for (const [i, spec] of ROOMS.entries()) {
@@ -103,10 +97,6 @@ async function upsertRooms(tx: Tx, point: LatLng, at: string, closesAt: string):
   return rooms
 }
 
-/**
- * An accepted wave and a complete handshake of `me` with each of `MET`, both sides marked `demo:<handshake id>`,
- * and a visit of their rooms for the recap. Every insert skips a row that is there, so a second boot adds nothing.
- */
 async function meet(tx: Tx, me: ProfileRow, rooms: Seeded[], at: string) {
   for (const [i, name] of MET) {
     const { room, crew } = rooms[i]!
@@ -132,15 +122,7 @@ async function meet(tx: Tx, me: ProfileRow, rooms: Seeded[], at: string) {
   }
 }
 
-/**
- * The demo seed (`DEMO_SEED`, only with `DEMO_CREW=1`), run at boot inside the server, because room membership lives
- * in memory. It keeps 4 public demo rooms open around `point` for 7 more days, each with 4 demo people (preset Open,
- * fixed holdings), and seats them live; the next sweep records their numbers, which feed top tokens. A demo person's
- * address is derived from a label that no key controls, as the demo crew's. With `forAddress` (`DEMO_SEED_FOR`) and
- * that profile signed in once, it also connects it with each of `MET` (see `meet`). Every row belongs to a demo
- * profile or a seeded room, so `wipeDemo` removes it. The rooms and the live seats are one `write`: if a seat fails,
- * the seats made before it leave the live room and the rows roll back. Returns the room IDs.
- */
+/** Seed inside the server because live membership only exists in its memory. */
 export async function seedDemo(
   { db, write, live, metrics, now }: Pick<Deps, 'db' | 'write' | 'live' | 'metrics' | 'now'>,
   point: LatLng,
@@ -174,10 +156,7 @@ const ADDRESSES = 'select address from profiles where demo'
 /** Inlined into SQL: safe because the IDs are fixed hex. */
 const SEEDED = ROOM_IDS.map((id) => `'${id}'`).join(', ')
 
-/**
- * Each table with its rows tied to a demo profile or a seeded room, children first, so a cascade hides no count. A
- * demo crew room is a real host's: it stays, with every row of its real members that names no demo person.
- */
+/** Delete children first so cascading deletes cannot hide rows from the reported totals. */
 const WIPE: [table: string, where: string][] = [
   [
     'dm_messages',
@@ -198,10 +177,7 @@ const WIPE: [table: string, where: string][] = [
   ['profiles', 'demo'],
 ]
 
-/**
- * Deletes the seeded rooms, the demo profiles and every row tied to either, in one `write`, and returns the count
- * per table. A real user's other rows stay; its badges stay too, because a badge row names no room.
- */
+/** Limit cleanup to demo-linked rows so real users' unrelated activity survives. */
 export function wipeDemo(write: Deps['write']): Promise<Record<string, number>> {
   return write(async (tx) => {
     const counts: Record<string, number> = {}

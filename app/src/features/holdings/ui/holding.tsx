@@ -10,7 +10,6 @@ import { TsText } from '@/features/ui/ui/ts-text'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
 import { TS } from '@/features/ui/util/ts-colors'
 
-/** Diamond stands out in jade; the other tiers are quiet. */
 function TierTag({ tier }: { tier: Tier }) {
   const diamond = tier === 'diamond'
   return (
@@ -33,12 +32,7 @@ function TierTag({ tier }: { tier: Tier }) {
   )
 }
 
-/**
- * One token of a card as a list row: the logo, the symbol with its tier, and a grey line with the numbers behind it
- * (days held, share of the bag, drawdown, dip buyer, never sold, then the PnL). At the right, always the market price with its 24 h
- * change, the same for every row. Never an amount. A row with a mint is a
- * button that opens the token; `onOpen` runs just before, e.g. to close the sheet the row is in. The parent gives the side padding and the hairlines.
- */
+/** Keep wallet balances off holding rows so viewing a card does not expose amounts. */
 export function Holding({ h, onOpen, quote }: { h: Partial<TokenMetrics>; onOpen?: () => void; quote?: TokenQuote }) {
   const facts = holdingFacts(h)
   const pnl = pnlPct(h.vsEntry)

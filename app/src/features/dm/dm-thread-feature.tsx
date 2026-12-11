@@ -28,7 +28,6 @@ import { TS } from '@/features/ui/util/ts-colors'
 
 const QUICK_REPLIES = ['gm 👋', 'Where are you?', 'Meet at the entrance?']
 
-/** Theirs at the left, yours at the right, newest last, as wide as short messages are. */
 const BUBBLES = [
   { mine: false, width: '52%' },
   { mine: false, width: '34%' },
@@ -37,10 +36,8 @@ const BUBBLES = [
   { mine: true, width: '38%' },
   { mine: true, width: '56%' },
 ] as const
-/** A white shape with a hairline, as their bubbles and the field are. */
 const WHITE = { backgroundColor: TS.surface, borderColor: TS.line, borderWidth: 1 }
 
-/** The thread while it loads: bubbles at both sides above the place of the composer. */
 function ThreadSkeleton() {
   return (
     <TsSkeleton label="Loading chat" style={{ flex: 1 }}>
@@ -68,10 +65,6 @@ function ThreadSkeleton() {
   )
 }
 
-/**
- * The chat with one person of your network, in the stack of the tab it was opened from; the tab bar steps away here.
- * The person in the header opens their profile. Messages poll while the screen is on top (see `useThread`).
- */
 export function DmThreadFeature() {
   const { address } = useLocalSearchParams<{ address: string }>()
   const back = useBackOrHome()

@@ -26,9 +26,7 @@ import { TS } from '@/features/ui/util/ts-colors'
 import { tokenTint } from '@/features/ui/util/token-look'
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron'
-/** The view around you: about 1.5 km each way. */
 const NEAR_M = 1500
-/** A selected room joins the view only when it is this close. */
 const FAR_M = 5000
 export const M_PER_DEG = 111_320
 const HALO = 32
@@ -38,25 +36,19 @@ const TILE = 52
 const BBOX_DEBOUNCE_MS = 300
 
 type Props = {
-  /** Screen space the overlays use, so the fit lands in the clear middle. */
   padding: { bottom: number; top: number }
   fix: LatLng | null
-  /** The token filter: rooms with it on top glow in its tint, the others fade. */
   focus: Pick<RoomTopToken, 'mint' | 'symbol'> | null
   insideIds: Set<string>
-  /** Bumps each time the user taps recenter. */
   recenter: number
   /** Keep the default world view hidden until the first location fix. */
   waitForFix: boolean
-  /** The visible map area, 300 ms after the view stops moving; the first one comes from the first camera fit. */
   onBoundsChange: (bbox: Bbox) => void
-  /** The rooms inside the visible area. */
   rooms: PublicRoom[]
   selected: PublicRoom | null
   onFailed: (failed: boolean) => void
   onClose: () => void
   onSelect: (roomId: string) => void
-  /** The room whose popup is open; the camera eases to it, above the sheet. */
   openId: string | null
   sheetHeight: number
 }
@@ -67,12 +59,11 @@ async function fetchStyle(): Promise<StyleSpecification> {
   return lightStyle((await res.json()) as StyleSpecification)
 }
 
-/** The light map style, fetched once for the whole app; the Discover map and the Create mini map share it. */
+/** Share the style request so both maps avoid downloading the same data. */
 export function useMapStyle() {
   return useQuery({ queryFn: fetchStyle, queryKey: ['map-style', 'light'], retry: false, staleTime: Infinity })
 }
 
-/** [west, south, east, north]: 1.5 km around the fix, widened to the selected room when it is within 5 km; with no fix, around all rooms. */
 function viewBounds(fix: LatLng | null, selected: PublicRoom | null, rooms: PublicRoom[]) {
   const points: LatLng[] = fix ? [fix] : rooms
   if (points.length === 0) return null
@@ -89,7 +80,6 @@ function viewBounds(fix: LatLng | null, selected: PublicRoom | null, rooms: Publ
   ]
 }
 
-/** Where you are: a jade dot on a white ring, with a soft halo that pulses slowly. The halo stands still when Reduce Motion is on. */
 function MeMarker() {
   const reduce = useReduceMotion()
   const t = useLoop(2400)
@@ -123,7 +113,6 @@ function MeMarker() {
   )
 }
 
-/** One jade ring of the live pulse: it grows from the tile and fades, `offset` of a beat late. */
 function PulseRing({ loop, offset }: { loop: Animated.Value; offset: number }) {
   const [phase] = useState(() => Animated.modulo(Animated.add(loop, offset), 1))
   return (
@@ -142,7 +131,6 @@ function PulseRing({ loop, offset }: { loop: Animated.Value; offset: number }) {
   )
 }
 
-/** The busiest room's live pulse: two rings half a beat apart. */
 function LivePulse() {
   const loop = useLoop(2400)
   return (
@@ -156,16 +144,11 @@ function LivePulse() {
 type PinProps = {
   busiest: boolean
   dim: boolean
-  /** The filter token's tint, when this room has it on top. */
   glow: string | null
   inside: boolean
   room: PublicRoom
 }
 
-/**
- * A room on the map: its poster as a small thumbnail with a white edge (jade when you are inside), its #1 Shared Bag
- * coin, and the head count under it. The busiest room pulses unless Reduce Motion is on; the filter fades or lights it.
- */
 function RoomPin({ busiest, dim, glow, inside, room }: PinProps) {
   const reduce = useReduceMotion()
   const [fade] = useState(() => new Animated.Value(dim ? 0.3 : 1))
@@ -233,15 +216,7 @@ function RoomPin({ busiest, dim, glow, inside, room }: PinProps) {
   )
 }
 
-/**
- * The whole Discover screen's map: live public rooms as their real circles on a light map. With no style it is just the
- * map ground, so the overlays on top still work. The camera fits when the first fix arrives (or the first rooms,
- * with no fix), when the fix changes, when a token filter turns on or off, when the panel's height changes, and on
- * recenter, never on a poll. A popup opening centres its room in the clear
- * space above the sheet; closing does not move the camera. The ground hides the default world view until a fix arrives.
- * Without a fix or rooms, `getBounds` loads rooms for the default view. Android can send a map press after a marker
- * press, so it is ignored for 400 ms. The user marker stays above room pins. The popup and Explore carry the same data.
- */
+/** Ignore map presses just after marker presses because Android can emit both for one tap. */
 export function DiscoverMap({
   fix,
   focus,
@@ -333,7 +308,6 @@ export function DiscoverMap({
   }, [ready, loaded, fitKey, recenter, padding.bottom, padding.top])
 
   const loadDefaultView = useEffectEvent(() => void map.current?.getBounds().then(regionChanged))
-  // Load rooms for the default view when no fix or room bounds exist.
   useEffect(() => {
     if (!loaded || waitForFix || latest.current.bounds) return
     firstFit.current = false

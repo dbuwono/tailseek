@@ -18,11 +18,6 @@ import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 const MAX_ROOMS = 3
 
-/**
- * The Explore tab, kept short so the hero stays in view: first the tokens people hold at the most events; then the 3
- * nearest live rooms (the ones you are inside first) with "See all rooms", which opens the full list. Pull down to
- * refresh.
- */
 export function ExploreFeature() {
   const router = useRouter()
   const tabBarSpace = useTabBarSpace()

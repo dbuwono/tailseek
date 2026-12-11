@@ -6,7 +6,6 @@ import { requireSession, type AuthEnv } from '../auth/sessions'
 import { fail } from '../http'
 import { createQuests } from './quests'
 
-/** The room quests of the caller and the room leaderboard (spec 5.11). */
 export function questRoutes(deps: Deps) {
   const { db, now } = deps
   const app = new Hono<AuthEnv>()

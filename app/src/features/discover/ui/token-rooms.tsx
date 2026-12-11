@@ -8,7 +8,6 @@ import { TsText } from '@/features/ui/ui/ts-text'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
 import { TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-/** A peek row and the gap under it. */
 const ROW = 76
 const GAP = 12
 /** Two and a half rows, so a longer list shows it scrolls and the map keeps most of the screen. */
@@ -20,12 +19,10 @@ type Props = {
   logo?: string | null
   onJoin: (roomId: string) => void
   onOpen: (roomId: string) => void
-  /** The rooms with the token on top, nearest first. */
   rooms: readonly PublicRoom[]
   symbol: string
 }
 
-/** The bottom panel while the map is filtered by a token: "BONK rooms / 4", then all of them, nearest first. */
 export function TokenRooms({ distances, insideIds, logo, onJoin, onOpen, rooms, symbol }: Props) {
   return (
     <Animated.View entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={{ gap: 12 }}>

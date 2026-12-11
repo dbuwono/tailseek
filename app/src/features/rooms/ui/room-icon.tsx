@@ -2,7 +2,6 @@ import Svg, { Circle, Path } from 'react-native-svg'
 
 import { TS } from '@/features/ui/util/ts-colors'
 
-/** The line icons of the room that `TsIcon` does not have, on the same 24 unit grid. */
 const ICONS = {
   ghost: <Circle cx={12} cy={12} r={8.5} strokeDasharray="3 3.5" />,
   plus: <Path d="M12 5v14M5 12h14" />,
@@ -13,7 +12,7 @@ const ICONS = {
 
 type RoomIconProps = { color?: string; name: keyof typeof ICONS; size?: number }
 
-/** A line icon drawn like `TsIcon`: a 1.75 stroke with round ends. It is decoration: the label next to it speaks. */
+/** Keep this icon decorative because its adjacent label already names the action. */
 export function RoomIcon({ color = TS.text, name, size = 16 }: RoomIconProps) {
   return (
     <Svg

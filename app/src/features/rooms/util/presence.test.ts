@@ -18,7 +18,6 @@ test('a heartbeat the server answers with you still in confirms the room, also a
 test('a timed-out member rejoins only inside a room joined in this run', () => {
   assert.equal(beatStep('timeout', true, false), 'rejoin')
   assert.equal(beatStep('timeout', false, false), 'clear')
-  // restored from storage: the server dropped you, so the app stops saying "You're in" and waits for a tap on Join
   assert.equal(beatStep('timeout', true, true), 'clear')
 })
 

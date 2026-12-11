@@ -53,10 +53,6 @@ function Check({
   )
 }
 
-/**
- * The Seeker check, right after sign-in: whether the wallet holds a Seeker Genesis Token (the server read it at
- * sign-in), and how the person shows up to others. Nothing to choose here.
- */
 export function SeekerStep({ profile }: { profile: Profile }) {
   const { address, skrName, verified } = profile
   return (

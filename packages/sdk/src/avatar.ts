@@ -1,9 +1,4 @@
-/**
- * Default avatar: a pixel big cat (the snow leopard family of the mascot, Tali) made from a wallet address, so every
- * user has a face without uploading one. The same address always gives the same cat on the app and the backend. Pure
- * TypeScript (no crypto module), so it runs in React Native, Bun and Node alike. The app renders the string through
- * expo-image as an SVG data URI in lists, and react-native-svg's SvgXml elsewhere.
- */
+/** Generate avatars without a crypto dependency so the same address works across React Native, Bun and Node. */
 
 export const AVATAR_FURS = [
   { name: 'snow', fur: '#D3D8E6', shade: '#9AA1B8', spot: '#3A3550', muzzle: '#F6F7FB', ear: '#7E6A8E' },
@@ -25,7 +20,6 @@ export type AvatarTraits = {
   eyes: (typeof AVATAR_EYES)[number]
   hat: (typeof AVATAR_HATS)[number]
   hatColor: string
-  /** Which of the ten spot slots carry a spot (mirrored on both cheeks). */
   spots: number[]
 }
 
@@ -36,7 +30,7 @@ const EYE_COLORS: Record<string, string> = {
   amber: '#FFB25B',
   magenta: '#FF4F8B',
 }
-// Weighted so most cats have plain coloured eyes and the rare traits stay fun.
+// Weight common eye colours so special avatar traits remain rare.
 const EYE_ROLL: AvatarTraits['eyes'][] = [
   'mint',
   'mint',
@@ -84,7 +78,6 @@ const BACKGROUNDS = [
   '#3A0F2A',
 ]
 
-// K outline, H fur, I inner ear, W muzzle, N nose. 16 x 16, symmetric.
 const HEAD = [
   '................',
   '..KKK......KKK..',
@@ -103,7 +96,6 @@ const HEAD = [
   '....KKKKKKKK....',
   '................',
 ]
-// Left-cheek and forehead cells a spot may land on; each is mirrored to the right.
 const SPOT_SLOTS: [number, number][] = [
   [3, 4],
   [5, 4],
@@ -117,7 +109,6 @@ const SPOT_SLOTS: [number, number][] = [
   [4, 3],
 ]
 
-/** Pseudo-random bytes from the seed: FNV-1a, then mulberry32. */
 function bytes(seed: string, n: number): number[] {
   let h = 0x811c9dc5
   for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 0x01000193)
@@ -209,7 +200,6 @@ export function avatarSvg(seed: string): string {
     ;(set(0, 9, 'M'), set(15, 9, 'M'))
   }
 
-  // a shaded right edge for a little volume
   for (let y = 0; y < 16; y++) for (let x = 9; x < 15; x++) if (g[y][x] === 'H' && g[y][x + 1] === 'K') g[y][x] = 'D'
 
   const colors: Record<string, string> = {

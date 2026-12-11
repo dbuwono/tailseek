@@ -105,7 +105,6 @@ function setup(failQuotes = false) {
     await deps.db`
       insert into blocks (blocker_profile_id, blocked_address, created_at) values (${blocker.id}, ${target.address}, 'now')`
   }
-  /** A caller and a friend with one complete handshake in a closed public room. */
   const pair = async (patch: Parameters<typeof user>[0] = {}) => {
     const me = await user()
     const friend = await user(patch)
@@ -240,7 +239,6 @@ test('a hidden tier hides diamond-hands', async () => {
 test('pages of 30, newest first with a stable order, no repeat, and an opaque cursor', async () => {
   const t = setup()
   const { me, friend } = await t.pair()
-  // 40 badges: ties on `at` broken by id descending
   for (let i = 0; i < 40; i++) await t.badge(friend, `b${String(i).padStart(2, '0')}`, i < 10 ? 1 : i)
   const first = await t.page(me.token)
   expect(first.items).toHaveLength(30)

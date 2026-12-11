@@ -38,7 +38,6 @@ export function areaPath(line: string, xs: readonly number[], height: number): s
   return line ? `${line}L${n(xs.at(-1) ?? 0)} ${height}L${n(xs[0])} ${height}Z` : ''
 }
 
-/** `xs` must rise; -1 without points. */
 export function nearestIndex(xs: readonly number[], x: number): number {
   let lo = 0
   let hi = xs.length - 1
@@ -61,7 +60,6 @@ export function seriesChangePct(points: readonly ChartPoint[], index = points.le
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const two = (value: number) => String(value).padStart(2, '0')
 
-/** Only as fine as the range: a 1Y point is a day, a 24H point a minute. */
 export function scrubDate(ms: number, range: ChartRange): string {
   const d = new Date(ms)
   const time = `${two(d.getHours())}:${two(d.getMinutes())}`

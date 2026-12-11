@@ -12,7 +12,6 @@ const config = queryOptions({
   staleTime: Infinity,
 })
 
-/** True when this server has the demo crew on (`GET /config`); false while it loads or when it does not answer. */
 export function useDemoCrewOn(): boolean {
   return useQuery(config).data?.demoCrew === true
 }
@@ -23,7 +22,6 @@ export function useClusterMismatch(): boolean {
   return cluster !== undefined && (cluster === 'mainnet') !== APP_IS_MAINNET
 }
 
-/** Adds the three demo people to the room, once per room. They arrive in the member list over the room socket. */
 export function useAddDemoCrew(roomId: string) {
   const { authFetch } = useSession()
   return useMutation({

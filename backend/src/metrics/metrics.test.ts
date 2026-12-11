@@ -19,7 +19,6 @@ const DAY = 86_400_000
 const now = Date.UTC(2026, 11, 8, 12)
 const daysAgo = (days: number) => now - days * DAY
 
-/** One candle per day, oldest first, ending today, from the given closes. */
 const candles = (closes: number[]) =>
   closes.map((close, i) => ({ at: Date.UTC(2026, 11, 8) - (closes.length - 1 - i) * DAY, close }))
 
@@ -79,8 +78,6 @@ test('vs_entry is null without buys', () => {
   expect(vsEntry(3, 1.5)).toBe(2)
 })
 
-// A real BONK buy (5 decimals) for SAROS through a thin pool: CoinGecko valued it at 10x the market, in the trade row
-// and in PnL alike. The market close that day was 0.00000187 USD per BONK, so the real cost was about $0.80, not $8.09.
 const BONK_BUY_AT = Date.parse('2026-12-10T18:10:05Z')
 const sarosBuy = { at: BONK_BUY_AT, toAmount: 427_238.07141, toPriceUsd: 0.0000189247 }
 const bonkPnl = { buyCount: 1, avgBuyUsd: 0.0000189247 }
@@ -114,7 +111,6 @@ test('a trade or PnL price within 2x of the close stays as CoinGecko gave it', (
 })
 
 test('the unrealized PnL comes from the sanitized entry: about 0 for the SAROS buy of BONK, not -10.94 USD', () => {
-  // 1.20 USD of BONK at 0.00000187: 641,711.23 tokens. At the off-market 0.0000189247 they cost 12.144 USD.
   expect(unrealizedUsd(1.2, 0.00000187, 0.0000189247)).toBeCloseTo(1.2 - 1.2 * (0.0000189247 / 0.00000187), 12)
   expect(unrealizedUsd(1.2, 0.00000187, 0.0000189247)).toBeCloseTo(-10.944, 3)
   expect(unrealizedUsd(1.2, 0.00000187, entryUsd(bonk))).toBeCloseTo(0, 12)

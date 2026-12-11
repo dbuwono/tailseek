@@ -1,23 +1,15 @@
 import { SQL, type TransactionSQL } from 'bun'
 import { AsyncLocalStorage } from 'node:async_hooks'
 
-/** Any handle: the pool or a transaction. A helper that only reads takes it, so it runs in or out of a write. */
+/** Read-only helpers accept either handle so callers can keep related reads inside a transaction. */
 export type Sql = SQL
 
 declare const writeLock: unique symbol
 
-/**
- * A transaction that holds the write lock. Only `write` makes one; a raw `db.begin` transaction lacks the brand. Thus
- * a function that takes `Tx` runs only under the lock, and a call from outside `write` does not compile.
- */
+/** Brand locked transactions so code that depends on write serialization requires the lock at compile time. */
 export type Tx = TransactionSQL & { readonly [writeLock]: true }
 
-/**
- * Runs `run` in one transaction under the write lock, after every write that came before it. The transaction commits
- * when `run` resolves and rolls back when it throws. Inside `run`: only `tx` queries, then synchronous in-memory
- * steps (the live registry). After `write` resolves: socket sends, `metrics.start`, timers.
- */
-/** `stuck` is true while one write has run for more than 3 times its time limit: its connection does not answer. */
+/** Send socket updates after commit so clients never see rolled-back data. */
 export type Write = (<T>(run: (tx: Tx) => Promise<T>) => Promise<T>) & { stuck?: () => boolean }
 
 export type Db = { db: Sql; write: Write; close: () => Promise<void> }
@@ -28,37 +20,18 @@ const MIGRATE_LOCK = 7_302
 /** A write callback that holds the lock longer than this is rolled back, so one stuck write cannot stop all writes. */
 const WRITE_TIMEOUT_MS = 5_000
 
-/**
- * Session settings for every connection. A statement that runs 4 s (57014) or waits 4 s on a row lock (55P03) fails,
- * before the 5 s limit of a write, so a slow statement fails inside the write callback, before its in-memory steps. A
- * transaction left idle fails after 10 s (25P03), so a write that awaits the wrong handle fails, it does not hang.
- * They are startup parameters: use a direct or session-mode connection, not a transaction-mode pooler.
- */
+/** Time out SQL before the write deadline so a slow statement fails before in-memory updates. */
 const CONNECTION = { statement_timeout: '4s', lock_timeout: '4s', idle_in_transaction_session_timeout: '10s' }
 
-/** The transactions of the writes that ran past their time limit. They roll back, so their in-memory steps must not run. */
+/** Track timed-out writes so rolled-back transactions cannot still change the live registry. */
 const expired = new WeakSet<object>()
 
-/**
- * Throws when the write of `tx` ran past its time limit. A live registry step calls it right before it changes
- * memory. The check and the step run in one synchronous block, so the step runs only while the write still holds
- * the lock, and a write that timed out and rolls back changes nothing in memory either.
- */
+/** Check the lock and update the registry synchronously so expiry cannot leave memory ahead of a rollback. */
 export function stillHeld(tx: Tx): void {
   if (expired.has(tx)) throw new Error('the write ran past its time limit: its in-memory step did not run')
 }
 
-/**
- * Opens the pool and makes the one `write` of this process. Every check-then-write runs alone, as it did on the
- * synchronous SQLite event loop, so the invariants of the routes hold without a lock plan per route. The lock has two
- * layers: an in-process FIFO queue keeps waiting writers off the pool (a waiting writer holds no connection), and
- * `pg_advisory_xact_lock` as the first statement keeps the rule across processes, such as the old and the new
- * container of a rolling deploy. Reads run on the pool, and the writes on a connection of their own.
- *
- * Measured (PG 18.1, Bun 1.3.3, 4-statement transactions): 0.66 ms with no lock, 0.80 ms with both layers. Ceiling:
- * about 1,250 write transactions a second for all writers together. Upgrade path: per-key advisory locks (room,
- * profile) taken in sorted key order. Call `migrate` before the server listens.
- */
+/** Queue writers before taking a connection and use an advisory lock to serialize writes across processes. */
 export function createDb(
   url: string,
   options: { max?: number; connection?: Record<string, string>; writeTimeoutMs?: number } = {},
@@ -67,7 +40,7 @@ export function createDb(
     new SQL({
       url,
       max,
-      // Docker Swarm's IPVS drops TCP idle past 900 s without a reset, so retire pooled sockets well before that
+      // Retire idle connections early because Docker Swarm IPVS can silently drop them.
       idleTimeout: 60,
       maxLifetime: 600,
       connectionTimeout: 5,
@@ -85,12 +58,7 @@ export function createDb(
   }
 }
 
-/**
- * The queue is a promise chain: each write starts when the one before it settles. The async-local mark makes a
- * `write` called inside an open write fail at once, because the inner call would wait forever on the outer one.
- * The server stops a slow statement or lock wait after 4 s and the callback after `timeoutMs`, so a write that runs 3
- * times its limit waits on a connection that does not answer: `stuck` tells `/health`, and every later write waits.
- */
+/** Reject nested writes because an inner write would wait forever for its outer transaction. */
 function createWrite(db: Sql, timeoutMs: number): Write {
   const inside = new AsyncLocalStorage<{ open: boolean }>()
   let tail: Promise<unknown> = Promise.resolve()
@@ -119,10 +87,6 @@ function createWrite(db: Sql, timeoutMs: number): Write {
   return Object.assign(write, { stuck: () => started !== null && performance.now() - started > timeoutMs * 3 })
 }
 
-/**
- * `up` when `select 1` answers within `ms`; `down` when it fails or throws before that (the database refuses);
- * `stuck` when it does not answer in time, and then the query is cancelled.
- */
 export async function databaseState(db: Sql, ms: number): Promise<'up' | 'down' | 'stuck'> {
   let late = false
   try {
@@ -137,10 +101,7 @@ export async function databaseState(db: Sql, ms: number): Promise<'up' | 'down' 
   }
 }
 
-/**
- * Rejects when `work` takes longer than `ms`, after `onLate` marks it. The work may go on, but its transaction is
- * rolled back, and `stillHeld` stops its in-memory steps.
- */
+/** Mark timed-out work so a callback that continues after rollback cannot change memory. */
 function within<T>(work: Promise<T>, ms: number, onLate: () => void): Promise<T> {
   let timer: Timer | undefined
   const late = new Promise<never>((_, reject) => {
@@ -154,12 +115,7 @@ function within<T>(work: Promise<T>, ms: number, onLate: () => void): Promise<T>
 
 const sha256 = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
 
-/**
- * Brings the schema to the last version in one transaction under the migrate lock. A second process that starts at
- * the same time waits on the lock, then finds every version applied. Postgres DDL is transactional, so a failed step
- * leaves the schema as it was. Each applied version keeps the SHA-256 of its text: a version edited after a database
- * applied it stops the boot. Append a version; never edit one.
- */
+/** Hash applied migrations so an edited migration cannot silently diverge from a deployed schema. */
 export async function migrate(db: Sql): Promise<void> {
   await db.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(${MIGRATE_LOCK})`
@@ -180,28 +136,7 @@ export async function migrate(db: Sql): Promise<void> {
   })
 }
 
-/**
- * The schema versions. Version 1 is the schema of the SQLite release in Postgres types:
- * - every text column is `collate "C"` (byte order), so SQL order and comparison match the JavaScript order that the
- *   cursors, `pairOf` and the leaderboard use, on any server locale. The two agree on ASCII text, which every
- *   compared key is (UUIDs, hex IDs, base58 addresses); above U+FFFF they differ;
- * - every JSON column is `json`, not `jsonb`: `json` keeps the text as written, so a stored blob comes back with its
- *   key order and the responses stay byte-identical (`jsonb` reorders keys). A check refuses a JSON string, the trace
- *   of a `JSON.stringify` parameter, which Bun.sql stores as a string;
- * - a closed room has no center: a check, so no close path can keep a position;
- * - `snapshot_rank` is the one definition of the rank that the room record compares;
- * - room centers are nullable because the backend deletes them when a room closes. No table holds a member position,
- *   a photo or an exact balance. Postgres has no `secure_delete`: an old row version with a center stays until
- *   autovacuum removes it, and in the WAL until it is recycled.
- * The tables: the spec (v0.2 section 6.3) plus `badges`, `quest_credits`, `room_visits` and the direct messages. A
- * direct message thread is one row per pair of profiles, the lower ID first, with the read mark of each side; each of
- * the two profiles deletes it by cascade, and the thread deletes its messages. Identity IDs are never given again.
- * `index_weeks` keeps the top 25 mints of each past IRL Index week, written once at the first request after the week:
- * one small row a week. `holdings_refreshed_at` and `list_rebuilt_at` keep the last wallet refresh and the last
- * rebuild for a new token, so their limits hold across a restart.
- * Migration 2: `push_tokens`, one row per phone, keyed by the FCM token, so a token belongs to one profile at a time;
- * the profile deletes its tokens by cascade.
- */
+/** Use byte-order collation for cursor parity and JSON storage to preserve the order of serialized keys. */
 export const MIGRATIONS: readonly string[] = [
   `
 create table profiles (
@@ -378,9 +313,5 @@ create index push_tokens_by_profile on push_tokens (profile_id, updated_at);
 `,
 ]
 
-/**
- * The SQLSTATE of a Postgres error, or undefined for any other error. `app.ts` maps `23503` (a foreign key: the
- * profile of the request was deleted while it waited) to 401 `unauthorized`; every other code is a bug and gets 500.
- */
 export const sqlState = (error: unknown): string | undefined =>
   error instanceof SQL.PostgresError ? error.errno : undefined

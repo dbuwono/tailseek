@@ -31,7 +31,6 @@ import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
 import { tapLight, tapSelection } from '@/features/ui/util/haptics'
 import { TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-/** One event the token was held at: how many held it, when, and their share of the room. */
 function EventRow({ last, room }: { last: boolean; room: TokenDetailResponse['rooms'][number] }) {
   const share = roomSharePct(room)
   const subtitle = `${tokenRoomLine(room.holders, shortDate(room.recordedAt))}${share !== null ? ` · ${share}% of the room` : ''}`
@@ -59,7 +58,6 @@ function TokenSkeleton() {
   )
 }
 
-/** Everything needed to decide on a token in one scroll; the Buy bar takes the place of the hidden tab bar. */
 export function TokenFeature() {
   const { mint } = useLocalSearchParams<{ mint: string }>()
   const router = useRouter()
@@ -88,14 +86,12 @@ export function TokenFeature() {
 
   const symbol = data.symbol || 'Unknown token'
   const buy = canBuy(data.token, data.symbol)
-  // The open rooms already lead the section.
   const live = new Set(data.liveRooms?.map((room) => room.id))
   const listed = eventRows(data.rooms, more.data?.pages.map((page) => page.rooms) ?? [], true).filter(
     (room) => !live.has(room.id),
   )
   const rooms = open ? listed : listed.slice(0, EVENTS_SHOWN)
   const seeAll = !open && (listed.length > EVENTS_SHOWN || !!data.nextCursor)
-  // Until its first page is in, the paged list still has more to bring.
   const loadMore = open && !!data.nextCursor && (more.hasNextPage || !more.data)
   const info = market.data?.market ?? null
   return (
@@ -119,7 +115,6 @@ export function TokenFeature() {
         <TokenRoomsHead data={data} />
         {rooms.length > 0 ? <TsSectionHeader small title={live.size > 0 ? 'More events' : 'Events this week'} /> : null}
         {rooms.map((room, i) => (
-          // The rows "See all" and "Load more" add rise in; the first 5 are there from the start.
           <Animated.View
             entering={i < EVENTS_SHOWN ? undefined : FadeInDown.duration(220).reduceMotion(ReduceMotion.System)}
             key={room.id}

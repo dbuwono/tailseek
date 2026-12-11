@@ -8,25 +8,17 @@ import { tapLight } from '@/features/ui/util/haptics'
 import { TS } from '@/features/ui/util/ts-colors'
 
 const ROUND = 20
-/** The corner on the sender's side where bubbles of a group meet, and the tail of the last one. */
 const TIGHT = 6
 
 type Props = {
-  /** It came in after the thread opened: it fades and rises in. */
   fresh: boolean
-  /** The other person, for screen readers. */
   name: string
-  /** Takes an unsent message out of the thread. */
   onDismiss: () => void
   onRetry: () => void
   row: ChatRow
 }
 
-/**
- * One message of a thread: yours black at the right, theirs white with a hairline at the left. A day label above the
- * first of a day, the time under the last of a group. Pending shows faded, so nothing moves when it is confirmed. An
- * unsent one shows in red with Delete: `failed` sends again on a tap, `rejected` never can. A long press deletes either.
- */
+/** Keep pending bubbles in place so confirmation does not shift the thread. */
 export function DmBubble({ fresh, name, onDismiss, onRetry, row }: Props) {
   const reduce = useReducedMotion()
   const { mine, status } = row

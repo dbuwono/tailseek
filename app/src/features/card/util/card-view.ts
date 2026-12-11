@@ -24,17 +24,14 @@ const BADGE_ICONS: Record<BadgeId, TsIconName> = {
   'top-token-trio': 'star',
 }
 
-/** The line icon of a badge. */
 export function badgeIcon(id: BadgeId): TsIconName {
   return BADGE_ICONS[id]
 }
 
-/** The readable name of a badge. */
 export function badgeLabel(id: BadgeId): string {
   return BADGE_LABELS[id]
 }
 
-/** "Recorded at <room>, <local date and time>"; the raw text if the date does not parse. */
 export function recordedLine(roomName: string, recordedAt: string): string {
   const d = new Date(recordedAt)
   const when = Number.isNaN(d.getTime())
@@ -43,7 +40,6 @@ export function recordedLine(roomName: string, recordedAt: string): string {
   return `Recorded at ${roomName}, ${when}`
 }
 
-/** True when a settled card has nothing to show. */
 export function isEmptyCard(card: Card): boolean {
   return (
     card.metricsStatus !== 'pending' &&

@@ -9,7 +9,6 @@ import { makeDeps } from '../test-deps'
 const START = Date.parse('2026-12-09T10:00:00Z')
 const at = (minutes: number) => new Date(START + minutes * 60_000).toISOString()
 
-/** A fresh app. `user` inserts a profile; `shake` inserts a handshake row at `minutes` after the start. */
 function setup() {
   const deps = makeDeps({ now: () => START })
   const app = createApp(deps)

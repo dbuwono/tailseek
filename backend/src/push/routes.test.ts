@@ -8,7 +8,6 @@ import { makeDeps } from '../test-deps'
 const START = Date.parse('2026-12-12T10:00:00Z')
 const token = (n: number) => `phone-${n}:${'a'.repeat(40)}`
 
-/** An app with two users; `call` sends a JSON body with a user's session, or with none. */
 async function setup() {
   const state = { clock: START }
   const deps = makeDeps({ now: () => state.clock })

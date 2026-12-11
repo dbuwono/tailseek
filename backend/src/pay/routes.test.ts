@@ -26,7 +26,6 @@ const ACCOUNT = '9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin'
 const OTHER = 'GT2zuHVaZQYZSyQMgJPLzvkmyztfyXg2NJunqFp4p3A4'
 const MEMO = address('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr')
 
-/** An unsigned transaction paid by `payer`, legacy unless `version` is 0; `cosigner` adds a second required signer. */
 function unsignedTx(payer: string, cosigner?: string, version: 'legacy' | 0 = 'legacy') {
   const blockhash = { blockhash: '11111111111111111111111111111111' as Blockhash, lastValidBlockHeight: 0n }
   const accounts = cosigner ? [{ address: address(cosigner), role: AccountRole.READONLY_SIGNER }] : []
@@ -43,7 +42,6 @@ function unsignedTx(payer: string, cosigner?: string, version: 'legacy' | 0 = 'l
 type Answer = Response | (() => Promise<Response>)
 type Call = { url: URL; init?: RequestInit }
 
-/** A Jupiter that answers the quote and the swap as given and records each call. The quote echoes the asked pair. */
 function jupiter({
   out = '30000000',
   impact = '0.0001',
@@ -77,7 +75,6 @@ function jupiter({
   return { client, calls }
 }
 
-/** Quotes that name every token by its first 3 letters and price SOL at 200 USD, as `metrics.quotes` answers. */
 const named = async (tokens: { token: string }[]) =>
   tokens.map(({ token }) => ({
     token,
@@ -99,7 +96,6 @@ function withDeps(pay: Partial<Pay> = {}, withQuotes = false) {
   return { deps, app: createApp({ ...deps, metrics, pay: { ...deps.pay, wallet: async () => WALLET, ...pay } }) }
 }
 
-/** An app whose `ACCOUNT` profile is signed in: `tx` posts the trade body to /pay/tx with its token. */
 async function signedIn(pay: Partial<Pay> = {}) {
   const { deps, app } = withDeps(pay)
   const [{ id }] = await deps.db<{ id: string }[]>`

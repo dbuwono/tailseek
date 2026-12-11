@@ -34,10 +34,6 @@ import { TsToast } from '@/features/ui/ui/ts-toast'
 import { tapLight } from '@/features/ui/util/haptics'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-/**
- * The Me tab: who you are, your messages, what you share, your card, your network and your badges. Share card sends the card as an
- * image. Sign out and delete live in Settings, behind the gear.
- */
 export function ProfileFeature() {
   const { authFetch, session, setSession } = useSession()
   const router = useRouter()
@@ -47,7 +43,6 @@ export function ProfileFeature() {
   const network = useNetwork().data
   const [sharing, setSharing] = useState(false)
   const { scrim, ...scroll } = useStatusScrim()
-  // The server reads the Genesis Token and .skr name again on /me after an hour; this carries them into the session.
   const me = useQuery({
     enabled: !!session,
     queryFn: () => authFetch<MeResponse>('/me'),

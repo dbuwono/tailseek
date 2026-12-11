@@ -20,7 +20,6 @@ export const saveHandshake = (address: string, waveId: string, handshake: Handsh
   cache.set(withHandshake(cache.get(), address, waveId, handshake))
 }
 
-/** Waves whose stored handshake was already asked about for this account in this app run. */
 export const refreshed = new Set<string>()
 
 export const clearHandshakes = () => {

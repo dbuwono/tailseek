@@ -11,19 +11,11 @@ import { PRIVACY_PAGE, TERMS_PAGE } from './legal'
 
 const MAX_REASON_LENGTH = 500
 
-/**
- * Safety (spec 5.13): block and report. A block hides both people from each other at once, in every room view and
- * pin, and stops waves, accepts and handshakes between them. A report keeps the reporter, the address, the room and
- * the reason; one reporter keeps one report per address (a unique index), so a new report replaces the old one. An
- * address that no profile has gets the same 204 and stores nothing: the answer never tells whether a wallet uses
- * Tailseek, and a client cannot fill the tables with made-up addresses. The insert itself checks that a profile has
- * the address, so the check and the write are one statement.
- */
+/** Return the same report response for unknown wallets so callers cannot enumerate accounts. */
 export function safetyRoutes({ db, write, now, live, hub }: Deps) {
   const app = new Hono<AuthEnv>()
   const session = requireSession(db, now)
 
-  /** The address of another member as the body gives it, or the error response. */
   function target(c: Context<AuthEnv>, address: unknown): string | Response {
     if (typeof address !== 'string' || !isAddress(address))
       return fail(c, 400, 'bad_request', 'Send address: the Solana address of a member.')
@@ -34,7 +26,6 @@ export function safetyRoutes({ db, write, now, live, hub }: Deps) {
   app.get(LEGAL_PATHS.privacy, (c) => c.html(PRIVACY_PAGE))
   app.get(LEGAL_PATHS.terms, (c) => c.html(TERMS_PAGE))
 
-  /** Only a block that added a row reads the room view again, so a second block of the same person sends nothing. */
   app.post('/blocks', session, async (c) => {
     const address = target(c, (await readJson(c))?.address)
     if (address instanceof Response) return address
@@ -50,7 +41,6 @@ export function safetyRoutes({ db, write, now, live, hub }: Deps) {
     return c.body(null, 204)
   })
 
-  /** The room check and the report run in one write. */
   app.post('/reports', session, async (c) => {
     const body = await readJson(c)
     const reason = typeof body?.reason === 'string' ? body.reason.trim() : ''
@@ -74,16 +64,8 @@ export function safetyRoutes({ db, write, now, live, hub }: Deps) {
     return missing ?? c.body(null, 204)
   })
 
-  /**
-   * Deletes the account in one write: the profile with its sessions, waves, reports, blocks, badges, room visits,
-   * quest progress, direct message threads of both sides and push tokens (by cascade), its handshake rows, the cached metrics and
-   * picker list of its wallet, its sign-in nonces, and the centers of its open rooms, which close. The quest progress
-   * of other people stays, but their rows get a random ID in place of the profile ID. It keeps what other people made
-   * about the address (their reports and blocks), so a new sign-in with the same wallet stays blocked. In the same
-   * write the members of its rooms get `removed` and the user leaves its room, last; a join that runs after it finds
-   * no profile, so the user is never in a room again. After the commit its sockets close with `sessionExpired`; a
-   * crash there leaves no stored data behind.
-   */
+  /** Keep other people's blocks across account deletion so signing in again cannot bypass them. */
+  /** Anonymize others' quest credits so their progress survives deletion. */
   app.delete('/me', session, async (c) => {
     const { id, address } = c.var.profile
     await write(async (tx) => {

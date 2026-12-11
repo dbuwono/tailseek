@@ -20,7 +20,7 @@ import { createQuests, type Note } from '../quests/quests'
 import { addressOfProfile, isBlocked } from './lookup'
 import { handshakeMemo, type MemoResult } from './memo'
 
-/** A wave as stored. `declined` stays in the database only: its sender sees it as `pending` until it expires. */
+/** Hide declines from senders so the target's refusal is not disclosed. */
 type WaveRow = {
   id: string
   room_id: string
@@ -39,7 +39,6 @@ type HandshakeRow = {
   signature_b: string | null
   status: HandshakeStatus
 }
-/** What a wave write decided: the answer, the socket messages to send after it, and a new wave to a demo person. */
 type Waved = {
   response: WaveResponse
   notes: Note[]
@@ -67,31 +66,8 @@ const MEMO_FAILURES: Record<
   rpc_error: [502, 'upstream_error', 'The Solana RPC did not answer. Try again.'],
 }
 
-/**
- * Waves and handshakes (spec 5.8 and 5.10). A wave goes to a member of the same room whom the sender sees on the room
- * card list: never a Ghost, a blocked member or the sender. A Ghost sends no wave, because the wave shows the address
- * of its sender. One pair has one open wave per room, in either direction: a wave back to a person whose wave waits
- * accepts that wave. A sender has at most 5 pending waves, and a wave expires 10 minutes after it was sent. A wave is
- * accepted at once when the target turned auto-approve on and the sender is verified. The target accepts only while
- * it sees the sender's card, so a sender who turned Ghost or left gives out no contact. On acceptance both people get
- * the contact of the other (address, .skr name, meet point). A decline tells the sender nothing: the wave stays
- * `pending` to the sender until it expires, and a new wave to the same person gives the same wave. A socket message
- * can be lost, so `GET /rooms/:id/waves` gives each member its open waves again.
- *
- * Each route that writes runs its checks and its writes in one `write`, and sends its socket messages after the write
- * commits. Thus two waves of one pair at the same time make one wave, a sixth pending wave cannot pass the cap, two
- * accepts send one `wave_accepted`, and two handshake starts for one wave give one handshake.
- *
- * A handshake needs an accepted wave of the caller and no block between the two; its memo hides the salt, which stays
- * in `handshakes`. A confirm checks the transaction on `SOLANA_CLUSTER` before its write, never in it. The write then reads the
- * handshake again, so two confirms cannot both pass the `tx_used` check, a block made during the read still stops
- * the confirm, and two sides that confirm at the same time end `complete`. Ceiling: each confirm makes one RPC
- * call, under the rate limit of 120 requests a minute per profile only.
- *
- * A demo person (see `rooms/demo.ts`) plays the other side: it accepts a wave 2 s after it came, while `DEMO_CREW` is
- * still on and with the checks of the accept route, and its side of a handshake is signed from the start with
- * `demo:<handshake id>` (the column is unique), so the handshake completes on the caller's memo alone.
- */
+/** Commit wave checks before revealing contact details so races cannot bypass blocks or Ghost settings. */
+/** Recheck handshake authorization after RPC so a block during verification still stops confirmation. */
 export function socialRoutes(deps: Deps) {
   const { db, write, env, now, live, hub, memos, later, push } = deps
   const quests = createQuests(deps)
@@ -118,10 +94,7 @@ export function socialRoutes(deps: Deps) {
     }
   }
 
-  /**
-   * Accepts the wave only while it is pending. Returns the `wave_accepted` message for its sender, with the contact of
-   * the target, or no message when the update changed no row. The caller sends it after the write.
-   */
+  /** Send acceptance after commit so the sender cannot see contact details from a rolled-back write. */
   async function accept(tx: Tx, wave: WaveRow): Promise<Note[]> {
     const updated = await tx`update waves set status = 'accepted' where id = ${wave.id} and status = 'pending'`
     if (updated.count === 0) return []
@@ -129,7 +102,6 @@ export function socialRoutes(deps: Deps) {
     return [{ profileId: wave.from_profile_id, message: { t: 'wave_accepted', waveId: wave.id, contact: target } }]
   }
 
-  /** Accepts the wave when it still waits and the target still sees the sender, as the accept route does. */
   function acceptLater(waveId: string) {
     later(async () => {
       if (!env.demoCrew) return

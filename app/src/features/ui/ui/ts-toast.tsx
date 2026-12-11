@@ -8,18 +8,11 @@ import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 type TsToastProps = {
   text: string
-  /** A short word over the text ("Badge"); it is set as a small label. */
   title: string
-  /** `success` adds a green check. */
   tone?: 'info' | 'success'
-  /** Distance below the status bar; the default clears a `TsHeader`. */
   top?: number
 }
 
-/**
- * A short event floating at the top of the screen: a white card that drops in on a spring (at once with Reduce
- * Motion). It never takes touches, and screen readers hear it. The caller mounts it and takes it away.
- */
 export function TsToast({ text, title, tone = 'info', top = 56 }: TsToastProps) {
   const insets = useSafeAreaInsets()
   return (

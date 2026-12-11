@@ -13,7 +13,6 @@ test('one unit: minutes under an hour, hours under a day, else days', () => {
   assert.equal(formatClosesIn(at(125), now), 'closes in 2h')
   assert.equal(formatClosesIn(at(23 * 60 + 29), now), 'closes in 23h')
   assert.equal(formatClosesIn(at(23 * 60 + 30), now), 'closes in 1d')
-  // The QA header: 167h 57m left of a 7-day demo room.
   assert.equal(formatClosesIn(at(167 * 60 + 57), now), 'closes in 7d')
 })
 

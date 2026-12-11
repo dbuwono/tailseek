@@ -14,7 +14,7 @@ import { TsText } from '@/features/ui/ui/ts-text'
 import { tapSelection } from '@/features/ui/util/haptics'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-/** The jade count of unread messages; it pops in when it shows. Decoration: the row's label says the count. */
+/** Hide the unread badge from accessibility because the row already announces its count. */
 export function DmUnreadBadge({ count }: { count: number }) {
   return (
     <Animated.View
@@ -38,11 +38,6 @@ export function DmUnreadBadge({ count }: { count: number }) {
   )
 }
 
-/**
- * One thread of the inbox: the orb, the name with the seal, the last message on one line ("You: " when yours), how
- * long ago, and the unread count. Unread threads have the line in the text colour. It shrinks a little while pressed,
- * and a tap ticks and opens the chat.
- */
 export function DmInboxRow({ last, me, thread }: { last: boolean; me: string; thread: DmThread }) {
   const openChat = useOpenChat()
   const { peer, unread } = thread

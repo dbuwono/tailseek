@@ -13,7 +13,6 @@ const START = Date.parse('2026-12-09T10:00:00Z')
 const CENTER = { lat: -6.2, lng: 106.8166 }
 const GOOD_FIX = { lat: -6.19991, lng: 106.8166, accuracyM: 10, mocked: false }
 
-/** A fresh app with a clock the test moves. `sent` keeps every socket message by profile. */
 function setup(coingecko?: CoinGecko) {
   const state = { clock: START }
   const deps = makeDeps({ now: () => state.clock, coingecko })
@@ -54,7 +53,6 @@ function setup(coingecko?: CoinGecko) {
     servers.push(server)
     return server.url.host
   }
-  /** A request with a content-length whose body arrives only after `release()`, as from a slow phone. */
   const held = (method: string, path: string, body: unknown, token: string) => {
     const bytes = new TextEncoder().encode(JSON.stringify(body))
     let release = () => {}
@@ -85,7 +83,6 @@ function setup(coingecko?: CoinGecko) {
 const servers: { stop(force?: boolean): void }[] = []
 afterEach(() => servers.splice(0).forEach((server) => server.stop(true)))
 
-/** A WebSocket client; `closed` gives the close code. */
 async function connect(host: string, token: string) {
   const ws = new WebSocket(`ws://${host}/ws?token=${token}`)
   const closed = new Promise<number>((resolve) => (ws.onclose = (event) => resolve(event.code)))

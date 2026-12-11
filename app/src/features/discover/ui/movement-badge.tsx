@@ -13,11 +13,6 @@ const LOOK = {
   up: { color: TS.up, d: 'M0 7h8L4 1z' },
 } as const
 
-/**
- * How a token moved in the IRL Index since last week: a green arrow up or a red one down with the places, "NEW" in a
- * jade outline, or a grey dash. It slides in when it first shows, `delay` ms late so a list of them comes in as a
- * wave; with Reduce Motion it is just there.
- */
 export function MovementBadge({ delay = 0, token }: { delay?: number; token: Pick<IndexToken, 'delta' | 'movement'> }) {
   const { color, d } = LOOK[token.movement]
   const fresh = token.movement === 'new'
