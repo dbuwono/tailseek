@@ -9,6 +9,7 @@ import { useSession } from '@/features/auth/data-access/session-provider'
 import { ellipsify } from '@/features/core/util/ellipsify'
 import { DeleteAccount } from '@/features/safety/ui/delete-account'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
+import { PresetIcon } from '@/features/ui/ui/preset-icon'
 import { TsHeader } from '@/features/ui/ui/ts-header'
 import { TsIconExtra, type TsIconExtraName } from '@/features/ui/ui/ts-icon-extra'
 import { TsLargeTitle } from '@/features/ui/ui/ts-large-title'
@@ -73,7 +74,7 @@ export function SettingsFeature() {
             <TsSectionHeader small title="Privacy" />
             <TsRow
               chevron
-              leading={icon('eye')}
+              leading={<PresetIcon preset={profile.preset} />}
               onPress={edit}
               title="Privacy preset"
               value={profile.preset[0].toUpperCase() + profile.preset.slice(1)}

@@ -18,6 +18,7 @@ import { memberName } from '@/features/rooms/util/member-name'
 import { sharedTokens } from '@/features/rooms/util/shared-tokens'
 import { waveErrorMessage } from '@/features/rooms/util/waves'
 import { SafetyActions } from '@/features/safety/ui/safety-actions'
+import { PresetIcon } from '@/features/ui/ui/preset-icon'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
@@ -131,9 +132,10 @@ export function MemberCard({ address, cached, onClose, roomId, roomName, waves }
       subtitle={m ? cardLine(m, mine) : undefined}
       title={name}
       titleAfter={
-        m?.verified || m?.demo ? (
+        m ? (
           <>
             {m.verified ? <TsSeal size={16} /> : null}
+            <PresetIcon label={presetLine(m.preset)} preset={m.preset} size={16} />
             {m.demo ? <TsTag label="DEMO" tone="outline" /> : null}
           </>
         ) : undefined

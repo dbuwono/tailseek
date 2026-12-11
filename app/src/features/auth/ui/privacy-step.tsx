@@ -1,8 +1,9 @@
 import type { Preset, Profile } from '@tailseek/sdk'
 import { View } from 'react-native'
 
-import { OnboardIcon, type OnboardIconName, OnboardLabel, OnboardTitle } from '@/features/auth/ui/onboard-parts'
+import { OnboardLabel, OnboardTitle } from '@/features/auth/ui/onboard-parts'
 import { ellipsify } from '@/features/core/util/ellipsify'
+import { PresetIcon } from '@/features/ui/ui/preset-icon'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
 import { TsIcon } from '@/features/ui/ui/ts-icon'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
@@ -14,10 +15,10 @@ import { TS, TS_CARD_SHADOW } from '@/features/ui/util/ts-colors'
 
 export const PRESET_NAMES: Record<Preset, string> = { ghost: 'Ghost', open: 'Open', social: 'Social' }
 
-const CHOICES: { icon: OnboardIconName; line: string; preset: Preset }[] = [
-  { icon: 'eyeOff', line: 'Counted in totals only.', preset: 'ghost' },
-  { icon: 'people', line: 'Tokens and tiers. Waves on.', preset: 'social' },
-  { icon: 'globe', line: 'Tokens, .skr name, meet point.', preset: 'open' },
+const CHOICES: { line: string; preset: Preset }[] = [
+  { line: 'Counted in totals only.', preset: 'ghost' },
+  { line: 'Tokens and tiers. Waves on.', preset: 'social' },
+  { line: 'Tokens, .skr name, meet point.', preset: 'open' },
 ]
 
 /** How many token symbols the preview shows before "+N". */
@@ -43,22 +44,7 @@ function Preview({ preset, profile, shown }: { preset: Preset; profile: Profile;
       }}
     >
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-        {ghost ? (
-          <View
-            style={{
-              alignItems: 'center',
-              backgroundColor: TS.fill,
-              borderRadius: 20,
-              height: 40,
-              justifyContent: 'center',
-              width: 40,
-            }}
-          >
-            <OnboardIcon color={TS.text3} name="eyeOff" size={20} />
-          </View>
-        ) : (
-          <TsAvatar address={profile.address} />
-        )}
+        {ghost ? <PresetIcon preset="ghost" tile={40} /> : <TsAvatar address={profile.address} />}
         <View style={{ flex: 1 }}>
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
             <TsText numberOfLines={1} style={{ flexShrink: 1 }} variant="rowTitle">
@@ -142,18 +128,7 @@ export function PrivacyStep({ disabled, onChange, preset, profile, shown }: Priv
                 paddingVertical: 12,
               }}
             >
-              <View
-                style={{
-                  alignItems: 'center',
-                  backgroundColor: TS.fill,
-                  borderRadius: 22,
-                  height: 44,
-                  justifyContent: 'center',
-                  width: 44,
-                }}
-              >
-                <OnboardIcon name={c.icon} />
-              </View>
+              <PresetIcon preset={c.preset} selected={on} size={24} tile={44} />
               <View style={{ flex: 1 }}>
                 <TsText style={{ fontSize: 17, lineHeight: 22 }} variant="rowTitle">
                   {PRESET_NAMES[c.preset]}
