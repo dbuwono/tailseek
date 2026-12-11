@@ -690,7 +690,9 @@ test('holdings numbers change only on the sweep tick; the counts change at once;
   t.deps.live.setFearGreed(12)
   await t.sweep()
   const ticked = t.deps.live.aggregates(roomId)
-  expect(ticked.sharedBag).toEqual([{ token: 'bonkmint', symbol: 'BONK', holders: 3, avgHoldDays: null }])
+  expect(ticked.sharedBag).toEqual([
+    { token: 'bonkmint', symbol: 'BONK', holders: 3, avgHoldDays: null, tiers: { rock: 3 }, dipBuyers: 0 },
+  ])
   expect(ticked.roomPnlPct).toBe(11.1)
   expect(ticked.fearGreed).toBe(12)
   await t.join(roomId, users[3]!.token)
