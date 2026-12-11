@@ -15,6 +15,11 @@ Started from the official Solana Mobile [`expo-kit-wallet`](https://templates.so
 [@wallet-ui/react-native-kit](https://wallet-ui.dev/) to connect to a mobile wallet through Mobile Wallet Adapter,
 with [HeroUI Native](https://heroui.com/docs/native) and [Uniwind](https://uniwind.dev/) for the interface.
 
+## Download
+
+Get the latest APK from [Releases](https://github.com/Monk-Factory/tailseek/releases/latest/download/tailseek.apk)
+(Android 8+, arm64 and armv7). Builds before v0.1.0 were signed with a debug key: uninstall those first.
+
 ## What works today
 
 - Connect and disconnect a mobile wallet.
@@ -84,3 +89,15 @@ app/src/features/<feature>/
   Settings > Cluster.
 - The `.skr` domain and Seeker Genesis Token lookups always read from mainnet through the public
   `https://api.mainnet-beta.solana.com` RPC, whichever cluster is selected.
+
+## Release an APK
+
+From a clean `main`, with `app/google-services.json` in place and the upload key named by the `IRBIS_UPLOAD_*`
+properties in `~/.gradle/gradle.properties`:
+
+```bash
+scripts/release-apk.sh v0.1.0 --prerelease   # the tag must match "version" in app/app.json
+```
+
+It builds the signed APK (arm64 and armv7), refuses a debug-signed one, and attaches it to a new GitHub release as
+`tailseek.apk`.
