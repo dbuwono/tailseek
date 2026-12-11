@@ -613,7 +613,7 @@ test('the privacy policy and the terms are HTML pages that need no session', asy
     'inside or outside',
     'Delete account',
     'CoinGecko',
-    'devnet',
+    'memo transaction on Solana',
     'Direct messages',
     'not end-to-end encrypted',
     'how far you have read the thread, and when you read it',

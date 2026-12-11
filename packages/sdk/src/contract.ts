@@ -523,19 +523,19 @@ export type RoomWave = {
 export type RoomWavesResponse = { waves: RoomWave[] }
 export type HandshakeStatus = 'waiting' | 'complete'
 /**
- * `POST /handshakes { waveId }`, by either person of an accepted wave: the memo to sign in a devnet transaction of the
+ * `POST /handshakes { waveId }`, by either person of an accepted wave: the memo to sign in a transaction of the
  * memo program `MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`. The same wave gives the same handshake. Error: 404
  * `not_found` (no accepted wave of the caller, or a block between the two). Both people sign the same memo, so the
  * chain shows that their two wallets share one handshake; it does not show the room, the time or the place.
  */
 export type HandshakeResponse = { handshakeId: string; memo: string }
 /**
- * `POST /handshakes/:id/confirm { txSignature }`: the backend reads the transaction on devnet. `complete` once both
+ * `POST /handshakes/:id/confirm { txSignature }`: the backend reads the transaction on its cluster. `complete` once both
  * people sent a valid one; both get a `handshake` message. A second confirm by the same person gives the status, so
  * it also gives again a lost `handshake` message. Errors: 400 `bad_request` (not a signature, a failed transaction,
  * or no memo of this handshake), 400 `wrong_signer` (the caller did not sign it), 404 `not_found` (no handshake of
- * the caller, or a block between the two), 404 `tx_not_found` (the transaction is not on devnet yet: try again after
- * 2, 4 and 8 seconds), 409 `tx_used` (the signature already counted), 502 `upstream_error` (devnet RPC).
+ * the caller, or a block between the two), 404 `tx_not_found` (the transaction is not onchain yet: try again after
+ * 2, 4 and 8 seconds), 409 `tx_used` (the signature already counted), 502 `upstream_error` (Solana RPC).
  */
 export type ConfirmHandshakeResponse = { status: HandshakeStatus }
 /**

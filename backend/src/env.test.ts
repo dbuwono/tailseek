@@ -14,7 +14,8 @@ test('loadEnv fills the defaults for local development', () => {
   expect(env.port).toBe(8787)
   expect(env.publicBaseUrl).toBe('http://localhost:8787')
   expect(env.mainnetRpcUrl).toBe('https://api.mainnet-beta.solana.com')
-  expect(env.devnetRpcUrl).toBe('https://api.devnet.solana.com')
+  expect(env.solanaCluster).toBe('devnet')
+  expect(env.memoRpcUrl).toBe('https://api.devnet.solana.com')
   expect(env.databaseUrl).toBe('postgres://localhost/tailseek')
 })
 
@@ -24,10 +25,24 @@ test('a PUBLIC_BASE_URL without http or https stops the server at startup', () =
 })
 
 test('an empty value counts as unset, so a copied .env.example keeps the defaults', () => {
-  const env = loadEnv({ ...BASE, PORT: '', PUBLIC_BASE_URL: '', DEVNET_TIP_MINT: '' })
+  const env = loadEnv({ ...BASE, PORT: '', PUBLIC_BASE_URL: '', SOLANA_CLUSTER: '', SOLANA_MEMO_RPC_URL: '' })
   expect(env.port).toBe(8787)
   expect(env.publicBaseUrl).toBe('http://localhost:8787')
-  expect(env.devnetTipMint).toBeNull()
+  expect(env.solanaCluster).toBe('devnet')
+  expect(env.memoRpcUrl).toBe('https://api.devnet.solana.com')
+})
+
+test('the memo check reads the RPC of SOLANA_CLUSTER: its own URL, else the URL of that cluster, else the public one', () => {
+  const mainnet = { ...BASE, SOLANA_CLUSTER: 'mainnet' }
+  const keyed = { SOLANA_MAINNET_RPC_URL: 'https://main.example', SOLANA_DEVNET_RPC_URL: 'https://dev.example' }
+  expect(loadEnv(mainnet).memoRpcUrl).toBe('https://api.mainnet-beta.solana.com')
+  expect(loadEnv({ ...mainnet, ...keyed }).memoRpcUrl).toBe('https://main.example')
+  expect(loadEnv({ ...mainnet, ...keyed, SOLANA_MEMO_RPC_URL: 'https://memo.example' }).memoRpcUrl).toBe(
+    'https://memo.example',
+  )
+  expect(loadEnv({ ...BASE, ...keyed }).memoRpcUrl).toBe('https://dev.example')
+  expect(loadEnv({ ...BASE, ...keyed, SOLANA_CLUSTER: 'devnet' }).memoRpcUrl).toBe('https://dev.example')
+  expect(() => loadEnv({ ...BASE, SOLANA_CLUSTER: 'mainnet-beta' })).toThrow('SOLANA_CLUSTER')
 })
 
 test('DEMO_SEED counts only with DEMO_CREW=1, and a bad point or address only warns and turns the seed off', () => {

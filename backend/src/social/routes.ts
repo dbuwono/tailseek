@@ -53,11 +53,11 @@ const MEMO_FAILURES: Record<
   Exclude<MemoResult, 'ok'>,
   [400 | 404 | 502, 'bad_request' | 'tx_not_found' | 'wrong_signer' | 'upstream_error', string]
 > = {
-  not_found: [404, 'tx_not_found', 'The transaction is not on devnet yet. Try again in a few seconds.'],
-  failed: [400, 'bad_request', 'The transaction failed on devnet.'],
+  not_found: [404, 'tx_not_found', 'The transaction is not onchain yet. Try again in a few seconds.'],
+  failed: [400, 'bad_request', 'The transaction failed onchain.'],
   wrong_memo: [400, 'bad_request', 'The transaction does not hold the memo of this handshake.'],
   wrong_signer: [400, 'wrong_signer', 'You did not sign this transaction.'],
-  rpc_error: [502, 'upstream_error', 'The devnet RPC did not answer. Try again.'],
+  rpc_error: [502, 'upstream_error', 'The Solana RPC did not answer. Try again.'],
 }
 
 /**
@@ -76,9 +76,9 @@ const MEMO_FAILURES: Record<
  * accepts send one `wave_accepted`, and two handshake starts for one wave give one handshake.
  *
  * A handshake needs an accepted wave of the caller and no block between the two; its memo hides the salt, which stays
- * in `handshakes`. A confirm checks the devnet transaction before its write, never in it. The write then reads the
+ * in `handshakes`. A confirm checks the transaction on `SOLANA_CLUSTER` before its write, never in it. The write then reads the
  * handshake again, so two confirms cannot both pass the `tx_used` check, a block made during the read still stops
- * the confirm, and two sides that confirm at the same time end `complete`. Ceiling: each confirm makes one devnet RPC
+ * the confirm, and two sides that confirm at the same time end `complete`. Ceiling: each confirm makes one RPC
  * call, under the rate limit of 120 requests a minute per profile only.
  *
  * A demo person (see `rooms/demo.ts`) plays the other side: it accepts a wave 2 s after it came, while `DEMO_CREW` is
