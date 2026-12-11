@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { confirmSent, type SignatureState, tradeFailure } from './trade-send.ts'
+import { confirmSent, heldStep, type SignatureState, tradeFailure } from './trade-send.ts'
 
 const err = (message: string, code?: unknown) => Object.assign(new Error(message), { code })
 
@@ -12,9 +12,19 @@ test('a decline before the send is a cancel; a refusal that is not the person is
     assert.equal(tradeFailure(err('x', code)), 'not_sent', String(code))
 })
 
-test('a close that can come after the send is checked before it counts as a cancel', () => {
+test('a close that can come after the send is held like any send that may have gone', () => {
   for (const code of ['request-declined', 'cancelled', 'session-closed'])
-    assert.equal(tradeFailure(err('x', code)), 'cancelled_maybe', code)
+    assert.equal(tradeFailure(err('x', code)), 'check', code)
+})
+
+test('a held swap waits until its blockhash is past landing on the trailing RPC, unless the balance moved', () => {
+  const swap = { before: 500n, lastValidBlockHeight: 1_000n }
+  assert.equal(heldStep(swap, 900n, 500n), 'wait')
+  assert.equal(heldStep(swap, 1_001n, 500n), 'wait')
+  assert.equal(heldStep(swap, 1_030n, 500n), 'wait')
+  assert.equal(heldStep(swap, 1_031n, 500n), 'gone')
+  assert.equal(heldStep(swap, 900n, 750n), 'landed')
+  assert.equal(heldStep(swap, 2_000n, 0n), 'landed')
 })
 
 test('a stale blockhash is expired, whatever the code', () => {

@@ -20,7 +20,7 @@ import { quoteLabel } from '@/features/holdings/util/quote'
 import { usePayQuote } from '@/features/trade/data-access/use-pay-quote'
 import { usePayWallet } from '@/features/trade/data-access/use-pay-wallet'
 import { TradeMoment } from '@/features/trade/ui/trade-moment'
-import { confirmSent, QUOTE_MAX_AGE_MS, tradeFailure } from '@/features/trade/util/trade-send'
+import { confirmSent, type HeldSwap, heldStep, QUOTE_MAX_AGE_MS, tradeFailure } from '@/features/trade/util/trade-send'
 import {
   buyChips,
   buyBlock,
@@ -56,13 +56,12 @@ export type TradeSheetProps = {
   onClose: () => void
 }
 
-type Phase = 'form' | 'sent' | 'waiting' | 'unseen' | 'done'
+type Phase = 'form' | 'sent' | 'waiting' | 'done'
 
 const POLL_MS = 3_000
-const POLL_TRIES = 10
-/** A close that can also come after the send gets this many balance reads before it counts as a cancel. */
-const CANCEL_CHECKS = 3
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+// Outlives the sheet, so closing and reopening it cannot buy a mint twice while a swap may still land.
+const held = new Map<string, HeldSwap>()
 const BIG = { fontSize: 44, letterSpacing: -1.5, lineHeight: 52 } as const
 const fade = FadeIn.duration(200).reduceMotion(ReduceMotion.System)
 
@@ -110,8 +109,14 @@ export function TradeSheet({
   const [signature, setSignature] = useState<string | null>(null)
   const [usdText, setUsdText] = useState('25')
   const [pct, setPct] = useState<number>(50)
-  const [phase, setPhase] = useState<Phase>('form')
-  const before = useRef<bigint | null>(null)
+  const [phase, setPhase] = useState<Phase>(() => (held.has(mint) ? 'waiting' : 'form'))
+  const open = useRef(true)
+  useEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+    }
+  }, [])
   const usd = useDebounced(parseUsd(usdText), 350)
 
   const w = wallet.data
@@ -164,52 +169,46 @@ export function TradeSheet({
     setPhase('done')
   }, [queryClient])
 
-  function failed(line: string) {
+  const failed = useCallback((line: string) => {
     tapWarning()
     setNotice(line)
     setPhase('form')
-  }
+  }, [])
 
-  // When the signature cannot be confirmed: poll the balance until it moves.
   useEffect(() => {
     if (phase !== 'waiting') return
-    let left = POLL_TRIES
-    const check = async () => {
-      const { data } = await refetch()
-      if (data && data.amount !== before.current) {
-        clearInterval(timer)
-        landed()
-      } else if (--left <= 0) {
-        clearInterval(timer)
-        setPhase('unseen')
+    const client = createSolanaClient(APP_CLUSTER)
+    let live = true
+    void (async () => {
+      while (live) {
+        const swap = held.get(mint)
+        if (!swap) return setPhase('form')
+        const step = await client.rpc
+          .getBlockHeight({ commitment: 'confirmed' })
+          .send()
+          .then(async (height) => heldStep(swap, height, (await refetch({ throwOnError: true })).data!.amount))
+          .catch(() => 'wait' as const)
+        if (!live) return
+        if (step !== 'wait') {
+          held.delete(mint)
+          return step === 'landed' ? landed() : failed("Swap didn't go through.")
+        }
+        await wait(POLL_MS)
       }
+    })()
+    return () => {
+      live = false
     }
-    const timer = setInterval(() => void check(), POLL_MS)
-    return () => clearInterval(timer)
-  }, [landed, phase, refetch])
+  }, [failed, landed, mint, phase, refetch])
 
-  /** Whether the token balance moved within a few reads: a send the wallet's error did not report. */
-  async function balanceMoved() {
-    for (let i = 0; i < CANCEL_CHECKS; i++) {
-      await wait(2_000)
-      const { data } = await refetch()
-      if (data && data.amount !== before.current) return true
-    }
-    return false
-  }
-
-  async function walletFailed(error: unknown) {
+  function walletFailed(error: unknown) {
     const failure = tradeFailure(error)
+    if (failure === 'check') return setPhase('waiting')
+    held.delete(mint)
     if (failure === 'cancelled') return setNotice('Cancelled. Nothing was sent.')
     if (failure === 'not_sent') return failed('Wallet did not send it. Try again.')
-    if (failure === 'expired') {
-      void quote.refetch()
-      return failed('Took too long. Try again.')
-    }
-    if (failure === 'check') return setPhase('waiting')
-    setNotice('Checking your wallet…')
-    if (await balanceMoved()) return landed()
-    setNotice('Cancelled. Nothing was sent.')
+    void quote.refetch()
+    failed('Took too long. Try again.')
   }
 
   async function trade() {
@@ -220,9 +219,9 @@ export function TradeSheet({
       await Linking.openURL(jupiterPage(side, mint)).catch(() => undefined)
       return
     }
+    if (held.has(mint)) return setPhase('waiting')
     setBusy(true)
     setSignature(null)
-    before.current = w.amount
     try {
       if (Date.now() - quote.dataUpdatedAt > QUOTE_MAX_AGE_MS) {
         const fresh = await quote.refetch()
@@ -230,9 +229,11 @@ export function TradeSheet({
         if (fresh.isError || !fresh.data || impactBlock(fresh.data.priceImpactPct)) return
       }
       const client = createSolanaClient(APP_CLUSTER)
-      const [tx, slot] = await Promise.all([
+      const [tx, slot, balance] = await Promise.all([
         authFetch<PayTxResponse>('/pay/tx', { body: { side, mint, amount: String(amount) } }),
         client.rpc.getSlot({ commitment: 'confirmed' }).send(),
+        // a cached balance can predate an earlier swap, which would then pass for this one
+        refetch({ throwOnError: true }),
       ])
       const { inAmount, outAmount, priceImpactPct } = tx
       // the lines show the quote this swap was built from, the one the wallet signs
@@ -242,13 +243,15 @@ export function TradeSheet({
         priceImpactPct,
       })
       const transaction = getTransactionDecoder().decode(getBase64Encoder().encode(tx.transaction))
+      const lastValidBlockHeight = BigInt(tx.lastValidBlockHeight)
+      held.set(mint, { before: balance.data!.amount, lastValidBlockHeight })
       let sent: Signature
       try {
         const [bytes] = await getTransactionSigner(account.address, slot).signAndSendTransactions([transaction])
         if (!bytes) throw new Error('The wallet returned no signature.')
         sent = getBase58Decoder().decode(bytes) as Signature
       } catch (error) {
-        await walletFailed(error)
+        walletFailed(error)
         return
       }
       setSignature(sent)
@@ -256,10 +259,15 @@ export function TradeSheet({
       try {
         const outcome = await confirmSent({
           blockHeight: () => client.rpc.getBlockHeight({ commitment: 'confirmed' }).send(),
-          lastValidBlockHeight: BigInt(tx.lastValidBlockHeight),
+          lastValidBlockHeight,
           status: async () => (await client.rpc.getSignatureStatuses([sent]).send()).value[0] ?? null,
-          wait,
+          // a closed sheet stops polling; the held swap is checked again when it reopens
+          wait: (ms) =>
+            wait(ms).then(() => {
+              if (!open.current) throw new Error('The sheet closed.')
+            }),
         })
+        held.delete(mint)
         if (outcome === 'confirmed') landed()
         else if (outcome === 'failed') failed('Swap failed. Only the network fee was spent.')
         else {
@@ -313,37 +321,22 @@ export function TradeSheet({
           side={side}
           symbol={symbol}
         />
-      ) : phase !== 'form' ? (
+      ) : phase === 'waiting' ? (
         <Animated.View entering={fade} key={phase} style={{ alignItems: 'center', gap: 6, paddingVertical: 16 }}>
           <TsText accessibilityLiveRegion="polite" variant="rowTitle">
-            {phase === 'waiting' ? 'Checking for the swap' : 'No swap seen yet'}
+            Checking for the swap
           </TsText>
-          <TsText className="text-center text-ts-text-2">
-            {phase === 'waiting' ? 'This updates once it lands.' : 'If you approved, it can take a moment.'}
-          </TsText>
+          <TsText className="text-center text-ts-text-2">This can take a minute.</TsText>
           {explorer}
-          <View style={{ alignSelf: 'stretch', flexDirection: 'row', gap: 8, marginTop: 16 }}>
-            <View style={{ flex: 1 }}>
-              <TsButton
-                label="Back"
-                onPress={() => {
-                  tapLight()
-                  setPhase('form')
-                }}
-                variant="secondary"
-              />
-            </View>
-            {phase === 'unseen' ? (
-              <View style={{ flex: 1 }}>
-                <TsButton
-                  label="Check again"
-                  onPress={() => {
-                    tapLight()
-                    setPhase('waiting')
-                  }}
-                />
-              </View>
-            ) : null}
+          <View style={{ alignSelf: 'stretch', marginTop: 16 }}>
+            <TsButton
+              label="Close"
+              onPress={() => {
+                tapLight()
+                onClose()
+              }}
+              variant="secondary"
+            />
           </View>
         </Animated.View>
       ) : (
