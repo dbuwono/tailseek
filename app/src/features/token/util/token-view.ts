@@ -11,9 +11,6 @@ export function canBuy(mint: string, symbol: string | null): boolean {
   return isTradableMint(mint) && !STABLE_SYMBOLS.has((symbol ?? '').trim().toUpperCase())
 }
 
-/** The Seeker Wallet, which Buy opens to swap in. */
-export const SEEKER_WALLET = 'com.solanamobile.wallet'
-
 /** The fallback for a phone without the Seeker Wallet; null for anything that is not a base58 mint. */
 export function jupiterSwapUrl(mint: string, side: 'buy' | 'sell' = 'buy'): string | null {
   if (!MINT.test(mint)) return null
