@@ -20,7 +20,7 @@ export type Tx = TransactionSQL & { readonly [writeLock]: true }
 /** `stuck` is true while one write has run for more than 3 times its time limit: its connection does not answer. */
 export type Write = (<T>(run: (tx: Tx) => Promise<T>) => Promise<T>) & { stuck?: () => boolean }
 
-export type Db = { db: Sql; write: Write }
+export type Db = { db: Sql; write: Write; close: () => Promise<void> }
 
 const WRITE_LOCK = 7_301
 const MIGRATE_LOCK = 7_302
@@ -53,7 +53,7 @@ export function stillHeld(tx: Tx): void {
  * synchronous SQLite event loop, so the invariants of the routes hold without a lock plan per route. The lock has two
  * layers: an in-process FIFO queue keeps waiting writers off the pool (a waiting writer holds no connection), and
  * `pg_advisory_xact_lock` as the first statement keeps the rule across processes, such as the old and the new
- * container of a rolling deploy. Reads run on the pool beside the writes.
+ * container of a rolling deploy. Reads run on the pool, and the writes on a connection of their own.
  *
  * Measured (PG 18.1, Bun 1.3.3, 4-statement transactions): 0.66 ms with no lock, 0.80 ms with both layers. Ceiling:
  * about 1,250 write transactions a second for all writers together. Upgrade path: per-key advisory locks (room,
@@ -63,16 +63,26 @@ export function createDb(
   url: string,
   options: { max?: number; connection?: Record<string, string>; writeTimeoutMs?: number } = {},
 ): Db {
-  const db = new SQL({
-    url,
-    max: options.max ?? 10,
-    // Docker Swarm's IPVS drops TCP idle past 900 s without a reset, so retire pooled sockets well before that
-    idleTimeout: 60,
-    maxLifetime: 600,
-    connectionTimeout: 5,
-    connection: { ...CONNECTION, ...options.connection },
-  })
-  return { db, write: createWrite(db, options.writeTimeoutMs ?? WRITE_TIMEOUT_MS) }
+  const open = (max: number) =>
+    new SQL({
+      url,
+      max,
+      // Docker Swarm's IPVS drops TCP idle past 900 s without a reset, so retire pooled sockets well before that
+      idleTimeout: 60,
+      maxLifetime: 600,
+      connectionTimeout: 5,
+      connection: { ...CONNECTION, ...options.connection },
+    })
+  const db = open(options.max ?? 10)
+  // In a shared pool Bun 1.3 can run a read on a write's connection, which then never commits (oven-sh/bun#32004).
+  const writer = open(1)
+  return {
+    db,
+    write: createWrite(writer, options.writeTimeoutMs ?? WRITE_TIMEOUT_MS),
+    close: async () => {
+      await Promise.all([db.close(), writer.close()])
+    },
+  }
 }
 
 /**

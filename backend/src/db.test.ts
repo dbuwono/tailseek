@@ -34,7 +34,7 @@ test('migrate makes the 18 tables and one row per migration; a second and two co
   expect([...(await db`select version from schema_migrations order by version`)]).toEqual(
     MIGRATIONS.map((_, i) => ({ version: i + 1 })),
   )
-  await Promise.all([a.db.close(), b.db.close()])
+  await Promise.all([a.close(), b.close()])
 })
 
 test('a migration edited after a database applied it stops the boot', async () => {
@@ -135,7 +135,7 @@ test('a write past its time limit rolls back, runs no in-memory step, and the ne
   expect(await next).toBe(0)
   await Bun.sleep(250)
   expect(steps).toEqual([])
-  await short.db.close()
+  await short.close()
 })
 
 test('a statement that runs past statement_timeout fails inside the write, which frees the lock', async () => {
@@ -146,7 +146,7 @@ test('a statement that runs past statement_timeout fails inside the write, which
   const error = await rejection(short.write(async (tx) => tx`select pg_sleep(1)`))
   expect(sqlState(error)).toBe('57014')
   expect(await short.write(async () => 'free')).toBe('free')
-  await short.db.close()
+  await short.close()
 })
 
 test('two processes (two pools, two queues) still write one at a time through the advisory lock', async () => {
@@ -171,7 +171,23 @@ test('two processes (two pools, two queues) still write one at a time through th
   release()
   await Promise.all([first, second])
   expect(order).toEqual(['first in', 'first out', 'second in'])
-  await other.db.close()
+  await other.close()
+})
+
+test('a write has a connection of its own, so a busy read pool cannot hold it up', async () => {
+  const full = createDb(testUrl, { max: 1 })
+  let release = () => {}
+  let held = () => {}
+  const holding = new Promise<void>((resolve) => (held = resolve))
+  const busy = full.db.begin(async () => {
+    held()
+    await new Promise<void>((resolve) => (release = resolve))
+  })
+  await holding
+  expect(await full.write(async (tx) => (await tx`select 1 as one`)[0].one)).toBe(1)
+  release()
+  await busy
+  await full.close()
 })
 
 /** Holds a transaction open on its own pool until `release()`, after `run` ran in it. */
@@ -186,13 +202,13 @@ function holdOpen(run: (tx: Tx) => Promise<unknown>) {
     ready()
     await gate
   })
-  return { started, release: async () => (release(), await done, await pool.db.close()) }
+  return { started, release: async () => (release(), await done, await pool.close()) }
 }
 
 test('databaseState: up, down for a closed pool, stuck for a pool with no free connection, and that query is cancelled', async () => {
   expect(await databaseState(db, 1_000)).toBe('up')
   const closed = createDb(testUrl, { max: 1 })
-  await closed.db.close()
+  await closed.close()
   const started = performance.now()
   expect(await databaseState(closed.db, 1_000)).toBe('down')
   expect(performance.now() - started).toBeLessThan(500)
@@ -205,7 +221,7 @@ test('databaseState: up, down for a closed pool, stuck for a pool with no free c
   release()
   await holding
   expect(await databaseState(busy.db, 1_000)).toBe('up')
-  await busy.db.close()
+  await busy.close()
 })
 
 test('a write that waits past 3 times its limit is stuck until it settles', async () => {
@@ -221,5 +237,5 @@ test('a write that waits past 3 times its limit is stuck until it settles', asyn
   await other.release()
   await waiting
   expect(slow.write.stuck!()).toBe(false)
-  await slow.db.close()
+  await slow.close()
 })
