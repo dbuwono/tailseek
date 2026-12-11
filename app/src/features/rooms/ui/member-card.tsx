@@ -1,7 +1,7 @@
 import type { MemberView, VisibleMember } from '@tailseek/sdk'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { Animated, Pressable, View } from 'react-native'
+import { Animated, View } from 'react-native'
 
 import { ApiError } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
@@ -15,7 +15,7 @@ import { HandshakeAction } from '@/features/rooms/ui/handshake-action'
 import { MeetingDetails } from '@/features/rooms/ui/meeting-details'
 import { memberLine, presetLine } from '@/features/rooms/util/member-line'
 import { memberName } from '@/features/rooms/util/member-name'
-import { sharedTokens } from '@/features/rooms/util/shared-tokens'
+import { sharedTokenItems } from '@/features/rooms/util/shared-tokens'
 import { waveErrorMessage } from '@/features/rooms/util/waves'
 import { SafetyActions } from '@/features/safety/ui/safety-actions'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
@@ -128,6 +128,14 @@ export function MemberCard({ address, cached, onClose, roomId, roomName, waves }
       leading={m ? <TsAvatar address={m.address} demo={m.demo} size={48} /> : undefined}
       modal
       onClose={onClose}
+      onHeaderPress={
+        address === session?.address
+          ? undefined
+          : () => {
+              onClose()
+              openProfile(address)
+            }
+      }
       subtitle={m ? cardLine(m, mine) : undefined}
       title={name}
       titleAfter={
@@ -142,32 +150,15 @@ export function MemberCard({ address, cached, onClose, roomId, roomName, waves }
       {gone ? <TsText variant="meta">Member no longer visible.</TsText> : null}
       {m ? (
         <>
-          {m.meetPoint || address !== session?.address ? (
+          {m.meetPoint ? (
             <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6, minHeight: 20 }}>
-              {m.meetPoint ? <TsIcon color={TS.text2} name="explore" size={16} /> : null}
+              <TsIcon color={TS.text2} name="explore" size={16} />
               <TsText className="text-ts-text-2" numberOfLines={2} style={{ flex: 1, fontSize: 14, lineHeight: 20 }}>
-                {m.meetPoint ? `Meet point: ${m.meetPoint}` : ''}
+                {`Meet point: ${m.meetPoint}`}
               </TsText>
-              {address === session?.address ? null : (
-                <Pressable
-                  accessibilityLabel="View profile"
-                  accessibilityRole="button"
-                  hitSlop={12}
-                  onPress={() => {
-                    onClose()
-                    openProfile(address)
-                  }}
-                  style={({ pressed }) => ({ alignItems: 'center', flexDirection: 'row', opacity: pressed ? 0.6 : 1 })}
-                >
-                  <TsText className="font-inter-medium" style={{ color: TS.accent, fontSize: 14, lineHeight: 20 }}>
-                    View profile
-                  </TsText>
-                  <TsIcon color={TS.accent} name="chevron" size={14} strokeWidth={2} />
-                </Pressable>
-              )}
             </View>
           ) : null}
-          <SharedTokens symbols={mine ? sharedTokens(mine, m.holdings) : []} />
+          <SharedTokens tokens={mine ? sharedTokenItems(mine, m.holdings, m.quotes) : []} />
           {reporting ? null : <WaveSection address={address} roomName={roomName} waves={waves} />}
           {m.holdings.length > 0 ? (
             <View>

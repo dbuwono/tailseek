@@ -6,7 +6,9 @@ import { FloatingSheet } from '@/features/pixel/ui/pixel-sheet'
 import { useKeyboardOpen } from '@/features/ui/data-access/use-keyboard-open'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsIcon } from '@/features/ui/ui/ts-icon'
+import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsText } from '@/features/ui/ui/ts-text'
+import { tapLight } from '@/features/ui/util/haptics'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 import { sheetBottom } from '@/features/ui/util/sheet-bottom'
 
@@ -18,6 +20,8 @@ type TsSheetProps = {
   closeDisabled?: boolean
   /** Shown left of the title, e.g. the member's avatar. */
   leading?: ReactNode
+  /** Makes the leading part and the title one button, e.g. a member's avatar and name that open their profile. */
+  onHeaderPress?: () => void
   /**
    * In a Modal over the whole app, with a dim scrim and the bottom safe area. Without it the sheet floats inside its
    * screen and the screen stays live around it (a map tap can still close it); it then reaches down behind the
@@ -31,6 +35,25 @@ type TsSheetProps = {
   titleAfter?: ReactNode
 }
 
+/** The header body: a plain row, or one pressable (feedback and a light haptic) when it opens something. */
+function HeaderTap({ children, onPress }: { children: ReactNode; onPress?: () => void }) {
+  const style = { alignItems: 'flex-start', flex: 1, flexDirection: 'row', gap: 12 } as const
+  if (!onPress) return <View style={style}>{children}</View>
+  return (
+    <TsPressScale
+      accessibilityRole="button"
+      onPress={() => {
+        tapLight()
+        onPress()
+      }}
+      scale={0.98}
+      style={style}
+    >
+      {children}
+    </TsPressScale>
+  )
+}
+
 /**
  * The one bottom sheet of the light look: white, full width, 28 dp top corners, a grabber, then a title row with the
  * X. Its content scrolls when it is taller than three quarters of the screen. It takes the props of PixelSheet, less
@@ -42,6 +65,7 @@ export function TsSheet({
   leading,
   modal,
   onClose,
+  onHeaderPress,
   subtitle,
   title,
   titleAfter,
@@ -69,20 +93,22 @@ export function TsSheet({
         style={{ flexShrink: 1 }}
       >
         <View style={{ alignItems: 'flex-start', flexDirection: 'row', gap: 12 }}>
-          {leading}
-          <View style={{ flex: 1, gap: 4 }}>
-            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
-              <TsText accessibilityRole="header" numberOfLines={2} style={{ flexShrink: 1 }} variant="heading">
-                {title}
-              </TsText>
-              {titleAfter}
+          <HeaderTap onPress={onHeaderPress}>
+            {leading}
+            <View style={{ flex: 1, gap: 4 }}>
+              <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+                <TsText accessibilityRole="header" numberOfLines={2} style={{ flexShrink: 1 }} variant="heading">
+                  {title}
+                </TsText>
+                {titleAfter}
+              </View>
+              {subtitle ? (
+                <TsText className="text-ts-text-2" numberOfLines={2}>
+                  {subtitle}
+                </TsText>
+              ) : null}
             </View>
-            {subtitle ? (
-              <TsText className="text-ts-text-2" numberOfLines={2}>
-                {subtitle}
-              </TsText>
-            ) : null}
-          </View>
+          </HeaderTap>
           <Pressable
             accessibilityLabel="Close"
             accessibilityRole="button"

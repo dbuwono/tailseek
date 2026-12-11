@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { sharedTokenChips, sharedTokens, sharedTokensLabel } from './shared-tokens.ts'
+import { sharedTokenChips, sharedTokenItems, sharedTokens, sharedTokensLabel } from './shared-tokens.ts'
 
 const mine = (token: string, symbol: string, isStable = false) => ({ holdDays: null, isStable, symbol, token })
 
@@ -38,4 +38,14 @@ test('the label reads as a sentence', () => {
   assert.equal(sharedTokensLabel(['JUP', 'BONK']), 'You both hold JUP and BONK')
   assert.equal(sharedTokensLabel(['JUP', 'BONK', 'WIF']), 'You both hold JUP, BONK and WIF')
   assert.equal(sharedTokensLabel(['JUP', 'BONK', 'WIF', 'A', 'B']), 'You both hold JUP, BONK, WIF and 2 more')
+})
+
+test('shared items carry the logo of the member quote, or null without one', () => {
+  const own = [mine('m-jup', 'JUP'), mine('m-bonk', 'BONK')]
+  const theirs = [{ token: 'm-bonk' }, { token: 'm-jup' }, { token: 'm-jup' }]
+  const quotes = [{ token: 'm-jup', imageUrl: 'https://img/jup.png' }]
+  assert.deepEqual(sharedTokenItems(own, theirs, quotes), [
+    { imageUrl: null, symbol: 'BONK' },
+    { imageUrl: 'https://img/jup.png', symbol: 'JUP' },
+  ])
 })
