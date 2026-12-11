@@ -94,13 +94,13 @@ test('a dm push goes to each phone of the receiver with the sender name and addr
       token: expect.any(String),
       notification: { title: '7xKX…gAsU', body: 'Sent you a message.' },
       data: { t: 'dm', peer: SENDER },
-      android: { priority: 'HIGH', ttl: '86400s', notification: { channel_id: 'dm', tag: `dm:${SENDER}` } },
+      android: { priority: 'HIGH', ttl: '86400s', notification: { channel_id: 'messages', tag: `dm:${SENDER}` } },
     })
   }
   expect(senderName({ address: SENDER, skrName: 'kai.skr' })).toBe('kai.skr')
 })
 
-test('wave, accepted wave and handshake pushes carry fixed text, the room and the social channel', async () => {
+test('wave, accepted wave and handshake pushes carry fixed text, the room and the waves channel', async () => {
   const t = await setup()
   await t.phones('bob', phone('bob'))
   await testDb.db`insert into rooms (id, host_profile_id, name, radius_m, is_public, created_at, closes_at)
@@ -131,7 +131,7 @@ test('wave, accepted wave and handshake pushes carry fixed text, the room and th
   expect(android).toContainEqual({
     priority: 'HIGH',
     ttl: '86400s',
-    notification: { channel_id: 'social', tag: `handshake:${SENDER}` },
+    notification: { channel_id: 'waves', tag: `handshake:${SENDER}` },
   })
 })
 

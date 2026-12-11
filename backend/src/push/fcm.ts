@@ -24,7 +24,7 @@ type Person = { address: string; skrName: string | null }
 const NOOP: Push = { dm() {}, wave() {}, waveApproved() {}, waveAccepted() {}, handshake() {} }
 const MAX_ROOM_NAME = 30
 
-type Content = { title: string; body: string; channel: 'dm' | 'social'; tag: string }
+type Content = { title: string; body: string; channel: 'messages' | 'waves'; tag: string }
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging'
@@ -170,7 +170,7 @@ export function createPush({
       notify(profileId, { t, roomId, address: from.address }, async () => ({
         title: senderName(from),
         body: await body(roomId),
-        channel: 'social',
+        channel: 'waves',
         tag: `${t}:${from.address}`,
       }))
 
@@ -187,7 +187,7 @@ export function createPush({
       notify(profileId, { t: 'dm', peer: from.address }, async () => ({
         title: senderName(from),
         body: 'Sent you a message.',
-        channel: 'dm',
+        channel: 'messages',
         tag: `dm:${from.address}`,
       })),
     wave: social('wave', waveBody('Wave back within 10 min.')),
