@@ -41,6 +41,7 @@ import {
 } from '@/features/trade/util/trade-math'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsChip } from '@/features/ui/ui/ts-chip'
+import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
 import { TsSheet } from '@/features/ui/ui/ts-sheet'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
@@ -445,6 +446,7 @@ export function TradeSheet({
           </View>
         </Animated.View>
       )}
+      <TsCoingeckoAttribution />
     </TsSheet>
   )
 }
