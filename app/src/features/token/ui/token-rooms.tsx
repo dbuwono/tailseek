@@ -5,7 +5,7 @@ import { useSharedFix } from '@/features/discover/data-access/use-public-rooms'
 import { formatDistance } from '@/features/discover/util/format-distance'
 import { useOpenEventRoom } from '@/features/token/data-access/use-open-event-room'
 import { StatGrid } from '@/features/token/ui/token-market'
-import { holdLabel, liveHeadline, liveRoomLines, tierMix } from '@/features/token/util/token-stats'
+import { holdLabel, liveHeadline, liveRoomLine, tierMix } from '@/features/token/util/token-stats'
 import { tokenStatLine } from '@/features/token/util/token-view'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
@@ -43,11 +43,11 @@ function TierBar({ tiers }: { tiers: ReturnType<typeof tierMix> }) {
   )
 }
 
-function LiveRoomRow({ last, overallDays, room }: { last: boolean; overallDays: number | null; room: TokenEventRoom }) {
+function LiveRoomRow({ last, room }: { last: boolean; room: TokenEventRoom }) {
   const open = useOpenEventRoom(room.id)
   const shared = useSharedFix()
   const title = room.demo ? withoutDemoPrefix(room.name) : room.name
-  const subtitle = liveRoomLines(room, overallDays)
+  const subtitle = liveRoomLine(room)
   const away =
     shared && room.lat !== undefined && room.lng !== undefined
       ? formatDistance(distanceM(shared.fix, { lat: room.lat, lng: room.lng })).replace(' away', '')
@@ -66,10 +66,7 @@ function LiveRoomRow({ last, overallDays, room }: { last: boolean; overallDays: 
         subtitle={subtitle}
         title={title}
         trailing={
-          <View style={{ alignItems: 'flex-end', gap: 4 }}>
-            <TsTag label="Live" tone="accent" />
-            {away ? <TsTag label={away} tone="neutral" /> : room.demo ? <TsTag label="DEMO" tone="outline" /> : null}
-          </View>
+          away ? <TsTag label={away} tone="neutral" /> : room.demo ? <TsTag label="DEMO" tone="outline" /> : undefined
         }
       />
     </TsPressScale>
@@ -83,13 +80,13 @@ export function TokenRoomsHead({ data }: { data: TokenDetailResponse }) {
   const tiers = tierMix(stats?.tiers)
   const headline = liveHeadline(stats)
   const counted = data.events > 0 ? tokenStatLine(data) : 'Not held at an event this week.'
-  const hasStats = !!stats && (stats.avgHoldDays !== null || stats.dipBuyers > 0 || tiers.length > 0)
+  const hasStats = !!stats && (stats.avgHoldDays !== null || tiers.length > 0)
   return (
     <View>
       <TsSectionHeader title="In Tailseek rooms" />
       <View style={{ gap: 2, paddingHorizontal: TS_GUTTER }}>
-        {headline ? <TsText variant="rowTitle">{headline}</TsText> : null}
-        <TsText className="text-ts-text-2">{`${counted}${data.demo ? ' · Includes demo data' : ''}`}</TsText>
+        <TsText variant="rowTitle">{headline ?? counted}</TsText>
+        {data.demo ? <TsText variant="meta">Includes demo data</TsText> : null}
       </View>
       {hasStats ? (
         <View style={{ paddingTop: 12 }}>
@@ -97,7 +94,6 @@ export function TokenRoomsHead({ data }: { data: TokenDetailResponse }) {
             {stats.avgHoldDays !== null ? (
               <StatGrid.Stat label="Avg hold">{holdLabel(stats.avgHoldDays)}</StatGrid.Stat>
             ) : null}
-            {stats.dipBuyers > 0 ? <StatGrid.Stat label="Dip buyers">{String(stats.dipBuyers)}</StatGrid.Stat> : null}
             {tiers.length > 0 ? <TierBar tiers={tiers} /> : null}
           </StatGrid>
         </View>
@@ -106,12 +102,7 @@ export function TokenRoomsHead({ data }: { data: TokenDetailResponse }) {
         <View>
           <TsSectionHeader small title="Live now" />
           {live.map((room, i) => (
-            <LiveRoomRow
-              key={room.id}
-              last={i === live.length - 1}
-              overallDays={stats?.avgHoldDays ?? null}
-              room={room}
-            />
+            <LiveRoomRow key={room.id} last={i === live.length - 1} room={room} />
           ))}
         </View>
       ) : null}

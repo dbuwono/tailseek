@@ -7,7 +7,6 @@ import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg'
 
 import { formatPrice, quoteTone } from '@/features/holdings/util/quote'
 import { useTokenChart } from '@/features/token/data-access/use-token-market'
-import { TokenSource } from '@/features/token/ui/token-source'
 import {
   areaPath,
   CHART_RANGE_LABELS,
@@ -30,8 +29,6 @@ const DOT = 12
 const LABEL_WIDTH = 168
 const TICKS = 30
 const TONE = { coral: TS.down, green: TS.up, plain: TS.text2 } as const
-const SOURCES = { coingecko: 'Price from CoinGecko', geckoterminal: 'Pool price from GeckoTerminal, by CoinGecko' }
-
 /** The SVG is built once per series: a scrub moves plain views over it and never redraws it. */
 export function TokenPriceChart({ mint, quote }: { mint: string; quote: TokenQuote | null }) {
   const [range, setRange] = useState<ChartRange>('24h')
@@ -229,7 +226,6 @@ export function TokenPriceChart({ mint, quote }: { mint: string; quote: TokenQuo
           />
         ))}
       </View>
-      {drawing && chart.data?.source ? <TokenSource text={SOURCES[chart.data.source]} /> : null}
     </View>
   )
 }

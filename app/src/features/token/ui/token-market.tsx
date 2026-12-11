@@ -4,9 +4,6 @@ import * as Clipboard from 'expo-clipboard'
 import { useEffect, useState } from 'react'
 import { Linking, View } from 'react-native'
 
-import { formatPrice } from '@/features/holdings/util/quote'
-import { shortDate } from '@/features/network/util/met-line'
-import { TokenSource } from '@/features/token/ui/token-source'
 import { compactNumber, compactUsd, dexName, shortMint } from '@/features/token/util/token-stats'
 import { TsChange } from '@/features/ui/ui/ts-change'
 import { TsLineIcon } from '@/features/ui/ui/ts-line-icon'
@@ -72,23 +69,15 @@ export function TokenMarketSkeleton() {
 /** A figure the source does not have is not drawn: never 0 or a guess. */
 export function TokenMarketSection({ market }: { market: TokenMarket }) {
   const changes = CHANGES.flatMap(([label, key]) => (market[key] != null ? [{ label, pct: market[key] }] : []))
+  // The four a buyer checks; supply and ATH live on CoinGecko.
   const money: [string, number | null][] = [
-    ['Market cap', market.marketCapUsd],
-    ['FDV', market.fdvUsd],
+    market.marketCapUsd !== null ? ['Market cap', market.marketCapUsd] : ['FDV', market.fdvUsd],
     ['24h volume', market.volume24hUsd],
     ['Liquidity', market.liquidityUsd],
   ]
-  const counts: [string, number | null][] = [
-    ['Circulating', market.circulatingSupply],
-    ['Total supply', market.totalSupply],
-    ['Holders', market.holders],
-  ]
-  const figures = [...money, ...counts].filter(([, value]) => value !== null).length + (market.athUsd !== null ? 1 : 0)
+  const counts: [string, number | null][] = [['Holders', market.holders]]
+  const figures = [...money, ...counts].filter(([, value]) => value !== null).length
   if (changes.length === 0 && figures === 0) return null
-  const athNote = [
-    market.athChangePct !== null ? `${market.athChangePct.toFixed(1)}%` : null,
-    market.athAt ? shortDate(market.athAt) : null,
-  ].filter((part) => part)
   return (
     <View>
       <TsSectionHeader title="Market" />
@@ -119,21 +108,9 @@ export function TokenMarketSection({ market }: { market: TokenMarket }) {
                 </Stat>
               ) : null,
             )}
-            {market.athUsd !== null ? (
-              <Stat label="All-time high" note={athNote.join(' · ') || null}>
-                {formatPrice(market.athUsd)}
-              </Stat>
-            ) : null}
           </StatGrid>
         ) : null}
       </View>
-      <TokenSource
-        text={
-          market.listed
-            ? 'Market data from CoinGecko. Liquidity from GeckoTerminal.'
-            : 'Pool data from GeckoTerminal, by CoinGecko'
-        }
-      />
     </View>
   )
 }
@@ -143,7 +120,6 @@ const open = (url: string) => {
   void Linking.openURL(url).catch(() => undefined)
 }
 
-/** No clipboard module in the app, so the mint goes to the share sheet, which has Copy. */
 function MintRow({ last, mint }: { last: boolean; mint: string }) {
   const [copied, setCopied] = useState(false)
   useEffect(() => {
@@ -177,7 +153,7 @@ function MintRow({ last, mint }: { last: boolean; mint: string }) {
 
 export function TokenAboutSection({ market, mint }: { market: TokenMarket | null; mint: string }) {
   const pool = market?.topPool
-  const categories = market?.categories.slice(0, 4) ?? []
+  const categories = market?.categories.slice(0, 2) ?? []
   const links = [
     market?.website
       ? { label: 'Website', url: market.website, value: market.website.replace(/^https:\/\/(www\.)?|\/.*$/g, '') }
@@ -221,9 +197,6 @@ export function TokenAboutSection({ market, mint }: { market: TokenMarket | null
           <TsRow chevron last={i === links.length - 1} title={link.label} value={link.value} />
         </TsPressScale>
       ))}
-      {pool || categories.length > 0 ? (
-        <TokenSource text="Pool and categories from GeckoTerminal, by CoinGecko" />
-      ) : null}
     </View>
   )
 }
