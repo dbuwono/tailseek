@@ -1,3 +1,5 @@
+import type { ChartRange, TokenChartResponse, TokenMarket } from '@tailseek/sdk'
+
 const BASE_URL = 'https://pro-api.coingecko.com/api/v3'
 const TIMEOUT_MS = 8_000
 const CALLS_PER_MINUTE = 400
@@ -43,7 +45,20 @@ export type Transfer = { at: number; token: string; inbound: boolean }
 export type Candle = { at: number; close: number }
 /** One token as CoinGecko shows it. `symbol` is empty when CoinGecko does not know the token. */
 export type Quote = { symbol: string; imageUrl: string | null; priceUsd: number | null; change24hPct: number | null }
+/** `coinId` picks the chart source: a listed coin draws all markets, not one pool. */
+export type Market = { coinId: string | null; market: TokenMarket | null }
+export type Series = Pick<TokenChartResponse, 'points' | 'source'>
 export type CoinGecko = ReturnType<typeof createCoinGecko>
+
+const HOUR_MS = 3_600_000
+const SERIES_POINTS = 200
+/** Pool candles sized to cover the same time as the coin chart of each range. */
+const SERIES: Record<ChartRange, { days: number; timeframe: string; aggregate: string; limit: string }> = {
+  '24h': { days: 1, timeframe: 'minute', aggregate: '15', limit: '96' },
+  '7d': { days: 7, timeframe: 'hour', aggregate: '1', limit: '168' },
+  '30d': { days: 30, timeframe: 'hour', aggregate: '4', limit: '180' },
+  '1y': { days: 365, timeframe: 'day', aggregate: '1', limit: '365' },
+}
 
 /** CoinGecko failed, timed out or sent a body of an unknown shape. Routes answer 502 `upstream_error`. */
 export class UpstreamError extends Error {
@@ -61,6 +76,32 @@ type Options = {
 const num = (value: unknown) => Number(value) || 0
 const numOrNull = (value: unknown) => (value === null || value === undefined || value === '' ? null : num(value))
 const str = (value: unknown) => (typeof value === 'string' ? value : '')
+const finite = (value: unknown) => {
+  const n = numOrNull(value)
+  return n !== null && Number.isFinite(n) ? n : null
+}
+/** CoinGecko sends 0 or null for an unknown price, supply or cap. */
+const positive = (value: unknown) => {
+  const n = finite(value)
+  return n !== null && n > 0 ? n : null
+}
+const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : null)
+const strings = (value: unknown) => (Array.isArray(value) ? value.filter((item) => typeof item === 'string') : [])
+const row = (value: unknown): Row => (value && typeof value === 'object' ? (value as Row) : {})
+const httpsUrl = (value: unknown) => {
+  const url = text(value)
+  return url && /^https:\/\/[^\s]+$/.test(url) ? url : null
+}
+const handle = (value: unknown) => {
+  const name = text(value)
+  return name && /^\w{1,15}$/.test(name) ? name : null
+}
+
+/** Always keeps the last point: it is the live price. */
+function thin<T>(points: T[], max: number): T[] {
+  const step = Math.ceil(points.length / max)
+  return step <= 1 ? points : points.filter((_, i) => (points.length - 1 - i) % step === 0)
+}
 
 function list(what: string, value: unknown): Row[] {
   if (!Array.isArray(value)) throw new UpstreamError(`${what}: an unknown body shape`)
@@ -258,6 +299,122 @@ export function createCoinGecko({ apiKey, fetch = globalThis.fetch, now = Date.n
       return prices
         .flatMap((row: unknown) => (Array.isArray(row) ? [{ at: num(row[0]), close: num(row[1]) }] : []))
         .sort((a, b) => a.at - b.at)
+    },
+
+    /** Interactive lane: a screen waits. The coin page wins where it has a value, since it covers all markets. */
+    async tokenMarket(token: string): Promise<Market> {
+      const what = 'token market'
+      const [found, info] = await Promise.all([
+        get(what, `/onchain/networks/solana/tokens/${token}`, {
+          query: { include: 'top_pools' },
+          optional: true,
+          interactive: true,
+        }),
+        get(what, `/onchain/networks/solana/tokens/${token}/info`, { optional: true, interactive: true }),
+      ])
+      if (found === null) return { coinId: null, market: null }
+      const onchain = attributes(what, found)
+      const page = info === null ? {} : attributes(what, info)
+      const pools = (found as { included?: unknown }).included
+      const pool = Array.isArray(pools) ? row(pools.find((item) => row(item).type === 'pool')) : {}
+      const poolData = row(pool.attributes)
+      const poolChange = row(poolData.price_change_percentage)
+      const dex = row(row(row(pool.relationships).dex).data).id
+      const poolName = text(poolData.name)
+      const coinId = token === WSOL ? 'solana' : text(onchain.coingecko_coin_id)
+      const market: TokenMarket = {
+        listed: false,
+        priceUsd: positive(onchain.price_usd),
+        change1hPct: finite(poolChange.h1),
+        change24hPct: finite(poolChange.h24),
+        change7dPct: null,
+        change30dPct: null,
+        marketCapUsd: positive(onchain.market_cap_usd),
+        fdvUsd: positive(onchain.fdv_usd),
+        volume24hUsd: positive(row(onchain.volume_usd).h24),
+        liquidityUsd: positive(onchain.total_reserve_in_usd),
+        circulatingSupply: null,
+        totalSupply: positive(onchain.normalized_total_supply),
+        athUsd: null,
+        athChangePct: null,
+        athAt: null,
+        holders: positive(row(page.holders).count),
+        topPool: poolName ? { name: poolName, dex: text(dex) } : null,
+        categories: strings(page.categories),
+        website:
+          strings(page.websites)
+            .map(httpsUrl)
+            .find((url) => url !== null) ?? null,
+        twitter: handle(page.twitter_handle),
+      }
+      if (!coinId) return { coinId, market }
+      const coin = row(
+        await get(what, `/coins/${encodeURIComponent(coinId)}`, {
+          query: { community_data: 'false', developer_data: 'false', localization: 'false', tickers: 'false' },
+          optional: true,
+          interactive: true,
+        }),
+      )
+      const data = row(coin.market_data)
+      if (!coin.market_data) return { coinId, market }
+      const usd = (name: string) => row(data[name]).usd
+      const links = row(coin.links)
+      const athAt = Date.parse(str(usd('ath_date')))
+      const categories = strings(coin.categories)
+      return {
+        coinId,
+        market: {
+          ...market,
+          listed: true,
+          priceUsd: positive(usd('current_price')) ?? market.priceUsd,
+          change1hPct: finite(usd('price_change_percentage_1h_in_currency')) ?? market.change1hPct,
+          change24hPct: finite(usd('price_change_percentage_24h_in_currency')) ?? market.change24hPct,
+          change7dPct: finite(usd('price_change_percentage_7d_in_currency')),
+          change30dPct: finite(usd('price_change_percentage_30d_in_currency')),
+          marketCapUsd: positive(usd('market_cap')) ?? market.marketCapUsd,
+          fdvUsd: positive(usd('fully_diluted_valuation')) ?? market.fdvUsd,
+          volume24hUsd: positive(usd('total_volume')) ?? market.volume24hUsd,
+          circulatingSupply: positive(data.circulating_supply),
+          totalSupply: positive(data.total_supply) ?? market.totalSupply,
+          athUsd: positive(usd('ath')),
+          athChangePct: finite(usd('ath_change_percentage')),
+          athAt: Number.isFinite(athAt) ? new Date(athAt).toISOString() : null,
+          categories: categories.length > 0 ? categories : market.categories,
+          website:
+            strings(links.homepage)
+              .map(httpsUrl)
+              .find((url) => url !== null) ?? market.website,
+          twitter: handle(links.twitter_screen_name) ?? market.twitter,
+        },
+      }
+    },
+
+    /** Under 2 points inside the range is no history, not a flat line. */
+    async priceSeries(token: string, coinId: string | null, range: ChartRange): Promise<Series> {
+      const what = 'price series'
+      const { days, timeframe, aggregate, limit } = SERIES[range]
+      let rows: unknown
+      if (coinId) {
+        const query = { vs_currency: 'usd', days: String(days) }
+        const path = `/coins/${encodeURIComponent(coinId)}/market_chart`
+        const found = await get(what, path, { query, optional: true, interactive: true })
+        rows = found === null ? [] : (found as { prices?: unknown }).prices
+      } else {
+        const query = { aggregate, limit, currency: 'usd' }
+        const path = `/onchain/networks/solana/tokens/${token}/ohlcv/${timeframe}`
+        const found = await get(what, path, { query, optional: true, interactive: true })
+        rows = found === null ? [] : attributes(what, found).ohlcv_list
+      }
+      if (!Array.isArray(rows)) throw new UpstreamError(`${what}: an unknown body shape`)
+      const since = now() + offset - days * 24 * HOUR_MS - HOUR_MS
+      const points = rows
+        .flatMap((item: unknown): [number, number][] =>
+          Array.isArray(item) ? [coinId ? [num(item[0]), num(item[1])] : [num(item[0]) * 1000, num(item[4])]] : [],
+        )
+        .filter(([at, usd]) => at >= since && usd > 0 && Number.isFinite(usd))
+        .sort((a, b) => a[0] - b[0])
+      if (points.length < 2) return { source: null, points: [] }
+      return { source: coinId ? 'coingecko' : 'geckoterminal', points: thin(points, SERIES_POINTS) }
     },
 
     /** A 404 has no categories; an unexpected response shape is not cached. */

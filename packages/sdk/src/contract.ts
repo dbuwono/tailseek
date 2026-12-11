@@ -152,7 +152,17 @@ export type PublicRoom = {
   demo?: true
 }
 
-export type SharedToken = { token: string; symbol: string; holders: number; avgHoldDays: number | null }
+/** Counts only the holders whose card shows the tier. */
+export type TierCounts = Partial<Record<Tier, number>>
+/** `tiers` and `dipBuyers` count only holders whose card shows the field; absent when none does or from an older snapshot. */
+export type SharedToken = {
+  token: string
+  symbol: string
+  holders: number
+  avgHoldDays: number | null
+  tiers?: TierCounts
+  dipBuyers?: number
+}
 
 /**
  * The room numbers. `sharedBag` counts only what the member cards show; after new metrics it can count the old
@@ -624,8 +634,30 @@ export type TopTokensResponse = { tokens: TopToken[]; since: string; demo?: true
  */
 export type TrendingToken = TokenQuote & { heldAtEvents: number }
 export type TrendingResponse = { tokens: TrendingToken[] }
-/** One public room whose Shared Bag had a token. `demo` marks a demo room (only with `DEMO_CREW=1`). */
-export type TokenEventRoom = { id: string; name: string; holders: number; recordedAt: string; demo?: true }
+/** A room whose Shared Bag had the token. The optional numbers are what the room recorded; only a `live` (open) room has `lat`/`lng`. */
+export type TokenEventRoom = {
+  id: string
+  name: string
+  holders: number
+  recordedAt: string
+  demo?: true
+  live?: true
+  memberCount?: number
+  avgHoldDays?: number | null
+  tiers?: TierCounts
+  dipBuyers?: number
+  roomPnlPct?: number | null
+  lat?: number
+  lng?: number
+}
+/** `avgHoldDays` weighs each room by its holders; the `live*` fields count the open rooms. */
+export type TokenEventStats = {
+  avgHoldDays: number | null
+  tiers: TierCounts
+  dipBuyers: number
+  liveEvents: number
+  liveHolders: number
+}
 /**
  * `GET /explore/tokens/:mint` (no session): one token at events — the same window and rules as top tokens. `events`
  * counts the public rooms whose Shared Bag had the token (all of them, not only the listed ones), `holders` sums their
@@ -645,8 +677,46 @@ export type TokenDetailResponse = {
   rooms: TokenEventRoom[]
   /** Absent from a server older than paging. */
   nextCursor?: string | null
+  /** Open rooms, most holders first, at most 10. */
+  liveRooms?: TokenEventRoom[]
+  /** Absent from an older server. */
+  stats?: TokenEventStats
   since: string
   demo?: true
+}
+/** A field is null (or empty) when the source has no value: never 0. `listed` = all-market figures (CoinGecko), else pool figures (GeckoTerminal). */
+export type TokenMarket = {
+  listed: boolean
+  priceUsd: number | null
+  change1hPct: number | null
+  change24hPct: number | null
+  change7dPct: number | null
+  change30dPct: number | null
+  marketCapUsd: number | null
+  fdvUsd: number | null
+  volume24hUsd: number | null
+  liquidityUsd: number | null
+  circulatingSupply: number | null
+  totalSupply: number | null
+  athUsd: number | null
+  athChangePct: number | null
+  athAt: string | null
+  holders: number | null
+  topPool: { name: string; dex: string | null } | null
+  categories: string[]
+  website: string | null
+  twitter: string | null
+}
+/** `GET /explore/tokens/:mint/market` (no session). `market` is null for a mint with no events that is not trending, or unknown to CoinGecko. 400, 502. */
+export type TokenMarketResponse = { token: string; market: TokenMarket | null }
+export const CHART_RANGES = ['24h', '7d', '30d', '1y'] as const
+export type ChartRange = (typeof CHART_RANGES)[number]
+/** `GET /explore/tokens/:mint/chart?range=` (no session): `[ms, usd]` points, oldest first, at most 200; none and `source: null` without history. 400, 502. */
+export type TokenChartResponse = {
+  token: string
+  range: ChartRange
+  source: 'coingecko' | 'geckoterminal' | null
+  points: [number, number][]
 }
 /**
  * `GET /explore/tokens/:mint/rooms?cursor=` (no session): the next 20 rooms of a token detail after `cursor`, newest

@@ -1,4 +1,4 @@
-import type { Aggregates, SharedToken, TokenMetrics, VisibleMember } from '@tailseek/sdk'
+import type { Aggregates, SharedToken, Tier, TierCounts, TokenMetrics, VisibleMember } from '@tailseek/sdk'
 
 import { STABLE_MINTS } from '../metrics/holdings'
 import { narrativeDna } from '../metrics/metrics'
@@ -10,6 +10,12 @@ const METRIC_FIELDS = ['portfolioPct', 'holdDays', 'tier', 'drawdown', 'vsEntry'
 
 const average = (values: number[]) =>
   values.length === 0 ? null : Math.round(values.reduce((sum, value) => sum + value, 0) / values.length)
+
+const tierCounts = (tiers: Tier[]) => {
+  const counts: TierCounts = {}
+  for (const tier of tiers) counts[tier] = (counts[tier] ?? 0) + 1
+  return counts
+}
 
 /**
  * The holdings a member shows in its card to every viewer who may see it: none from a Ghost or with the token switch
@@ -46,19 +52,30 @@ export function pnlChanges(before: Map<string, string>, after: Map<string, strin
 
 /**
  * The room numbers. The Shared Bag counts only what the members show in their cards, and averages hold days only of
- * the members who show them: thus it tells a viewer no more than the cards do, also across two ticks. A token
- * needs 3 such holders. The room PnL counts every member with a PnL value, Ghosts included, because no card shows a
+ * the members who show them (tiers and dip buyers likewise): thus it tells a viewer no more than the cards do, also
+ * across two ticks. A token needs 3 such holders. The room PnL counts every member with a PnL value, Ghosts included, because no card shows a
  * PnL in USD; it needs 3 of them and has one decimal. The caller gates its changes and sets Fear & Greed and the
  * pulse.
  */
 export function computeAggregates(members: Member[]): Aggregates {
-  const holders = new Map<string, { symbol: string; count: number; holdDays: number[] }>()
+  const holders = new Map<
+    string,
+    { symbol: string; count: number; holdDays: number[]; tiers: Tier[]; dips: boolean[] }
+  >()
   for (const member of members)
     for (const holding of shownHoldings(member)) {
-      const entry = holders.get(holding.token) ?? { symbol: holding.symbol, count: 0, holdDays: [] }
+      const entry = holders.get(holding.token) ?? {
+        symbol: holding.symbol,
+        count: 0,
+        holdDays: [],
+        tiers: [],
+        dips: [],
+      }
       entry.count++
-      const { holdDays } = visibleHolding(holding, member.toggles)
+      const { holdDays, tier, dipBuyer } = visibleHolding(holding, member.toggles)
       if (typeof holdDays === 'number') entry.holdDays.push(holdDays)
+      if (tier) entry.tiers.push(tier)
+      if (typeof dipBuyer === 'boolean') entry.dips.push(dipBuyer)
       holders.set(holding.token, entry)
     }
   const sharedBag: SharedToken[] = [...holders]
@@ -70,6 +87,8 @@ export function computeAggregates(members: Member[]): Aggregates {
       symbol: entry.symbol,
       holders: entry.count,
       avgHoldDays: average(entry.holdDays),
+      ...(entry.tiers.length > 0 && { tiers: tierCounts(entry.tiers) }),
+      ...(entry.dips.length > 0 && { dipBuyers: entry.dips.filter(Boolean).length }),
     }))
 
   const measured = priced(members).map(({ metrics }) => metrics)

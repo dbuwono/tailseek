@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { tabBarSpace } from '../data-access/use-tab-bar-space.ts'
+import { detailSpace, tabBarSpace } from '../data-access/use-tab-bar-space.ts'
 import {
-  isChatPath,
+  isTabRoot,
+  isTabRootScreen,
   tabLayout,
   tabOnWidth,
   tabSlots,
@@ -73,8 +74,40 @@ test('tab layout: none until the bar and every label are measured', () => {
   )
 })
 
-test('the bar hides on a chat thread in any stack, and nowhere else', () => {
-  for (const path of ['/dm/Ab12', '/feed/dm/Ab12', '/me/dm/Ab12']) assert.equal(isChatPath(path), true, path)
-  for (const path of ['/', '/me', '/me/messages', '/me/profile/Ab12', '/dm', '/dm/', '/me/dm/Ab12/x'])
-    assert.equal(isChatPath(path), false, path)
+test('the bar shows on the four tab roots, and hides on every pushed screen in any stack', () => {
+  for (const path of ['/', '/explore', '/feed', '/me']) assert.equal(isTabRoot(path), true, path)
+  const pushed = [
+    '/dm/Ab12',
+    '/feed/dm/Ab12',
+    '/me/dm/Ab12',
+    '/me/messages',
+    '/me/network',
+    '/me/settings',
+    '/me/profile/Ab12',
+    '/token/So11',
+    '/feed/token/So11',
+    '/room/r1',
+    '/watch/r1',
+    '/recap/r1',
+    '/room-qr/r1',
+    '/scan',
+    '/me/scan',
+    '/rooms',
+    '/index-week',
+    '/create',
+    '/me/',
+    '',
+  ]
+  for (const path of pushed) assert.equal(isTabRoot(path), false, path)
+})
+
+test('a screen is a tab root by its name in the stack', () => {
+  for (const name of ['index', 'explore']) assert.equal(isTabRootScreen(name), true, name)
+  for (const name of ['token/[mint]', 'dm/[address]', 'index-week', 'rooms', 'settings', 'scan'])
+    assert.equal(isTabRootScreen(name), false, name)
+})
+
+test('a pushed screen keeps the gesture area and the air clear, not the bar', () => {
+  assert.equal(detailSpace(0), 16)
+  assert.equal(detailSpace(24), 40)
 })

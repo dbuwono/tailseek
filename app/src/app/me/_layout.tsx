@@ -1,8 +1,10 @@
 import { Stack } from 'expo-router/stack'
 
+import { TsTabScreen } from '@/features/ui/ui/ts-tab-screen'
+
 export default function MeLayout() {
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenLayout={TsTabScreen} screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="messages" />
       <Stack.Screen name="network" />

@@ -27,9 +27,10 @@ export function canBuy(mint: string, symbol: string | null): boolean {
 /** The Seeker Wallet, which Buy opens to swap in. */
 export const SEEKER_WALLET = 'com.solanamobile.wallet'
 
-/** Jupiter's swap page from SOL to the token, or null for anything that is not a base58 mint. Buy falls back to it on a phone without the Seeker Wallet. */
-export function jupiterSwapUrl(mint: string): string | null {
-  return MINT.test(mint) ? `https://jup.ag/swap/SOL-${mint}` : null
+/** The fallback for a phone without the Seeker Wallet; null for anything that is not a base58 mint. */
+export function jupiterSwapUrl(mint: string, side: 'buy' | 'sell' = 'buy'): string | null {
+  if (!MINT.test(mint)) return null
+  return `https://jup.ag/swap/${side === 'buy' ? `SOL-${mint}` : `${mint}-SOL`}`
 }
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`

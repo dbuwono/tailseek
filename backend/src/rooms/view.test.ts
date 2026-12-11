@@ -33,7 +33,9 @@ test('3 holders put a token in sharedBag with the average hold days, and room Pn
     member('c', { metrics: { ...metrics(['bonk', 'wif']), holdings: [holding('bonk', null), holding('wif')] } }),
   ]
   const aggregates = computeAggregates(three)
-  expect(aggregates.sharedBag).toEqual([{ token: 'bonk', symbol: 'BONK', holders: 3, avgHoldDays: 15 }])
+  expect(aggregates.sharedBag).toEqual([
+    { token: 'bonk', symbol: 'BONK', holders: 3, avgHoldDays: 15, tiers: { rock: 3 }, dipBuyers: 3 },
+  ])
   expect(aggregates.roomPnlPct).toBe(11.1)
 })
 
@@ -65,8 +67,20 @@ test('the Shared Bag averages hold days only of the members who show them', () =
     member(id, { ...patch, metrics: { ...metrics(['bonk']), holdings: [holding('bonk', days)] } })
   const quiet = holder('q', 300, { toggles: { ...PRESET_TOGGLES.social, holdDays: false } })
   expect(computeAggregates([holder('a', 10), holder('b', 20), quiet]).sharedBag).toEqual([
-    { token: 'bonk', symbol: 'BONK', holders: 3, avgHoldDays: 15 },
+    { token: 'bonk', symbol: 'BONK', holders: 3, avgHoldDays: 15, tiers: { rock: 3 }, dipBuyers: 3 },
   ])
+})
+
+test('the Shared Bag counts tiers and dip buyers only of the members who show them, and never a Ghost', () => {
+  const holder = (id: string, patch = {}, tier: 'diamond' | 'rock' = 'rock') =>
+    member(id, { ...patch, metrics: { ...metrics(['bonk']), holdings: [{ ...holding('bonk', 10), tier }] } })
+  const noTier = holder('q', { toggles: { ...PRESET_TOGGLES.social, tier: false, dipBuyer: false } }, 'diamond')
+  const ghost = holder('g', { preset: 'ghost' }, 'diamond')
+  const [bonk] = computeAggregates([holder('a', {}, 'diamond'), holder('b'), noTier, ghost]).sharedBag
+  expect(bonk).toMatchObject({ holders: 3, tiers: { diamond: 1, rock: 1 }, dipBuyers: 2 })
+  const hidden = { toggles: { ...PRESET_TOGGLES.social, tier: false, dipBuyer: false } }
+  const [quiet] = computeAggregates([holder('a', hidden), holder('b', hidden), holder('c', hidden)]).sharedBag
+  expect(quiet).toEqual({ token: 'bonk', symbol: 'BONK', holders: 3, avgHoldDays: 10 })
 })
 
 test('pnlChanges counts the members added, removed and changed', () => {

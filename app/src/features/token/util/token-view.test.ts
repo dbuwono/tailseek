@@ -27,6 +27,8 @@ test('buy: any token but SOL and the stablecoins', () => {
 
 test('buy: the Jupiter link swaps from SOL to the mint', () => {
   assert.equal(jupiterSwapUrl(BONK), `https://jup.ag/swap/SOL-${BONK}`)
+  assert.equal(jupiterSwapUrl(BONK, 'sell'), `https://jup.ag/swap/${BONK}-SOL`)
+  assert.equal(jupiterSwapUrl('a/b?c', 'sell'), null)
   assert.equal(jupiterSwapUrl('a/b?c'), null)
   assert.equal(canBuy('a/b?c', 'X'), false)
 })

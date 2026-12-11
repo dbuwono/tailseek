@@ -1,8 +1,10 @@
 import { Stack } from 'expo-router/stack'
 
+import { TsTabScreen } from '@/features/ui/ui/ts-tab-screen'
+
 export default function FeedLayout() {
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenLayout={TsTabScreen} screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="profile/[address]" />
       <Stack.Screen name="dm/[address]" />

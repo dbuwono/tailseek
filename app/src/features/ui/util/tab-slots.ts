@@ -44,5 +44,8 @@ export function tabLayout(
   }
 }
 
-/** A chat thread (`/dm/<address>` in any tab's stack, e.g. `/me/dm/<address>`): the bar steps away there. */
-export const isChatPath = (pathname: string) => /\/dm\/[^/]+$/.test(pathname)
+/** Only a tab root shows the bar: a pushed screen needs the whole height. */
+export const isTabRoot = (pathname: string) => ['/', '/explore', '/feed', '/me'].includes(pathname)
+
+/** By stack screen name, so a root under a pushed screen still counts as one. */
+export const isTabRootScreen = (name: string) => name === 'index' || name === 'explore'
