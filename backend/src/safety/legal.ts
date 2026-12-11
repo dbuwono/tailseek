@@ -61,7 +61,7 @@ export const PRIVACY_PAGE = page(
 <ul>
 <li>CoinGecko: we send your wallet address and token addresses to get balances, trades and prices for your metrics.</li>
 <li>Solana RPC providers: we read your Genesis Token, your .skr name and your handshake transactions.</li>
-<li>Google Firebase Cloud Messaging, if you allow notifications: when someone sends you a message, we send Google your phone's push token, the sender's .skr name or short address, and the sender's address. Never the message text.</li>
+<li>Google Firebase Cloud Messaging, if you allow notifications: when someone sends you a message, waves at you, accepts your wave or completes a handshake with you, we send Google your phone's push token, the sender's .skr name or short address, the sender's address and, for a wave, the room name. Never the message text.</li>
 <li>The company that hosts this server.</li>
 </ul>
 

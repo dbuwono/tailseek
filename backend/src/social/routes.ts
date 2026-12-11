@@ -40,7 +40,7 @@ type HandshakeRow = {
   status: HandshakeStatus
 }
 /** What a wave write decided: the answer, the socket messages to send after it, and a new wave to a demo person. */
-type Waved = { response: WaveResponse; notes: Note[]; demo?: string }
+type Waved = { response: WaveResponse; notes: Note[]; demo?: string; accepted?: string; waved?: string }
 
 const WAVE_TTL_MS = 10 * 60_000
 const MAX_PENDING = 5
@@ -86,12 +86,16 @@ const MEMO_FAILURES: Record<
  * `demo:<handshake id>` (the column is unique), so the handshake completes on the caller's memo alone.
  */
 export function socialRoutes(deps: Deps) {
-  const { db, write, env, now, live, hub, memos, later } = deps
+  const { db, write, env, now, live, hub, memos, later, push } = deps
   const quests = createQuests(deps)
   const app = new Hono<AuthEnv>()
   const session = requireSession(db, now)
   const since = () => iso(now() - WAVE_TTL_MS)
   const expired = (wave: WaveRow) => wave.created_at.getTime() + WAVE_TTL_MS <= now()
+  const named = ({ address, skr_name }: { address: string; skr_name: string | null }) => ({
+    address,
+    skrName: skr_name,
+  })
   const deliver = (notes: Note[]) => {
     for (const { profileId, message } of notes) hub.send(profileId, message)
   }
@@ -122,13 +126,22 @@ export function socialRoutes(deps: Deps) {
   function acceptLater(waveId: string) {
     later(async () => {
       if (!env.demoCrew) return
-      const notes = await write(async (tx) => {
+      const out = await write(async (tx) => {
         const [wave] = await tx<WaveRow[]>`select * from waves where id = ${waveId} and status = 'pending'`
-        if (!wave || expired(wave) || (await isBlocked(tx, wave.from_profile_id, wave.to_profile_id))) return []
+        if (!wave || expired(wave) || (await isBlocked(tx, wave.from_profile_id, wave.to_profile_id))) return null
         const sender = await addressOfProfile(tx, wave.from_profile_id)
-        return live.view(wave.room_id, wave.to_profile_id, sender).member ? accept(tx, wave) : []
+        if (!live.view(wave.room_id, wave.to_profile_id, sender).member) return null
+        const notes = await accept(tx, wave)
+        return { notes, wave, demo: await contact(tx, wave.room_id, wave.to_profile_id) }
       })
-      deliver(notes)
+      if (!out) return
+      deliver(out.notes)
+      if (out.notes.length > 0)
+        push.waveAccepted(
+          out.wave.from_profile_id,
+          { address: out.demo.address, skrName: out.demo.skrName },
+          out.wave.room_id,
+        )
     }, DEMO_ACCEPT_MS)
   }
 
@@ -167,7 +180,10 @@ export function socialRoutes(deps: Deps) {
       if (open?.status === 'accepted') return accepted(open.id)
       if (open?.from_profile_id === me.id)
         return { response: { waveId: open.id, status: 'pending', contact: null }, notes: [] }
-      if (open?.status === 'pending') return accepted(open.id, await accept(tx, open))
+      if (open?.status === 'pending') {
+        const notes = await accept(tx, open)
+        return { ...(await accepted(open.id, notes)), accepted: notes.length > 0 ? open.from_profile_id : undefined }
+      }
       const status: WaveStatus = target.auto_approve && me.sgt_mint !== null ? 'accepted' : 'pending'
       if (status === 'pending') {
         const [pending] = await tx<{ n: number }[]>`
@@ -185,6 +201,7 @@ export function socialRoutes(deps: Deps) {
           response: { waveId, status, contact: null },
           notes: [{ profileId: target.id, message: { t: 'wave', waveId, from: me.address } }],
           demo: target.demo ? waveId : undefined,
+          waved: target.id,
         }
       const theirs = await contact(tx, roomId, target.id)
       const mine = await contact(tx, roomId, me.id)
@@ -198,6 +215,8 @@ export function socialRoutes(deps: Deps) {
     })
     if (out instanceof Response) return out
     deliver(out.notes)
+    if (out.waved) push.wave(out.waved, named(me), roomId)
+    if (out.accepted) push.waveAccepted(out.accepted, named(me), roomId)
     if (out.demo) acceptLater(out.demo)
     return c.json(out.response satisfies WaveResponse)
   })
@@ -241,14 +260,16 @@ export function socialRoutes(deps: Deps) {
       if (!wave || wave.status === 'declined' || (await isBlocked(tx, wave.from_profile_id, wave.to_profile_id)))
         return fail(c, 404, 'not_found', 'No open wave with this ID.')
       const sender = await contact(tx, wave.room_id, wave.from_profile_id)
-      if (wave.status === 'accepted') return { contact: sender, notes: [] }
+      if (wave.status === 'accepted')
+        return { contact: sender, notes: [], from: wave.from_profile_id, roomId: wave.room_id }
       if (!live.view(wave.room_id, wave.to_profile_id, sender.address).member)
         return fail(c, 404, 'not_found', 'No open wave with this ID.')
       if (expired(wave)) return fail(c, 410, 'wave_expired', 'This wave is older than 10 minutes.')
-      return { contact: sender, notes: await accept(tx, wave) }
+      return { contact: sender, notes: await accept(tx, wave), from: wave.from_profile_id, roomId: wave.room_id }
     })
     if (out instanceof Response) return out
     deliver(out.notes)
+    if (out.notes.length > 0) push.waveAccepted(out.from, named(c.var.profile), out.roomId)
     return c.json({ contact: out.contact } satisfies AcceptWaveResponse)
   })
 
@@ -322,7 +343,7 @@ export function socialRoutes(deps: Deps) {
       const row = await read(tx)
       if (!row) return fail(c, 404, 'not_found', 'No handshake of yours with this ID.')
       const column = columnOf(row)
-      if (row[column] !== null) return { status: row.status, notes: [] }
+      if (row[column] !== null) return { status: row.status, notes: [], partner: null, roomId: row.room_id }
       if (await used(tx)) return fail(c, 409, 'tx_used', 'This transaction already counted for a handshake.')
       const other = column === 'signature_a' ? row.signature_b : row.signature_a
       const status: HandshakeStatus = other !== null ? 'complete' : 'waiting'
@@ -330,10 +351,13 @@ export function socialRoutes(deps: Deps) {
       const told = [row.profile_a, row.profile_b].flatMap((profileId): Note[] =>
         profileId ? [{ profileId, message: { t: 'handshake', handshakeId: row.id, status } }] : [],
       )
-      return { status, notes: [...told, ...(status === 'complete' ? await quests.onHandshake(tx, row) : [])] }
+      const partner = column === 'signature_a' ? row.profile_b : row.profile_a
+      const notes = [...told, ...(status === 'complete' ? await quests.onHandshake(tx, row) : [])]
+      return { status, notes, partner: status === 'complete' ? partner : null, roomId: row.room_id }
     })
     if (out instanceof Response) return out
     deliver(out.notes)
+    if (out.partner) push.handshake(out.partner, named(me), out.roomId)
     return c.json({ status: out.status } satisfies ConfirmHandshakeResponse)
   })
 

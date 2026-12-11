@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { openThreadPeer, pushPeer, pushRoute, showsBanner } from './push-data.ts'
+import { openThreadPeer, pushPath, pushPeer, pushRoute, showsBanner } from './push-data.ts'
 
 const A = 'So11111111111111111111111111111111111111112'
 const B = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
@@ -31,4 +31,22 @@ test('showsBanner hides only the push for the open thread', () => {
   assert.equal(showsBanner({ t: 'dm', peer: A }, B), true)
   assert.equal(showsBanner({ t: 'dm', peer: A }, null), true)
   assert.equal(showsBanner({ foo: 1 }, A), true)
+})
+
+const ROOM = '0123456789abcdef0123456789abcdef'
+
+test('pushPath routes dm, wave, accepted wave and handshake pushes', () => {
+  assert.equal(pushPath({ t: 'dm', peer: A }), `/me/dm/${A}`)
+  assert.equal(pushPath({ t: 'wave', roomId: ROOM, address: A }), `/me/room/${ROOM}`)
+  assert.equal(pushPath({ t: 'wave_accepted', roomId: ROOM, address: A }), `/me/room/${ROOM}`)
+  assert.equal(pushPath({ t: 'handshake', roomId: ROOM, address: A }), `/me/profile/${A}`)
+})
+
+test('pushPath rejects malformed social pushes', () => {
+  assert.equal(pushPath({ t: 'wave', roomId: '../x', address: A }), null)
+  assert.equal(pushPath({ t: 'wave', address: A }), null)
+  assert.equal(pushPath({ t: 'handshake', roomId: ROOM, address: '../me' }), null)
+  assert.equal(pushPath({ t: 'handshake', roomId: ROOM }), null)
+  assert.equal(pushPath({ t: 'other', roomId: ROOM, address: A }), null)
+  assert.equal(pushPath(undefined), null)
 })

@@ -9,8 +9,20 @@ export type FcmAccount = { projectId: string; clientEmail: string; privateKey: s
 export type FcmSender = { projectId: string; clientEmail: string; key: CryptoKey }
 export type Push = {
   /** Tells every phone of `profileId` that `from` sent a message. It runs through `tasks` and never throws. */
-  dm(profileId: string, from: { address: string; skrName: string | null }): void
+  dm(profileId: string, from: Person): void
+  /** Someone waved at `profileId` in room `roomId`. */
+  wave(profileId: string, from: Person, roomId: string): void
+  /** `from` accepted the wave of `profileId`. */
+  waveAccepted(profileId: string, from: Person, roomId: string): void
+  /** `from` completed a handshake with `profileId`. */
+  handshake(profileId: string, from: Person, roomId: string): void
 }
+type Person = { address: string; skrName: string | null }
+
+const NOOP: Push = { dm() {}, wave() {}, waveAccepted() {}, handshake() {} }
+const MAX_ROOM_NAME = 30
+
+type Content = { title: string; body: string; channel: 'dm' | 'social'; tag: string }
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging'
@@ -86,7 +98,7 @@ export function createPush({
   now: () => number
   fetch?: (input: string, init: RequestInit) => Promise<Response>
 }): Push {
-  if (!sender) return { dm: () => {} }
+  if (!sender) return NOOP
   const account = sender
   const sendUrl = `https://fcm.googleapis.com/v1/projects/${account.projectId}/messages:send`
   const asking = new Map<string, Promise<string>>()
@@ -114,16 +126,16 @@ export function createPush({
   const accessToken = () =>
     access && now() < access.until ? Promise.resolve(access.token) : once(asking, 'access', askAccess)
 
-  async function send(token: string, title: string, data: PushData, bearer: string) {
+  async function send(token: string, { title, body, channel, tag }: Content, data: PushData, bearer: string) {
     const res = await fetch(sendUrl, {
       method: 'POST',
       headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' },
       body: JSON.stringify({
         message: {
           token,
-          notification: { title, body: 'Sent you a message.' },
+          notification: { title, body },
           data,
-          android: { priority: 'HIGH', ttl: '86400s', notification: { channel_id: 'dm', tag: `dm:${data.peer}` } },
+          android: { priority: 'HIGH', ttl: '86400s', notification: { channel_id: channel, tag } },
         },
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -135,20 +147,49 @@ export function createPush({
     else console.error(`push failed: ${res.status} ${code ?? ''}`.trimEnd())
   }
 
+  /** Sends to every phone of `profileId`; `content` runs only when the profile has a token. */
+  function notify(profileId: string, data: PushData, content: () => Promise<Content>) {
+    tasks.run('push', async () => {
+      const rows = await db<{ token: string }[]>`select token from push_tokens where profile_id = ${profileId}`
+      if (rows.length === 0) return
+      const bearer = await accessToken()
+      const message = await content()
+      await Promise.all(
+        rows.map(({ token }) =>
+          send(token, message, data, bearer).catch((error: unknown) => console.error(`push failed: ${kindOf(error)}`)),
+        ),
+      )
+    })
+  }
+
+  const social =
+    (t: 'wave' | 'wave_accepted' | 'handshake', body: (roomId: string) => Promise<string>): Push['wave'] =>
+    (profileId, from, roomId) =>
+      notify(profileId, { t, roomId, address: from.address }, async () => ({
+        title: senderName(from),
+        body: await body(roomId),
+        channel: 'social',
+        tag: `${t}:${from.address}`,
+      }))
+
+  async function waveBody(roomId: string) {
+    const [room] = await db<{ name: string }[]>`select name from rooms where id = ${roomId}`
+    const name = room?.name.trim()
+    if (!name) return 'Waved at you nearby. Wave back within 10 min.'
+    const short = name.length > MAX_ROOM_NAME ? `${name.slice(0, MAX_ROOM_NAME - 1).trimEnd()}…` : name
+    return `Waved at you in ${short}. Wave back within 10 min.`
+  }
+
   return {
-    dm(profileId, from) {
-      tasks.run('push', async () => {
-        const rows = await db<{ token: string }[]>`select token from push_tokens where profile_id = ${profileId}`
-        if (rows.length === 0) return
-        const bearer = await accessToken()
-        const title = senderName(from)
-        const data: PushData = { t: 'dm', peer: from.address }
-        await Promise.all(
-          rows.map(({ token }) =>
-            send(token, title, data, bearer).catch((error: unknown) => console.error(`push failed: ${kindOf(error)}`)),
-          ),
-        )
-      })
-    },
+    dm: (profileId, from) =>
+      notify(profileId, { t: 'dm', peer: from.address }, async () => ({
+        title: senderName(from),
+        body: 'Sent you a message.',
+        channel: 'dm',
+        tag: `dm:${from.address}`,
+      })),
+    wave: social('wave', waveBody),
+    waveAccepted: social('wave_accepted', async () => 'Accepted your wave. Find each other and shake hands.'),
+    handshake: social('handshake', async () => 'You met. Sealed onchain.'),
   }
 }

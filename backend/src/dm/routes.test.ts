@@ -38,7 +38,7 @@ async function setup({ demoCrew = false } = {}) {
   const deps = makeDeps({
     now: () => state.clock,
     later: (run, ms) => void timers.push({ run, ms }),
-    push: { dm: (to, from) => void pushes.push({ to, from }) },
+    push: { dm: (to, from) => void pushes.push({ to, from }), wave() {}, waveAccepted() {}, handshake() {} },
     env: loadEnv({
       COINGECKO_API_KEY: 'test-key',
       PUBLIC_BASE_URL: 'https://api.tailseek.test',
