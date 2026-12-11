@@ -41,8 +41,8 @@ function wallet(valueUsd: number, unrealizedPnlUsd: number, rows: [Coin, number,
 }
 
 /**
- * The demo people and their fixed holdings. Every one holds BONK, so any 3 make a Shared Bag and the top-token quest;
- * tiers and DNA differ, so the Diamond and DNA quests and the room PnL have data.
+ * The demo people and their fixed holdings. Sari, Ayu and Gilang hold no BONK, so the seeded rooms top different
+ * tokens; tiers and DNA differ, so the Diamond and DNA quests and the room PnL have data.
  */
 export const DEMO_WALLETS: Record<string, WalletMetrics> = {
   'kai.demo': wallet(4200, 1300, [
@@ -51,22 +51,24 @@ export const DEMO_WALLETS: Record<string, WalletMetrics> = {
     [PYTH, 20, 'rock'],
   ]),
   'mira.demo': wallet(1800, -240, [
-    [BONK, 60, 'paper'],
-    [WIF, 40, 'tourist'],
+    [BONK, 50, 'paper'],
+    [WIF, 30, 'tourist'],
+    [POPCAT, 20, 'tourist'],
   ]),
   'dewa.demo': wallet(9500, 2100, [
-    [JTO, 55, 'diamond'],
+    [JTO, 45, 'diamond'],
     [BONK, 25, 'rock'],
     [JUP, 20, 'rock'],
+    [POPCAT, 10, 'tourist'],
   ]),
   'sari.demo': wallet(2600, 400, [
     [POPCAT, 45, 'rock'],
-    [BONK, 35, 'diamond'],
-    [WIF, 20, 'paper'],
+    [WIF, 35, 'diamond'],
+    [JUP, 20, 'paper'],
   ]),
   'budi.demo': wallet(700, -90, [
     [BONK, 70, 'tourist'],
-    [POPCAT, 30, 'paper'],
+    [WIF, 30, 'paper'],
   ]),
   'nara.demo': wallet(5300, 900, [
     [PYTH, 50, 'diamond'],
@@ -81,7 +83,7 @@ export const DEMO_WALLETS: Record<string, WalletMetrics> = {
   'ayu.demo': wallet(6400, 1700, [
     [WIF, 45, 'diamond'],
     [POPCAT, 30, 'rock'],
-    [BONK, 25, 'paper'],
+    [JUP, 25, 'paper'],
   ]),
   'tara.demo': wallet(2200, -150, [
     [PYTH, 40, 'rock'],
@@ -89,13 +91,16 @@ export const DEMO_WALLETS: Record<string, WalletMetrics> = {
     [BONK, 25, 'rock'],
   ]),
   'gilang.demo': wallet(8100, 1100, [
-    [JTO, 50, 'rock'],
-    [POPCAT, 30, 'tourist'],
-    [BONK, 20, 'rock'],
+    [JTO, 60, 'rock'],
+    [POPCAT, 40, 'tourist'],
   ]),
 }
 
 export const DEMO_NAMES = Object.keys(DEMO_WALLETS)
+/** The demo crew draws only from BONK holders, so any 3 of them make a Shared Bag and the top-token quest. */
+export const DEMO_CREW_NAMES = DEMO_NAMES.filter((name) =>
+  DEMO_WALLETS[name]!.holdings.some((holding) => holding.token === BONK.token),
+)
 
 /** The fixed metrics of a demo profile, or null for any other address. */
 export async function demoMetrics(q: Sql, address: string): Promise<WalletMetrics | null> {

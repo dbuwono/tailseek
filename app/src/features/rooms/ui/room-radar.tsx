@@ -22,7 +22,14 @@ import type { RoomWaves } from '@/features/rooms/data-access/use-room-waves'
 import { memberLine } from '@/features/rooms/util/member-line'
 import { memberName } from '@/features/rooms/util/member-name'
 import { radarPick, type RadarRing, spreadAngles } from '@/features/rooms/util/people-radar'
-import { holdsToken, radarCoins, type RadarToken } from '@/features/rooms/util/radar-tokens'
+import {
+  badgeRow,
+  holdsToken,
+  morePillWidth,
+  radarCoins,
+  type RadarToken,
+  ringGap,
+} from '@/features/rooms/util/radar-tokens'
 import { ownTokens, sharedWith } from '@/features/rooms/util/shared-tokens'
 import { metAddresses } from '@/features/rooms/util/waves'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
@@ -42,10 +49,28 @@ const C = SIZE / 2
 const RINGS = {
   best: { between: 8, coin: 18, label: 'Best match', r: 62, size: 44 },
   room: { between: 4, coin: 13, label: 'In the room', r: 160, size: 10 },
-  some: { between: 8, coin: 16, label: 'Some in common', r: 112, size: 38 },
+  some: { between: 8, coin: 16, label: 'Some in common', r: 116, size: 38 },
 } as const
 /** A face on the outer ring of a small room. */
 const ROOM_FACE = 30
+/** How far the badge row's centre sits inside a face's outer rim, so it docks on the orb. */
+const DOCK = 2
+/** The seal and the Met pill sit this far out past the top-left corner of a face's box. */
+const CORNER = 4
+/** The seal's size and the Met pill's height and width. */
+const SEAL = 16
+const MET_W = 28
+
+/** How far from a face's centre the seal and the Met pill past its top-left corner reach. */
+function cornerReach(size: number, verified: boolean, met: boolean) {
+  const c = size / 2
+  const seal = verified ? Math.SQRT2 * (c + CORNER - SEAL / 2) + SEAL / 2 : 0
+  const start = -CORNER + (verified ? SEAL + 2 : 0)
+  const pill = met
+    ? Math.max(...[start, start + MET_W].flatMap((x) => [-CORNER, SEAL - CORNER].map((y) => Math.hypot(x - c, y - c))))
+    : 0
+  return Math.max(seal, pill)
+}
 const ME = 52
 const STAGGER_MS = 40
 /** A filtered-out person fades to this. */
@@ -314,6 +339,21 @@ function RadarFace({ dim, glow, logos, mine, onSelect, order, placed, turn }: Fa
   }, [glow, lit, reduce])
   const halo = useAnimatedStyle(() => ({ opacity: lit.get() }))
   const spring = (delay: number) => (reduce ? undefined : ZoomIn.springify().damping(14).stiffness(220).delay(delay))
+  // The badges sit on the rim facing away from you, along the ring, so they never reach the centre or a neighbour.
+  const row = badgeRow(coins.length, coin, more)
+  const out = (angle * Math.PI) / 180
+  const [ux, uy] = [Math.cos(out), Math.sin(out)]
+  // The row reads left to right, or top to bottom on the sides.
+  const flip = uy > 0 || (uy === 0 && ux < 0) ? -1 : 1
+  const [tx, ty] = [-uy * flip, ux * flip]
+  const dock = size / 2 - DOCK
+  const badgeAt = (at: number, width: number, height: number) => ({
+    height,
+    left: size / 2 + dock * ux + at * tx - width / 2,
+    position: 'absolute' as const,
+    top: size / 2 + dock * uy + at * ty - height / 2,
+    width,
+  })
   const says = [
     memberName(member),
     memberLine(member, mine),
@@ -367,7 +407,10 @@ function RadarFace({ dim, glow, logos, mine, onSelect, order, placed, turn }: Fa
           scale={0.92}
           style={{ borderRadius: size / 2, boxShadow: '0 4px 12px rgba(10,11,13,0.14)' }}
         >
-          <TsAvatar address={member.address} demo={member.demo} size={size} />
+          {/* Android clips a filtered view to its box, so only the orb goes grey, never the badges past its edge. */}
+          <View style={{ filter: dim ? 'grayscale(1)' : undefined }}>
+            <TsAvatar address={member.address} demo={member.demo} size={size} />
+          </View>
         </TsPressScale>
         <View
           accessibilityElementsHidden
@@ -378,29 +421,26 @@ function RadarFace({ dim, glow, logos, mine, onSelect, order, placed, turn }: Fa
           {coins.length > 0 ? (
             <Animated.View
               entering={spring(order * STAGGER_MS + 120)}
-              style={{ bottom: -4, flexDirection: 'row', position: 'absolute', right: -4 }}
+              style={{ height: size, position: 'absolute', width: size }}
             >
-              {coins.map((t, i) => (
-                <View key={t.mint} style={{ marginLeft: i > 0 ? -coin / 3 : 0 }}>
-                  <TsTokenCoin size={coin} symbol={t.symbol} uri={logos.get(t.mint)} />
+              {row.coins.map((at, i) => (
+                <View key={coins[i]!.mint} style={badgeAt(at, coin, coin)}>
+                  <TsTokenCoin size={coin} symbol={coins[i]!.symbol} uri={logos.get(coins[i]!.mint)} />
                 </View>
               ))}
             </Animated.View>
           ) : null}
-          {more > 0 ? (
+          {row.pill !== null ? (
             <Animated.View
               entering={spring(order * STAGGER_MS + 160)}
               style={{
+                ...badgeAt(row.pill, morePillWidth(more), 14),
+                alignItems: 'center',
                 backgroundColor: TS.surface,
                 borderColor: TS.fill2,
                 borderRadius: 7,
                 borderWidth: 1,
-                bottom: -2,
-                height: 14,
                 justifyContent: 'center',
-                left: size + 5,
-                paddingHorizontal: 4,
-                position: 'absolute',
               }}
             >
               <TsText className="font-inter-semibold text-ts-text-2" style={{ fontSize: 9, lineHeight: 12 }}>
@@ -410,17 +450,24 @@ function RadarFace({ dim, glow, logos, mine, onSelect, order, placed, turn }: Fa
           ) : null}
           {member.verified || met ? (
             <View
-              style={{ alignItems: 'center', flexDirection: 'row', gap: 2, left: -4, position: 'absolute', top: -4 }}
+              style={{
+                alignItems: 'center',
+                flexDirection: 'row',
+                gap: 2,
+                left: -CORNER,
+                position: 'absolute',
+                top: -CORNER,
+              }}
             >
               {member.verified ? (
                 <View
                   style={{
                     alignItems: 'center',
                     backgroundColor: TS.surface,
-                    borderRadius: 8,
-                    height: 16,
+                    borderRadius: SEAL / 2,
+                    height: SEAL,
                     justifyContent: 'center',
-                    width: 16,
+                    width: SEAL,
                   }}
                 >
                   <TsSeal />
@@ -431,11 +478,12 @@ function RadarFace({ dim, glow, logos, mine, onSelect, order, placed, turn }: Fa
                   style={{
                     backgroundColor: TS.surface,
                     borderColor: TS.fill2,
-                    borderRadius: 8,
+                    alignItems: 'center',
+                    borderRadius: SEAL / 2,
                     borderWidth: 1,
-                    height: 16,
+                    height: SEAL,
                     justifyContent: 'center',
-                    paddingHorizontal: 5,
+                    width: MET_W,
                   }}
                 >
                   <TsText className="font-inter-semibold text-ts-text-2" style={{ fontSize: 9, lineHeight: 14 }}>
@@ -493,14 +541,24 @@ function RadarPeople({
       })),
     )
     const place = (ring: RadarRing, people: typeof pick.best, size: number = RINGS[ring].size): Placed[] => {
-      const { between, r } = RINGS[ring]
+      const { between, coin, r } = RINGS[ring]
+      const dots = ring === 'room' && size === RINGS.room.size
+      const badges = people.map((p) => radarCoins(own, p.member.holdings, ring))
+      // The widest face sets the spacing: its badge row seen from the ring, or the seal and Met past its corner.
+      const half = dots
+        ? size / 2
+        : Math.max(
+            size / 2,
+            ...badges.map(({ coins, more }) => ((badgeRow(coins.length, coin, more).span / 2) * r) / (r + size / 2)),
+            ...people.map((p) => cornerReach(size, p.member.verified, met.has(p.address))),
+          )
       const angles = spreadAngles(
         people.map((p) => p.address),
-        (size + between) / r,
+        ringGap(half, between, r),
       )
       return people.map((p, i) => {
         // A dot sits a little in or out of its ring, so the outer ring reads as a crowd and not as a chain.
-        const at = ring === 'room' && size === RINGS.room.size ? r + ((tsHash(p.address) >>> 9) % 13) - 6 : r
+        const at = dots ? r + ((tsHash(p.address) >>> 9) % 13) - 6 : r
         const x = C + at * Math.cos(angles[i]!)
         const y = C + at * Math.sin(angles[i]!)
         return {
@@ -513,7 +571,7 @@ function RadarPeople({
           waved: p.waved,
           x,
           y,
-          ...radarCoins(own, p.member.holdings, ring),
+          ...badges[i]!,
         }
       })
     }

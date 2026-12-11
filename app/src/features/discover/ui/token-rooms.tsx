@@ -1,5 +1,5 @@
 import type { PublicRoom } from '@tailseek/sdk'
-import { View } from 'react-native'
+import { ScrollView, View } from 'react-native'
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated'
 
 import { PeekRow } from '@/features/discover/ui/nearest-peek'
@@ -7,8 +7,11 @@ import { TsText } from '@/features/ui/ui/ts-text'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
 import { TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-/** The panel shows this many rooms; the map shows them all. */
-const SHOWN = 2
+/** A peek row and the gap under it. */
+const ROW = 76
+const GAP = 12
+/** Two and a half rows, so a longer list shows it scrolls and the map keeps most of the screen. */
+const LIST_MAX = ROW * 2.5 + GAP * 2
 
 type Props = {
   distances: ReadonlyMap<string, number>
@@ -21,7 +24,7 @@ type Props = {
   symbol: string
 }
 
-/** The bottom panel while the map is filtered by a token: "BONK rooms / 2", then the nearest of them. */
+/** The bottom panel while the map is filtered by a token: "BONK rooms / 4", then all of them, nearest first. */
 export function TokenRooms({ distances, insideIds, logo, onJoin, onOpen, rooms, symbol }: Props) {
   return (
     <Animated.View entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={{ gap: 12 }}>
@@ -37,9 +40,8 @@ export function TokenRooms({ distances, insideIds, logo, onJoin, onOpen, rooms, 
           None on the map yet.
         </TsText>
       ) : (
-        rooms
-          .slice(0, SHOWN)
-          .map((room) => (
+        <ScrollView contentContainerStyle={{ gap: GAP }} style={{ flexGrow: 0, maxHeight: LIST_MAX }}>
+          {rooms.map((room) => (
             <PeekRow
               distanceM={distances.get(room.id)}
               inside={insideIds.has(room.id)}
@@ -48,7 +50,8 @@ export function TokenRooms({ distances, insideIds, logo, onJoin, onOpen, rooms, 
               onOpen={() => onOpen(room.id)}
               room={room}
             />
-          ))
+          ))}
+        </ScrollView>
       )}
     </Animated.View>
   )

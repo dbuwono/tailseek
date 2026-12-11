@@ -236,7 +236,8 @@ function RoomPin({ busiest, dim, glow, inside, room }: PinProps) {
 /**
  * The whole Discover screen's map: live public rooms as their real circles on a light map. With no style it is just the
  * map ground, so the overlays on top still work. The camera fits when the first fix arrives (or the first rooms,
- * with no fix), when the fix changes, and on recenter, never on a poll. A popup opening centres its room in the clear
+ * with no fix), when the fix changes, when a token filter turns on or off, when the panel's height changes, and on
+ * recenter, never on a poll. A popup opening centres its room in the clear
  * space above the sheet; closing does not move the camera. The ground hides the default world view until a fix arrives.
  * Without a fix or rooms, `getBounds` loads rooms for the default view. Android can send a map press after a marker
  * press, so it is ignored for 400 ms. The user marker stays above room pins. The popup and Explore carry the same data.
@@ -309,12 +310,17 @@ export function DiscoverMap({
   )?.id
   const tint = focus ? tokenTint(focus.symbol) : null
 
-  const bounds = viewBounds(fix, selected, rooms)
+  const focusRooms = focus ? rooms.filter((room) => room.topToken?.mint === focus.mint) : []
+  // A token filter fits its rooms, so every highlighted pin shows above the panel.
+  const bounds = focusRooms.length > 0 ? viewBounds(null, null, focusRooms) : viewBounds(fix, selected, rooms)
   const latest = useRef({ bounds, rooms, sheetHeight, top: padding.top })
   useEffect(() => {
     latest.current = { bounds, rooms, sheetHeight, top: padding.top }
   })
-  const fitKey = fix ? `${fix.lat},${fix.lng}` : rooms.length > 0 ? 'rooms' : ''
+  const fitKey = [
+    fix ? `${fix.lat},${fix.lng}` : rooms.length > 0 ? 'rooms' : '',
+    focusRooms.length > 0 ? focus?.mint : '',
+  ].join('|')
   useEffect(() => {
     if (!ready || !loaded || !latest.current.bounds) return
     // Avoid animating from the default world view.

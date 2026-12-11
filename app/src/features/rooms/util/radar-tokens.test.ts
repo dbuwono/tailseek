@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { holdersLine, holdsToken, radarCoins, tokenFilters } from './radar-tokens.ts'
+import { badgeRow, holdersLine, holdsToken, morePillWidth, radarCoins, ringGap, tokenFilters } from './radar-tokens.ts'
 
 const own = new Map([
   ['m-bonk', 'BONK'],
@@ -46,6 +46,18 @@ test('the chips count each person once per token, most held first, then by ticke
       ['JUP', 1],
     ],
   )
+})
+
+test('the badge row is centred, overlaps its coins by a third and ends with the pill', () => {
+  assert.deepEqual(badgeRow(2, 18, 1), { coins: [-16, -4], pill: 16, span: 50 })
+  assert.deepEqual(badgeRow(1, 12, 0), { coins: [0], pill: null, span: 12 })
+  assert.equal(morePillWidth(12), 24)
+})
+
+test('neighbours on a ring keep the clear space along the chord, not the arc', () => {
+  const gap = ringGap(22, 8, 62)
+  assert.ok(Math.abs(2 * 62 * Math.sin(gap / 2) - 52) < 1e-9)
+  assert.equal(ringGap(100, 8, 62), Math.PI)
 })
 
 test('holders and the caption', () => {

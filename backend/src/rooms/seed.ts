@@ -14,8 +14,8 @@ const METERS_PER_DEGREE = 111_320
 
 /**
  * The seeded rooms: metres east and north of the seed point, a radius and a crew from `DEMO_WALLETS`. The first sits
- * on the point, wide enough to join from there. In each room BONK has 4 holders and one more token 3, so the Shared
- * Bag and top tokens fill.
+ * on the point, wide enough to join from there. Each room's Shared Bag has at least two tokens of 3 holders; BONK tops
+ * two rooms and WIF and POPCAT one each, so BONK leads the IRL Index and a token filter on the map picks rooms out.
  */
 const ROOMS = [
   {
