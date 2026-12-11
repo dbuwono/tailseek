@@ -21,7 +21,6 @@ import { withoutDemoPrefix } from '@/features/ui/util/poster-look'
 
 const POLL_MS = 15_000
 
-/** Room preview while its data loads. */
 function SpectateSkeleton() {
   return (
     <TsSkeleton label="Loading room" style={{ flex: 1, overflow: 'hidden' }}>
@@ -58,7 +57,6 @@ function SpectateSkeleton() {
   )
 }
 
-/** Spectate a public room without joining: live numbers while it is open, the recorded numbers after it closed. */
 export function SpectateFeature() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
@@ -101,7 +99,6 @@ export function SpectateFeature() {
           />
           <RoomStats
             aggregates={data.aggregates}
-            // A server from before the logos sends no quotes.
             logos={new Map(data.quotes?.map((q) => [q.token, q.imageUrl]))}
             status={live ? 'open' : 'closed'}
           />

@@ -7,11 +7,7 @@ type TsStateProps =
   | { kind: 'error'; onRetry: () => void; text: string }
   | { actionLabel?: string; kind: 'empty'; onAction?: () => void; text: string; title?: string }
 
-/**
- * What a screen or a list shows in place of its content, centred in the room it gets (give the list
- * `contentContainerStyle={{ flexGrow: 1 }}`): `error` is a grey line with a Retry tile, and `empty` a heading, a grey
- * line and at most one primary button. Screen readers hear a change between them. A first load is a `TsSkeleton`.
- */
+/** Grow the list's content container so its status can centre in the available area. */
 export function TsState(props: TsStateProps) {
   return (
     <View

@@ -1,7 +1,6 @@
 import { WS_CLOSE, type WsClientMessage, type WsServerMessage } from '@tailseek/sdk'
 import type { ServerWebSocket, WebSocketHandler } from 'bun'
 
-/** What the upgrade stores on a socket: the profile and the end of its session, in epoch milliseconds. */
 export type SocketData = { profileId: string; expiresAt: number }
 export type Hub = ReturnType<typeof createHub>
 type Handlers = { message(profileId: string, message: WsClientMessage): void; open(profileId: string): void }
@@ -13,7 +12,6 @@ const MAX_MESSAGES_PER_SECOND = 20
 const isCoordinate = (value: unknown, limit: number): value is number =>
   typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= limit
 
-/** Checks a client message at the trust boundary. Anything else is null and the hub drops it. */
 function parse(raw: string | Buffer): WsClientMessage | null {
   let message: unknown
   try {
@@ -29,11 +27,7 @@ function parse(raw: string | Buffer): WsClientMessage | null {
   return null
 }
 
-/**
- * The open sockets per profile. One profile keeps at most 3 sockets: a fourth closes the oldest with `replaced`. A
- * socket closes with `rateLimited` after more than 20 messages in one second, and with `sessionExpired` on its first
- * message after the session ends. A socket close does not remove a room member: presence is the heartbeat.
- */
+/** Track membership by heartbeat so a socket reconnect does not remove someone from the room. */
 export function createHub({ now = Date.now }: { now?: () => number } = {}) {
   const sockets = new Map<string, Set<ServerWebSocket<SocketData>>>()
   const budgets = new WeakMap<ServerWebSocket<SocketData>, { start: number; count: number }>()
@@ -75,7 +69,6 @@ export function createHub({ now = Date.now }: { now?: () => number } = {}) {
 
   return {
     websocket,
-    /** Sets the one consumer of client messages and socket opens: the live rooms. */
     listen(next: Handlers) {
       handlers = next
     },
@@ -83,10 +76,7 @@ export function createHub({ now = Date.now }: { now?: () => number } = {}) {
     drop(profileId: string) {
       for (const ws of sockets.get(profileId) ?? []) ws.close(WS_CLOSE.sessionExpired, 'session_expired')
     },
-    /**
-     * Sends to every socket of the profile whose session is still on. A socket whose session ended gets nothing and
-     * closes with `sessionExpired`, so an idle socket never receives a direct message after its session.
-     */
+    /** Close expired sockets before delivery so an idle session cannot receive private messages. */
     send(profileId: string, message: WsServerMessage) {
       const own = sockets.get(profileId)
       if (!own) return

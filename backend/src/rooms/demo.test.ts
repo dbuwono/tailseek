@@ -16,10 +16,6 @@ const GOOD_FIX = { lat: -6.19991, lng: 106.8166, accuracyM: 10, mocked: false }
 const BONK = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'
 const SIG = '5'.repeat(87)
 
-/**
- * A fresh app with the demo crew on (unless `on` is false), a clock the test moves, timers the test runs, a devnet
- * where every memo checks out, and a CoinGecko that fails and keeps every URL it was asked.
- */
 function setup(on = true) {
   const state = { clock: START }
   const urls: string[] = []
@@ -32,7 +28,6 @@ function setup(on = true) {
     },
   })
   const sent: { profileId: string; message: WsServerMessage }[] = []
-  /** A new process over the given database: a fresh hub and live registry, as after a restart. */
   const boot = () => {
     const deps = makeDeps({
       now: () => state.clock,
@@ -81,14 +76,12 @@ function setup(on = true) {
     send('POST', `/rooms/${roomId}/join`, { ...GOOD_FIX, preset }, who.token)
   const crew = (roomId: string, who: { token: string }) =>
     send('POST', `/rooms/${roomId}/demo-crew`, undefined, who.token)
-  /** Runs the timers of `ms` that are due, as if that much time went by. */
   const run = async (ms: number) => {
     for (const timer of timers.splice(0).filter((timer) => timer.ms === ms || (timers.push(timer), false)))
       await timer.run()
   }
   const messages = (who: { id: string }, t: WsServerMessage['t']) =>
     sent.filter(({ profileId, message }) => profileId === who.id && message.t === t).map(({ message }) => message)
-  /** A member of a room with the crew added, and the crew's addresses. */
   const solo = async (preset = 'social', isPublic = false) => {
     const me = await user(isPublic)
     const roomId = await room(me, isPublic)
@@ -119,7 +112,6 @@ function setup(on = true) {
 
 const errorOf = async (response: Response) => [response.status, (await response.json()).error]
 
-/** A demo person waves back, the caller starts the handshake and confirms it with its own memo only. */
 async function shake(t: ReturnType<typeof setup>, me: { token: string }, roomId: string, to: string, sig = SIG) {
   const { waveId } = await (await t.send('POST', `/rooms/${roomId}/waves`, { to }, me.token)).json()
   await t.run(2_000)
@@ -420,10 +412,6 @@ test('after a restart, the next call seats the same crew again, and a second cal
   expect(n).toBe(3)
 })
 
-/**
- * A crew, with a pending wave of the caller to a demo person: the 2 s and the 8 s timer both wait. `change` happens
- * before they run; then nothing is sent, the wave still waits, no wave is added, and nothing is logged.
- */
 async function timersAfter(
   change: (t: ReturnType<typeof setup>, me: { id: string; token: string }, roomId: string, crew: string[]) => unknown,
 ) {
@@ -449,7 +437,6 @@ test('the demo timers do nothing after the room closed', () =>
 test('the demo timers do nothing after the real member left', () =>
   timersAfter((t, me, roomId) => t.send('POST', `/rooms/${roomId}/leave`, undefined, me.token)))
 
-// Each of the crew is blocked, since an unblocked one may still wave first.
 test('the demo timers do nothing after the real member blocked the demo people', () =>
   timersAfter(async (t, me, _roomId, crew) => {
     for (const address of crew) await t.send('POST', '/blocks', { address }, me.token)

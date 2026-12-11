@@ -9,7 +9,6 @@ type Options = {
   rpcUrl: string
   fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>
 }
-/** The `getTransaction` answer as the RPC gives it (jsonParsed). `judge` trusts this shape; any other throws. */
 type Answer = {
   result: {
     meta: { err: unknown } | null
@@ -24,21 +23,13 @@ type Answer = {
 
 const TIMEOUT_MS = 5_000
 
-/**
- * The handshake memo: `lt1:` and the hex SHA-256 of `roomId|keyA|keyB|salt`, with the two keys sorted. Without the
- * salt, a reader of the chain cannot tell the room or the time and place of the meeting. Limit: both people sign the
- * same memo, so a reader can see that their two wallets share one handshake.
- */
+/** Salt the shared memo so an on-chain observer cannot infer the room or meeting details. */
 export function handshakeMemo(roomId: string, a: string, b: string, salt: string): string {
   const [first, second] = [a, b].sort()
   return `lt1:${createHash('sha256').update(`${roomId}|${first}|${second}|${salt}`).digest('hex')}`
 }
 
-/**
- * Whether one `getTransaction` answer counts: a top-level instruction of the memo program with exactly `memo`, a
- * signature of `signer`, and no error. An answer with no status or with a shape other than the one the RPC gives
- * throws here, and the caller makes it `rpc_error`.
- */
+/** Require a successful transaction with this memo and signer so an unrelated signature cannot count. */
 function judge(body: unknown, memo: string, signer: string): MemoResult {
   const tx = (body as Answer | null)?.result
   if (tx === undefined) return 'rpc_error'
@@ -51,18 +42,12 @@ function judge(body: unknown, memo: string, signer: string): MemoResult {
   return accountKeys.some((key) => key.pubkey === signer && key.signer === true) ? 'ok' : 'wrong_signer'
 }
 
-/** The JSON-RPC `error.message`, cut short, or `-` when the body has none. */
 const rpcMessage = (body: unknown) => {
   const message = (body as { error?: { message?: unknown } } | null)?.error?.message
   return typeof message === 'string' ? message.slice(0, 120) : '-'
 }
 
-/**
- * Reads one transaction (`getTransaction`, jsonParsed, confirmed) and says whether it counts for a handshake
- * (see `judge`). A missing transaction is `not_found`, so the app can try again once it lands. A failed, slow (5 s)
- * or strange RPC answer is `rpc_error`; the check never throws. An `rpc_error` logs the HTTP status and the RPC's own
- * error message, never the URL, which can hold a key.
- */
+/** Keep the RPC URL out of failures because it can contain a credential. */
 export function createMemoCheck({ rpcUrl, fetch = globalThis.fetch }: Options): MemoCheck {
   return async (signature, memo, signer) => {
     try {

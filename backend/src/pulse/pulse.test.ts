@@ -3,10 +3,6 @@ import { expect, test } from 'bun:test'
 
 import { createPulse, type StreamEvents } from './pulse'
 
-/**
- * A pulse on a fake price stream and a fake REST poll. `price` moves the clock to `atMs` and gives one stream price;
- * `runPoll` runs the 30-second poll once and waits for it. `carried` is the last token list given to the stream.
- */
 function setup(polled: Record<string, number> = {}) {
   const clock = { now: 0 }
   const carries: string[][] = []

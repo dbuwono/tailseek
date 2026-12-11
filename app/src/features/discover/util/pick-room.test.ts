@@ -15,7 +15,6 @@ const room = (id: string, lat: number, radiusM: number): PublicRoom => ({
   radiusM,
   topToken: null,
 })
-// 0.001 degrees of latitude is about 111 m.
 const fix = { lat: 0, lng: 0 }
 
 test('overlapping circles give both in inside', () => {

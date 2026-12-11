@@ -2,7 +2,6 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg'
 
 import { TS } from '@/features/ui/util/ts-colors'
 
-/** Line icons on a 24 unit grid that `TsIcon` does not have yet. Same stroke rules; merge them into `TsIcon` later. */
 const ICONS = {
   calendar: (
     <>
@@ -39,7 +38,7 @@ export type TsIconExtraName = keyof typeof ICONS
 
 type TsIconExtraProps = { color?: string; name: TsIconExtraName; size?: number; strokeWidth?: number }
 
-/** A line icon like `TsIcon`, from the second set. It is decoration: the label next to it speaks. */
+/** The adjacent label already announces this icon's meaning. */
 export function TsIconExtra({ color = TS.text, name, size = 22, strokeWidth = 1.75 }: TsIconExtraProps) {
   return (
     <Svg

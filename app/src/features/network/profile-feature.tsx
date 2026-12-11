@@ -42,11 +42,9 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 
 type Tab = 'card' | 'events' | 'handshakes'
 
-/** The width kept for the Explorer link at the right of a handshake row. */
 const EXPLORER_W = 64
 const TAB_EMPTY = { paddingTop: 20 } as const
 
-/** The tokens you both hold, with the symbol and logo the card or the quotes give; a mint neither names is left out. */
 function sharedItems({ card, quotes, sharedTokens }: ProfileView) {
   return sharedTokens.flatMap((mint) => {
     const [symbol] = symbolsOf([mint], card?.holdings ?? [], quotes)
@@ -54,7 +52,6 @@ function sharedItems({ card, quotes, sharedTokens }: ProfileView) {
   })
 }
 
-/** The card as the person shows it now: holdings, Narrative DNA and badges. */
 function CardTab({ profile }: { profile: ProfileView }) {
   const { card, quotes } = profile
   if (!card || card.holdings.length + card.narrativeDna.length + card.badges.length === 0)
@@ -85,7 +82,6 @@ function CardTab({ profile }: { profile: ProfileView }) {
   )
 }
 
-/** One room of an event or a handshake: its poster, name and date. A tap opens the recap of the room. */
 function RoomRow({
   explorer,
   last,
@@ -135,7 +131,6 @@ function RoomRow({
   )
 }
 
-/** What only your network sees: the tokens you both hold, then the card, the events and your handshakes as tabs. */
 function NetworkSections({ profile }: { profile: ProfileView }) {
   const { events, handshakes } = profile
   const [tab, setTab] = useState<Tab>('card')
@@ -182,7 +177,6 @@ function NetworkSections({ profile }: { profile: ProfileView }) {
   )
 }
 
-/** The page while the profile loads: the cover band with the avatar on its edge, the name, the stats and the first rows. Back works. */
 function ProfileSkeleton({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets()
   const cover = insets.top + 116
@@ -223,7 +217,7 @@ function ProfileSkeleton({ onBack }: { onBack: () => void }) {
   )
 }
 
-/** The profile of another person. Your network sees the card; anyone else sees the header and one line. */
+/** Restrict the full card to the person's network to protect private wallet details. */
 export function PersonProfileFeature() {
   const { address } = useLocalSearchParams<{ address: string }>()
   const back = useBackOrHome()

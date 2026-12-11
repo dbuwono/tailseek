@@ -23,7 +23,6 @@ import { TsText } from '@/features/ui/ui/ts-text'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-/** The white card that holds a group of rows; the rows bring their own hairlines. */
 const GROUP = {
   alignItems: 'stretch',
   flexDirection: 'column',
@@ -37,7 +36,6 @@ const hairline = (first: boolean) => ({ borderTopColor: TS.line, borderTopWidth:
 const SMALL = { fontSize: 12, lineHeight: 16 } as const
 const NAME = { fontSize: 15, lineHeight: 20 } as const
 
-/** The heading of a section; one that names a token leads with its logo, as "BONK rooms" does on the map. */
 function Section({ title, token }: { title: string; token?: IndexToken }) {
   return (
     <View
@@ -58,7 +56,6 @@ function Section({ title, token }: { title: string; token?: IndexToken }) {
   )
 }
 
-/** What never changes: the big title and the line under it. It shows while the index loads too. */
 function Intro() {
   return (
     <View style={{ paddingHorizontal: TS_GUTTER, paddingTop: 16 }}>
@@ -76,7 +73,6 @@ function Intro() {
   )
 }
 
-/** The jade chip in the bar: "Week 50". */
 function WeekChip({ week }: { week: number }) {
   return (
     <View
@@ -98,7 +94,6 @@ function WeekChip({ week }: { week: number }) {
   )
 }
 
-/** The week in numbers, side by side: people and events. A small week has no people count, so it shows the events alone. */
 function Totals({ totals }: { totals: IndexResponse['totals'] }) {
   const cells = [
     ...(totals.people == null ? [] : [{ label: totals.people === 1 ? 'person' : 'people', n: totals.people }]),
@@ -129,10 +124,6 @@ function Totals({ totals }: { totals: IndexResponse['totals'] }) {
   )
 }
 
-/**
- * One token of the ranking: its rank over how it moved, the logo, the symbol over its holders and events, and the
- * price over its 24 h change. The whole row is one button that opens the token.
- */
 function TokenRow({ index, token }: { index: number; token: IndexToken }) {
   const openToken = useOpenToken()
   const { change24hPct = null, imageUrl, priceUsd = null } = token.quote ?? {}
@@ -170,7 +161,6 @@ function TokenRow({ index, token }: { index: number; token: IndexToken }) {
   )
 }
 
-/** A token that entered the top 25 this week, as a small card: the logo, its rank in jade, the symbol and its holders. */
 function NewCard({ token }: { token: IndexToken }) {
   const openToken = useOpenToken()
   return (
@@ -199,7 +189,6 @@ function NewCard({ token }: { token: IndexToken }) {
   )
 }
 
-/** The index while it loads: the totals, the heading and eight rows in the shape of the ranking. */
 function IndexSkeleton() {
   return (
     <TsSkeleton label="Loading the index">
@@ -231,7 +220,6 @@ function IndexSkeleton() {
   )
 }
 
-/** The loaded index: the totals, the ranking, the tokens that are new, and the rooms that hold the first token the most. */
 function Ranking({ data }: { data: IndexResponse }) {
   const openToken = useOpenToken()
   const first = data.tokens[0]
@@ -296,11 +284,6 @@ function Ranking({ data }: { data: IndexResponse }) {
   )
 }
 
-/**
- * The IRL Index: the 25 tokens that people at this week's events hold the most, each with how it moved since last
- * week. Under them, the tokens that are new and the rooms that hold the first one the most. Every token opens its
- * detail and every room opens. Pull down to refresh; the week resets on Monday.
- */
 export function IndexFeature() {
   const router = useRouter()
   const tabBarSpace = useTabBarSpace()

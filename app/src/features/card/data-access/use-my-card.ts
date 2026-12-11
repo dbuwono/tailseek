@@ -4,10 +4,9 @@ import { useQuery } from '@tanstack/react-query'
 import { useSession } from '@/features/auth/data-access/session-provider'
 
 const POLL_MS = 10_000
-/** The server checks your token list every 2 minutes, so a foreground or a revisit refetches only after that. */
+/** Match the server's wallet cache so returning to the card does not ask for the same data again. */
 const STALE_MS = 2 * 60_000
 
-/** Your own card, from `/me/card`. It polls every 10 s while the wallet is still being read. */
 export function useMyCard() {
   const { authFetch, session } = useSession()
   return useQuery({

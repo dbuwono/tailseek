@@ -13,13 +13,9 @@ const variants = {
 
 export type TsTextVariant = keyof typeof variants
 
-/**
- * No font has a weight axis here: each weight is its own font file, so weight comes from the font class, never bold.
- * Titles, headings and big numbers are Plus Jakarta Sans ExtraBold at -3.5% tracking (`font-display-extrabold`).
- */
+/** Choose weights by font class because each weight is a separate static font file. */
 const BASE = { fontVariant: ['tabular-nums'], includeFontPadding: false } as const
 
-/** Text in one of the roles of the v3 light look, with tabular numbers: Inter, and the display face for title and heading. */
 export function TsText({ className, style, variant = 'body', ...props }: TextProps & { variant?: TsTextVariant }) {
   return <Text className={cn(variants[variant], className)} style={[BASE, style]} {...props} />
 }

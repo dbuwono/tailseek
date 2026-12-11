@@ -27,7 +27,6 @@ test('many: a failed load keeps the cached hits and rejects only the misses', as
     { status: 'rejected', reason: down },
   ])
 
-  // the failure was not cached: the next call loads the misses again
   const again = await cache.many(['c'], TTL, async () => new Map([['c', { v: 'c' }]]))
   expect(again).toEqual([{ status: 'fulfilled', value: { v: 'c' } }])
 })

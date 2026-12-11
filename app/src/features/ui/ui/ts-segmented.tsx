@@ -4,17 +4,12 @@ import { TsText } from '@/features/ui/ui/ts-text'
 import { TS } from '@/features/ui/util/ts-colors'
 
 type TsSegmentedProps<T extends string> = {
-  /** What the control picks, for screen readers ("Radius in metres"). */
   accessibilityLabel?: string
   onChange: (v: T) => void
   options: readonly { label: string; value: T }[]
   value: T
 }
 
-/**
- * A few mutually exclusive options in one 40 dp bar on a fill ground; the picked one is a white tile with a soft
- * shadow. The options share the width equally. Same props as PixelSegmented.
- */
 export function TsSegmented<T extends string>({ accessibilityLabel, onChange, options, value }: TsSegmentedProps<T>) {
   return (
     <View

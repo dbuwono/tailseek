@@ -1,8 +1,6 @@
 import { useSegments } from 'expo-router'
 
-/**
- * Opens a screen in the current tab stack so Back returns to the previous screen. Each tab stack must declare it.
- */
+/** Route within the current tab so Back returns to the original screen. */
 export function useTabPath() {
   const [tab] = useSegments()
   return (path: string) => `/${tab}${path}` as const

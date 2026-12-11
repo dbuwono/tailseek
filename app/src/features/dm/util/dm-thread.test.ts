@@ -81,10 +81,8 @@ test('a message the cache holds after the send and a poll also brought shows onc
   const peer = msg(1, 'peer', at(20, 9))
   const sent = { ...msg(2, 'me', at(20, 9, 1), 'gm'), clientId: 'k1' }
   const box = outbox([], { message: { after: 1, at: at(20, 9, 1), clientId: 'k1', text: 'gm' }, type: 'send' })
-  // withSent put it at the front of page 1; then a refetch shifted the pages, so page 2 starts with it too.
   const cached = withSent({ pages: [{ messages: [peer] }] }, sent)!
   const polled = { pages: [cached.pages[0], { messages: [{ ...sent }, { ...peer }] }] }
-  // The poll first, then the late confirm: withSent finds it and changes nothing.
   assert.equal(withSent(polled, sent), polled)
   const rows = chatRows(
     polled.pages.flatMap((p) => p.messages),
@@ -113,7 +111,6 @@ test('optimistic send: pending, confirmed by clientId, then a failure and a retr
     ],
   )
 
-  // The server has it (a poll came first): the outgoing copy hides, and the cell keeps its key.
   const stored = { ...msg(2, 'me', at(20, 9, 1), 'gm'), clientId: 'k1' }
   rows = chatRows([stored, msg(1, 'peer', at(20, 9))], box, 'me', now)
   assert.deepEqual(
@@ -126,7 +123,6 @@ test('optimistic send: pending, confirmed by clientId, then a failure and a retr
   box = outbox(box, { clientId: 'k1', type: 'confirm' })
   assert.deepEqual(box, [])
 
-  // A second one fails, stands alone with its retry line, then goes again with the same clientId.
   box = outbox(box, { message: { after: 2, at: at(20, 9, 2), clientId: 'k2', text: 'there?' }, type: 'send' })
   box = outbox(box, { clientId: 'k2', failure: 'retry', type: 'fail' })
   rows = chatRows([stored], box, 'me', now)
@@ -141,7 +137,6 @@ test('optimistic send: pending, confirmed by clientId, then a failure and a retr
   assert.deepEqual(box, [{ after: 2, at: at(20, 9, 2), clientId: 'k2', failure: null, text: 'there?' }])
   assert.equal(chatRows([stored], box, 'me', now)[0].status, 'pending')
 
-  // A refused one can only be deleted; a delete or a prune empties the outbox, and a no-op keeps the same list.
   box = outbox(box, { clientId: 'k2', failure: 'final', type: 'fail' })
   assert.equal(chatRows([stored], box, 'me', now)[0].status, 'rejected')
   assert.deepEqual(outbox(box, { clientId: 'k2', type: 'dismiss' }), [])

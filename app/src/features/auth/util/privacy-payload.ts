@@ -3,11 +3,7 @@ import type { PickerHolding, Preset, PrivacyUpdate, Profile, Toggles } from '@ta
 import { ownToggles } from './own-toggles.ts'
 import { pickerHiddenTokens } from './picker-hidden-tokens.ts'
 
-/**
- * What the last Continue of the picker saves. A kept preset keeps the user's own switches; a new preset starts from
- * its defaults, so the switches of the old one do not carry over. `defaults` is `PRESET_TOGGLES[profile.preset]`; it
- * is passed in because the node test runner cannot load the sdk index.
- */
+/** Reset overrides on preset changes so choices from the old preset do not carry over. */
 export function privacyPayload(
   profile: Profile,
   holdings: PickerHolding[],

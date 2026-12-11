@@ -15,7 +15,6 @@ const GOOD_FIX = { lat: -6.19991, lng: 106.8166, accuracyM: 10, mocked: false }
 
 type User = { id: string; address: string; token: string }
 
-/** A fresh app whose memo check passes every transaction. `sent` keeps every socket message by profile. */
 function setup() {
   const state = { clock: START }
   const deps = makeDeps({ now: () => state.clock, memos: async () => 'ok' })
@@ -45,7 +44,6 @@ function setup() {
                   values (${id}, ${address}, ${verified ? `mint-${id}` : null}, 'now')`
     return { id, address, token: await createSession(deps.db, id, state.clock) }
   }
-  /** A room with the users in it; then each user gets its metrics, after the background scans of the join ended. */
   const room = async (people: [User, WalletMetrics, string?][]) => {
     const body = { name: 'Solana meetup', ...CENTER, radiusM: 50, isPublic: false }
     const roomId = (await json('POST', '/rooms', body, people[0]![0].token)).roomId as string
@@ -57,7 +55,6 @@ function setup() {
     await deps.live.sweep(deps.write)
     return roomId
   }
-  /** The two steps up to the memo: a wave, its accept and the handshake. Returns the handshake ID. */
   const start = async (roomId: string, a: User, b: User) => {
     const { waveId } = await json('POST', `/rooms/${roomId}/waves`, { to: b.address }, a.token)
     await send('POST', `/waves/${waveId}/accept`, undefined, b.token)
@@ -65,7 +62,6 @@ function setup() {
   }
   const confirm = (handshakeId: string, who: User) =>
     json('POST', `/handshakes/${handshakeId}/confirm`, { txSignature: signature() }, who.token)
-  /** A complete handshake between two members of the room. */
   const shake = async (roomId: string, a: User, b: User) => {
     const handshakeId = await start(roomId, a, b)
     await confirm(handshakeId, a)
@@ -85,7 +81,6 @@ function setup() {
     ((await json('GET', '/me/card', undefined, who.token)).badges as { id: string }[]).map((badge) => badge.id).sort()
   const messages = (who: User) =>
     sent.filter(({ profileId, message }) => profileId === who.id && message.t === 'quest').map(({ message }) => message)
-  /** Sets the privacy of a user: the preset, the switches that differ from the preset, and the hidden tokens. */
   const privacy = (who: User, preset: string, toggles = {}, hiddenTokens: string[] = []) =>
     send('PUT', '/me/privacy', { preset, toggles, autoApprove: false, hiddenTokens }, who.token)
   return { state, deps, sent, send, json, user, room, start, confirm, shake, quests, badges, messages, privacy }
@@ -95,7 +90,6 @@ const flush = () => Bun.sleep(150)
 const signature = (): string => getBase58Decoder().decode(crypto.getRandomValues(new Uint8Array(64)))
 const errorOf = async (response: Response) => [response.status, (await response.json()).error]
 
-/** Wallet metrics with the given holdings (token and tier) and Narrative DNA categories, top first. */
 function wallet(holdings: [string, Tier][] = [], categories: string[] = []): WalletMetrics {
   return {
     holdings: holdings.map(([token, tier]) => ({ ...holding(token), tier })),
@@ -308,7 +302,6 @@ test('the leaderboard lists the Social and Open members the caller sees, and the
   await t.confirm(await t.start(roomId, e, a), e)
   const board = (who: User) => t.json('GET', `/rooms/${roomId}/leaderboard`, undefined, who.token)
   const [first, second] = [a, e].sort((x, y) => (x.address < y.address ? -1 : 1))
-  // Your own row carries your name, which your card need not show to anyone else.
   const row = (who: User) => ({ address: who.address, ...(who === a ? { skrName: 'alice.skr' } : {}) })
 
   expect(await board(a)).toEqual({
@@ -516,7 +509,6 @@ test('a handshake that completed while one side was out of the room counts once 
     [c, wallet()],
   ])
   const handshakeId = await t.start(roomId, a, b)
-  // A restart or a heartbeat gap: the server has `a` out of the room while it confirms.
   await t.send('POST', `/rooms/${roomId}/leave`, undefined, a.token)
   await t.confirm(handshakeId, a)
   expect(await t.confirm(handshakeId, b)).toEqual({ status: 'complete' })
@@ -529,7 +521,6 @@ test('a handshake that completed while one side was out of the room counts once 
   expect(await t.quests(roomId, a)).toMatchObject({ 'diamond-hand': 1, 'five-hands': 1 })
   expect(await t.quests(roomId, b)).toMatchObject({ 'diamond-hand': 0, 'five-hands': 1 })
   expect(await t.badges(a)).toEqual(['first-handshake', 'met-diamond-hand'])
-  // A second read counts nothing twice.
   expect(await t.quests(roomId, a)).toMatchObject({ 'diamond-hand': 1, 'five-hands': 1 })
   const [{ n }] = await t.deps.db`select count(*)::int as n from quest_credits where profile_id = ${a.id}`
   expect(n).toBe(2)

@@ -24,17 +24,14 @@ import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
 import { TS } from '@/features/ui/util/ts-colors'
 
 type Props = {
-  /** The side it receives: the token on a buy, lamports on a sell. */
   balance: bigint | null
   decimals: number
   done: boolean
-  /** Shown with "≈" until the balance gives the real figure. */
   estimate: bigint | null
   explorer: ReactNode
   imageUrl?: string | null
   onClose: () => void
   side: TradeSide
-  /** The balance before the send, when the sheet knew it. */
   startBalance?: bigint | null
   symbol: string
 }
@@ -43,12 +40,11 @@ const STAGE = 120
 const LOGO = 72
 const BADGE = 28
 const COUNT_MS = 600
-// the handshake seal's spring; mass 1 stops withSpring's heavier default from wobbling
+// Use the handshake spring without the default mass that makes the motion wobble.
 const POP = { damping: 11, mass: 1, stiffness: 170 } as const
 const SOL = { decimals: 9, small: 4 } as const
 const fade = (delay = 0) => FadeIn.delay(delay).duration(200).reduceMotion(ReduceMotion.Never)
 
-/** 0 to 1 over `ms` from mount, easing out; 1 at once when `skip`. */
 function useCountUp(ms: number, skip: boolean) {
   const [progress, setProgress] = useState(0)
   useEffect(() => {
@@ -82,7 +78,6 @@ function Received({ amount, decimals, exact, small, still, unit }: ReceivedProps
   )
 }
 
-/** A calm pulse while the swap confirms, then one burst, pop and count-up; the sheet fires the success buzz. */
 export function TradeMoment({
   balance,
   decimals,
@@ -97,7 +92,7 @@ export function TradeMoment({
 }: Props) {
   const reduce = useReducedMotion()
   const [openedDone] = useState(done)
-  // the balance it opened on stands in only when the sheet had none, since a polled swap has already moved it
+  // A swap confirmed after reopening may already have changed the starting balance.
   const [opened] = useState(balance)
   const start = startBalance ?? opened
   const gained = done && balance !== null && start !== null && balance > start ? balance - start : null

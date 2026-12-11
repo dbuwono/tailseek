@@ -1,9 +1,5 @@
 import type { PickerHolding } from '@tailseek/sdk'
 
-/**
- * The `hiddenTokens` to save: tokens that left the list stay hidden, stablecoins are always hidden, and so is every
- * token the user switched off.
- */
 export function pickerHiddenTokens(
   holdings: PickerHolding[],
   off: ReadonlySet<string>,

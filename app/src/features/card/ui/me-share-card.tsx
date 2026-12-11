@@ -16,27 +16,22 @@ import { TsAvatar } from '@/features/ui/ui/ts-avatar'
 import { TsIcon } from '@/features/ui/ui/ts-icon'
 import { TsSeal } from '@/features/ui/ui/ts-seal'
 
-/** The top 3 holdings of a card for the share image, biggest share of the bag first. The share itself is not shown. */
+/** Omit portfolio shares so posting the card does not publish the size of each position. */
 function topHoldings(card: Card) {
   return [...card.holdings].sort((a, b) => (b.portfolioPct ?? -1) - (a.portfolioPct ?? -1)).slice(0, 3)
 }
 
 const logoOf = (card: Card, token: string) => card.quotes.find((q) => q.token === token)?.imageUrl
 
-/** How many remote logos the share image waits for. */
 export const meLogoCount = (card: Card) => topHoldings(card).filter((h) => logoOf(card, h.token)).length
 
-/** What a screen reader says for the image. */
 export function meShareSummary(card: Card, profile: Profile, connections: number) {
   const name = profile.skrName ?? ellipsify(profile.address, 4)
   const tokens = topHoldings(card).map((h) => h.symbol)
   return `${name} on Tailseek. ${connections} ${connections === 1 ? 'connection' : 'connections'}. Top tokens: ${tokens.join(', ')}.`
 }
 
-/**
- * The share image of My card: who you are, your network size, up to three badges and your top 3 tokens with their
- * tier. No amount, no share of the bag, and no address unless you have no name.
- */
+/** Leave balances and portfolio weights out of share images to protect wallet privacy. */
 export function MeShareCard({
   card,
   connections,

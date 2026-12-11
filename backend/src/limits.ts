@@ -3,7 +3,7 @@ import { BlockList, isIP } from 'node:net'
 
 const MINUTE_MS = 60_000
 
-// https://www.cloudflare.com/ips/ : only a request from these carries a CF-Connecting-IP that Cloudflare wrote.
+// Trust Cloudflare's client IP only from its published ranges at https://www.cloudflare.com/ips/.
 const CLOUDFLARE = new BlockList()
 for (const range of [
   '173.245.48.0/20',
@@ -61,7 +61,7 @@ export function clientIp(c: Context): string {
   return isIP(ip) === 6 ? v6Net(ip) : ip || 'unknown'
 }
 
-/** One window for all keys, so the Map empties each window; a client can pass twice the limit across an edge. */
+/** Share the window boundary so expired rate-limit keys can be cleared together. */
 export function createRateLimiter(now: () => number, limit: number, windowMs = MINUTE_MS) {
   let windowStart = now()
   let counts = new Map<string, number>()

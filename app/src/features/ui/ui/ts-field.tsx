@@ -5,17 +5,11 @@ import { TsText } from '@/features/ui/ui/ts-text'
 import { TS, TS_CARD_SHADOW } from '@/features/ui/util/ts-colors'
 
 type TsFieldProps = TextInputProps & {
-  /** Turns the edge red and shows this message under the field. */
   error?: string
-  /** Shown at the right of the label, in grey: a counter ("21 / 40"). */
   hint?: string
   label?: string
 }
 
-/**
- * A text field: a small grey label, then a 52 dp white box with a hairline. Focus turns the hairline jade; an error
- * turns it red and shows the message below. It takes every TextInput prop; `multiline` grows the box from 104 dp.
- */
 export function TsField({ error, hint, label, onBlur, onFocus, ...input }: TsFieldProps) {
   const [focused, setFocused] = useState(false)
   return (

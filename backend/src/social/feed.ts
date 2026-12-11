@@ -14,7 +14,6 @@ const DAY_MS = 86_400_000
 
 type EventRow = { address: string; room_id: string; room_name: string; closed_at: Date; met: number }
 
-/** Newest first, then `id` descending: the order of the pages and the key of the cursor. */
 const newer = (a: { at: string; id: string }, b: { at: string; id: string }) =>
   b.at.localeCompare(a.at) || b.id.localeCompare(a.id)
 
@@ -29,12 +28,7 @@ function decode(cursor: string): { at: string; id: string } | null {
   }
 }
 
-/**
- * `GET /feed` (spec 4.3). The actors are the caller's network (rule 3.2, which also drops a block, rule 3.5). A holding
- * and an event come only from the card of the actor now (rule 3.1), so a Ghost gives badge items only: a badge is not
- * card data. Ceiling: it builds every item of the network on each request, then cuts the page; the network is at most
- * 500 people. Upgrade path: a stored feed table.
- */
+/** Derive feed items from current visibility so an old event cannot expose data a member now hides. */
 export function feedRoutes({ db, now, metrics }: Deps) {
   const app = new Hono<AuthEnv>()
 

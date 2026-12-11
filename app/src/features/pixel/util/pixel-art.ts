@@ -1,5 +1,4 @@
-// Generated from the mockup's pixel art (logo, Tali, pixel serif, icons). Edit the grids here, not by hand in components.
-// One character per cell, '.' is empty; each palette maps a character to a colour.
+// Keep pixel grids together so components share one source for the artwork.
 
 export const LOGO_ORB = [
   '..............kkkk..............',
@@ -245,7 +244,6 @@ export const PIXEL_ICONS = {
 
 export type PixelIconName = keyof typeof PIXEL_ICONS
 
-/** The verified seal beside a Genesis Token holder's name: a blue pixel octagon with a white check. 11 cells across. */
 export const VERIFIED_SEAL = [
   '...kkkkk...',
   '.kklllbbkk.',

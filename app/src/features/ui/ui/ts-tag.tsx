@@ -10,10 +10,6 @@ const TONES = {
   up: { bg: TS.upSoft, text: TS.up },
 } as const
 
-/**
- * A small status pill. A tone gives a tinted fill with text in the tone's colour; `outline` is the 16 dp outlined tag
- * of a demo person ("DEMO").
- */
 export function TsTag({ label, tone }: { label: string; tone: keyof typeof TONES | 'outline' }) {
   const outline = tone === 'outline'
   return (

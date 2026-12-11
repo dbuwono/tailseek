@@ -11,7 +11,6 @@ const TONE = {
   plain: { color: TS.text2, d: null },
 } as const
 
-/** A 24 h change: a small triangle up or down and the percent, green or red; flat is grey with no triangle. */
 export function TsChange({ pct }: { pct: number }) {
   const { color, d } = TONE[quoteTone(pct)]
   return (

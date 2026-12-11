@@ -11,7 +11,6 @@ type FilterToken = RadarToken & { holders: number }
 
 type Props = {
   logos: ReadonlyMap<string, string | null>
-  /** The selected mint, or null for All. */
   value: string | null
   onChange: (mint: string | null) => void
   tokens: readonly FilterToken[]
@@ -19,7 +18,6 @@ type Props = {
 
 type ChipProps = { active: boolean; logo?: string | null; onPress: () => void; token?: FilterToken }
 
-/** One 34 dp chip, black when on; a token chip has its logo, ticker and holder count. */
 function Chip({ active, logo, onPress, token }: ChipProps) {
   return (
     <TsPressScale
@@ -58,7 +56,6 @@ function Chip({ active, logo, onPress, token }: ChipProps) {
   )
 }
 
-/** The radar's token filter: All, then each token someone here shows, most held first. A second tap clears it. */
 export function RadarTokenFilter({ logos, onChange, tokens, value }: Props) {
   const pick = (mint: string | null) => {
     if (mint === value) return

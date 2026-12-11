@@ -16,11 +16,7 @@ ${body}
 </html>
 `
 
-/**
- * The privacy policy (spec 5.13). It names what the backend keeps, what it keeps in memory only, and what it sends to
- * other services. Change it together with the code: `db.ts`, `rooms/live.ts`, `metrics/engine.ts`, `metrics/holdings.ts`,
- * `auth/sessions.ts`, `auth/siws.ts`, `chain.ts`, `app.ts`, `push/fcm.ts`, `push/routes.ts`.
- */
+/** Keep the policy current with storage and sharing behavior because users rely on it to choose what to reveal. */
 export const PRIVACY_PAGE = page(
   'Tailseek privacy policy',
   `<p>Tailseek is a hackathon prototype. At a meetup, it shows what the people in a room hold, without balances.</p>
@@ -77,7 +73,6 @@ export const PRIVACY_PAGE = page(
 <p>Open an issue in the Tailseek repository on GitHub.</p>`,
 )
 
-/** The terms of use (spec 5.13). */
 export const TERMS_PAGE = page(
   'Tailseek terms of use',
   `<ul>

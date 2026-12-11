@@ -25,14 +25,7 @@ type Row = {
 /** A `demo:<handshake id>` marker (a demo side, or a seeded handshake) is no transaction, so no explorer link. */
 const onChain = (signature: string | null) => (signature?.startsWith('demo:') ? null : signature)
 
-/**
- * The network of `me` (spec 4.3, rule 3.2): the people with at least one complete handshake with `me`, minus a block
- * in either direction and minus a deleted profile, newest `metAt` first. With `only`, just that person. `at` is the
- * time the handshake was made, because the row keeps no later time. One query: the other side's profile and the block
- * check come with each handshake row, and a deleted other side (set null) drops out in the join. The rows run newest
- * first, so the last row of a person is its first handshake: `metAt`. Ceiling: it reads every complete handshake of
- * `me`.
- */
+/** Apply blocks both ways so a handshake cannot override either person's privacy choice. */
 export async function networkOf(q: Sql, me: string, only: string | null = null): Promise<NetworkPerson[]> {
   const rows = await q<Row[]>`
     select h.room_id, r.name as room_name, h.created_at, h.profile_a, h.signature_a, h.signature_b,

@@ -27,7 +27,6 @@ import { TsState } from '@/features/ui/ui/ts-state'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-/** The place of a day of posts while the feed loads: the day heading, then avatars, two lines and the embedded card. */
 function FeedSkeleton() {
   return (
     <TsSkeleton label="Loading feed">
@@ -57,11 +56,6 @@ function FeedSkeleton() {
   )
 }
 
-/**
- * The Feed tab: what the people in your network did, newest first, as posts under day headings. The chips filter the
- * posts by kind; the server has no filter, so a filter with few matches keeps loading pages until it has a screenful
- * or the feed ends. Pull down to refresh; it loads more as you scroll.
- */
 export function FeedFeature() {
   const router = useRouter()
   const tabBarSpace = useTabBarSpace()
@@ -70,7 +64,6 @@ export function FeedFeature() {
   const people = useNetwork().data?.people.length
   const [pulled, setPulled] = useState(false)
   const [filter, setFilter] = useState<FeedFilter>(null)
-  // A handshake or a closed room shows up when you come back to the tab. A load that already runs is left alone.
   useFocusEffect(
     useCallback(() => {
       void refetch({ cancelRefetch: false })

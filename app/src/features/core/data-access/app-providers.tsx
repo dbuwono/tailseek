@@ -14,7 +14,6 @@ import { TS } from '@/features/ui/util/ts-colors'
 
 const queryClient = new QueryClient()
 AppState.addEventListener('change', (state) => focusManager.setFocused(state === 'active'))
-// The app has one theme, night. heroui reads its dark variables, which global.css maps to the night palette.
 Uniwind.setTheme('dark')
 
 export function AppProviders({ children }: { children: ReactNode }) {

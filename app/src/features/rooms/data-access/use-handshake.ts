@@ -54,15 +54,7 @@ async function lookupMemo(
   )
 }
 
-/**
- * The handshake of one accepted wave, kept in `['handshake', waveId]`. It always signs and looks up on the build's
- * cluster (`APP_CLUSTER`), never on one the user picks. `start` asks for the memo, looks on it for a transaction that
- * already carries it, signs one with the signed-in wallet account only when there is none, and confirms the
- * signature; after a restart the stored handshake is confirmed again without signing. The socket turns `waiting` into
- * `complete`. A wallet that times out or fails to submit is looked up again a few times; until that send's blockhash
- * expires the memo is never signed again. A confirm that failed for a reason the next try can fix keeps the
- * signature, so it is not signed twice. Only one run per wave, across every screen showing it.
- */
+/** Reuse a pending signature so a timeout or restart cannot create a duplicate handshake. */
 export function useHandshake(waveId: string) {
   const client = useQueryClient()
   const { authFetch, session } = useSession()
@@ -116,7 +108,6 @@ export function useHandshake(waveId: string) {
         if (found) return found
         if (step === 'sign') throw error
       }
-      // No transaction after wallet dismissal means the person cancelled.
       throw endedByUser(error) ? new Error(SIGNING_CANCELLED) : new Error(STILL_CHECKING)
     }
   }

@@ -47,43 +47,33 @@ import { tokenTint } from '@/features/ui/util/token-look'
 
 const SIZE = 372
 const C = SIZE / 2
-/**
- * Each ring: its radius, the size of what sits on it, its coin badge, the clear space kept around each face, and the
- * width of its label. The radii leave room for 5 best matches with their badges, and for each ring's badges to clear
- * the next.
- */
 const RINGS = {
   best: { between: 8, coin: 18, label: 'Best match', labelWidth: 66, r: 72, size: 44 },
   room: { between: 4, coin: 13, label: 'In the room', labelWidth: 72, r: 176, size: 10 },
   some: { between: 8, coin: 16, label: 'Some in common', labelWidth: 92, r: 128, size: 38 },
 } as const
-/** A face on the outer ring of a small room. */
 const ROOM_FACE = 30
 const ME = 52
 const STAGGER_MS = 40
-/** A filtered-out person fades to this. */
 const DIM = 0.3
 
 const SWEEP_MS = 6000
 const SWEEP_DEG = 70
 const SWEEP_STEPS = 14
-/** How long the ring of a ping grows and fades once the sweep passes a face. */
 const PING_MS = 700
 const point = (deg: number) => `${C + C * Math.cos((deg * Math.PI) / 180)} ${C + C * Math.sin((deg * Math.PI) / 180)}`
 /** The jade wedge as thin slices that fade from the leading edge back; SVG has no conic blend. */
 const SWEEP = Array.from({ length: SWEEP_STEPS }, (_, i) => {
   const step = SWEEP_DEG / SWEEP_STEPS
-  // Half a degree of overlap, so no hairline shows between two slices.
+  // Overlap the wedges to avoid seams in the sweep.
   return {
     d: `M${C} ${C} L${point(-(i + 1) * step)} A${C} ${C} 0 0 1 ${point(-i * step + 0.5)} Z`,
     opacity: 0.16 * (1 - i / SWEEP_STEPS),
   }
 })
 
-/** Best matches that already got their ping buzz, for as long as the app runs. */
 const buzzed = new Set<string>()
 
-/** The slow jade sweep; its leading edge is at `turn` degrees. It is only mounted when Reduce Motion is off. */
 function Sweep({ turn }: { turn: SharedValue<number> }) {
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get()}deg` }] }))
   return (
@@ -97,10 +87,7 @@ function Sweep({ turn }: { turn: SharedValue<number> }) {
   )
 }
 
-/**
- * The faint jade ring a face gives as the sweep passes it. The time since the pass comes from the face's angle and the
- * sweep itself, on the UI thread; `onPass` runs on the JS side only at the pass.
- */
+/** Dispatch to JS only on a sweep pass so frame updates stay on the UI thread. */
 function Ping({
   angle,
   onPass,
@@ -147,7 +134,6 @@ function Ping({
   )
 }
 
-/** Fades to `DIM` and back with the kit's spring; at once with Reduce Motion. */
 function useDim(dim: boolean) {
   const reduce = useReducedMotion()
   const fade = useSharedValue(dim ? DIM : 1)
@@ -158,9 +144,7 @@ function useDim(dim: boolean) {
 }
 
 type Placed = {
-  /** Where the face sits around you, in degrees clockwise from 3 o'clock, as the sweep turns. */
   angle: number
-  /** Where the coins, the "+n" pill, the seal and the Met pill sit on the face. */
   badges: Badge[]
   coins: RadarToken[]
   member: VisibleMember
@@ -174,29 +158,17 @@ type Placed = {
 }
 
 type Props = {
-  /** The token filter: its holders glow in its tint, everyone else fades. */
   focus: RadarToken | null
-  /** Token logos by mint; a coin without one shows its ticker's letter. */
   logos: ReadonlyMap<string, string | null>
-  /** Your own address, for the orb in the centre. */
   me?: string
   members: VisibleMember[]
-  /** Your own tokens; undefined while they load. */
   mine?: readonly PickerHolding[]
-  /** The "+N more" chip: shows the list. */
   onMore: () => void
   onSelect: (address: string) => void
   waves: RoomWaves
 }
 
-/**
- * Everyone you can see in the room around you: best matches as large orbs on the inner ring, people with a token or two
- * in common on the middle ring, the rest on the outer ring (small faces in a small room, dots in a crowd), and a "+N more" chip. An angle is a hash
- * of the address and never a direction. A face wears coins: the tokens you both hold, or on the outer ring the one its
- * card shows first. A tap on an orb opens the card. The orbs spring in one after another when the radar first shows
- * and a new person pops in, and the sweep pings each face it passes. With Reduce Motion nothing sweeps, pings or
- * springs. Until your own tokens have loaded it is the rings and you, so the first people shown are already on their rings.
- */
+/** Hash radar angles so the display never exposes a member's actual direction. */
 export function RoomRadar({ me, mine, ...people }: Props) {
   const reduce = useReducedMotion()
   const turn = useSharedValue(0)
@@ -251,7 +223,6 @@ export function RoomRadar({ me, mine, ...people }: Props) {
   )
 }
 
-/** A dot of the crowd on the outer ring: no coin, only the fade of the filter. */
 function RadarDot({
   dim,
   member,
@@ -303,7 +274,6 @@ function RadarDot({
 }
 
 type FaceProps = {
-  /** The filter token's tint when this person holds it. */
   glow: string | null
   dim: boolean
   logos: ReadonlyMap<string, string | null>
@@ -314,7 +284,6 @@ type FaceProps = {
   turn?: SharedValue<number>
 }
 
-/** One face: the orb, its coins, the seal, Met and the wave tag, the glow or fade of the filter, and the sweep's ping. */
 function RadarFace({ dim, glow, logos, mine, onSelect, order, placed, turn }: FaceProps) {
   const { angle, badges, coins, member, met, more, ring, size, waved, x, y } = placed
   const reduce = useReducedMotion()
@@ -480,7 +449,6 @@ function RadarFace({ dim, glow, logos, mine, onSelect, order, placed, turn }: Fa
   )
 }
 
-/** The people of the radar: the dots, the faces with their coins and badges, and the "+N more" chip. */
 function RadarPeople({
   focus,
   logos,
@@ -493,7 +461,7 @@ function RadarPeople({
 }: Omit<Props, 'me' | 'mine'> & { mine: readonly PickerHolding[]; turn?: SharedValue<number> }) {
   const { incoming, me: self, waves: all } = waves
   const { dots, faces, more } = useMemo(() => {
-    // One pass over the waves and one over your tokens, so a member costs only its own tokens.
+    // Index waves and owned tokens once so matching scales with each member's own holdings.
     const met = metAddresses(all, self)
     const wavers = new Set(incoming.map((w) => w.from))
     const own = ownTokens(mine)
@@ -505,7 +473,6 @@ function RadarPeople({
         waved: wavers.has(member.address) && !met.has(member.address),
       })),
     )
-    // Inner rings first; each ring then keeps clear of you, every label and the rings inside it.
     const placed: Disc[] = [
       { r: ME / 2, x: 0, y: 0 },
       ...Object.values(RINGS).flatMap((ring) => labelCircles(ring.r, ring.labelWidth)),
@@ -534,7 +501,7 @@ function RadarPeople({
       spots.forEach((spot, i) => placed.push(...faceCircles(looks[i]!.look, spot)))
       return people.map((p, i) => {
         const { angle } = spots[i]!
-        // A dot sits a little in or out of its ring, so the outer ring reads as a crowd and not as a chain.
+        // Vary dot radius so a crowded ring does not look like a single chain.
         const at = dots ? r + ((tsHash(p.address) >>> 9) % 13) - 6 : r
         return {
           angle: (angle * 180) / Math.PI,
@@ -557,7 +524,6 @@ function RadarPeople({
       more: pick.more,
     }
   }, [all, incoming, members, mine, self])
-  // Who was here when the radar first showed: they come in one after another, anyone later pops in at once.
   const [first] = useState(() => new Map([...faces, ...dots].map((p, i) => [p.member.address, i])))
   const tint = focus ? tokenTint(focus.symbol) : null
   const holds = (m: VisibleMember) => !focus || holdsToken(m.holdings, focus.mint)

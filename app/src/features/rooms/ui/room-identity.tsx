@@ -8,17 +8,13 @@ import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 import { withoutDemoPrefix } from '@/features/ui/util/poster-look'
 
 type RoomIdentityProps = {
-  /** The host's description, under the row; left out when there is none. */
   description?: string | null
-  /** The grey lines under the name; an empty one is left out. */
   lines: readonly (string | null | undefined)[]
-  /** Before the first line: the jade blip while the room is live, a grey dot while it is not. Leave out for no dot. */
   live?: boolean
   name: string
   roomId: string
 }
 
-/** The top of a room: its poster, its name, one or two grey lines about it, then its description. */
 export function RoomIdentity({ description, lines, live, name, roomId }: RoomIdentityProps) {
   const shown = lines.filter((l): l is string => !!l)
   return (

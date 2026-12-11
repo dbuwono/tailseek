@@ -9,7 +9,7 @@ const HEADLINES: Record<Tier, string> = {
 }
 const FOOTER = 'Tailseek: spot your people at any event'
 
-/** The share text of My card: the strongest tier as a headline, up to 3 tokens, no address and no amounts. */
+/** Keep addresses and amounts out of card shares to protect wallet privacy. */
 export function cardShareText(card: Card): string {
   const ranked = [...card.holdings].sort((a, b) => TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier))
   const lines = ranked
@@ -18,7 +18,7 @@ export function cardShareText(card: Card): string {
   return [HEADLINES[ranked[0]?.tier ?? 'tourist'], ...lines, FOOTER].join('\n')
 }
 
-/** The share text of the room leaderboard: only the caller's own rank and count. */
+/** Share only the caller's rank and count to protect other members' activity. */
 export function leaderboardShareText(roomName: string, leaders: LeaderboardEntry[], me: string): string {
   const i = leaders.findIndex((l) => l.address === me)
   const n = leaders[i]?.handshakes ?? 0
@@ -31,11 +31,7 @@ export function leaderboardShareText(roomName: string, leaders: LeaderboardEntry
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-/**
- * The share text of a room recap: "Solana Jakarta on Tailseek: 24 people, 9 handshakes. Top token: JUP. Data by
- * CoinGecko." Only the room's name and counts: no person, no address, no amount, no location and no room URL. The
- * people count is left out when the room never recorded one, and the token part when there is no top token.
- */
+/** Leave identities, locations and room links out of public recap shares. */
 export function recapShareText(
   recap: Pick<RecapResponse, 'handshakes' | 'peakMembers' | 'room' | 'topTokens'>,
 ): string {

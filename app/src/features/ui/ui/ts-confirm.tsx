@@ -19,28 +19,18 @@ import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 const SCRIM = 'rgba(10,11,13,0.45)'
 
 export type TsConfirmOptions = {
-  /** The label of the button that says yes ("Leave"). */
   action: string
   body?: string
-  /** The label of the button that says no; "Cancel" by default. */
   cancel?: string
   title: string
-  /** `danger` makes the yes button red, for something that cannot be undone. */
   tone?: 'danger' | 'info'
 }
 
 type TsConfirmProps = TsConfirmOptions & {
-  /** The sheet has slid away: take it off the screen. */
   onClosed: () => void
-  /** The answer, at the tap: true for the action; false for Cancel, the scrim and hardware Back. */
   onResult: (ok: boolean) => void
 }
 
-/**
- * The confirm of the light look, in place of a system alert: a white bottom sheet over the whole app with a title, a
- * line, the action and Cancel. The scrim fades and the sheet slides up on the kit spring (at once with Reduce Motion).
- * Most callers want `useTsConfirm`.
- */
 export function TsConfirm({
   action,
   body,
@@ -137,13 +127,6 @@ export function TsConfirm({
   )
 }
 
-/**
- * Asks with a `TsConfirm` and resolves true when the person takes the action. Render the second value once anywhere in
- * the screen:
- *
- *     const [confirm, confirmSheet] = useTsConfirm()
- *     confirm({ action: 'End', title: 'End this room?', tone: 'danger' }).then((ok) => ok && end.mutate())
- */
 export function useTsConfirm(): [(options: TsConfirmOptions) => Promise<boolean>, ReactNode] {
   const [options, setOptions] = useState<TsConfirmOptions | null>(null)
   const resolve = useRef<((ok: boolean) => void) | null>(null)

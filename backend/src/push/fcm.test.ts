@@ -10,7 +10,6 @@ const FCM_SEND = 'https://fcm.googleapis.com/v1/projects/tailseek-test/messages:
 const ACCOUNT = { projectId: 'tailseek-test', clientEmail: 'push@tailseek-test.iam.gserviceaccount.com' }
 const phone = (name: string) => `token-${name}-${'a'.repeat(32)}`
 
-/** A real RSA key pair, as a Firebase key file holds it, and the public key that checks its signatures. */
 async function keyPair() {
   const pair = await crypto.subtle.generateKey(
     { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
@@ -22,7 +21,6 @@ async function keyPair() {
   return { pem, publicKey: pair.publicKey }
 }
 
-/** An FCM error answer, with the error code in `details` as FCM HTTP v1 gives it. */
 const fcmError = (status: number, errorCode?: string) =>
   Response.json(
     {
@@ -34,11 +32,6 @@ const fcmError = (status: number, errorCode?: string) =>
     { status },
   )
 
-/**
- * A push over a fake Google: the token endpoint gives `at-<n>` once `state.tokenGate` opens, or `state.tokenAnswer`,
- * and FCM answers each phone token with `answers[token]` (200 when absent; an answer may throw). `sent` holds each FCM
- * request, `asked` each token request body. `errors` runs a step and gives the sorted error log lines.
- */
 async function setup(answers: Record<string, () => Response> = {}) {
   const { pem, publicKey } = await keyPair()
   const sender = await loadFcm({ ...ACCOUNT, privateKey: pem })

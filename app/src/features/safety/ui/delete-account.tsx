@@ -12,7 +12,6 @@ import { TsSheet } from '@/features/ui/ui/ts-sheet'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TS } from '@/features/ui/util/ts-colors'
 
-/** The Delete account row opens a confirm sheet; Delete there signs out and drops every cached answer. */
 export function DeleteAccount() {
   const client = useQueryClient()
   const { authFetch, session, setDeleting, signOut } = useSession()

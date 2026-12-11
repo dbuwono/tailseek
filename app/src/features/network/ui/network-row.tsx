@@ -13,14 +13,8 @@ import { TsText } from '@/features/ui/ui/ts-text'
 import { tapLight } from '@/features/ui/util/haptics'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-/** The round chat button at the end of a row. */
 const CHAT = 40
 
-/**
- * One person of your network: the orb, the name with the seal, and where you last met beside that room's small
- * poster. A tap opens the profile; the round chat button at the right opens the chat. 64 dp tall, at the page gutter,
- * with a hairline below unless it is the `last`.
- */
 export function NetworkRow({ last, person }: { last?: boolean; person: NetworkPerson }) {
   const name = person.skrName ?? ellipsify(person.address, 4)
   const newest = person.handshakes[0]

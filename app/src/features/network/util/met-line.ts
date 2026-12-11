@@ -4,7 +4,6 @@ import { withoutDemoPrefix } from '../../ui/util/poster-look.ts'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-/** "12 Dec" in the phone's time zone; with the year when it is not this year; empty for a time that does not parse. */
 export function shortDate(iso: string, now = new Date()) {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
@@ -12,7 +11,6 @@ export function shortDate(iso: string, now = new Date()) {
   return d.getFullYear() === now.getFullYear() ? day : `${day} ${d.getFullYear()}`
 }
 
-/** The second line of a network row, from the newest handshake: "Met at Solana Jakarta · 12 Dec". */
 export function metLine(person: Pick<NetworkPerson, 'handshakes' | 'metAt'>, now = new Date()) {
   const newest = person.handshakes[0]
   const date = shortDate(newest?.at ?? person.metAt, now)
@@ -22,7 +20,6 @@ export function metLine(person: Pick<NetworkPerson, 'handshakes' | 'metAt'>, now
     : `Met at ${withoutDemoPrefix(newest.roomName)}`
 }
 
-/** The short form under a name, beside the room's poster: "Solana Jakarta · 12 Dec"; "Met" with nothing to say. */
 export function metShort(person: Pick<NetworkPerson, 'handshakes' | 'metAt'>, now = new Date()) {
   const newest = person.handshakes[0]
   return (
@@ -49,11 +46,6 @@ const MONTH_NAMES = [
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 const monthIndex = (d: Date) => d.getFullYear() * 12 + d.getMonth()
 
-/**
- * The network list under headings by when you last met: "This week" (the last 7 days), then this month and the month
- * before by name, then "Earlier". The people keep their order inside a section; a section with nobody is left out. A
- * time that does not parse goes to "Earlier".
- */
 export function networkSections<P extends Pick<NetworkPerson, 'handshakes' | 'metAt'>>(
   people: readonly P[],
   now = new Date(),

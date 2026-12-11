@@ -40,7 +40,6 @@ test('picker: a $0 airdrop, dust under $1 and a token without a symbol are left 
   expect(picked.map((holding) => holding.token)).toEqual(['bonkmint'])
 })
 
-/** The quote calls: every token costs 1 USD and has a logo. */
 function quoteReply(path: string): Response {
   const mints = decodeURIComponent(path.split('/').pop()!).split(',')
   if (path.includes('/token_price/'))
@@ -50,10 +49,6 @@ function quoteReply(path: string): Response {
   })
 }
 
-/**
- * An app whose CoinGecko client answers the balances call with `reply` and the quote calls with `quotes`, and records
- * the balances requests.
- */
 async function setup(reply: () => Response, quotes = quoteReply) {
   const requests: Request[] = []
   const coingecko = createCoinGecko({

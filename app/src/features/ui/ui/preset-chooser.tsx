@@ -10,7 +10,6 @@ import { TS, TS_CARD_SHADOW } from '@/features/ui/util/ts-colors'
 
 export const PRESET_NAMES: Record<Preset, string> = { ghost: 'Ghost', open: 'Open', social: 'Social' }
 
-/** The one wording of what each preset shows, here and on Me. */
 export const PRESET_LINES: Record<Preset, string> = {
   ghost: 'Counted in totals only.',
   open: 'Tokens, .skr name, meet point.',
@@ -21,7 +20,6 @@ const ORDER: Preset[] = ['ghost', 'social', 'open']
 
 type PresetChooserProps = { disabled?: boolean; onChange: (preset: Preset) => void; preset: Preset }
 
-/** Ghost, Social or Open as three large rows, the picked one with a black edge and a filled check, over the line that says the choice is kept. */
 export function PresetChooser({ disabled, onChange, preset }: PresetChooserProps) {
   return (
     <View style={{ gap: 12 }}>

@@ -10,11 +10,7 @@ const SWEEP_GRACE_MS = 24 * 3_600_000
 
 const randomHex = (bytes: number) => Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString('hex')
 
-/**
- * Builds the whole SIWS payload on the server and stores it, so verify never trusts a payload from the request. The
- * domain is the host of PUBLIC_BASE_URL, which `loadEnv` checked. Nonces expired for more than a day are deleted
- * here: the grace day lets a late verify still get `nonce_expired`, whatever other users do.
- */
+/** Store the server-issued SIWS payload so verification never trusts client-supplied fields. */
 export async function issueSignIn(db: Sql, owner: string, publicBaseUrl: string, now: number): Promise<SignInInput> {
   const input: SignInInput = {
     domain: new URL(publicBaseUrl).host,
@@ -32,11 +28,7 @@ export async function issueSignIn(db: Sql, owner: string, publicBaseUrl: string,
   return input
 }
 
-/**
- * Removes the stored payload of a nonce and returns it, or null when the nonce is unknown or used. The delete comes
- * first, so a nonce works once even when the signature check then fails, and two requests with one nonce cannot both
- * pass.
- */
+/** Consume the nonce before signature verification so concurrent requests cannot both use it. */
 export async function takeSignIn(db: Sql, nonce: string): Promise<SignInInput | null> {
   const [row] = await db<{ payload: SignInInput }[]>`delete from nonces where nonce = ${nonce} returning payload`
   return row?.payload ?? null
@@ -44,11 +36,7 @@ export async function takeSignIn(db: Sql, nonce: string): Promise<SignInInput | 
 
 export const isExpired = (input: SignInInput, now: number) => iso(now) > input.expirationTime
 
-/**
- * Checks the wallet signature against the stored payload, as the Solana Mobile Genesis Token guide says. The address
- * and its public key come from the stored payload, never from the request: a wallet that signs with another account
- * fails here.
- */
+/** Use the stored address for signature verification so a different wallet cannot complete sign-in. */
 export function verifySiws(input: SignInInput, output: SignInOutputBody): boolean {
   return verifySignIn(input, {
     account: {

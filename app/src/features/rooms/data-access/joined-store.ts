@@ -4,16 +4,14 @@ import { atom } from 'nanostores'
 import { createJsonCache } from '@/features/core/data-access/storage'
 import { type StoredJoined, shouldClear } from '@/features/rooms/util/joined-room'
 
-/** The room this account is in, kept so a restart still knows it. The room only: no members, no position. */
+/** Persist only the room so a restart cannot expose cached members or coordinates. */
 const cache = createJsonCache<StoredJoined>('tailseek:joined')
 
 /** Rooms joined in this app run. A room not in here was restored from storage, and must never join by itself. */
 const joinedNow = new Set<string>()
 
-/** Restored rooms confirmed by a heartbeat in this run. */
 export const $confirmed = atom<readonly string[]>([])
 
-/** Open room screens whose sockets already send heartbeats. */
 const screens = new Map<string, number>()
 
 export const readJoined = (): unknown => cache.get()
@@ -40,7 +38,6 @@ export function holdRoomScreen(roomId: string) {
 
 export const isRoomScreenOpen = (roomId: string) => screens.has(roomId)
 
-/** Forgets the stored room of this id, or any room with no id (sign-out). */
 export const clearJoined = (roomId?: string) => {
   if (roomId) joinedNow.delete(roomId)
   else joinedNow.clear()

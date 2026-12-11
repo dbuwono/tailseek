@@ -6,7 +6,6 @@ import { useSession } from '@/features/auth/data-access/session-provider'
 import { $confirmed, isRestored, readJoined } from '@/features/rooms/data-access/joined-store'
 import { seedJoined } from '@/features/rooms/util/joined-room'
 
-/** The room you are in: filled by joining, or after a restart from the stored room until the socket answers. */
 export function useJoinedRoom(roomId: string) {
   const address = useSession().session?.address
   return useQuery<JoinResponse>({

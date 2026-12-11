@@ -1,4 +1,4 @@
-/** Keeps the fix whose request started last, so a slow older request cannot replace a newer fix. */
+/** Compare request start times so a slow, stale fix cannot overwrite a newer one. */
 export function newestFix<T extends { at: number }>(current: T | null | undefined, next: T): T {
   return current && current.at > next.at ? current : next
 }

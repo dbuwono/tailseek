@@ -17,7 +17,6 @@ import { TS, TS_CARD_SHADOW, TS_GUTTER } from '@/features/ui/util/ts-colors'
 // Example people in the hero: fixed seeds, so it looks the same every launch.
 const FACES = ['rina.skr', 'budi.skr', 'dimas.skr']
 
-/** The hero: an example room poster with a pill of the people in it who hold your bag. A picture, not data. */
 function Hero({ size }: { size: number }) {
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ alignItems: 'center' }}>
@@ -64,7 +63,6 @@ function LegalLink({ label, path }: { label: string; path: string }) {
   )
 }
 
-/** The first screen: what the app is, and one way in. Shown until a wallet is connected. */
 export function ConnectFeature() {
   const { connect } = useWallet()
   const { connecting, handleConnect, problem } = useWalletConnect(connect)

@@ -22,29 +22,20 @@ import { GUTTER } from '@/features/pixel/util/pixel-layout'
 const SWIPE_CLOSE = 50
 
 type PixelSheetProps = {
-  /** Colour of the top edge, e.g. green for a meeting. */
   accent?: string
   children: ReactNode
-  /** Holds the sheet open (no X, no swipe, no backdrop tap) while a request runs. */
   closeDisabled?: boolean
   edge?: string
-  /** Shown left of the title, e.g. the member's avatar. */
   leading?: ReactNode
-  /**
-   * In a Modal over the whole app, with a dimmed backdrop and the bottom safe area. Without it the sheet floats inside
-   * its screen, above the tab bar, and the screen stays live around it (a map tap can still close it).
-   */
   modal?: boolean
   onClose: () => void
   subtitle?: string
   title: string
   /** For a title that is a name: the body font, which keeps its case (the pixel font is capitals only). */
   titleIsName?: boolean
-  /** Shown right after the title, e.g. the verified seal. */
   titleAfter?: ReactNode
 }
 
-/** The one bottom sheet of the night theme: inset by the gutter, an opaque panel, a title row with the X. */
 export function PixelSheet({
   accent,
   children,
@@ -150,10 +141,6 @@ export function useKeyboardOpen() {
   return open
 }
 
-/**
- * Slides up from the bottom of its screen and closes on a swipe down. Stands still with Reduce Motion. `inset` is its
- * distance from the screen's sides and bottom. TsSheet uses it too: move it to features/ui when this file goes.
- */
 export function FloatingSheet({
   children,
   closeDisabled,

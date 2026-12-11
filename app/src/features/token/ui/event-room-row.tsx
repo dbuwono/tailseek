@@ -7,10 +7,6 @@ import { withoutDemoPrefix } from '@/features/ui/util/poster-look'
 
 type EventRoomRowProps = { last: boolean; room: { demo?: boolean; id: string; name: string }; subtitle: string }
 
-/**
- * A room a token is held in, as a row: the poster, the name and one line of numbers. It opens the room if you are in
- * it, and its numbers if not. A demo room has the DEMO tag, so its name drops the "DEMO ·" in front.
- */
 export function EventRoomRow({ last, room, subtitle }: EventRoomRowProps) {
   const open = useOpenEventRoom(room.id)
   const title = room.demo ? withoutDemoPrefix(room.name) : room.name

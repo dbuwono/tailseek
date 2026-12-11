@@ -13,9 +13,8 @@ import { TsText } from '@/features/ui/ui/ts-text'
 import { tapLight } from '@/features/ui/util/haptics'
 import { roomTitle } from '@/features/ui/util/poster-look'
 
-/** About how tall the sheet is above the tab bar; the map centres the room in the space above it. */
+/** The map uses this estimate to keep the selected room above the preview. */
 const SHEET_HEIGHT = 280
-/** The most a description adds: 3 body lines and the gap above the next line. */
 const DESCRIPTION_HEIGHT = 3 * 22 + 16
 
 export const roomSheetHeight = (room: PublicRoom | null) => SHEET_HEIGHT + (room?.description ? DESCRIPTION_HEIGHT : 0)
@@ -24,7 +23,6 @@ export const roomSheetHeight = (room: PublicRoom | null) => SHEET_HEIGHT + (room
 const HALF = { flex: 1 } as const
 
 type Props = {
-  /** Metres to the room's centre, null with no fix. */
   distanceM: number | null
   inside: boolean
   onAllowLocation: () => void
@@ -34,11 +32,6 @@ type Props = {
   room: PublicRoom
 }
 
-/**
- * The preview of one room on the map: its poster, the name, the description (3 lines at most), a live line (with "DEMO" on a seeded room), then the actions as standard buttons: the
- * primary one alone at full width, or beside Watch at equal widths. It slides up and
- * closes by the X, a swipe down, or a tap on the map.
- */
 export function RoomSheet({ distanceM, inside, onAllowLocation, onClose, onJoin, onWatch, room }: Props) {
   const router = useRouter()
   const member = useInRoom(room.id)

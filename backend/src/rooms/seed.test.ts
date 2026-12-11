@@ -14,10 +14,8 @@ const DAY = 86_400_000
 const POINT = { lat: -6.2, lng: 106.8166 }
 const SIG = '5'.repeat(87)
 
-/** A fresh server with the demo crew on (a restart can turn it off), a clock the test moves, and a devnet that counts every memo check. */
 function setup() {
   const state = { clock: START, memoChecks: 0 }
-  /** A new process over the same database: a fresh live registry and task list, as after a restart. */
   const boot = (crew = true) => {
     const deps = makeDeps({
       now: () => state.clock,
@@ -40,7 +38,6 @@ function setup() {
                   values (${id}, ${address}, ${verified ? `mint-${id}` : null}, 'social', 'now')`
     return { id, address, token: await createSession(deps.db, id, state.clock) }
   }
-  /** A public room with the given host, as `POST /rooms` stores it. */
   const room = async (hostId: string) => {
     const id = crypto.randomUUID().replaceAll('-', '')
     await deps.db`
@@ -50,7 +47,6 @@ function setup() {
     return id
   }
   const seed = (forAddress: string | null = null) => seedDemo(deps, POINT, forAddress)
-  /** The sweep as the server runs it, between two waits for the background work: the seeded metrics before, the room records after. */
   const sweep = async () => {
     await deps.tasks.settle()
     await deps.live.sweep(deps.write)
@@ -79,10 +75,6 @@ const count = async (db: Sql, table: string) => {
 }
 const COUNTED = ['profiles', 'rooms', 'room_visits', 'waves', 'handshakes', 'badges'] as const
 
-/**
- * Every row of every table, by table, to show that a wipe leaves the real rows exactly as they were. Postgres has no
- * `rowid`: the rows are ordered by their own text, which is the same for the same row.
- */
 async function dump(db: Sql) {
   const tables = await db<{ name: string }[]>`
     select relname as name from pg_class
@@ -257,11 +249,6 @@ test('a seeded handshake carries demo:<id> on both sides: no explorer link, no d
   expect((await t.get(`/profiles/${people[0].address}`, me)).inNetwork).toBe(true)
 })
 
-/**
- * The crew room is a real host's room that `POST /rooms/:id/demo-crew` made a demo room, with a real attendee and its
- * rows; its crew is written as the route writes it, with a handshake of the real attendee with one of them. The tasks
- * stop after the sweep, so no room record from a waiting timer lands in the middle of the wipe.
- */
 test('the wipe deletes every demo row and its links, and leaves every real row, a demo crew room included', async () => {
   const t = setup()
   const { db } = t.deps

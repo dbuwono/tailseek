@@ -15,7 +15,6 @@ import type { Sql, Tx } from '../db'
 import { iso } from '../http'
 import { narrativeDna } from '../metrics/metrics'
 
-/** The four room quests (spec 5.11), in the order the app shows them. */
 const QUESTS: readonly Omit<Quest, 'progress'>[] = [
   {
     id: 'top-token',
@@ -28,13 +27,11 @@ const QUESTS: readonly Omit<Quest, 'progress'>[] = [
   { id: 'five-hands', title: 'Shake 5 hands tonight', target: 5, badge: 'five-hands' },
 ]
 
-/** The badges for completed handshakes over the whole life of the account, by the count that earns them. */
 const LIFETIME: readonly [number, BadgeId][] = [
   [1, 'first-handshake'],
   [25, 'shake-25'],
 ]
 
-/** The wallet badges that holdings earn: a Diamond token gives `diamond-hands`, a Dip Buyer token `dip-buyer`. */
 function walletBadges(holdings: TokenMetrics[]): BadgeId[] {
   return [
     ...(holdings.some((holding) => holding.tier === 'diamond') ? ['diamond-hands' as const] : []),
@@ -43,25 +40,12 @@ function walletBadges(holdings: TokenMetrics[]): BadgeId[] {
 }
 
 type Handshake = { id: string; room_id: string; profile_a: string | null; profile_b: string | null }
-/** A socket message to send after the transaction that made it commits. */
 export type Note = { profileId: string; message: WsServerMessage }
 
-/**
- * Room quests, badges and the leaderboard (spec 5.11). When a handshake completes, each side gets one credit per quest
- * that the card of the other earns at that moment, as that side sees the card in the room: no credit for a person who
- * left, a Ghost or a blocked pair, and only from the fields that the card shows. The top token is the top of the Shared
- * Bag that the room shows now, also while a recount waits. A credit row is unique per profile, room, quest and other
- * person, so one person counts once per quest and a second call for the same handshake changes nothing. A badge row is
- * unique per profile and badge, so a badge is earned once. Limit: a person who deletes the account and signs in again
- * is a new person, the same as a new wallet. A method that writes takes the `tx` of the caller's write; a read takes
- * any handle.
- */
+/** Credit only card fields the participant may see so quests cannot reveal hidden holdings. */
+/** Key credits by participant and quest so repeated confirmation cannot award duplicate progress. */
 export function createQuests({ db, write, live, now }: Pick<Deps, 'db' | 'write' | 'live' | 'now'>) {
-  /**
-   * Awards a badge once. A profile that is gone gets nothing: a profile page or My card read during an account delete
-   * must not fail on the foreign key, which `app.ts` would answer as the caller's own session gone. The delete runs
-   * in a write too, so the check and the insert cannot race with it.
-   */
+  /** Skip missing profiles under the write lock so an account deletion cannot break another person's read. */
   const award = (tx: Tx, profileId: string, badge: BadgeId) =>
     tx`insert into badges (profile_id, badge_id, earned_at)
        select ${profileId}::text, ${badge}::text, ${iso(now())}::timestamptz
@@ -77,7 +61,6 @@ export function createQuests({ db, write, live, now }: Pick<Deps, 'db' | 'write'
       ).map((row) => [row.quest_id, row.n]),
     )
 
-  /** The quests that the card of `other` earns for `me` now, in the room. */
   async function earned(q: Sql, roomId: string, me: string, other: string): Promise<Set<QuestId>> {
     const [row] = await q<{ address: string }[]>`select address from profiles where id = ${other}`
     const seen = row && live.view(roomId, me, row.address).member
@@ -94,7 +77,6 @@ export function createQuests({ db, write, live, now }: Pick<Deps, 'db' | 'write'
     return new Set(QUESTS.filter((quest) => rules[quest.id]).map((quest) => quest.id))
   }
 
-  /** Writes the credits of one side and its badges. Returns a `quest` message for each progress that changed. */
   async function credit(tx: Tx, handshake: Handshake, me: string, quests: Set<QuestId>): Promise<Note[]> {
     const notes: Note[] = []
     const other = handshake.profile_a === me ? handshake.profile_b : handshake.profile_a
@@ -118,10 +100,7 @@ export function createQuests({ db, write, live, now }: Pick<Deps, 'db' | 'write'
   }
 
   return {
-    /**
-     * Writes the credits and badges of a handshake that completes. Call it in the transaction that completes the
-     * handshake, so a failure undoes both, and send the returned messages after the commit.
-     */
+    /** Award credit in the handshake transaction so neither can persist without the other. */
     async onHandshake(tx: Tx, handshake: Handshake): Promise<Note[]> {
       const { profile_a: a, profile_b: b } = handshake
       if (!a || !b) return []
@@ -129,10 +108,7 @@ export function createQuests({ db, write, live, now }: Pick<Deps, 'db' | 'write'
       const forB = await earned(tx, handshake.room_id, b, a)
       return [...(await credit(tx, handshake, a, forA)), ...(await credit(tx, handshake, b, forB))]
     },
-    /**
-     * Catch up handshakes missed while a participant was out; use the card visible on the next read.
-     * Lock only when credit is due; the caller reads progress directly, so no quest message is sent.
-     */
+    /** Catch up missed room time against the card visible on the next read. */
     async catchUp(roomId: string, profileId: string): Promise<void> {
       const missed = await db<Handshake[]>`
         select h.id, h.room_id, h.profile_a, h.profile_b from handshakes h
@@ -153,12 +129,10 @@ export function createQuests({ db, write, live, now }: Pick<Deps, 'db' | 'write'
           await credit(tx, handshake, profileId, await earned(tx, roomId, profileId, otherOf(handshake)))
       })
     },
-    /** The four quests of a profile in a room, with progress at most the target. */
     async progress(q: Sql, roomId: string, profileId: string): Promise<Quest[]> {
       const done = await credits(q, profileId, roomId)
       return QUESTS.map((quest) => ({ ...quest, progress: Math.min(done.get(quest.id) ?? 0, quest.target) }))
     },
-    /** The leaderboard of the room as the viewer sees it, or null when the viewer is not in the room. */
     async leaderboard(q: Sql, roomId: string, viewerId: string): Promise<LeaderboardResponse | null> {
       const handshakes = await q<{ address: string; n: number }[]>`
         select p.address, count(*)::int as n from handshakes h join profiles p on p.id in (h.profile_a, h.profile_b)
@@ -177,12 +151,7 @@ export function createQuests({ db, write, live, now }: Pick<Deps, 'db' | 'write'
         sharedBag: live.sharedBag(roomId),
       }
     },
-    /**
-     * Awards the wallet badges that ready metrics earn, then lists every badge of the profile, oldest first. A partial
-     * or old read earns nothing, because a partial build uses the reduced tiers. It reads on the pool and takes the
-     * write lock only when a badge is due that the profile does not have yet, so a card or profile view writes nothing
-     * in the common case.
-     */
+    /** Award wallet badges only from complete data because partial scans use reduced tiers. */
     async badges(profileId: string, status: MetricsStatus, holdings: TokenMetrics[]): Promise<Badge[]> {
       const read = async () =>
         (

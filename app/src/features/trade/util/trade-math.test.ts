@@ -71,7 +71,6 @@ test('a price impact above 5 % disables the trade with the server reason', () =>
 })
 
 test('buy chips are the largest presets the wallet can pay, then Max; a wallet below the minimum gets none', () => {
-  // 0.0556 SOL at $58: 0.0456 SOL spendable after the reserve
   assert.equal(maxBuyUsd(55_600_000n, 58), 2.64)
   assert.deepEqual(buyChips(2.64), [
     { label: '$1', usd: 1 },

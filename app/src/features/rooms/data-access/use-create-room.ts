@@ -12,13 +12,7 @@ import { createRoomErrorMessage } from '@/features/rooms/util/create-room-error'
 
 const ROOM_TTL_MS = 12 * 3_600_000
 
-/**
- * Takes one fresh high-accuracy fix and creates the room there. The fix is not logged and not in a query key; it goes
- * to the server only as the room centre, and into the in-memory shared fix. The room is kept on this phone, then the
- * QR screen replaces this one. If you go back while the request runs, the room is still saved, but the screen must not
- * jump after it is gone. `closesAt` is the phone's clock at send time plus 12 h, because the create response carries
- * none: it is never later than the server's.
- */
+/** Keep the precise fix out of logs and query keys. */
 export function useCreateRoom() {
   const { authFetch } = useSession()
   const client = useQueryClient()

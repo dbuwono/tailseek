@@ -36,13 +36,10 @@ import { applyAccepted, applyWave } from '@/features/rooms/util/waves'
 
 const HEARTBEAT_MS = 30_000
 const STABLE_MS = 5000
-/**
- * React Native's OkHttp socket has no read timeout, so a handshake on a dead connection waits until the kernel drops
- * it, about 15 minutes. A socket that is not open after this long is dropped and tried again.
- */
+/** Retry a stalled socket handshake because React Native's OkHttp client has no read timeout. */
 const OPEN_TIMEOUT_MS = 10_000
 
-/** React Native's WebSocket takes headers as a third argument; the DOM typing the app compiles against has no such slot. */
+/** React Native accepts WebSocket headers even though the DOM type omits them. */
 const NativeWebSocket = WebSocket as unknown as new (
   url: string,
   protocols: null,
@@ -51,33 +48,21 @@ const NativeWebSocket = WebSocket as unknown as new (
 
 export type SocketStatus = 'connecting' | 'open' | 'closed'
 
-/**
- * `ended`: why the room is gone for this screen, null while you are in it. `replaced`: another socket of this session
- * took over, so this screen is live no more until it retries.
- */
 export type RoomState = {
   aggregates: Aggregates
   ended: 'outside' | 'closed' | 'restored' | null
-  /** A restored room that the server has not confirmed yet. */
   loading: boolean
   members: VisibleMember[]
   replaced: boolean
   status: SocketStatus
 }
 
-/** The `inside` of a heartbeat: the latest shared fix against the room, or true when there is no fix yet. */
+/** Use the shared fix so heartbeat and map agree on whether a member is inside. */
 export function insideNow(fix: SharedFix | null, room: JoinResponse['room']): boolean {
   return fix === null || isInside(fix.fix, { lat: room.lat, lng: room.lng }, room.radiusM, fix.accuracyM)
 }
 
-/**
- * The live room over the WebSocket, signed in by the `authorization` header: replaces aggregates and members from
- * `room` messages (also written to `['room', id]`), writes `wave` and `wave_accepted` into `['waves', id]`, `handshake`
- * into `['handshake', waveId]` and `quest` into `['quests', id]`, keeps the Room Pulse, sends the heartbeat,
- * reconnects with backoff (from the longest step when rate limited), and rejoins once when the server timed this
- * member out while it is still inside. A frame it cannot parse is dropped. A replaced socket stays closed, also
- * across an app resume, until a new `retryKey` connects again.
- */
+/** Keep replaced sockets closed until an explicit retry so they cannot displace the active connection. */
 export function useRoomSocket(
   roomId: string,
   onQuest?: (quest: Quest | undefined, progress: number) => void,
@@ -181,7 +166,6 @@ export function useRoomSocket(
             prev?.handshakeId === msg.handshakeId ? keepComplete(prev, { ...prev, status: msg.status }) : prev,
           )
           void client.invalidateQueries({ queryKey: ['leaderboard'] })
-          // The wave list marks completed handshakes as Met.
           if (msg.status === 'complete') void client.invalidateQueries({ queryKey: ['waves', roomId] })
           break
         case 'quest': {
@@ -198,7 +182,6 @@ export function useRoomSocket(
         }
         case 'dm':
         case 'dm_read':
-          // The chats poll outside a room; in one, a new message refreshes the thread and the inbox at once.
           void client.invalidateQueries({ queryKey: ['dm', latest.current.session?.address] })
           break
         case 'removed': {

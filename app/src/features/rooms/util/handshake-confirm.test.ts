@@ -7,7 +7,6 @@ import { ApiError } from '../../auth/data-access/api-fetch.ts'
 import { confirmWithRetry, keepComplete } from './handshake-confirm.ts'
 import { NOT_ONCHAIN } from './handshake-error.ts'
 
-/** A `post` that answers `tx_not_found` `misses` times, then `status`; it counts its calls. */
 function poster(misses: number, status: HandshakeStatus = 'waiting') {
   let calls = 0
   const post = async () => {

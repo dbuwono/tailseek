@@ -1,9 +1,5 @@
 import Svg, { Circle, Path } from 'react-native-svg'
 
-/**
- * The Seek mark on a dark ground: two open rings in snow and the dot in jade. A local copy for the share images; swap
- * it for the kit's logo once that exists.
- */
 export function ShareMark({ size = 28 }: { size?: number }) {
   return (
     <Svg accessibilityLabel="Tailseek" accessibilityRole="image" height={size} viewBox="0 0 32 32" width={size}>

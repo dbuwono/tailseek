@@ -12,19 +12,16 @@ import { tapLight, tapSuccess } from '@/features/ui/util/haptics'
 import { TS } from '@/features/ui/util/ts-colors'
 import { roomTitle } from '@/features/ui/util/poster-look'
 
-/** About how tall the sheet is above the tab bar; the map centres the room in the space above it. */
 export const PRESET_SHEET_HEIGHT = 454
 
 type Props = {
-  /** Tells the screen a join is running, so a tap elsewhere does not close this sheet. */
+  /** Keep the sheet open during a join so a map tap cannot dismiss the pending action. */
   onBusy?: (busy: boolean) => void
   onClose: () => void
-  /** The join worked; runs before the room screen opens. */
   onJoined: () => void
   room: { id: string; name: string }
 }
 
-/** Picks how you show up in this room, then joins. The preset you join with becomes your default. */
 export function PresetSheet({ onBusy, onClose, onJoined, room }: Props) {
   const { profile } = useSession()
   const [preset, setPreset] = useState<Preset>(profile?.preset ?? 'ghost')

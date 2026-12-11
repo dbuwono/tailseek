@@ -1,4 +1,3 @@
-/** JS copies of the night theme colours (global.css has the same as px-* classes), for border colours and SVG fills. */
 export const PX = {
   abyss: '#0B0518',
   amber: '#FFB25B',
@@ -38,5 +37,4 @@ export const PX = {
   white: '#FFFFFF',
 } as const
 
-/** The radial glow behind a hero or a live radar: plum core fading to the night sky. */
 export const NIGHT_GLOW = `radial-gradient(circle at 50% 35%, ${PX.plum} 0%, ${PX.dusk} 45%, ${PX.night} 80%)`

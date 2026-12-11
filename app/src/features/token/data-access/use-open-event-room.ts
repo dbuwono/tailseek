@@ -4,7 +4,6 @@ import { useTabPath } from '@/features/core/data-access/use-tab-path'
 import { useInRoom } from '@/features/rooms/data-access/use-joined-room'
 import { tapSelection } from '@/features/ui/util/haptics'
 
-/** Opens an event's room with a tick: the room itself if you are in it, and its numbers if not, as an Explore row does. */
 export function useOpenEventRoom(roomId: string) {
   const router = useRouter()
   const tabPath = useTabPath()

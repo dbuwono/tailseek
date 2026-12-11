@@ -1,10 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Keyboard } from 'react-native'
 
-/**
- * True while the software keyboard is up; it then covers the gesture bar, so a bottom bar drops that inset. The legacy
- * pixel sheet keeps its own copy until the pixel kit goes.
- */
+/** Drop the bottom inset when the keyboard covers the gesture area. */
 export function useKeyboardOpen() {
   const [open, setOpen] = useState(false)
   useEffect(() => {

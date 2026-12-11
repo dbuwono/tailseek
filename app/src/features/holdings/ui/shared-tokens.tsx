@@ -9,7 +9,6 @@ export type TokenPillItem = { imageUrl?: string | null; symbol: string }
 
 type TokenPillProps = { fill?: string; item?: TokenPillItem; label?: string }
 
-/** A token as a 32 dp pill, its logo then its symbol; with `label` alone, the `+N` pill. White unless `fill` is given. */
 export function TokenPill({ fill = TS.surface, item, label }: TokenPillProps) {
   return (
     <View
@@ -32,10 +31,6 @@ export function TokenPill({ fill = TS.surface, item, label }: TokenPillProps) {
   )
 }
 
-/**
- * The icebreaker: the tokens you both hold, 3 pills with their logo and symbol, and `+N`, on a jade tint (it brings its
- * own ground, so it reads on any screen). Nothing shows with no token.
- */
 export function SharedTokens({ tokens }: { tokens: readonly TokenPillItem[] }) {
   if (tokens.length === 0) return null
   const symbols = tokens.map((t) => t.symbol)

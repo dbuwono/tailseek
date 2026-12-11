@@ -1,6 +1,5 @@
 import { errorCode } from '../data-access/api-fetch.ts'
 
-/** The wallet answered with another account than the one that asked to sign in. */
 export class WrongAccountError extends Error {
   constructor() {
     super('The wallet signed with another account.')
@@ -20,10 +19,8 @@ function errorMessage(error: unknown): string {
   return typeof error === 'string' ? error : ''
 }
 
-/** Seeker Connect codes for a wallet that declined, or a user who cancelled. */
 const SEEKER_DECLINED = ['authorization-declined', 'request-declined', 'cancelled']
 
-/** The user closed the wallet instead of answering (Mobile Wallet Adapter and Seeker Connect cancel and decline errors). */
 export function isWalletCanceled(error: unknown): boolean {
   const code = errorCode(error)
   const message = errorMessage(error)

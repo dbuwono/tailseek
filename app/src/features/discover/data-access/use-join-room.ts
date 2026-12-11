@@ -7,10 +7,6 @@ import { joinWithFix } from '@/features/discover/data-access/join-with-fix'
 import { saveJoined } from '@/features/rooms/data-access/joined-store'
 import { FixUnavailableError, joinFailureMessage } from '@/features/discover/util/join-failure-message'
 
-/**
- * Joins with a fresh fix (see `joinWithFix`). The preset you join with becomes your default (the server saves it), so the session profile follows.
- * `onJoined` runs before the room screen opens.
- */
 export function useJoinRoom(roomId: string, onJoined: () => void) {
   const { authFetch, session, setSession } = useSession()
   const client = useQueryClient()

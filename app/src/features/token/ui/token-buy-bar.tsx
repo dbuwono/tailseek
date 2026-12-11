@@ -13,7 +13,6 @@ import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 type TokenBuyBarProps = { mint: string; quote: TokenQuote | null; symbol: string | null }
 
-/** Sell stays in place but disabled without a balance of the token, so the bar never changes shape. */
 export function TokenBuyBar({ mint, quote, symbol }: TokenBuyBarProps) {
   const space = useTabBarSpace()
   const [side, setSide] = useState<'buy' | 'sell' | null>(null)

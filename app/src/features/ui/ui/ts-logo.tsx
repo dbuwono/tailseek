@@ -4,14 +4,11 @@ import Svg, { Circle, Path } from 'react-native-svg'
 import { TS } from '@/features/ui/util/ts-colors'
 
 type TsMarkProps = {
-  /** The two arcs. */
   color?: string
-  /** The dot the arcs seek; jade unless the mark is drawn in one colour. */
   dot?: string
   size?: number
 }
 
-/** The Seek mark: two open arcs closing in on a dot, on a 32 unit grid. Decoration; the name next to it speaks. */
 export function TsMark({ color = TS.text, dot = TS.accent, size = 32 }: TsMarkProps) {
   return (
     <Svg height={size} viewBox="0 0 32 32" width={size}>
@@ -27,10 +24,6 @@ export function TsMark({ color = TS.text, dot = TS.accent, size = 32 }: TsMarkPr
   )
 }
 
-/**
- * The logo lockup: the mark, then "tailseek" in Plus Jakarta Sans ExtraBold with tight tracking. `size` is the height of the mark; the
- * wordmark follows it and ignores the phone's font size, as a logo should.
- */
 export function TsLockup({ color = TS.text, dot, size = 32 }: TsMarkProps) {
   const fontSize = size * 0.85
   return (

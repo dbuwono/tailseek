@@ -77,7 +77,6 @@ function useDebounced<T>(value: T, ms: number): T {
   return settled
 }
 
-/** A line that fades in whenever its text changes, so a new estimate reads as new. */
 function Live({ children, text }: { children: ReactNode; text: string }) {
   return (
     <Animated.View entering={fade} key={text}>
@@ -86,13 +85,7 @@ function Live({ children, text }: { children: ReactNode; text: string }) {
   )
 }
 
-/**
- * Buy a token with SOL, or sell it for SOL, through Jupiter. The person picks dollars (buy) or a share of what they
- * hold (sell) and sees a live estimate; the button asks our server for the swap of that exact amount for their own
- * address and hands it, unchanged, to the connected wallet to sign and send, which returns to the app. The sheet then
- * confirms the signature onchain, or watches the balance when it cannot tell. A devnet build has no mainnet wallet
- * session, so it opens Jupiter's page instead.
- */
+/** Use Jupiter's site when the build has no mainnet wallet session. */
 export function TradeSheet({
   change24hPct = null,
   imageUrl,
@@ -114,7 +107,6 @@ export function TradeSheet({
   const [usdText, setUsdText] = useState('25')
   const [pct, setPct] = useState<number>(50)
   const [phase, setPhase] = useState<Phase>(() => (held.has(mint) ? 'waiting' : 'form'))
-  // the received side's balance before the send: a polled swap opens the success moment after it already moved
   const [start, setStart] = useState(() => {
     const swap = held.get(mint)
     return swap?.side === side ? swap.start : null
@@ -160,7 +152,7 @@ export function TradeSheet({
       : w.solUsd
         ? buyBlock(amount, w.lamports)
         : 'SOL price unavailable'
-  // the button sends what the lines show, so it waits for the typed dollars to settle into them
+  // Wait for the amount to settle so the button sends the value shown on screen.
   const settled = side === 'sell' || parseUsd(usdText) === usd
   const quoteError = quote.isError
     ? quote.error instanceof ApiError
@@ -175,7 +167,7 @@ export function TradeSheet({
   const landed = useCallback(() => {
     tapSuccess()
     void queryClient.invalidateQueries({ queryKey: ['pay-wallet'] })
-    // The server caches the card and token list for minutes; a 429 only means a re-read just ran, so it stays quiet.
+    // Ignore refresh throttling because it means a wallet refresh already ran recently.
     reread()
     setPhase('done')
   }, [queryClient, reread])
@@ -237,7 +229,6 @@ export function TradeSheet({
     try {
       if (Date.now() - quote.dataUpdatedAt > QUOTE_MAX_AGE_MS) {
         const fresh = await quote.refetch()
-        // the new numbers show first; the person taps again on them
         if (fresh.isError || !fresh.data || impactBlock(fresh.data.priceImpactPct)) return
       }
       const client = createSolanaClient(APP_CLUSTER)
@@ -250,7 +241,6 @@ export function TradeSheet({
         refetch({ throwOnError: true }),
       ])
       const { inAmount, outAmount, priceImpactPct } = tx
-      // the lines show the quote this swap was built from, the one the wallet signs
       queryClient.setQueryData<PayQuoteResponse>(['pay-quote', side, mint, String(amount)], {
         inAmount,
         outAmount,
@@ -278,7 +268,6 @@ export function TradeSheet({
           blockHeight: () => client.rpc.getBlockHeight({ commitment: 'confirmed' }).send(),
           lastValidBlockHeight,
           status: async () => (await client.rpc.getSignatureStatuses([sent]).send()).value[0] ?? null,
-          // a closed sheet stops polling; the held swap is checked again when it reopens
           wait: (ms) =>
             wait(ms).then(() => {
               if (!open.current) throw new Error('The sheet closed.')

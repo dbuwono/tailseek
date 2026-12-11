@@ -2,7 +2,6 @@ import type { StyleSpecification } from '@maplibre/maplibre-react-native'
 
 type Layer = StyleSpecification['layers'][number]
 
-/** The colours of the light map: a pale ground, soft grey streets, pale green parks, blue water, muted labels. */
 export const MAP = {
   building: '#E6E9ED',
   casing: '#DCE0E5',
@@ -55,7 +54,6 @@ function recolour(layer: Layer): Layer {
   return { ...layer, paint } as Layer
 }
 
-/** A copy of the OpenFreeMap Positron style recoloured to the light v3 map. The input is not changed. */
 export function lightStyle(style: StyleSpecification): StyleSpecification {
   const copy = structuredClone(style)
   return { ...copy, layers: copy.layers.map(recolour) }

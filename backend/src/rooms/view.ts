@@ -17,10 +17,7 @@ const tierCounts = (tiers: Tier[]) => {
   return counts
 }
 
-/**
- * The holdings a member shows in its card to every viewer who may see it: none from a Ghost or with the token switch
- * off, and never a hidden token or a stablecoin.
- */
+/** Exclude hidden holdings from this shared view so downstream aggregates cannot reveal them. */
 export function shownHoldings(member: Pick<Member, 'preset' | 'toggles' | 'hiddenTokens' | 'metrics'>): TokenMetrics[] {
   if (member.preset === 'ghost' || !member.toggles.token) return []
   const hidden = new Set(member.hiddenTokens)
@@ -29,20 +26,15 @@ export function shownHoldings(member: Pick<Member, 'preset' | 'toggles' | 'hidde
   )
 }
 
-/** The members with a PnL value. Only they count in the room PnL. */
 const priced = (members: Member[]) =>
   members.flatMap(({ profileId, metrics }) => (metrics && metrics.valueUsd > 0 ? [{ profileId, metrics }] : []))
 
-/** The part of each member in the room PnL, by profile. Two equal maps give the same room PnL. */
 export const pnlParts = (members: Member[]) =>
   new Map(
     priced(members).map(({ profileId, metrics }) => [profileId, `${metrics.valueUsd}:${metrics.unrealizedPnlUsd}`]),
   )
 
-/**
- * How many members have another part in the room PnL than before: added, removed or changed. It stops counting at
- * `enough`, so a caller that asks only "at least n?" reads a few members of each list.
- */
+/** Stop once enough contributions differ so routine privacy checks avoid scanning every member. */
 export function pnlChanges(before: Map<string, string>, after: Map<string, string>, enough = Infinity): number {
   let changes = 0
   for (const [profileId, part] of after) if (before.get(profileId) !== part && ++changes >= enough) return changes
@@ -50,13 +42,7 @@ export function pnlChanges(before: Map<string, string>, after: Map<string, strin
   return changes
 }
 
-/**
- * The room numbers. The Shared Bag counts only what the members show in their cards, and averages hold days only of
- * the members who show them (tiers and dip buyers likewise): thus it tells a viewer no more than the cards do, also
- * across two ticks. A token needs 3 such holders. The room PnL counts every member with a PnL value, Ghosts included, because no card shows a
- * PnL in USD; it needs 3 of them and has one decimal. The caller gates its changes and sets Fear & Greed and the
- * pulse.
- */
+/** Aggregate only visible card fields so the Shared Bag cannot reveal hidden holdings. */
 export function computeAggregates(members: Member[]): Aggregates {
   const holders = new Map<
     string,
@@ -104,21 +90,17 @@ export function computeAggregates(members: Member[]): Aggregates {
   }
 }
 
-/** The fields of one holding that the owner's switches allow. The token switch is checked by the caller. */
 export function visibleHolding(holding: TokenMetrics, toggles: Member['toggles']): Partial<TokenMetrics> {
   const shown: Partial<TokenMetrics> = { token: holding.token, symbol: holding.symbol }
   for (const field of METRIC_FIELDS) if (toggles[field]) Object.assign(shown, { [field]: holding[field] })
   return shown
 }
 
-/** The Open fields (name, meet point, pin) need an Open target and a verified viewer (spec section 5.3). */
+/** Require an Open target and a verified viewer before exposing identity and meeting details. */
 export const seesOpenFields = (target: Pick<Member, 'preset'>, viewerVerified: boolean) =>
   target.preset === 'open' && viewerVerified
 
-/**
- * The target as the viewer sees it, or null when the viewer sees nothing: the viewer itself, a Ghost, or a pair where
- * either side blocked the other. The Open fields need an Open target and a verified viewer (spec section 5.3).
- */
+/** Suppress visibility for blocks and Ghosts so room views cannot bypass their privacy choice. */
 export function visibleMember(viewer: Member, target: Member): VisibleMember | null {
   if (viewer.profileId === target.profileId || target.preset === 'ghost') return null
   if (viewer.blocks.has(target.address) || target.blocks.has(viewer.address)) return null

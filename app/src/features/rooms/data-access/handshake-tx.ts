@@ -30,7 +30,6 @@ export async function executeWalletSignAndSendTransaction({
   client: SolanaClient
   text: string
   getTransactionSigner: (address: Address, minContextSlot: bigint) => TransactionSendingSigner
-  /** Called as the wallet opens, with the last block height at which the transaction can still land. */
   onSign?: (lastValidBlockHeight: bigint) => void
 }) {
   const {

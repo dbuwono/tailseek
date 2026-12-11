@@ -66,10 +66,9 @@ export function TokenMarketSkeleton() {
   )
 }
 
-/** A figure the source does not have is not drawn: never 0 or a guess. */
+/** Omit missing market data so an unknown value cannot be mistaken for zero. */
 export function TokenMarketSection({ market }: { market: TokenMarket }) {
   const changes = CHANGES.flatMap(([label, key]) => (market[key] != null ? [{ label, pct: market[key] }] : []))
-  // The four a buyer checks; supply and ATH live on CoinGecko.
   const money: [string, number | null][] = [
     market.marketCapUsd !== null ? ['Market cap', market.marketCapUsd] : ['FDV', market.fdvUsd],
     ['24h volume', market.volume24hUsd],

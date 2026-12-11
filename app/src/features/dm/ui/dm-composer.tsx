@@ -12,10 +12,8 @@ import { tapLight } from '@/features/ui/util/haptics'
 import { TS } from '@/features/ui/util/ts-colors'
 
 const LINE = 22
-/** The counter shows for the last 100 characters. */
 const COUNT_FROM = DM_LIMITS.maxChars - 100
 
-/** The bar at the foot of a body that ends a thread: the composer, or a line when you cannot write. */
 export function DmFooter({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets()
   const keyboard = useKeyboardOpen()
@@ -36,10 +34,6 @@ export function DmFooter({ children }: { children: ReactNode }) {
   )
 }
 
-/**
- * A multiline field that grows to five lines and a round send button, jade when the trimmed text can go. Sending
- * clears the field at once; the message shows in the thread as pending.
- */
 export function DmComposer({ onSend }: { onSend: (text: string) => void }) {
   const [draft, setDraft] = useState('')
   const { length, ok, text } = draftOf(draft, DM_LIMITS.maxChars)
@@ -62,7 +56,6 @@ export function DmComposer({ onSend }: { onSend: (text: string) => void }) {
             borderWidth: 1,
             flex: 1,
             lineHeight: LINE,
-            // Five lines, the padding and the border; it scrolls inside after that.
             maxHeight: LINE * 5 + 18,
             minHeight: 40,
             paddingHorizontal: 16,

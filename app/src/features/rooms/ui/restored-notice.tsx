@@ -6,7 +6,6 @@ import { TsToast } from '@/features/ui/ui/ts-toast'
 const SHOW_MS = 4000
 const TOP = 8
 
-/** Said on the map after a room you opened turned out to be over for you. */
 export function RestoredNotice() {
   const { notice } = useLocalSearchParams<{ notice?: string }>()
   const router = useRouter()

@@ -17,7 +17,6 @@ export type PixelTextVariant = keyof typeof variants
 const unlig = (c: ReactNode): ReactNode =>
   typeof c === 'string' ? c.replace(/f(?=[il])/g, 'f\u200C') : Array.isArray(c) ? c.map(unlig) : c
 
-/** Text in one of the six roles of the night theme. Silkscreen reads best in capitals; callers pass them. */
 export function PixelText({
   children,
   className,

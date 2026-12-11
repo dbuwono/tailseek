@@ -16,10 +16,7 @@ Notifications.setNotificationHandler({
   },
 })
 
-/**
- * Once signed in and past the token picker: asks for the permission, then sends the FCM token now and again whenever FCM gives a new one. Sign-out
- * deletes it in `useSession`, before the session is cleared.
- */
+/** Register only after onboarding so the system prompt does not interrupt sign-in. */
 export function usePushToken(ready: boolean) {
   const token = useSession().token
   useEffect(() => {
@@ -42,7 +39,6 @@ export function usePushToken(ready: boolean) {
   }, [token, ready])
 }
 
-/** Opens the screen of a tapped push (thread, room or profile): a cold start reads the last response, a warm one comes from the listener. */
 export function usePushTap(ready: boolean) {
   const router = useRouter()
   const pathname = usePathname()

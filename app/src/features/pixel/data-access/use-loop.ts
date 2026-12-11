@@ -3,10 +3,6 @@ import { Animated, Easing } from 'react-native'
 
 import { useReduceMotion } from '@/features/pixel/data-access/use-reduce-motion'
 
-/**
- * An endless 0 to 1 linear loop on the native thread. It rests at 0 while `paused`, while `duration` (ms) is 0, and
- * when Reduce Motion is on.
- */
 export function useLoop(duration: number, paused = false) {
   const reduce = useReduceMotion()
   const [value] = useState(() => new Animated.Value(0))

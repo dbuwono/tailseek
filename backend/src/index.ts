@@ -17,11 +17,7 @@ import { createMemoCheck } from './social/memo'
 import { createTasks } from './tasks'
 import { createHub } from './ws/hub'
 
-/**
- * The server. The schema is migrated before it listens. The sweep and Fear & Greed run through `tasks.every`: the next
- * run starts when the last one ends, so two sweeps never overlap, and a failed run is logged and the next one runs. A
- * failed demo seed is logged and the server starts anyway: a demo must never stop the real rooms.
- */
+/** Schedule the next sweep after completion so slow sweeps cannot overlap. */
 const SWEEP_MS = 30_000
 
 const env = loadEnv()

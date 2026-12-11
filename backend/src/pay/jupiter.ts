@@ -1,8 +1,7 @@
 const API = 'https://api.jup.ag/swap/v1'
 const TIMEOUT_MS = 8_000
-/** 1 %: a swap that moves further between quote and signature fails and costs only the network fee. */
+/** Bound slippage so the pool cannot execute far below the accepted quote. */
 const SLIPPAGE_BPS = 100
-/** At most 0.001 SOL of priority fee, at Jupiter's `high` level. */
 const MAX_PRIORITY_LAMPORTS = 1_000_000
 
 /** A Jupiter quote, kept whole: the swap call takes it back as is. */
@@ -15,25 +14,21 @@ export type JupiterQuote = {
   [key: string]: unknown
 }
 
-/** Jupiter cannot trade the pair and amount: the caller's input, not an outage. */
 export class NoRouteError extends Error {
   override name = 'NoRouteError'
 }
-/** Jupiter did not answer, timed out, or answered something unexpected. The message never holds the key. */
+/** Exclude the Jupiter credential from error messages because failures reach logs. */
 export class JupiterError extends Error {
   override name = 'JupiterError'
 }
-/** Jupiter's simulation of the swap failed for this account, most often a balance too low. */
 export class SimulationError extends Error {
   override name = 'SimulationError'
 }
 
-/** The unsigned swap, base64, and the last block height its blockhash lands by. */
 export type JupiterSwap = { transaction: string; lastValidBlockHeight: bigint }
 
 export type Jupiter = {
   quote(inputMint: string, outputMint: string, amount: bigint): Promise<JupiterQuote>
-  /** The unsigned swap for `account`. */
   swap(quote: JupiterQuote, account: string): Promise<JupiterSwap>
 }
 
@@ -41,7 +36,7 @@ type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Resp
 
 const DIGITS = /^\d{1,20}$/
 
-/** Metis (`/swap/v1`) answers a whole v0 transaction the wallet signs as is; V2's `/order` lands only via `/execute`. */
+/** Use Metis to hand the wallet a complete v0 transaction it can sign and send directly. */
 export function createJupiter({ apiKey, fetch = globalThis.fetch }: { apiKey: string | null; fetch?: Fetch }): Jupiter {
   async function call(path: string, init: RequestInit = {}): Promise<Record<string, unknown>> {
     let res: Response
@@ -62,7 +57,7 @@ export function createJupiter({ apiKey, fetch = globalThis.fetch }: { apiKey: st
     const json = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
     if (!res.ok) {
       const code = typeof json.errorCode === 'string' ? json.errorCode : ''
-      // the input is validated before the call, so a 400 means Jupiter cannot trade it (NO_ROUTES_FOUND and kin)
+      // Treat Jupiter's 400 as an unroutable trade because input was already validated.
       if (res.status === 400) throw new NoRouteError(code)
       throw new JupiterError(`answered ${res.status} ${code}`.trim())
     }

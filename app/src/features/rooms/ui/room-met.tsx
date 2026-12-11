@@ -17,9 +17,6 @@ type Props = {
   onSelect: (address: string) => void
 }
 
-/**
- * A sealed handshake adds someone to Met; rows open their card if present, otherwise their profile.
- */
 export function RoomMet({ contacts, members, onSelect }: Props) {
   const openProfile = useOpenProfile()
   if (contacts.length === 0) return null

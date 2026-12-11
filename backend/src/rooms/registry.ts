@@ -2,11 +2,7 @@ import type { LatLng, Preset, RemovedReason, Toggles } from '@tailseek/sdk'
 
 import type { WalletMetrics } from '../metrics/engine'
 
-/**
- * One person in one room, in memory only. `meetPoint` lives here and never in the database. `blocks` holds the
- * addresses this member blocked. `pinAt` is the time of the last relayed pin, or null when the member never sent one.
- * A `demo` member has no socket: it stays until the room closes.
- */
+/** Keep meet points in memory so the database never retains them. */
 export type Member = {
   profileId: string
   address: string
@@ -28,11 +24,7 @@ export type Registry = ReturnType<typeof createRegistry>
 
 const SILENCE_MS = 5 * 60_000
 
-/**
- * Who is in which room. One profile is in one room at most. A room entry exists only while it has members, so the
- * maps never hold an empty room. After a restart the registry is empty: the first heartbeat of each member gets
- * `timeout`, and the app joins again.
- */
+/** Remove empty registry entries so departed rooms do not accumulate in memory. */
 export function createRegistry() {
   const rooms = new Map<string, { center: LatLng; radiusM: number; members: Map<string, Member> }>()
   const roomOf = new Map<string, string>()
@@ -46,7 +38,6 @@ export function createRegistry() {
   }
 
   return {
-    /** Adds or replaces the member. Returns the room the member left, when it moved from another room. */
     join(roomId: string, center: LatLng, radiusM: number, member: Member): string | undefined {
       const previous = roomOf.get(member.profileId)
       if (previous !== undefined && previous !== roomId) remove(previous, member.profileId)
@@ -57,7 +48,7 @@ export function createRegistry() {
       return previous === roomId ? undefined : previous
     },
     leave: remove,
-    /** A heartbeat from a non-member gets `timeout`, so an app that missed its removal joins again. */
+    /** Return timeout to a stale heartbeat so a client that missed removal can recover. */
     heartbeat(roomId: string, profileId: string, inside: boolean, now: number): Removal | null {
       const member = rooms.get(roomId)?.members.get(profileId)
       if (!member) return { roomId, profileId, reason: 'timeout' }
@@ -68,7 +59,6 @@ export function createRegistry() {
       member.lastSeen = now
       return null
     },
-    /** Removes every member silent for more than 5 minutes, except demo members. */
     sweep(now: number): Removal[] {
       const removed: Removal[] = []
       for (const [roomId, room] of rooms)
@@ -78,7 +68,6 @@ export function createRegistry() {
       for (const removal of removed) remove(removal.roomId, removal.profileId)
       return removed
     },
-    /** Removes and returns every member of the room. */
     close(roomId: string): Member[] {
       const members = [...(rooms.get(roomId)?.members.values() ?? [])]
       for (const member of members) remove(roomId, member.profileId)

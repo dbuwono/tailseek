@@ -2,7 +2,6 @@ import { PRESET_TOGGLES, type TokenMetrics } from '@tailseek/sdk'
 
 import type { Member } from './registry'
 
-/** One holding with every metric set, for tests. */
 export const holding = (token: string, holdDays: number | null = 100): TokenMetrics => ({
   token,
   symbol: token.toUpperCase(),
@@ -15,7 +14,6 @@ export const holding = (token: string, holdDays: number | null = 100): TokenMetr
   tier: 'rock',
 })
 
-/** A room member for tests: Social preset, unverified, no metrics, unless `patch` says otherwise. */
 export function member(profileId: string, patch: Partial<Member> = {}): Member {
   const preset = patch.preset ?? 'social'
   return {

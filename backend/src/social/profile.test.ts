@@ -26,7 +26,6 @@ const holding = (token: string, patch: Partial<TokenMetrics> = {}): TokenMetrics
   ...patch,
 })
 
-/** A CoinGecko that prices every token at 2 USD, +3 %, with a logo, and counts its calls. */
 function pricing() {
   const state = { calls: 0 }
   const coingecko = createCoinGecko({
@@ -260,7 +259,6 @@ test('the card shows no hidden token, no stablecoin and no field whose switch is
   expect(profile.card?.narrativeDna).toEqual([])
   expect(profile.sharedTokens).toEqual(['wif'])
   expect(profile.quotes.map((q) => q.token)).toEqual(['wif'])
-  // The badge of a hidden tier is hidden too; the dip buyer switch is on, so its badge stays.
   expect(profile.card?.badges.map((badge) => badge.id)).toEqual(['dip-buyer'])
 })
 

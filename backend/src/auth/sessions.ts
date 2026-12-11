@@ -12,14 +12,9 @@ const SWEEP_GRACE_MS = 7 * 24 * 3_600_000
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex')
 
-/** The token of an `Authorization: Bearer <token>` header, or null. */
 export const bearerToken = (c: Context) => c.req.header('authorization')?.match(/^Bearer (\S+)$/)?.[1] ?? null
 
-/**
- * Makes a bearer token of 32 random bytes and stores only its SHA-256, so a copy of the database cannot sign anyone in.
- * Sessions expired for more than 7 days are deleted here: the grace period lets a late request still get
- * `session_expired`, whatever other users do.
- */
+/** Store only the bearer token's hash so a database copy cannot authenticate a user. */
 export async function createSession(db: Sql, profileId: string, now: number): Promise<string> {
   const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')
   await db`delete from sessions where expires_at < ${iso(now - SWEEP_GRACE_MS)}`
@@ -28,27 +23,19 @@ export async function createSession(db: Sql, profileId: string, now: number): Pr
   return token
 }
 
-/** Sign-out ends the session on the server too, so a copy of the token stops working at once, not after 24 hours. */
+/** Revoke server sessions at sign-out so a copied token cannot be reused. */
 export async function endSession(db: Sql, token: string) {
   await db`delete from sessions where token_hash = ${hash(token)}`
 }
 
-/**
- * The session token of a request: the bearer header, else the `token` query value. Only the WebSocket upgrade and
- * the rate limit key read the query value, because a browser WebSocket cannot set a header.
- */
+/** Accept query tokens for socket upgrades because browser WebSockets cannot send headers. */
 export const sessionToken = (c: Context) => bearerToken(c) ?? c.req.query('token') ?? null
 
 type Session = { profile: ProfileRow; expired: boolean; expiresAt: number }
 
-/** The session reads of the requests in flight, by request, so one request reads one token once. */
+/** Share the session lookup because middleware and the handler both need it. */
 const reads = new WeakMap<Request, { token: string; session: Promise<Session | null> }>()
 
-/**
- * The profile of a session token, `expired` when the 24 hours are over, or null when the token is unknown.
- * `expiresAt` is in epoch milliseconds. One request reads one token once: the rate limit key, `requireSession`
- * and the WebSocket upgrade share the read, so a signed-in request costs one session query.
- */
 export function readSession(c: Context, db: Sql, token: string, now: number): Promise<Session | null> {
   const cached = reads.get(c.req.raw)
   if (cached?.token === token) return cached.session
@@ -63,7 +50,6 @@ export function readSession(c: Context, db: Sql, token: string, now: number): Pr
   return session
 }
 
-/** Lets a request through only with a live bearer token, and puts the profile in `c.var.profile`. */
 export function requireSession(db: Sql, now: () => number): MiddlewareHandler<AuthEnv> {
   return async (c, next) => {
     const token = bearerToken(c)

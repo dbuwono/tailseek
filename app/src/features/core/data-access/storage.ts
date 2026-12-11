@@ -4,7 +4,6 @@ import type { SyncCache } from '@/features/core/data-access/sync-cache'
 
 const storage = createMMKV({ id: 'tailseek' })
 
-/** One JSON value under `storageKey` in the app's storage. Unreadable JSON counts as nothing. */
 export function createJsonCache<T>(storageKey: string): SyncCache<T> {
   return {
     clear: () => storage.remove(storageKey),

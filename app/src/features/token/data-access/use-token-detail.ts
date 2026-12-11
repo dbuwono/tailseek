@@ -4,7 +4,6 @@ import { useQuery } from '@tanstack/react-query'
 import { ApiError, apiFetch } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
 
-/** One token at events: its quote, how many hold it at how many events, and those events. Public; cached for 5 minutes like the lists. */
 export function useTokenDetail(mint: string) {
   const { token } = useSession()
   return useQuery({

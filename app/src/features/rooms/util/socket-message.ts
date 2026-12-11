@@ -3,7 +3,7 @@ import type { JoinResponse, RemovedReason, WsServerMessage } from '@tailseek/sdk
 import { errorCode } from '../../auth/data-access/api-fetch.ts'
 import { FixUnavailableError } from '../../discover/util/join-failure-message.ts'
 
-/** The messages the room uses; `pin` is not one, because the app never sends `pos`. */
+/** Ignore pins because the app never subscribes to anyone's position. */
 export type RoomMessage = Exclude<WsServerMessage, { t: 'pin' }>
 
 type Fields = Record<string, unknown>
@@ -27,7 +27,6 @@ const isNumberOrNull = (value: unknown) => value === null || isNumber(value)
 const TIERS: readonly unknown[] = ['diamond', 'paper', 'rock', 'tourist']
 
 const isListOf = (value: unknown, item: (v: unknown) => boolean) => Array.isArray(value) && value.every(item)
-/** An optional field: absent, or of the right type. */
 const optional = (value: unknown, check: (v: unknown) => boolean) => value === undefined || check(value)
 const isBoolean = (value: unknown) => typeof value === 'boolean'
 
@@ -47,7 +46,6 @@ const isAggregates = (value: unknown) =>
   isNumberOrNull(value.fearGreed) &&
   isNumberOrNull(value.pulsePct)
 
-/** A card token: every field may be hidden, but one that is shown has its type. */
 const isHolding = (value: unknown) =>
   isFields(value) &&
   optional(value.token, isString) &&
@@ -94,7 +92,6 @@ function isRoomMessage(m: Fields): boolean {
   }
 }
 
-/** One socket frame as a room message, or null when it is not JSON, not a known `t`, or lacks a field the room reads. */
 export function parseServerMessage(raw: unknown): RoomMessage | null {
   let data: unknown
   try {
@@ -105,7 +102,6 @@ export function parseServerMessage(raw: unknown): RoomMessage | null {
   return isFields(data) && isRoomMessage(data) ? (data as RoomMessage) : null
 }
 
-/** `['room', id]` after a `room` or `pulse` message: new members and aggregates, or only the pulse. */
 export function applyRoomMessage(
   prev: JoinResponse | undefined,
   msg: Extract<RoomMessage, { t: 'pulse' | 'room' }>,
@@ -115,7 +111,6 @@ export function applyRoomMessage(
   return { ...prev, aggregates: { ...prev.aggregates, pulsePct: msg.pct } }
 }
 
-/** What a socket close does: sign out, wait for RETRY, retry from the longest step, or retry with backoff. */
 export type CloseStep = 'rate_limited' | 'replaced' | 'retry' | 'sign_out'
 
 /** `codes` is the sdk `WS_CLOSE`; passed in so this file needs no runtime sdk import. */
@@ -131,10 +126,6 @@ export function closeStep(
 
 export type RemovedStep = 'closed' | 'outside' | 'rejoin' | 'restored'
 
-/**
- * What a `removed` message does to this screen: a room restored from storage just ends, a timeout while still inside
- * rejoins once, a closed room ends as closed, and anything else ends as outside.
- */
 export function removedStep({
   inside,
   reason,
@@ -149,7 +140,6 @@ export function removedStep({
   return reason === 'closed' ? 'closed' : 'outside'
 }
 
-/** A rejoin failure that retrying cannot fix; network, 5xx and a fix timeout are not. */
 export function isFinalJoinError(error: unknown): boolean {
   return error instanceof FixUnavailableError || FINAL_JOIN_ERRORS.includes(errorCode(error))
 }

@@ -20,10 +20,8 @@ import { withoutDemoPrefix } from '@/features/ui/util/poster-look'
 
 const top3 = (recap: RecapResponse) => recap.topTokens.slice(0, 3)
 
-/** How many remote logos the card loads; the share waits for that many. */
 export const recapLogoCount = (recap: RecapResponse) => top3(recap).filter((t) => t.quote?.imageUrl).length
 
-/** The one big number: room PnL, or the handshakes when the room has no such number. */
 function bigNumber(recap: RecapResponse): { label: string; tone?: 'down' | 'up'; value: string } {
   if (recap.roomPnlPct === null) return { label: 'HANDSHAKES', value: String(recap.handshakes) }
   const value = formatRoomPnl(recap.roomPnlPct)
@@ -35,7 +33,6 @@ function bigNumber(recap: RecapResponse): { label: string; tone?: 'down' | 'up';
   }
 }
 
-/** What a screen reader says for the image. */
 export function recapShareSummary(recap: RecapResponse) {
   const big = bigNumber(recap)
   return `${recap.room.name} on Tailseek. ${big.label.toLowerCase()}: ${big.value}. ${recapShareText(recap)}`
@@ -59,7 +56,6 @@ function Stat({ first, label, value }: { first?: boolean; label: string; value: 
   )
 }
 
-/** The 24 h change of a token: a triangle and the percent in green or red; grey with no triangle when flat. */
 function Change({ pct }: { pct: number }) {
   const tone = ({ coral: 'down', green: 'up', plain: null } as const)[quoteTone(pct)]
   return (
@@ -72,10 +68,7 @@ function Change({ pct }: { pct: number }) {
   )
 }
 
-/**
- * The share image of a room recap: the room's poster, name and date, one big number, three counts and the top 3
- * tokens with their 24 h change. No person, no address, no location and no room URL.
- */
+/** Keep identities, locations and room links off publicly shared recaps. */
 export function RecapShareCard({ onLogo, recap }: { onLogo: () => void; recap: RecapResponse }) {
   const { handshakes, peakMembers, room } = recap
   return (

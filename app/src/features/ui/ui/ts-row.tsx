@@ -7,32 +7,19 @@ import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 type TsRowProps = {
   accessibilityHint?: string
-  /** A grey chevron at the right edge, for a row that opens something. */
   chevron?: boolean
-  /** Red title, for a row that destroys something (Delete account). */
   danger?: boolean
   disabled?: boolean
-  /** The last row of its group: no hairline under it. */
   last?: boolean
-  /** At the left: an avatar, a poster, a token logo, a 22 dp line icon. */
   leading?: ReactNode
-  /** With it the whole row is one button. */
   onPress?: () => void
   subtitle?: string | null
   title: string
-  /** After the title, e.g. the verified seal. */
   titleAfter?: ReactNode
-  /** At the right, before the chevron: a tag, a price, a button, a switch. */
   trailing?: ReactNode
-  /** Grey text at the right, before the chevron: the current value of a setting ("Open"). */
   value?: string
 }
 
-/**
- * One row of a list: a leading element, a title with an optional grey line under it, something at the right, and a
- * hairline below that is inset to the page gutter. A row with a subtitle is 72 dp with a 17 dp semibold title; one
- * without is 56 dp with a 16 dp medium title, as in Settings. Lists are rows, never cards.
- */
 export function TsRow({
   accessibilityHint,
   chevron,

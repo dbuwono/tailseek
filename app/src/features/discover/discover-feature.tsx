@@ -32,15 +32,11 @@ import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
 import { tapLight, tapSelection } from '@/features/ui/util/haptics'
 import { TS, TS_GLASS_SHADOW, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-/** The title, the gap, the live pill and the top-token pill under it: the map fit and the notes start below them. */
 const HEADER = 12 + 36 + 12 + 34 + 8 + 34
-/** About how tall the bottom panel is above the tab bar, until it is measured. */
 const PANEL = 190
-/** Clear space between the panel and the lowest pin of a map fit. */
 const PANEL_GAP = 16
 const SPRING = LinearTransition.springify().damping(18).stiffness(220).reduceMotion(ReduceMotion.System)
 
-/** A 34 dp glass pill over the map: the live count, or a short note. */
 function Pill({ children, dot }: { children: ReactNode; dot?: boolean }) {
   return (
     <View
@@ -64,10 +60,6 @@ function Pill({ children, dot }: { children: ReactNode; dot?: boolean }) {
   )
 }
 
-/**
- * The IRL Index pill, in two parts: the body shows only the rooms with the #1 token on top (✕ clears that), the
- * chevron opens the IRL Index. Each part is its own 44 dp target.
- */
 function IndexPill({
   logo,
   on,
@@ -161,12 +153,6 @@ function PillText({ children, on }: { children: string; on?: boolean }) {
   )
 }
 
-/**
- * The Discover tab: the map is the screen, under the status bar and the tab bar. Over it are the title with the live
- * count, a pill with the top token at events that filters the map to the rooms with it on top, short notes, and at the
- * bottom one white panel: the nearest room (or the filtered rooms), or the ask for your location. A tapped room opens
- * its preview sheet in place of the panel.
- */
 export function DiscoverFeature() {
   const insets = useSafeAreaInsets()
   const tabBarSpace = useTabBarSpace()
@@ -175,7 +161,7 @@ export function DiscoverFeature() {
   const [bbox, setBbox] = useState<Bbox | null>(null)
   const rooms = useMapRooms(bbox)
   const index = useIrlIndex()
-  // Like the hero: fall back to the 7-day top tokens when the index is empty (Monday morning) or missing (an older server).
+  // Use the rolling ranking when the current week has no data.
   const top = useTopTokens(index.isError || (index.isSuccess && index.data.tokens.length === 0))
   const topToken = index.data?.tokens[0] ?? top.data?.tokens[0]
   const [openId, setOpenId] = useState<string | null>(null)
@@ -207,7 +193,6 @@ export function DiscoverFeature() {
   const distances = new Map(picked?.ranked.map((r) => [r.room.id, r.distanceM]))
 
   const open = list.find((r) => r.id === openId) ?? null
-  // The room the panel offers: the closest one you are inside, else the closest one.
   const nearest = picked?.ranked.find((r) => insideIds.has(r.room.id)) ?? picked?.ranked[0] ?? null
   const truncated = rooms.data?.truncated === true
   const focus = filtered && topToken?.symbol ? { mint: topToken.token, symbol: topToken.symbol } : null
@@ -215,7 +200,7 @@ export function DiscoverFeature() {
     ? (picked?.ranked.map((r) => r.room) ?? list).filter((r) => r.topToken?.mint === focus.mint)
     : []
   const liveLabel = `${list.length} ${list.length === 1 ? 'room' : 'rooms'} live`
-  // An index without a quote (CoinGecko down) still has the logo the map's rooms carry.
+  // Reuse room logos so missing price data does not leave the map filter without an image.
   const topLogo =
     topToken?.quote?.imageUrl ?? list.find((r) => r.topToken?.mint === topToken?.token)?.topToken?.imageUrl
 

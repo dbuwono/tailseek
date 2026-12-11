@@ -16,7 +16,6 @@ const GOOD_FIX = { ...north(10), accuracyM: 10, mocked: false }
 const servers: { stop(force?: boolean): void }[] = []
 afterEach(() => servers.splice(0).forEach((server) => server.stop(true)))
 
-/** A fresh app with a clock the test moves, and helpers that act as signed-in users. `sweep` runs as the server runs it. */
 function setup(coingecko?: CoinGecko) {
   const state = { clock: START }
   const deps = makeDeps({ now: () => state.clock, coingecko })
@@ -55,7 +54,6 @@ function setup(coingecko?: CoinGecko) {
 
 const errorOf = async (response: Response) => [response.status, (await response.json()).error]
 
-/** A WebSocket client that keeps every message, so a test can wait for one or check that none came. */
 async function connect(host: string, token: string) {
   const ws = new WebSocket(`ws://${host}/ws?token=${token}`)
   const inbox: WsServerMessage[] = []
@@ -624,10 +622,6 @@ test('a socket closes with code sessionExpired on its first message after the se
   expect(await socket.closed).toBe(WS_CLOSE.sessionExpired)
 })
 
-/**
- * Every wallet holds 100 USD of one token, BONK unless `held` says otherwise, bought at 0.9 USD for a price of 1 USD: 10 USD
- * unrealized PnL. The trade scan gets 429.
- */
 const holderFetch =
   (held = { address: 'bonkmint', symbol: 'BONK' }) =>
   async (input: string | URL | Request) => {
@@ -651,7 +645,6 @@ const holderFetch =
   }
 const holders = (held?: { address: string; symbol: string }) =>
   createCoinGecko({ apiKey: 'test-key', fetch: holderFetch(held) })
-/** `holders`, and CoinGecko also answers the quotes: every token costs 1 USD and has a logo. */
 const holdersWithLogos = () =>
   createCoinGecko({
     apiKey: 'test-key',
@@ -839,7 +832,6 @@ test('My card after the metrics expire updates the holdings that the room sees',
   expect(seen()).toEqual(['wifmint'])
 })
 
-/** Inserts open public rooms for a host, `step` ms apart, at `lng`; returns their IDs oldest first. */
 async function seedRooms(t: ReturnType<typeof setup>, hostId: string, count: number, lng = CENTER.lng, step = 1000) {
   const ids: string[] = []
   for (let i = 0; i < count; i++) {

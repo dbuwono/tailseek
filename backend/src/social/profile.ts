@@ -13,10 +13,7 @@ import { isBlocked } from './lookup'
 
 const MAX_EVENTS = 20
 
-/**
- * `GET /profiles/:address` (spec 4.3). Rules 3.1 (card), 3.2 (network), 3.3 (no amounts) and 3.5 (blocks win). The
- * wallet badges that ready metrics earn are written in a `write` before the card shows them.
- */
+/** Enforce blocks and card visibility so the profile endpoint cannot bypass wallet privacy. */
 export function profileRoutes(deps: Deps) {
   const { db, write, now, metrics } = deps
   const app = new Hono<AuthEnv>()

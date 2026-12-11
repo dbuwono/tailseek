@@ -12,7 +12,6 @@ import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 const AVATAR = 76
 const HIGHLIGHT = 'radial-gradient(circle at 18% 0%, rgba(255,255,255,0.35) 0%, rgba(255,255,255,0) 55%)'
 
-/** A 36 dp round white button that sits on a cover band or a tinted top (Back, Settings, Share). 44 dp to tap. */
 export function CoverButton({
   accessibilityLabel,
   children,
@@ -45,10 +44,6 @@ export function CoverButton({
   )
 }
 
-/**
- * Keeps content below the status bar once the top of the page has scrolled `after` dp away (the cover band by
- * default). Put `scrim` after the ScrollView.
- */
 export function useStatusScrim(after = 116) {
   const insets = useSafeAreaInsets()
   const [on, setOn] = useState(false)
@@ -67,29 +62,18 @@ export function useStatusScrim(after = 116) {
 
 type ProfileHeaderProps = {
   address: string
-  /** At the right under the cover, beside the avatar: one button or a chip. */
   aside?: ReactNode
-  /** What a screen reader says for the avatar ("Your avatar"). */
   avatarLabel: string
-  /** Under the stats, e.g. the handshakes with you. */
   children?: ReactNode
   demo?: boolean
-  /** The round buttons at the left and the right of the cover. */
   left?: ReactNode
   name: string
   right?: ReactNode
-  /** Label and count pairs on one line: "12 connections  14 handshakes". */
   stats: readonly { label: string; value: number }[]
-  /** The grey line under the name: the address, or the verified state. */
   subtitle?: string | null
   verified: boolean
 }
 
-/**
- * The top of a profile: a cover band in the hues of the person's orb, reaching under the status bar, with the avatar
- * overlapping its lower edge; then the name with the seal, a grey line and the stats. It is the one decorative moment
- * of the screen. Put it first in the scroll of a `TsScreen` with `top={false}`.
- */
 export function ProfileHeader({
   address,
   aside,

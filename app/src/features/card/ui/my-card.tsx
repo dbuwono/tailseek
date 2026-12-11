@@ -36,7 +36,6 @@ type MyCardProps = {
   refreshing: boolean
 }
 
-/** The quiet refresh icon by the heading. It turns while the wallet is read again, and stands still with Reduce Motion. */
 function RefreshButton({ onPress, refreshing }: { onPress: () => void; refreshing: boolean }) {
   const reduce = useReducedMotion()
   const turn = useSharedValue(0)
@@ -70,11 +69,6 @@ function RefreshButton({ onPress, refreshing }: { onPress: () => void; refreshin
   )
 }
 
-/**
- * The "Your card" section of the Me tab: your holdings as rows with their tiers, then the Narrative DNA. It takes the
- * answer of `useMyCard`; the badges and the share button sit elsewhere on the page. The icon by the heading reads the
- * wallet again.
- */
 export function MyCard({ data, isError, onRefresh, refetch, refreshing }: MyCardProps) {
   const router = useRouter()
   const empty = !!data && isEmptyCard(data)

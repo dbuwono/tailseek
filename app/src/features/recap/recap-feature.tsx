@@ -46,7 +46,6 @@ import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-/** One of the three numbers under the title, in a row split by hairlines. The value shrinks to stay on one line. */
 function Stat({ first, label, value }: { first?: boolean; label: string; value: string }) {
   return (
     <View
@@ -66,10 +65,7 @@ function Stat({ first, label, value }: { first?: boolean; label: string; value: 
 
 type Person = { address: string; demo?: boolean; skrName?: string | null; verified?: boolean }
 
-/**
- * A person of the recap: the orb, the name with the seal and an optional second line. A tap opens the profile; your
- * own row opens nothing, because you have no profile page.
- */
+/** Disable your own row because there is no separate self-profile route. */
 function PersonRow({
   handshakes,
   last,
@@ -154,7 +150,6 @@ function TokenRow({ last, token }: { last: boolean; token: RecapResponse['topTok
   )
 }
 
-/** Room PnL as one big number, written as the room's Bag tab writes it. */
 function RoomVsMarket({ pct }: { pct: number }) {
   const text = formatRoomPnl(pct)
   return (
@@ -173,7 +168,6 @@ function Recap({ onBack, recap }: { onBack: () => void; recap: RecapResponse }) 
   const tabBarSpace = useTabBarSpace()
   const { width } = useWindowDimensions()
   const [sharing, setSharing] = useState(false)
-  // The poster reaches the status bar after the back button's row.
   const { scrim, ...scroll } = useStatusScrim(56)
   const tokens = topTokens.slice(0, 3)
   const { bg } = posterLook(room.id, room.name)
@@ -299,7 +293,6 @@ function Recap({ onBack, recap }: { onBack: () => void; recap: RecapResponse }) 
   )
 }
 
-/** The page while the recap loads: the big poster, the name and date, the three numbers and the first rows. */
 function RecapSkeleton() {
   return (
     <TsSkeleton label="Loading recap" style={{ flex: 1, overflow: 'hidden' }}>
@@ -337,7 +330,6 @@ function RecapSkeleton() {
   )
 }
 
-/** The recap of a room you joined: its poster, its numbers, its top tokens and the people you met, with a share. */
 export function RecapFeature() {
   const { roomId } = useLocalSearchParams<{ roomId: string }>()
   const back = useBackOrHome()

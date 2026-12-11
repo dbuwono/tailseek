@@ -48,10 +48,6 @@ function LinkRow({
   )
 }
 
-/**
- * Settings, behind the gear on Me: what you share (both rows open the privacy and token picker), the legal pages,
- * sign out and, last, delete account.
- */
 export function SettingsFeature() {
   const router = useRouter()
   const tabBarSpace = useTabBarSpace()

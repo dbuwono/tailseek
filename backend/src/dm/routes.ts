@@ -18,10 +18,9 @@ import { isBlocked } from '../social/lookup'
 import { safeText } from '../text'
 
 const DEMO_ANSWER_MS = 2_000
-/** Flood limits per sender, over the last minute: to one person, and to everyone. Normal chat never meets them. */
+/** Cap each sender's message rate to limit flooding of one peer or the whole network. */
 const PER_PEER_PER_MINUTE = 10
 const PER_SENDER_PER_MINUTE = 30
-/** What a demo person answers, in turn. Canned on purpose: the crew only shows the flow to a judge who is alone. */
 const DEMO_ANSWERS = [
   'gm! Good to meet you.',
   'Nice bag. What are you watching this week?',
@@ -31,7 +30,6 @@ const DEMO_ANSWERS = [
 const CLIENT_ID = new RegExp(`^[A-Za-z0-9_-]{1,${DM_LIMITS.maxClientIdLength}}$`)
 const WHOLE = /^\d+$/
 
-/** The columns of a `MessageRow`, as the start of a query on the handle `q`. */
 const messages = (q: Sql) =>
   q`select m.id, p.address, m.body, m.created_at, m.client_id from dm_messages m join profiles p on p.id = m.sender_id`
 
@@ -52,18 +50,10 @@ const messageOf = (row: MessageRow): DmMessage => ({
   at: iso(row.created_at),
   clientId: row.client_id,
 })
-/**
- * The two profile IDs of a thread, the lower first in JavaScript order. The text columns are `collate "C"`, the same
- * order for these ASCII IDs, so the `profile_low < profile_high` check of `dm_threads` agrees on any server locale.
- */
+/** Match JavaScript's pair order to the database's byte collation so thread keys work in any locale. */
 const pairOf = (a: string, b: string): [low: string, high: string] => (a < b ? [a, b] : [b, a])
 
-/**
- * The person at `address` when they are in the network of `me` (`networkOf`, the one network rule). `gone` when the
- * caller's account went while the request waited. A missing profile, the caller's own address and a block in either
- * direction give the same `not_found`, so a block looks like a missing profile. A route that writes calls it with the
- * `tx` of that write, so a block or a delete that commits first stops the write.
- */
+/** Return the same result for a block or missing profile so callers cannot discover who blocked them. */
 async function peerOf(q: Sql, me: string, address: string): Promise<PeerRow | Refusal> {
   if ((await q`select 1 from profiles where id = ${me}`).length === 0) return 'gone'
   const [row] = await q<
@@ -81,13 +71,7 @@ const refuse = (c: Context, reason: Refusal) =>
       ? fail(c, 404, 'not_found', 'There is no profile with this address.')
       : fail(c, 403, 'not_in_network', 'Shake hands with this person first.')
 
-/**
- * Stores one message from `sender` to `peer` and makes the thread on the first message. The same client ID from the
- * same sender with the same text gives the stored message back with `created: false`; with another text it gives null
- * and stores nothing, so a reused key never drops a message in silence. It runs in the `write` of the caller, so two
- * sends with one client ID run one after the other: the second finds the first, and the unique key never fails.
- * `last_message_id` only moves up.
- */
+/** Tie retries to both the sender key and text so a reused key cannot silently drop a new message. */
 async function store(tx: Tx, sender: string, peer: string, text: string, clientId: string, at: string) {
   const [low, high] = pairOf(sender, peer)
   await tx`insert into dm_threads (profile_low, profile_high) values (${low}, ${high}) on conflict do nothing`
@@ -104,11 +88,7 @@ async function store(tx: Tx, sender: string, peer: string, text: string, clientI
   return { message: messageOf(row!), created: true }
 }
 
-/**
- * Moves the read mark of `reader` in its thread with `other` up to `upTo`, never down and never past the newest
- * message of `other`, so the mark is always one of the messages that `reader` received. The new mark, or null when it
- * did not move or there is no thread.
- */
+/** Cap read marks at received messages so a client cannot mark its own sends as read by the peer. */
 async function readUp(tx: Tx, reader: string, other: string, upTo: number) {
   const [low, high] = pairOf(reader, other)
   const column = tx(low === reader ? 'low_read_id' : 'high_read_id')
@@ -124,22 +104,12 @@ async function readUp(tx: Tx, reader: string, other: string, upTo: number) {
   return row?.mark ?? null
 }
 
-/**
- * Direct messages between members of one network (`GET /dm`, `GET /dm/:address`, `POST /dm/:address`,
- * `PUT /dm/:address/read`). The network rule decides who can write, so a block or a deleted account ends a thread at
- * once. The `dm` socket messages and the push to the peer's phones go out after the commit, only for a new message;
- * `dm_read` goes out after the commit, only when a read mark moved up. The log line has the route pattern only, never a
- * text.
- */
+/** Recheck the network before writes so a block or account deletion takes effect immediately. */
 export function dmRoutes({ db, write, env, now, hub, later, push }: Deps) {
   const app = new Hono<AuthEnv>()
   const session = requireSession(db, now)
 
-  /**
-   * After 2 s, the next canned answer of a demo person, unless the network rule broke while it waited. First the demo
-   * person reads up to the newest message, so the caller sees "seen". The answer number is the count of the demo
-   * person's messages in the thread, so its client ID makes a run again a retry.
-   */
+  /** Derive demo reply IDs from the thread so retrying the task cannot append a duplicate reply. */
   function answerAsDemo(demo: PeerRow, to: { id: string; address: string }) {
     later(async () => {
       const out = await write(async (tx) => {
@@ -161,10 +131,6 @@ export function dmRoutes({ db, write, env, now, hub, later, push }: Deps) {
     }, DEMO_ANSWER_MS)
   }
 
-  /**
-   * One query for every thread of the caller, with the peer, the newest message and the unread count, then the network
-   * rule. Ceiling: it reads all the caller's threads and network, which grow only with complete handshakes.
-   */
   app.get('/dm', session, async (c) => {
     const me = c.var.profile.id
     const network = new Set((await networkOf(db, me)).map((person) => person.address))
@@ -200,7 +166,7 @@ export function dmRoutes({ db, write, env, now, hub, later, push }: Deps) {
     return c.json({ threads } satisfies DmInboxResponse)
   })
 
-  /** A `before` above the largest safe integer reads as that integer: no message ID comes near it. */
+  /** Clamp oversized cursors so serializing them into a query cannot overflow. */
   app.get('/dm/:address', session, async (c) => {
     const before = c.req.query('before')
     if (before !== undefined && !WHOLE.test(before))

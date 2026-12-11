@@ -9,7 +9,6 @@ import { useReduceMotion } from '@/features/pixel/data-access/use-reduce-motion'
 import { TS } from '@/features/ui/util/ts-colors'
 
 const HEIGHT = 220
-/** The circle is drawn this wide, and the camera fits the real radius into the same width. */
 const CIRCLE = 144
 const PAD = (HEIGHT - CIRCLE) / 2
 
@@ -19,12 +18,7 @@ function circleBounds({ lat, lng }: LatLng, radiusM: number): [number, number, n
   return [lng - dLng, lat - dLat, lng + dLng, lat + dLat]
 }
 
-/**
- * The mini map of the Create screen: the room's circle around where you stand. The circle and the dot are plain views
- * in the middle of the box, always the same size; the map under them zooms so that the real radius fills the circle.
- * The plain ground preserves the circle when location or map tiles are unavailable. The map fades in after tiles load;
- * touches and screen-reader access stay with the radius control.
- */
+/** Keep the radius overlay usable when location or map tiles are unavailable. */
 export function RadiusMap({ fix, radiusM }: { fix: LatLng | null; radiusM: number }) {
   const style = useMapStyle()
   const camera = useRef<CameraRef>(null)

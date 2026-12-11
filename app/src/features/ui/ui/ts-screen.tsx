@@ -6,18 +6,11 @@ import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TS } from '@/features/ui/util/ts-colors'
 
 type TsScreenProps = ViewProps & {
-  /**
-   * Outside the tabs, leave room for the gesture bar. In the tabs it does nothing: the screen always runs to the
-   * bottom edge, behind the floating tab bar, and whatever must stay clear of the bar takes `useTabBarSpace()`.
-   */
+  /** Keep the screen full height in tabs because bottom controls position themselves above the floating bar. */
   bottom?: boolean
-  /** Leave room for the status bar. Turn it off for a screen that draws under it (a map, a cover band). */
   top?: boolean
 }
 
-/**
- * The root of every light v3 screen: the `#F6F7F6` ground, the safe area at the top, and dark status bar icons while the screen shows. Put a floating `TsSheet` directly inside it.
- */
 export function TsScreen({ bottom = true, style, top = true, ...props }: TsScreenProps) {
   const insets = useSafeAreaInsets()
   const tabBarSpace = useTabBarSpace()

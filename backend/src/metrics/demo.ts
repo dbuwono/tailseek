@@ -15,7 +15,6 @@ const POPCAT = { token: '7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr', symbol: 
 const JTO = { token: 'jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL', symbol: 'JTO', categories: ['Liquid Staking'] }
 type Coin = typeof JUP
 
-/** One fixed holding: the tier sets the other metrics, so a card reads the same as a real one of that tier. */
 function held(coin: Coin, portfolioPct: number, tier: Tier): TokenMetrics {
   const long = tier === 'diamond' || tier === 'rock'
   return {
@@ -40,10 +39,7 @@ function wallet(valueUsd: number, unrealizedPnlUsd: number, rows: [Coin, number,
   }
 }
 
-/**
- * The demo people and their fixed holdings. Sari, Ayu and Gilang hold no BONK, so the seeded rooms top different
- * tokens; tiers and DNA differ, so the Diamond and DNA quests and the room PnL have data.
- */
+/** Vary demo holdings so seeded rooms can show different leaders and quests. */
 export const DEMO_WALLETS: Record<string, WalletMetrics> = {
   'kai.demo': wallet(4200, 1300, [
     [JUP, 50, 'diamond'],
@@ -97,12 +93,11 @@ export const DEMO_WALLETS: Record<string, WalletMetrics> = {
 }
 
 export const DEMO_NAMES = Object.keys(DEMO_WALLETS)
-/** The demo crew draws only from BONK holders, so any 3 of them make a Shared Bag and the top-token quest. */
+/** Use BONK holders so any crew can demonstrate the Shared Bag. */
 export const DEMO_CREW_NAMES = DEMO_NAMES.filter((name) =>
   DEMO_WALLETS[name]!.holdings.some((holding) => holding.token === BONK.token),
 )
 
-/** The fixed metrics of a demo profile, or null for any other address. */
 export async function demoMetrics(q: Sql, address: string): Promise<WalletMetrics | null> {
   const [row] = await q<{ skr_name: string }[]>`select skr_name from profiles where address = ${address} and demo`
   return (row && DEMO_WALLETS[row.skr_name]) ?? null

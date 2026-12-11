@@ -21,16 +21,9 @@ const START = Date.parse('2026-12-10T10:00:00Z')
 
 type User = { id: string; address: string; token: string; actor: FeedActor }
 
-/** Counts the users of the whole file, so two setups in one test on the one database never make the same ID. */
+/** Keep fixture IDs unique across setups that share one test database. */
 let users = 0
 
-/**
- * A fresh app with one room. `user` inserts a profile with an ID that sorts in the order of creation, so the first
- * user is the low side of a thread, unless the test gives the ID. `shake` inserts a handshake row in the room, `block`
- * a block. The hub records every message it sends, and `later` keeps its runs in `timers` until the test runs them.
- * `hold` opens a write that runs `run` and keeps the write lock until `release()`, so a test can commit a change while
- * a request waits for the lock.
- */
 async function setup({ demoCrew = false } = {}) {
   const state = { clock: START }
   const timers: { run: () => Promise<void>; ms: number }[] = []
@@ -125,7 +118,6 @@ async function setup({ demoCrew = false } = {}) {
     sent
       .filter(({ profileId, message }) => profileId === who.id && message.t === 'dm_read')
       .map(({ message }) => message)
-  /** A request with a content-length whose body arrives only after `release()`, as from a slow phone. */
   const held = (method: 'POST' | 'PUT', path: string, body: unknown, token: string) => {
     const bytes = new TextEncoder().encode(JSON.stringify(body))
     let release = () => {}

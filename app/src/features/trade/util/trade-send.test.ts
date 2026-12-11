@@ -38,7 +38,6 @@ test('anything else may have sent', () => {
   assert.equal(tradeFailure(undefined), 'check')
 })
 
-/** Runs `confirmSent` over fixed answers, one per poll. */
 function confirmOver(heights: bigint[], states: SignatureState[]) {
   let i = 0
   const waits: number[] = []

@@ -61,7 +61,6 @@ export function TokenPriceChart({ mint, quote }: { mint: string; quote: TokenQuo
     const move = (x: number) => setAt(nearestIndex(xs, x))
     return (
       Gesture.Pan()
-        // On the JS thread: the label is React text, and one small view moves per point.
         .runOnJS(true)
         // A hold first, so a swipe over the chart still scrolls the page.
         .activateAfterLongPress(120)

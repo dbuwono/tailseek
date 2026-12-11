@@ -21,7 +21,6 @@ import { TsText } from '@/features/ui/ui/ts-text'
 import { tapLight, tapSelection } from '@/features/ui/util/haptics'
 import { TS } from '@/features/ui/util/ts-colors'
 
-/** The side of the viewfinder window, the radius of its corners, and how long its corner brackets are. */
 const FRAME = 260
 const R = 28
 const ARM = 22
@@ -30,17 +29,9 @@ const SOFT = 'rgba(255,255,255,0.72)'
 
 const TOAST_EVERY_MS = 2000
 const REOPEN_MS = 3000
-/** How far the scan line travels up and down from the middle of the window. */
 const SWEEP = FRAME / 2 - 30
 
-/**
- * Scans a room QR and hands the room to the preset sheet. It never joins by itself. The scanned text is not logged.
- * The first QR of a room locks the scanner, so the frames that follow cannot start a second lookup; the room whose
- * sheet was just dismissed is ignored for a moment, because the camera may still point at its QR. Back from the system
- * settings after granting the camera, it looks again. The camera view stays dark under a dimmed mask with a clear
- * window; a QR that is not a room turns the pill under the window red for two seconds. The ask for the camera is a
- * light screen. The QR base is the API origin.
- */
+/** Lock after a valid QR so successive camera frames cannot trigger duplicate lookups. */
 export function ScanFeature() {
   const onBack = useBackOrHome()
   const router = useRouter()

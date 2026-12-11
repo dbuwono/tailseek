@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query'
 
 import { useSession } from '@/features/auth/data-access/session-provider'
 
-/** The profile of another person, from `/profiles/:address`. One cache entry per viewer and person. */
 export function useProfile(address: string) {
   const { authFetch, session } = useSession()
   return useQuery({

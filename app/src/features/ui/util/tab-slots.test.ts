@@ -13,9 +13,7 @@ import {
   TS_TAB_ON_PAD,
 } from './tab-slots.ts'
 
-/** The tab row on a 360 dp phone: 16 dp gaps, the 56 dp scan button and its 8 dp gap, 4 dp of pill edge each side. */
 const BAR = 360 - 32 - 56 - 8 - 8
-/** The four labels in Inter SemiBold 14, about: Discover, Feed, Explore, Me. */
 const LABELS = [62, 34, 54, 22]
 
 const fills = (slots: { width: number; x: number }[], barWidth: number) => {

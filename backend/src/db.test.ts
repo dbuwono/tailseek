@@ -190,7 +190,6 @@ test('a write has a connection of its own, so a busy read pool cannot hold it up
   await full.close()
 })
 
-/** Holds a transaction open on its own pool until `release()`, after `run` ran in it. */
 function holdOpen(run: (tx: Tx) => Promise<unknown>) {
   const pool = createDb(testUrl, { max: 1 })
   let release = () => {}

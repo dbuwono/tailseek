@@ -9,7 +9,7 @@ import { forgetPushToken } from '@/features/push/data-access/push-token'
 import { clearHandshakes } from '@/features/rooms/data-access/handshake-store'
 import { clearJoined } from '@/features/rooms/data-access/joined-store'
 
-/** The backend keeps a session 24 h (`SESSION_TTL_MS` in backend/src/auth/sessions.ts); we drop ours 5 min earlier. */
+/** Expire the local session first so the client does not use a token the server may have expired. */
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000 - 5 * 60 * 1000
 
 export type { Session }
@@ -19,21 +19,17 @@ const pickedCache = createJsonCache<Record<string, string[]>>('tailseek:picked')
 
 const picked = () => parsePicked(pickedCache.get())
 
-/** This device has saved a picker choice for the wallet: it has been through onboarding before. */
 export const hasPicked = (address: string) => hasPickedIn(picked(), address)
 
-/** Call after the picker's save succeeded. */
 export function rememberPicked(address: string, hiddenTokens: string[]) {
   pickedCache.set({ ...picked(), [address]: hiddenTokens })
 }
 
-/** Forgets the picker choice saved for a wallet, after its account is deleted. */
 export function forgetPicked(address: string) {
   const { [address]: _gone, ...rest } = picked()
   pickedCache.set(rest)
 }
 
-/** A fresh session after `/auth/verify`. */
 export const newSession = (address: string, token: string, profile: Profile): Session =>
   createSession(address, token, profile, picked()[address], Date.now() + SESSION_TTL_MS)
 
@@ -70,11 +66,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
   return <SessionContext value={{ deleting, session, setDeleting, setSession }}>{children}</SessionContext>
 }
 
-/**
- * The live session: it belongs to the connected account and has not expired, else null. `signOut` drops it and
- * disconnects the wallet. `authFetch` is `apiFetch` with the token; on `unauthorized` or `session_expired` it drops
- * the session, so the layout shows sign-in again with the wallet still connected.
- */
+/** Clear an invalid session so the user can sign in again without reconnecting the wallet. */
 export function useSession() {
   const context = use(SessionContext)
   if (!context) throw new Error('useSession needs SessionProvider')

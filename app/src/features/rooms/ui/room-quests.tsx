@@ -84,7 +84,6 @@ type LeaderRowProps = {
   rank: number
 }
 
-/** Other leaderboard rows open their member card. */
 function LeaderRow({ entry: l, last, me, onSelect, rank }: LeaderRowProps) {
   const mine = l.address === me
   const label = `${rank}, ${memberName(l)}, ${l.handshakes} ${l.handshakes === 1 ? 'handshake' : 'handshakes'}${mine ? ', you' : ''}`
@@ -135,7 +134,6 @@ function LeaderRow({ entry: l, last, me, onSelect, rank }: LeaderRowProps) {
   )
 }
 
-/** The third tab: the four quests, then the handshake leaderboard (nothing for it when it did not load). */
 export function RoomQuests({
   leaders,
   me,

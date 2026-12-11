@@ -4,10 +4,7 @@ import { pickRoom } from './pick-room.ts'
 
 export type ExploreRow = { distanceM: number | null; inside: boolean; room: PublicRoom }
 
-/**
- * The Explore list: the map rooms you are inside on top, then the newest-first pages without them. The server never
- * sorts by distance, so page order stays fixed. For rooms also on the map, use its polled head count.
- */
+/** Keep the server's page order so a distance change cannot reshuffle paginated results. */
 export function exploreRows(
   paged: PublicRoom[],
   mapRooms: PublicRoom[],
@@ -26,10 +23,6 @@ export function exploreRows(
   return list.map((room) => ({ distanceM: distances.get(room.id) ?? null, inside: insideIds.has(room.id), room }))
 }
 
-/**
- * The few rooms Explore shows: the ones you are inside, then the nearest. A room with no distance (no fix yet) comes
- * last, and rooms that tie keep the order of the list.
- */
 export function nearestRows(rows: ExploreRow[], max: number): ExploreRow[] {
   const rank = (row: ExploreRow) => (row.inside ? -1 : (row.distanceM ?? Infinity))
   return rows

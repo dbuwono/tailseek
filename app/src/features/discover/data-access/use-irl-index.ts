@@ -6,7 +6,7 @@ import { useSession } from '@/features/auth/data-access/session-provider'
 
 export const IRL_INDEX_KEY = ['irl-index']
 
-/** This week's IRL Index. Public, and the server caches it for 5 minutes, so the app does too. */
+/** Match the server's cache to avoid fetching an unchanged index. */
 export function useIrlIndex() {
   const { token } = useSession()
   return useQuery({

@@ -28,7 +28,6 @@ type Wallet = {
   }[]
 }
 
-/** 365 daily closes ending today: `close(daysAgo)` gives each one. */
 const ohlcv = (close: (daysAgo: number) => number) =>
   Array.from({ length: 365 }, (_, daysAgo) => [
     Math.floor((START - daysAgo * DAY) / DAY) * 86_400,
@@ -45,15 +44,9 @@ const CANDLES: Record<string, ReturnType<typeof ohlcv>> = {
 }
 const NEW = 'NewTokenWithNoPoo1111111111111111111111111'
 const SOL_CHART = Array.from({ length: 366 }, (_, i) => [START - (365 - i) * DAY, 365 - i > 100 ? 200 : 80])
-// CoinGecko lists no narrative on the onchain page of wrapped SOL; it sits on the `solana` coin.
 const CATEGORIES: Record<string, string[]> = { [BONK]: ['Meme'], [JUP]: ['DeFi'] }
 const SOL_COIN_CATEGORIES = ['Layer 1 (L1)', 'Smart Contract Platform']
 
-/**
- * BONK: held 200 days through -60%, never sold, one dip buy. SOL: its earliest row is a swap out 300 days ago, so held
- * 300 days, through -60% on the chart of all markets. JUP: 60% sold a few days after a 30% drop. NEW: no pool and no
- * evidence.
- */
 const FULL: Wallet = {
   balances: [
     {
@@ -96,13 +89,6 @@ const FULL: Wallet = {
   ],
 }
 
-/**
- * An app whose CoinGecko answers from `wallet`, by path, and records each path. A trade window waits for `hold` when
- * the test passes one. `state.fail` gives the paths that answer 429; `endless` gives every trade page a next cursor;
- * `patch` replaces client methods. `timers` keeps each retry that the engine asks for, to run by hand. The fake clock of
- * CoinGecko runs `behind` seconds (default 30) behind the host and comes in the `Date` header, as the real one does: a
- * scan window that ends after it gets 400, as measured.
- */
 async function setup(
   wallet: Wallet,
   options: { hold?: Promise<void>; fail?: RegExp; endless?: boolean; patch?: Partial<CoinGecko>; behind?: number } = {},
@@ -168,7 +154,6 @@ async function setup(
   return { state, deps, paths, get, post, count, timers, coingecko }
 }
 
-/** Waits up to 200 ms for `done`, because a background build ends on its own. */
 async function until(done: () => boolean | Promise<boolean>) {
   for (let i = 0; i < 100 && !(await done()); i++) await Bun.sleep(2)
 }
@@ -242,7 +227,6 @@ test('My card: every metric and tier from one scan; no stablecoin; a second read
   const calls = t.paths.length
   expect((await t.get('/me')).metricsStatus).toBe('ready')
   await t.get('/me/card')
-  // a read with holdings asks for their quotes (the test server has none, so nothing is cached); the scan is not run again
   expect(t.paths.slice(calls).every((path) => /token_price|tokens\/multi/.test(path))).toBe(true)
   t.state.clock += 15 * 60_000
   expect((await t.get('/me/card')).metricsStatus).toBe('pending')
@@ -539,7 +523,6 @@ test('a token that leaves the list rebuilds nothing; a new one rebuilds at most 
   expect((await restarted.read(OWNER)).status).toBe('pending')
 })
 
-/** A setup whose trade windows wait between `close()` and `open()`. */
 async function gated(wallet: Wallet) {
   const options: { hold?: Promise<void> } = {}
   let release = () => {}

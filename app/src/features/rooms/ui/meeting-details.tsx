@@ -18,14 +18,11 @@ import { TS } from '@/features/ui/util/ts-colors'
 type DetailsProps = {
   children?: ReactNode
   contact: Contact
-  /** The wave was accepted just now: the tag pops in on a spring. */
   fresh?: boolean
   waveId: string
 }
 
-/** Where to find who you met (the sheet's title names them); `children` holds an action that belongs under the details. */
 export function MeetingDetails({ children, contact, fresh, waveId }: DetailsProps) {
-  // A signed or sealed handshake supersedes the accepted-wave state.
   const { status } = useHandshake(waveId)
   return (
     <View style={{ gap: 12 }}>
@@ -75,7 +72,6 @@ export function MeetingDetails({ children, contact, fresh, waveId }: DetailsProp
 
 type ModalProps = { meeting: Meeting; onClose: () => void; roomName: string }
 
-/** The sheet that opens when a wave is accepted: the two of you, the meet point, and the handshake. */
 export function MeetingModal({ meeting, onClose, roomName }: ModalProps) {
   const { contact, waveId } = meeting
   const me = useSession().session?.address

@@ -4,10 +4,7 @@ import * as Location from 'expo-location'
 import { takeFix } from '@/features/discover/data-access/take-fix'
 import { publishFix } from '@/features/discover/data-access/use-public-rooms'
 
-/**
- * Takes one fresh high-accuracy fix and sends it in the join request. It is not logged and not in a query key; it also
- * goes into the in-memory shared fix, so the map agrees with what the server judges. It never navigates.
- */
+/** Keep precise coordinates out of logs and cache keys so join is the only request that sends them. */
 export async function joinWithFix(
   authFetch: <T>(path: string, init?: { body?: unknown; method?: string }) => Promise<T>,
   roomId: string,

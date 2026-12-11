@@ -6,10 +6,7 @@ import { fixAccuracy, raceTimeout } from '@/features/discover/util/fix-accuracy'
 
 const FIX_TIMEOUT_MS = 15_000
 
-/**
- * Takes one fresh fix. Throws `FixUnavailableError` when location is off and `FixTimeoutError` after 15 s. An unknown
- * accuracy counts as the worst case, so the map, join and create judge "inside" the same way.
- */
+/** Treat missing accuracy as worst case so map, join and create agree on who's inside. */
 export async function takeFix(accuracy: Location.LocationAccuracy): Promise<{ mocked: boolean; shared: SharedFix }> {
   if (!(await Location.getForegroundPermissionsAsync()).granted) throw new FixUnavailableError()
   const at = Date.now()

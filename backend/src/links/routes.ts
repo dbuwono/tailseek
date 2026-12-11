@@ -1,10 +1,9 @@
 import { Hono } from 'hono'
 
 const PACKAGE = 'io.monklabs.tailseek'
-/** The release upload key's public certificate (CN=Tailseek). */
 const CERT_SHA256 = '4C:7F:7D:D2:77:FD:C2:1D:51:9B:D4:88:17:BE:3D:65:0D:75:D1:F6:A7:43:3C:7B:82:14:23:65:41:CA:D5:E8'
 const APK_URL = 'https://github.com/Monk-Factory/tailseek/releases/latest/download/tailseek.apk'
-/** The shape of every room id the server makes (16 random bytes as hex); checked before it is echoed into the page. */
+/** Validate the ID before reflecting it into the room link page. */
 const ROOM_ID = /^[0-9a-f]{32}$/
 
 const ASSET_LINKS = [
@@ -62,14 +61,10 @@ const page = (title: string, text: string, actions = '') => `<!doctype html>
 </body>
 </html>`
 
-/** Opens the app; Chrome falls back to the APK download when it is not installed. */
 const openUrl = (id: string) =>
   `intent://r/${id}#Intent;scheme=tailseek;package=${PACKAGE};S.browser_fallback_url=${encodeURIComponent(APK_URL)};end`
 
-/**
- * The public side of a room link: the App Links statement, and the page a camera scan opens when the app does not.
- * The page never reads the database, so it says nothing about whether a room exists: a private room's link is its key.
- */
+/** Serve the same landing page without a lookup so private room links do not confirm room existence. */
 export function linkRoutes() {
   const app = new Hono()
   app.get('/.well-known/assetlinks.json', (c) => c.json(ASSET_LINKS, 200, { 'Cache-Control': 'public, max-age=3600' }))

@@ -49,11 +49,6 @@ const SERIES_TTL_MS: Record<ChartRange, number> = {
 }
 const SOLD_HALF = 0.5
 
-/**
- * The metrics of one wallet: the tokens of its picker rows (the top 10 balances) without stablecoins, the inputs of
- * Narrative DNA, and the USD value and unrealized PnL of the tokens that have a PnL row. Only the room PnL reads the
- * two sums.
- */
 export type WalletMetrics = { holdings: TokenMetrics[]; dna: DnaInput[]; valueUsd: number; unrealizedPnlUsd: number }
 export type Metrics = ReturnType<typeof createMetrics>
 type Scan = { trades: Trade[]; transfers: Transfer[]; truncated: boolean }
@@ -62,25 +57,13 @@ type Row = { status: 'ready' | 'partial'; data: WalletMetrics; fetched_at: Date 
 
 const EMPTY: WalletMetrics = { holdings: [], dna: [], valueUsd: 0, unrealizedPnlUsd: 0 }
 
-/**
- * Logs a failure by its kind and its first stack frame only: a message can hold the wallet address, for example in a
- * URL, and a message of several lines fills the first lines of the stack.
- */
+/** Log only the error type and first frame because upstream messages can contain wallet addresses. */
 function logFailure(error: unknown) {
   const frame = error instanceof Error ? error.stack?.split('\n').find((line) => /^\s+at /.test(line)) : undefined
   console.error(`metrics failed: ${error instanceof Error ? error.name : 'unknown'}${frame ? ` ${frame.trim()}` : ''}`)
 }
 
-/**
- * The metrics engine (spec section 5.4). A wallet is read once per 15 minutes, with one build in flight per wallet. A
- * CoinGecko failure does not stop a build: the build keeps what it has and stores `partial` for 1 minute, so the next
- * read tries again. A partial build does not replace ready metrics of the last day: they stay, and the next build
- * waits 1 minute. Without the scan, `holdDays` is null and the tiers use the reduced set. Rows older than a day are
- * deleted. A demo profile has fixed metrics and is never read from CoinGecko. The token list of ready metrics is checked
- * every 2 minutes (`recheck`): a token bought or sold makes them stale, so the expensive scan runs only on a change.
- * `later` runs the one retry after a partial build, through `tasks` unless a test passes its own. A build stores
- * through `write`.
- */
+/** Keep recent complete metrics through a failed rebuild so an outage cannot downgrade the user's card. */
 export function createMetrics({
   db,
   write,
@@ -101,7 +84,6 @@ export function createMetrics({
   const inflight = new Map<string, Promise<WalletMetrics>>()
   const retryAt = new Map<string, number>()
   const retrying = new Set<string>()
-  // In memory: after a restart the row's fetched_at stands in until the first list read.
   const checkedAt = new Map<string, number>()
   /** The number of the newest build per wallet while one runs: an older build that ends later stores nothing. */
   const latest = new Map<string, number>()
@@ -124,16 +106,12 @@ export function createMetrics({
 
   const market = (token: string) => cache(`market:${token}`, QUOTE_TTL_MS, () => coingecko.tokenMarket(token))
 
-  /** Daily closes: the coin chart for a listed coin (all markets), else the most liquid pool. Cached 1 hour. */
   const dailyCloses = ({ address, coinId }: Balance) =>
     coinId
       ? cache(`chart:${coinId}`, OHLCV_TTL_MS, () => coingecko.coinDailyCloses(coinId))
       : cache(`ohlcv:${address}`, OHLCV_TTL_MS, () => coingecko.tokenOhlcvDay(address))
 
-  /**
-   * CoinGecko answers 400 to a window that ends after its own clock, and the host clock ran about 1 second ahead of it
-   * (measured). Thus the newest window ends 1 second before the CoinGecko clock of the last answer.
-   */
+  /** End scan windows before CoinGecko's clock because its API rejects future bounds. */
   async function scan(address: string): Promise<Scan> {
     const end = Math.floor(coingecko.serverNow() / 1000) - 1
     const windows = Array.from({ length: WINDOWS }, (_, i) => end - i * WINDOW_S)
@@ -165,7 +143,6 @@ export function createMetrics({
     const found = held.length > 0 ? await soft(scan(address), null) : null
     const tokens = await Promise.all(
       held.map(async (balance) => {
-        // WSOL has its own key: a day-old `info:` row from before the coin-page fix holds empty categories.
         const key = balance.address === WSOL ? `info:coin:${WSOL}` : `info:${balance.address}`
         const info = cache(key, INFO_TTL_MS, () => coingecko.tokenInfo(balance.address))
         const [{ categories }, candles] = await Promise.all([
@@ -228,11 +205,7 @@ export function createMetrics({
     return { status: partial ? 'partial' : 'ready', metrics: { holdings, dna, valueUsd, unrealizedPnlUsd } }
   }
 
-  /**
-   * Stores a build in one write, only while a profile has the wallet: a build or a retry that ends after the account
-   * was deleted stores nothing, because the delete of the account takes the same lock. A partial build after ready
-   * metrics of the last day keeps them, and returns them.
-   */
+  /** Share the account-deletion lock so an in-flight build cannot recreate erased wallet data. */
   async function store(address: string, { status, metrics }: Built): Promise<WalletMetrics> {
     if (status === 'ready') retryAt.delete(address)
     else retryAt.set(address, now() + PARTIAL_TTL_MS)
@@ -250,12 +223,7 @@ export function createMetrics({
     })
   }
 
-  /**
-   * The stored metrics, or a new build when they are older than their time to live and no retry wait is on. An error
-   * that is not from CoinGecko is logged and stored as an empty partial build, so a poll does not build again at once.
-   * `restart` builds anew even when the metrics are fresh or a build runs: that older build then stores nothing and
-   * gives the new result.
-   */
+  /** Supersede an older build so its stale result cannot overwrite a manual refresh. */
   function load(address: string, restart = false): Promise<WalletMetrics> {
     const joined = restart ? undefined : inflight.get(address)
     if (joined) return joined
@@ -283,17 +251,14 @@ export function createMetrics({
     return running
   }
 
-  /** Makes the stored metrics stale and keeps them: they stay shown, and a failed build keeps ready ones. */
+  /** Keep the current card visible while rebuilding so a transient failure cannot erase it. */
   async function markStale(tx: Tx, address: string) {
     await tx`
       update wallet_metrics_cache set fetched_at = least(fetched_at, ${iso(now() - READY_TTL_MS)}::timestamptz)
       where address = ${address}`
   }
 
-  /**
-   * The last stored metrics. The status is `pending` when there are none, or when they are too old; `partial` while a
-   * retry wait is on, so a poll of My card does not start a build that the wait stops.
-   */
+  /** Mark retry waits as partial so card polls do not restart work before the backoff expires. */
   async function read(address: string): Promise<{ status: MetricsStatus; metrics: WalletMetrics | null }> {
     const demo = await demoMetrics(db, address)
     if (demo) return { status: 'ready', metrics: demo }
@@ -302,13 +267,7 @@ export function createMetrics({
     return { status, metrics: row?.metrics ?? null }
   }
 
-  /**
-   * Checks the token list of ready metrics once per 2 minutes, from the picker read (cached 2 minutes). A token in the
-   * list that the metrics lack (one bought, or one that climbed into the top 10) makes them stale: the next read is
-   * `pending`, and the caller starts a build. A token that left the list does not, so churn at the edge of the top 10
-   * costs no scan. At most one such build per wallet in 10 minutes, kept in `profiles`, so a restart keeps the limit.
-   * The metrics stay shown meanwhile. A failed read changes nothing until the next check.
-   */
+  /** Rescan newly held tokens only so churn at the edge of the picker does not exhaust upstream credits. */
   async function recheck(address: string) {
     const row = await stored(db, address)
     if (!row?.fresh || row.status !== 'ready' || row.listChecked + LIST_TTL_MS > now() || inflight.has(address)) return
@@ -331,10 +290,7 @@ export function createMetrics({
     load,
     read,
     recheck,
-    /**
-     * Makes the cached metrics of one wallet stale (they stay shown until a new build replaces them) and deletes its
-     * picker list, so the next reads go to CoinGecko. The per-token caches (charts, info, quotes) are shared and stay.
-     */
+    /** Clear only wallet-specific data so a wallet refresh does not evict shared token charts and quotes. */
     async expire(address: string) {
       await write(async (tx) => {
         await markStale(tx, address)
@@ -342,13 +298,7 @@ export function createMetrics({
       })
       retryAt.delete(address)
     },
-    /**
-     * Gives `onMetrics` the stored metrics at once when they are old, then loads in the background and gives it the
-     * result. After a partial build it loads once more 1 minute later, with one such retry per wallet at a time, only
-     * while a profile still has the wallet. A failure is logged without the wallet address. It runs through `tasks`, so
-     * the caller does not wait. A `restart` load starts at once, so a read right after joins it and does not build
-     * again.
-     */
+    /** Start a manual rebuild immediately so a following read joins the same work. */
     start(address: string, onMetrics: (metrics: WalletMetrics) => void = () => {}, restart = false) {
       const run = async (retry: boolean, loading = load(address)) => {
         const result = await loading
@@ -369,16 +319,11 @@ export function createMetrics({
         await run(true, restarted ?? load(address)).catch(logFailure)
       })
     },
-    /** The picker list, with `holdDays` from the last stored scan. */
     async holdings(address: string): Promise<PickerHolding[]> {
       const days = new Map((await read(address)).metrics?.holdings.map((holding) => [holding.token, holding.holdDays]))
       return picker(address, days)
     },
-    /**
-     * The quote of each token, cached 5 minutes per token. The tokens that miss the cache go to CoinGecko in one batch
-     * (`cache.many`). A failed call is not cached and gives null fields: it never throws. `symbol` is the fallback for
-     * a token that CoinGecko does not name.
-     */
+    /** Leave failed quotes uncached so a short outage cannot hide prices for a full cache window. */
     async quotes(tokens: { token: string; symbol: string }[]): Promise<TokenQuote[]> {
       const rows = [...new Map(tokens.map((row) => [row.token, row])).values()]
       const results = await cache.many<TokenQuote>(
@@ -404,7 +349,6 @@ export function createMetrics({
       cache(`series:${token}:${range}`, SERIES_TTL_MS[range], async () =>
         coingecko.priceSeries(token, (await market(token)).coinId, range),
       ),
-    /** The base token addresses of the trending Solana pools. It throws on a CoinGecko failure; the route catches. */
     trendingTokens: () => coingecko.trendingPools(),
     fearGreed: () => cache('global', GLOBAL_TTL_MS, () => coingecko.global()).then((global) => global.fearGreed),
   }

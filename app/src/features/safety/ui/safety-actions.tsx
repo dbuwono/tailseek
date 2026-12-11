@@ -23,12 +23,10 @@ type Props = {
   address: string
   name: string
   onBlocked: () => void
-  /** Tells the card a form is open, so it can hide what sits above it. */
   onOpen?: (open: boolean) => void
   roomId: string
 }
 
-/** Report and Block for one member, with the report form and the block confirmation shown in place. */
 export function SafetyActions({ address, name, onBlocked, onOpen, roomId }: Props) {
   const client = useQueryClient()
   const { authFetch, session } = useSession()
