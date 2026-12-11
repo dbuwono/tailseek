@@ -3,7 +3,7 @@ import '../global.css'
 import { useQueryClient } from '@tanstack/react-query'
 import { Tabs } from 'expo-router/js-tabs'
 import { useEffect, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { AuthFeatureSignIn } from '@/features/auth/auth-feature-sign-in'
@@ -15,10 +15,10 @@ import { useWallet } from '@/features/core/data-access/use-wallet'
 import { clearFix } from '@/features/discover/data-access/use-public-rooms'
 import { usePushTap, usePushToken } from '@/features/push/data-access/use-push'
 import { useRoomPresence } from '@/features/rooms/data-access/use-room-presence'
-import { NightSky } from '@/features/pixel/ui/night-sky'
-import { PixelText } from '@/features/pixel/ui/pixel-text'
 import { tabBarSpace, TabBarSpaceProvider } from '@/features/ui/data-access/use-tab-bar-space'
+import { TsScreen } from '@/features/ui/ui/ts-screen'
 import { TsTabBar } from '@/features/ui/ui/ts-tab-bar'
+import { TsText } from '@/features/ui/ui/ts-text'
 import { TS } from '@/features/ui/util/ts-colors'
 
 export default function Layout() {
@@ -38,13 +38,14 @@ const ROOM_KEYS = new Set(['handshake', 'leaderboard', 'member', 'quests', 'room
 /** Shown while the account is being deleted, so the sign-in screen cannot start a new sign-in. */
 function DeletingScreen() {
   return (
-    <NightSky>
-      <View className="flex-1 items-center justify-center p-6">
-        <PixelText accessibilityLiveRegion="polite" variant="title">
+    <TsScreen>
+      <View style={{ alignItems: 'center', flex: 1, gap: 16, justifyContent: 'center', padding: 24 }}>
+        <ActivityIndicator color={TS.text2} />
+        <TsText accessibilityLiveRegion="polite" className="text-ts-text-2">
           Deleting account…
-        </PixelText>
+        </TsText>
       </View>
-    </NightSky>
+    </TsScreen>
   )
 }
 
