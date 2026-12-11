@@ -1,6 +1,8 @@
 import type { TokenMarket } from '@tailseek/sdk'
 import type { ReactNode } from 'react'
-import { Linking, Share, View } from 'react-native'
+import * as Clipboard from 'expo-clipboard'
+import { useEffect, useState } from 'react'
+import { Linking, View } from 'react-native'
 
 import { formatPrice } from '@/features/holdings/util/quote'
 import { shortDate } from '@/features/network/util/met-line'
@@ -14,7 +16,7 @@ import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
 import { TsBone, TsSkeleton } from '@/features/ui/ui/ts-skeleton'
 import { TsTag } from '@/features/ui/ui/ts-tag'
 import { TsText } from '@/features/ui/ui/ts-text'
-import { tapLight } from '@/features/ui/util/haptics'
+import { tapLight, tapSuccess } from '@/features/ui/util/haptics'
 import { TS, TS_CARD_SHADOW, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 const CARD = {
@@ -142,6 +144,37 @@ const open = (url: string) => {
 }
 
 /** No clipboard module in the app, so the mint goes to the share sheet, which has Copy. */
+function MintRow({ last, mint }: { last: boolean; mint: string }) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), 1500)
+    return () => clearTimeout(timer)
+  }, [copied])
+  return (
+    <TsPressScale
+      accessibilityHint="Copies the address"
+      accessibilityLabel={copied ? 'Mint address copied' : `Mint address ${mint}`}
+      accessibilityRole="button"
+      onPress={() => {
+        tapLight()
+        void Clipboard.setStringAsync(mint).then(() => {
+          tapSuccess()
+          setCopied(true)
+        })
+      }}
+      scale={0.98}
+    >
+      <TsRow
+        last={last}
+        title="Mint"
+        trailing={<TsLineIcon color={copied ? TS.accent : TS.text3} name={copied ? 'check' : 'copy'} size={18} />}
+        value={copied ? 'Copied' : shortMint(mint)}
+      />
+    </TsPressScale>
+  )
+}
+
 export function TokenAboutSection({ market, mint }: { market: TokenMarket | null; mint: string }) {
   const pool = market?.topPool
   const categories = market?.categories.slice(0, 4) ?? []
@@ -176,23 +209,7 @@ export function TokenAboutSection({ market, mint }: { market: TokenMarket | null
           }
         />
       ) : null}
-      <TsPressScale
-        accessibilityHint="Opens the share sheet to copy the address"
-        accessibilityLabel={`Mint address ${mint}`}
-        accessibilityRole="button"
-        onPress={() => {
-          tapLight()
-          void Share.share({ message: mint }).catch(() => undefined)
-        }}
-        scale={0.98}
-      >
-        <TsRow
-          last={links.length === 0}
-          title="Mint"
-          trailing={<TsLineIcon color={TS.text3} name="share" size={18} />}
-          value={shortMint(mint)}
-        />
-      </TsPressScale>
+      <MintRow last={links.length === 0} mint={mint} />
       {links.map((link, i) => (
         <TsPressScale
           accessibilityLabel={`${link.label}, ${link.value}`}
