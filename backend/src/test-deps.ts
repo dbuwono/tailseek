@@ -2,6 +2,7 @@ import type { Deps } from './app'
 import { loadEnv } from './env'
 import { createCoinGecko, type CoinGecko } from './metrics/coingecko'
 import { createMetrics } from './metrics/engine'
+import { createJupiter } from './pay/jupiter'
 import { createPulse } from './pulse/pulse'
 import { createLive } from './rooms/live'
 import { createTasks } from './tasks'
@@ -12,7 +13,8 @@ import { createHub } from './ws/hub'
  * Deps for tests: the shared test database of the preload (emptied before each test), the given clock, a chain with
  * no Genesis Token, and metrics from a CoinGecko client whose every call fails unless the test passes its own. The
  * pulse has no price stream and no poll. The memo check finds no devnet transaction unless the test passes its own.
- * `later` drops what it gets unless the test passes its own. The `Tasks` is tracked, so the preload stops and awaits
+ * `later` drops what it gets unless the test passes its own. Jupiter fails every call and the wallet
+ * read throws, unless the test passes its own `pay`. The `Tasks` is tracked, so the preload stops and awaits
  * its work after the test. Only tests import this file.
  */
 export function makeDeps({ coingecko, ...patch }: Partial<Deps> & { now: () => number; coingecko?: CoinGecko }): Deps {
@@ -36,6 +38,12 @@ export function makeDeps({ coingecko, ...patch }: Partial<Deps> & { now: () => n
     chain: { readIdentity: async () => ({ sgtMint: null, skrName: null }) },
     memos: async () => 'not_found',
     push: { dm: () => {} },
+    pay: {
+      jupiter: createJupiter({ apiKey: null, fetch: async () => new Response('{}', { status: 500 }) }),
+      wallet: async () => {
+        throw new Error('no chain in tests')
+      },
+    },
     later: () => {},
     metrics: createMetrics({ db, write, coingecko: coingecko ?? failing, now: patch.now, tasks }),
     ...patch,

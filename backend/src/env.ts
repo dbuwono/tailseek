@@ -5,6 +5,8 @@ import type { FcmAccount } from './push/fcm'
 
 export type Env = {
   coingeckoApiKey: string
+  /** Jupiter's key (`x-api-key`), or null: then the keyless limit of 0.5 requests per second applies. */
+  jupiterApiKey: string | null
   publicBaseUrl: string
   mainnetRpcUrl: string
   devnetRpcUrl: string
@@ -82,6 +84,7 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
   const demoCrew = source.DEMO_CREW === '1'
   return {
     coingeckoApiKey,
+    jupiterApiKey: source.JUPITER_API_KEY || null,
     publicBaseUrl: baseUrl(source.PUBLIC_BASE_URL || `http://localhost:${port}`),
     mainnetRpcUrl: source.SOLANA_MAINNET_RPC_URL || 'https://api.mainnet-beta.solana.com',
     devnetRpcUrl: source.SOLANA_DEVNET_RPC_URL || 'https://api.devnet.solana.com',

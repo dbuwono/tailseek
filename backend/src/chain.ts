@@ -19,7 +19,7 @@ const TIMEOUT_MS = 5_000
  * A log line for a failed read: the error name and the Solana error code or HTTP status only. The message is not
  * logged, because an RPC error can hold the RPC URL and its key.
  */
-function describe(error: unknown): string {
+export function describe(error: unknown): string {
   if (!(error instanceof Error)) return 'unknown'
   const context = (error as { context?: { __code?: number; statusCode?: number } }).context
   return [error.name, context?.__code, context?.statusCode].filter((part) => part !== undefined).join(' ')

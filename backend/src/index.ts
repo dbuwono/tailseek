@@ -6,6 +6,8 @@ import { createDb, migrate } from './db'
 import { loadEnv } from './env'
 import { createCoinGecko } from './metrics/coingecko'
 import { createMetrics } from './metrics/engine'
+import { createJupiter } from './pay/jupiter'
+import { createWalletReader } from './pay/wallet'
 import { createPulse } from './pulse/pulse'
 import { createPush, loadFcm } from './push/fcm'
 import { createPriceStream } from './pulse/stream'
@@ -35,13 +37,15 @@ const pulse = createPulse({
   every: (run, ms) => void setInterval(run, ms),
 })
 const live = createLive({ db, hub, now: Date.now, pulse, tasks })
-const chain = createChain(createSolanaRpc(env.mainnetRpcUrl))
+const mainnet = createSolanaRpc(env.mainnetRpcUrl)
+const chain = createChain(mainnet)
+const pay = { jupiter: createJupiter({ apiKey: env.jupiterApiKey }), wallet: createWalletReader(mainnet) }
 const metrics = createMetrics({ db, write, coingecko, now: Date.now, tasks })
 const memos = createMemoCheck({ rpcUrl: env.devnetRpcUrl })
 const later = (run: () => Promise<void>, ms: number) => tasks.later('timer', ms, run)
 const fcm = await loadFcm(env.fcm)
 const push = createPush({ sender: fcm, db, write, tasks, now: Date.now })
-const app = createApp({ env, db, write, tasks, now: Date.now, chain, metrics, hub, live, memos, later, push })
+const app = createApp({ env, db, write, tasks, now: Date.now, chain, metrics, hub, live, memos, later, push, pay })
 if (env.demoSeed)
   await seedDemo({ db, write, live, metrics, now: Date.now }, env.demoSeed, env.demoSeedFor).catch((error: unknown) =>
     console.error(`demo seed failed: ${error instanceof Error ? error.message : 'unknown'}`),
