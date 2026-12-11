@@ -81,7 +81,6 @@ export function useThread(peer: string) {
     queryFn: ({ pageParam }) =>
       authFetch<DmHistoryResponse>(`${path(peer)}${pageParam === null ? '' : `?before=${pageParam}`}`),
     queryKey: ['dm', session?.address, 'thread', peer],
-    // ponytail: a poll refetches every loaded page; poll the newest page alone if long scrolled-back threads get common.
     refetchInterval: (q) => threadPoll(focused, errorCode(q.state.error), THREAD_POLL_MS),
     retry: false,
   })

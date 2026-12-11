@@ -42,7 +42,6 @@ export function PresetSheet({ onBusy, onClose, onJoined, room }: Props) {
   return (
     <TsSheet closeDisabled={busy} onClose={onClose} subtitle={roomTitle(room)} title="Join as…">
       <PresetChooser disabled={busy} onChange={setPreset} preset={preset} />
-      <TsText variant="meta">{"We'll remember this choice."}</TsText>
       {join.errorMessage ? (
         <TsText accessibilityLiveRegion="polite" style={{ color: TS.down }} variant="meta">
           {join.errorMessage}

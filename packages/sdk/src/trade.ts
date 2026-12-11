@@ -1,7 +1,7 @@
 /** Wrapped SOL: the other side of every trade, so there is nothing to trade it for. */
 export const SOL_MINT = 'So11111111111111111111111111111111111111112'
 
-// ponytail: a fixed list of the big Solana stablecoins; take `isStable` from an endpoint if one ever sends it
+// A fixed list of the big Solana stablecoins: no endpoint says which mints are stable.
 const STABLE_MINTS = new Set([
   'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', // USDC
   'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', // USDT

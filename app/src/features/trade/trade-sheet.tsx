@@ -52,7 +52,7 @@ import { TS } from '@/features/ui/util/ts-colors'
 export type TradeSheetProps = {
   side: TradeSide
   mint: string
-  symbol: string
+  symbol: string | null
   imageUrl?: string | null
   priceUsd?: number | null
   change24hPct?: number | null
@@ -318,14 +318,16 @@ export function TradeSheet({
     </Pressable>
   ) : null
 
-  const verb = side === 'buy' ? 'Buy' : 'Sell'
+  const name = symbol?.trim()
+  const action = [side === 'buy' ? 'Buy' : 'Sell', name].filter(Boolean).join(' ')
+  const unit = name || 'tokens'
   return (
     <TsSheet
       leading={<TsTokenLogo size={40} uri={imageUrl} />}
       modal
       onClose={onClose}
       subtitle={quoteLabel({ change24hPct, priceUsd }) ?? undefined}
-      title={`${verb} ${symbol}`}
+      title={action}
     >
       {phase === 'done' || phase === 'sent' ? (
         <TradeMoment
@@ -338,7 +340,7 @@ export function TradeSheet({
           onClose={onClose}
           side={side}
           startBalance={start}
-          symbol={symbol}
+          symbol={unit}
         />
       ) : phase === 'waiting' ? (
         <Animated.View entering={fade} key={phase} style={{ alignItems: 'center', gap: 6, paddingVertical: 16 }}>
@@ -427,7 +429,7 @@ export function TradeSheet({
               <>
                 <Live text={String(out)}>
                   <TsText variant="rowTitle">
-                    {out === null ? 'You get –' : `You get ~${formatUnits(out, w.decimals)} ${symbol}`}
+                    {out === null ? 'You get –' : `You get ~${formatUnits(out, w.decimals)} ${unit}`}
                   </TsText>
                 </Live>
                 <TsText variant="meta">
@@ -436,7 +438,7 @@ export function TradeSheet({
               </>
             ) : (
               <TsText variant="meta">
-                {`Selling ${formatUnits(amount ?? 0n, w.decimals)} of ${formatUnits(w.amount, w.decimals)} ${symbol}`}
+                {`Selling ${formatUnits(amount ?? 0n, w.decimals)} of ${formatUnits(w.amount, w.decimals)} ${unit}`}
               </TsText>
             )}
             {quote.data && !quote.isPlaceholderData && impactLine(quote.data.priceImpactPct) ? (
@@ -448,7 +450,7 @@ export function TradeSheet({
           <View style={{ gap: 8 }}>
             <TsButton
               disabled={!wallet.isError && !ready}
-              label={wallet.isError ? 'Retry' : `${verb} ${symbol}`}
+              label={wallet.isError ? 'Retry' : action}
               onPress={wallet.isError ? () => void refetch() : () => void trade()}
             />
             <TsText accessibilityLiveRegion="polite" className="text-center" variant="meta">

@@ -1,10 +1,11 @@
 import type { Aggregates } from '@tailseek/sdk'
-import { Text, View } from 'react-native'
+import { View } from 'react-native'
 
+import { SignedPct } from '@/features/holdings/ui/signed-pct'
 import { fearGreedBand } from '@/features/holdings/util/fear-greed'
 import { roomNumbersNote } from '@/features/holdings/util/room-numbers-note'
 import type { SocketStatus } from '@/features/rooms/data-access/use-room-socket'
-import { formatDays, formatSignedPct, formatWhole } from '@/features/rooms/util/format-stat'
+import { formatDays, formatRoomPnl, formatSignedPct, formatWhole } from '@/features/rooms/util/format-stat'
 import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
 import { useOpenToken } from '@/features/token/data-access/use-open-token'
 import { TsDivider } from '@/features/ui/ui/ts-divider'
@@ -16,24 +17,6 @@ import { TsTag } from '@/features/ui/ui/ts-tag'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
-
-/** A signed percent as a big number, green or red by the value it shows, with dimmed decimals ("+12" then ".4%"). */
-function Signed({ digits, size, value }: { digits: number; size: number; value: number }) {
-  const text = formatSignedPct(value, digits).replace('-', '−')
-  const shown = Number(value.toFixed(digits))
-  const cut = text.indexOf('.')
-  const color = shown > 0 ? TS.up : shown < 0 ? TS.down : TS.text
-  return (
-    <TsText
-      className="font-display-extrabold"
-      style={{ color, fontSize: size, letterSpacing: -0.035 * size, lineHeight: size + 4 }}
-    >
-      {cut < 0 ? text : text.slice(0, cut)}
-      {/* A plain nested Text keeps the size and weight; "8C" is the same colour at 55 %. */}
-      {cut < 0 ? null : <Text style={{ color: `${color}8C` }}>{text.slice(cut)}</Text>}
-    </TsText>
-  )
-}
 
 function Waiting({ text }: { text: string }) {
   return <TsText variant="meta">{text}</TsText>
@@ -63,7 +46,7 @@ export function RoomStats({ aggregates, logos, status }: RoomStatsProps) {
         {roomPnlPct === null ? (
           <Waiting text={roomNumbersNote('pnl', aggregates)} />
         ) : (
-          <Signed digits={1} size={44} value={roomPnlPct} />
+          <SignedPct size={44} text={formatRoomPnl(roomPnlPct)} />
         )}
         <TsText className="text-ts-text-2" style={{ fontSize: 14, lineHeight: 20 }}>
           {`${memberCount} inside · ${ghostCount} ${ghostCount === 1 ? 'ghost' : 'ghosts'}`}
@@ -83,7 +66,7 @@ export function RoomStats({ aggregates, logos, status }: RoomStatsProps) {
         {pulsePct === null ? (
           <Waiting text={roomNumbersNote('pulse', aggregates)} />
         ) : (
-          <Signed digits={2} size={30} value={pulsePct} />
+          <SignedPct size={30} text={formatSignedPct(pulsePct, 2).replace('-', '−')} />
         )}
       </View>
       <TsDivider />

@@ -124,7 +124,6 @@ function decodeCursor(raw: string): [string, string] | null {
 
 /** Up to 20 rooms, newest first, after the `(recordedAt, id)` key when one is given, and the cursor of the next page. */
 function roomsPage(rooms: Held[], after?: [string, string]) {
-  // ponytail: a linear seek in memory; a binary search if a token ever has thousands of rooms in a week
   const from = after
     ? rooms.findIndex(({ recordedAt, id }) => (compare(after[0], recordedAt) || compare(after[1], id)) > 0)
     : 0
@@ -372,7 +371,7 @@ export function exploreRoutes({ db, write, env, now, metrics }: Deps) {
     const week = indexWeek(now())
     const lastWeek = await lastWeekRanks(week.start)
     const rooms = await bagRooms(iso(week.start), iso(week.end))
-    // ponytail: snapshots keep aggregates only, so `people` counts the profiles that joined the rooms (room_visits)
+    // Snapshots keep aggregates only, so `people` counts the profiles that joined the rooms (room_visits)
     // and were not a Ghost at their last join or privacy change
     const [{ joined }] = await db<{ joined: number }[]>`
       select count(distinct profile_id)::int as joined from room_visits

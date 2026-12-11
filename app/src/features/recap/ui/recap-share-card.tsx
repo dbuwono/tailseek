@@ -14,7 +14,7 @@ import { recapShareText } from '@/features/card/util/share-text'
 import { formatChange, quoteTone } from '@/features/holdings/util/quote'
 import { shortDate } from '@/features/network/util/met-line'
 import { formatDuration } from '@/features/recap/util/format-duration'
-import { formatSignedPct } from '@/features/rooms/util/format-stat'
+import { formatRoomPnl, signedTone } from '@/features/rooms/util/format-stat'
 import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
 import { withoutDemoPrefix } from '@/features/ui/util/poster-look'
 
@@ -26,10 +26,11 @@ export const recapLogoCount = (recap: RecapResponse) => top3(recap).filter((t) =
 /** The one big number: room PnL, or the handshakes when the room has no such number. */
 function bigNumber(recap: RecapResponse): { label: string; tone?: 'down' | 'up'; value: string } {
   if (recap.roomPnlPct === null) return { label: 'HANDSHAKES', value: String(recap.handshakes) }
-  const value = formatSignedPct(recap.roomPnlPct, 1)
+  const value = formatRoomPnl(recap.roomPnlPct)
+  const tone = signedTone(value)
   return {
     label: 'ROOM PNL',
-    tone: value.startsWith('+') ? 'up' : value.startsWith('-') ? 'down' : undefined,
+    tone: tone === 'flat' ? undefined : tone,
     value,
   }
 }

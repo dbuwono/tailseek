@@ -90,7 +90,6 @@ export function DmThreadFeature() {
   useMarkRead(address, messages.find((m) => m.from !== me)?.id ?? null)
 
   // The newest id when the thread first loaded: only what comes after it animates in, never the history.
-  // ponytail: such a message animates again if the list recycles its cell after a long scroll; track seen keys if it shows.
   const [baseline, setBaseline] = useState<number | null>(null)
   if (thread.data && baseline === null) setBaseline(messages[0]?.id ?? 0)
 

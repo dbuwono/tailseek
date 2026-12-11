@@ -11,13 +11,13 @@ import { movementSpoken } from '@/features/discover/util/irl-index'
 import { heldLine, topCardLabel } from '@/features/discover/util/top-token-label'
 import { useOpenToken } from '@/features/token/data-access/use-open-token'
 import { TsBlip } from '@/features/ui/ui/ts-blip'
-import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsCard } from '@/features/ui/ui/ts-card'
 import { TsChange } from '@/features/ui/ui/ts-change'
 import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
 import { TsEmptyLine } from '@/features/ui/ui/ts-empty-line'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsPrice } from '@/features/ui/ui/ts-price'
+import { TsSectionLink } from '@/features/ui/ui/ts-section-link'
 import { TsBone, TsSkeleton } from '@/features/ui/ui/ts-skeleton'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
@@ -105,7 +105,7 @@ function Skeleton() {
 
 /**
  * The hero of Explore: the first 10 of this week's IRL Index, as a row of large cards that snaps card by card and
- * ticks when it lands on another one. "Full index" opens the whole ranking. Before the week has a token (Monday
+ * ticks when it lands on another one. "See all" opens the whole ranking. Before the week has a token (Monday
  * morning), or if the index does not answer, the cards are the tokens of the last 7 days, without movement. The cards rise in when they load. While it loads it is a
  * skeleton; with no token, or on an error, it is one quiet line, so it never holds the rooms back. "Data provided by
  * CoinGecko" stands under the cards when any of them shows a price.
@@ -127,6 +127,10 @@ export function TopAtEvents() {
             IRL Index
           </TsText>
           <TsBlip />
+          <View style={{ flex: 1 }} />
+          {index.isSuccess && ranked.length > 0 ? (
+            <TsSectionLink accessibilityLabel="See the full index" onPress={() => router.push('/index-week')} />
+          ) : null}
         </View>
         <TsText variant="meta">
           {`This week at Solana events${data?.demo && tokens.length > 0 ? ' · Includes demo data' : ''}`}
@@ -162,18 +166,6 @@ export function TopAtEvents() {
         </ScrollView>
       )}
       {tokens.some((t) => t.quote) ? <TsCoingeckoAttribution /> : null}
-      {index.isSuccess && ranked.length > 0 ? (
-        <View style={{ paddingHorizontal: TS_GUTTER, paddingTop: 12 }}>
-          <TsButton
-            label={`See the full index · Week ${index.data.week.number}`}
-            onPress={() => {
-              tapSelection()
-              router.push('/index-week')
-            }}
-            small
-          />
-        </View>
-      ) : null}
     </View>
   )
 }

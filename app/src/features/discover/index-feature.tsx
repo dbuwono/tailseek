@@ -1,31 +1,27 @@
-import type { IndexResponse, IndexRoom, IndexToken } from '@tailseek/sdk'
+import type { IndexResponse, IndexToken } from '@tailseek/sdk'
 import { useRouter } from 'expo-router'
-import type { ReactNode } from 'react'
 import { RefreshControl, ScrollView, View } from 'react-native'
 
 import { useIrlIndex } from '@/features/discover/data-access/use-irl-index'
 import { MovementBadge } from '@/features/discover/ui/movement-badge'
 import { movementSpoken, totalsLine, weekChip } from '@/features/discover/util/irl-index'
 import { heldLine, holdersLabel, topCardLabel } from '@/features/discover/util/top-token-label'
-import { useOpenEventRoom } from '@/features/token/data-access/use-open-event-room'
 import { useOpenToken } from '@/features/token/data-access/use-open-token'
+import { EventRoomRow } from '@/features/token/ui/event-room-row'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsCard } from '@/features/ui/ui/ts-card'
 import { TsChange } from '@/features/ui/ui/ts-change'
 import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
 import { TsHeader } from '@/features/ui/ui/ts-header'
-import { TsIcon } from '@/features/ui/ui/ts-icon'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
 import { TsPrice } from '@/features/ui/ui/ts-price'
-import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
+import { TsRow } from '@/features/ui/ui/ts-row'
 import { TsScreen } from '@/features/ui/ui/ts-screen'
 import { TsBone, TsSkeleton } from '@/features/ui/ui/ts-skeleton'
 import { TsState } from '@/features/ui/ui/ts-state'
-import { TsTag } from '@/features/ui/ui/ts-tag'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
-import { withoutDemoPrefix } from '@/features/ui/util/poster-look'
 
 /** The white card that holds a group of rows; the rows bring their own hairlines. */
 const GROUP = {
@@ -203,46 +199,6 @@ function NewCard({ token }: { token: IndexToken }) {
   )
 }
 
-/** A row that opens something, inside a group: what it shows, then a chevron. It shrinks a little while pressed. */
-function OpenRow(props: { children: ReactNode; first: boolean; label: string; onPress: () => void }) {
-  return (
-    <TsPressScale
-      accessibilityLabel={props.label}
-      accessibilityRole="button"
-      onPress={props.onPress}
-      scale={0.98}
-      style={[ROW, { gap: 12 }, hairline(props.first)]}
-    >
-      {props.children}
-      <TsIcon color={TS.text3} name="chevron" size={18} strokeWidth={2} />
-    </TsPressScale>
-  )
-}
-
-/**
- * One of the rooms where the first token is held the most: the poster, the name, and its holders in the room's record
- * of the week. It is not a head count: the map and Explore say who is there now. It opens the room.
- */
-function HeldAtRow({ first, room }: { first: boolean; room: IndexRoom }) {
-  const open = useOpenEventRoom(room.id)
-  const name = room.demo ? withoutDemoPrefix(room.name) : room.name
-  const line = `${room.holders} ${room.holders === 1 ? 'holder' : 'holders'} this week`
-  return (
-    <OpenRow first={first} label={`${name}. ${line}`} onPress={open}>
-      <TsRoomPoster name={room.name} roomId={room.id} size={40} />
-      <View style={{ flex: 1 }}>
-        <TsText numberOfLines={1} style={NAME} variant="rowTitle">
-          {name}
-        </TsText>
-        <TsText numberOfLines={1} style={SMALL} variant="meta">
-          {line}
-        </TsText>
-      </View>
-      {room.demo ? <TsTag label="DEMO" tone="outline" /> : null}
-    </OpenRow>
-  )
-}
-
 /** The index while it loads: the totals, the heading and eight rows in the shape of the ranking. */
 function IndexSkeleton() {
   return (
@@ -321,22 +277,19 @@ function Ranking({ data }: { data: IndexResponse }) {
       {heldAt.length > 0 ? (
         <>
           <Section title={`Where ${symbol} is held`} token={first} />
-          <TsCard style={GROUP}>
-            {heldAt.map((room, i) => (
-              <HeldAtRow first={i === 0} key={room.id} room={room} />
-            ))}
-            {moreEvents > 0 ? (
-              <OpenRow
-                first={false}
-                label={`${moreEvents} more ${moreEvents === 1 ? 'event' : 'events'}`}
-                onPress={() => openToken(first.token)}
-              >
-                <TsText className="font-inter-medium" style={{ flex: 1 }}>
-                  {`${moreEvents} more ${moreEvents === 1 ? 'event' : 'events'}`}
-                </TsText>
-              </OpenRow>
-            ) : null}
-          </TsCard>
+          {heldAt.map((room, i) => (
+            <EventRoomRow
+              key={room.id}
+              last={i === heldAt.length - 1 && moreEvents <= 0}
+              room={room}
+              subtitle={`${room.holders} ${room.holders === 1 ? 'holder' : 'holders'} this week`}
+            />
+          ))}
+          {moreEvents > 0 ? (
+            <TsPressScale accessibilityRole="button" onPress={() => openToken(first.token)} scale={0.98}>
+              <TsRow chevron last title={`${moreEvents} more ${moreEvents === 1 ? 'event' : 'events'}`} />
+            </TsPressScale>
+          ) : null}
         </>
       ) : null}
     </>

@@ -101,7 +101,7 @@ export function createMetrics({
   const inflight = new Map<string, Promise<WalletMetrics>>()
   const retryAt = new Map<string, number>()
   const retrying = new Set<string>()
-  // ponytail: in memory, so a restart costs one list read per wallet; the row's fetched_at stands in until then.
+  // In memory: after a restart the row's fetched_at stands in until the first list read.
   const checkedAt = new Map<string, number>()
   /** The number of the newest build per wallet while one runs: an older build that ends later stores nothing. */
   const latest = new Map<string, number>()

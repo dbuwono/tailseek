@@ -20,7 +20,7 @@ import { tapLight, tapSelection } from '@/features/ui/util/haptics'
 import { isTabRoot, tabLayout, type TabSlot, TS_TAB_LABEL_SCALE } from '@/features/ui/util/tab-slots'
 import { TS, TS_GLASS_SHADOW } from '@/features/ui/util/ts-colors'
 
-// ponytail: no blur library in the app, so the bar is solid white (0.98). Go back to glass if a blur view is added.
+// The app has no blur library, so the bar is a near-solid white.
 const GLASS = { backgroundColor: TS.glass, borderColor: TS.line, borderWidth: 1, boxShadow: TS_GLASS_SHADOW } as const
 const ICON = 22
 /** The tabs and the capsule: the bar less its 1 dp edge and 3 dp padding on each side. */
