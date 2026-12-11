@@ -21,63 +21,66 @@ const ORDER: Preset[] = ['ghost', 'social', 'open']
 
 type PresetChooserProps = { disabled?: boolean; onChange: (preset: Preset) => void; preset: Preset }
 
-/** Ghost, Social or Open as three large rows; the picked one has a black edge and a filled check. */
+/** Ghost, Social or Open as three large rows, the picked one with a black edge and a filled check, over the line that says the choice is kept. */
 export function PresetChooser({ disabled, onChange, preset }: PresetChooserProps) {
   return (
-    <View accessibilityLabel="Privacy" accessibilityRole="radiogroup" style={{ gap: 8 }}>
-      {ORDER.map((choice) => {
-        const on = choice === preset
-        return (
-          <TsPressScale
-            accessibilityLabel={`${PRESET_NAMES[choice]}. ${PRESET_LINES[choice]}`}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: on, disabled: !!disabled }}
-            disabled={disabled}
-            key={choice}
-            onPress={() => {
-              if (on) return
-              tapSelection()
-              onChange(choice)
-            }}
-            style={{
-              alignItems: 'center',
-              backgroundColor: TS.surface,
-              borderColor: on ? TS.text : TS.line,
-              borderRadius: 16,
-              borderWidth: 1.5,
-              boxShadow: on ? TS_CARD_SHADOW : undefined,
-              flexDirection: 'row',
-              gap: 12,
-              minHeight: 72,
-              opacity: disabled ? 0.4 : 1,
-              paddingHorizontal: 16,
-              paddingVertical: 12,
-            }}
-          >
-            <PresetIcon preset={choice} selected={on} size={24} tile={44} />
-            <View style={{ flex: 1 }}>
-              <TsText style={{ fontSize: 17, lineHeight: 22 }} variant="rowTitle">
-                {PRESET_NAMES[choice]}
-              </TsText>
-              <TsText variant="meta">{PRESET_LINES[choice]}</TsText>
-            </View>
-            <View
+    <View style={{ gap: 12 }}>
+      <View accessibilityLabel="Privacy" accessibilityRole="radiogroup" style={{ gap: 8 }}>
+        {ORDER.map((choice) => {
+          const on = choice === preset
+          return (
+            <TsPressScale
+              accessibilityLabel={`${PRESET_NAMES[choice]}. ${PRESET_LINES[choice]}`}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on, disabled: !!disabled }}
+              disabled={disabled}
+              key={choice}
+              onPress={() => {
+                if (on) return
+                tapSelection()
+                onChange(choice)
+              }}
               style={{
                 alignItems: 'center',
-                backgroundColor: on ? TS.text : undefined,
-                borderColor: on ? TS.text : TS.text3,
-                borderRadius: 11,
+                backgroundColor: TS.surface,
+                borderColor: on ? TS.text : TS.line,
+                borderRadius: 16,
                 borderWidth: 1.5,
-                height: 22,
-                justifyContent: 'center',
-                width: 22,
+                boxShadow: on ? TS_CARD_SHADOW : undefined,
+                flexDirection: 'row',
+                gap: 12,
+                minHeight: 72,
+                opacity: disabled ? 0.4 : 1,
+                paddingHorizontal: 16,
+                paddingVertical: 12,
               }}
             >
-              {on ? <TsIcon color={TS.surface} name="check" size={12} strokeWidth={3.5} /> : null}
-            </View>
-          </TsPressScale>
-        )
-      })}
+              <PresetIcon preset={choice} selected={on} size={24} tile={44} />
+              <View style={{ flex: 1 }}>
+                <TsText style={{ fontSize: 17, lineHeight: 22 }} variant="rowTitle">
+                  {PRESET_NAMES[choice]}
+                </TsText>
+                <TsText variant="meta">{PRESET_LINES[choice]}</TsText>
+              </View>
+              <View
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: on ? TS.text : undefined,
+                  borderColor: on ? TS.text : TS.text3,
+                  borderRadius: 11,
+                  borderWidth: 1.5,
+                  height: 22,
+                  justifyContent: 'center',
+                  width: 22,
+                }}
+              >
+                {on ? <TsIcon color={TS.surface} name="check" size={12} strokeWidth={3.5} /> : null}
+              </View>
+            </TsPressScale>
+          )
+        })}
+      </View>
+      <TsText variant="meta">We&apos;ll remember this choice.</TsText>
     </View>
   )
 }

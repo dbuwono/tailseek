@@ -75,7 +75,7 @@ export function payRoutes({ db, metrics, now, pay }: Deps) {
     const hit = quotes.get(key)
     if (hit && now() < hit.until) return hit.quote
     const quote = await quoteOf(trade)
-    // ponytail: dropped whole when full; an LRU if the live estimate ever misses too often
+    // Dropped whole when full: a miss only costs one more quote.
     if (quotes.size >= QUOTE_CACHE_SIZE) quotes = new Map()
     if (typeof quote !== 'string') quotes.set(key, { until: now() + QUOTE_CACHE_MS, quote })
     return quote

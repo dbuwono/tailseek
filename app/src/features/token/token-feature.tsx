@@ -6,10 +6,10 @@ import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated'
 
 import { ApiError } from '@/features/auth/data-access/api-fetch'
 import { shortDate } from '@/features/network/util/met-line'
-import { useOpenEventRoom } from '@/features/token/data-access/use-open-event-room'
 import { useTokenDetail } from '@/features/token/data-access/use-token-detail'
 import { useTokenMarket } from '@/features/token/data-access/use-token-market'
 import { useTokenRooms } from '@/features/token/data-access/use-token-rooms'
+import { EventRoomRow } from '@/features/token/ui/event-room-row'
 import { TokenBuyBar } from '@/features/token/ui/token-buy-bar'
 import { TokenAboutSection, TokenMarketSection, TokenMarketSkeleton } from '@/features/token/ui/token-market'
 import { TokenPriceChart } from '@/features/token/ui/token-price-chart'
@@ -21,41 +21,21 @@ import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
 import { TsHeader } from '@/features/ui/ui/ts-header'
 import { TsPressScale } from '@/features/ui/ui/ts-press-scale'
-import { TsRoomPoster } from '@/features/ui/ui/ts-room-poster'
 import { TsRow } from '@/features/ui/ui/ts-row'
 import { TsScreen } from '@/features/ui/ui/ts-screen'
 import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
 import { TsBone, TsSkeleton, TsSkeletonHeading, TsSkeletonRows } from '@/features/ui/ui/ts-skeleton'
 import { TsState } from '@/features/ui/ui/ts-state'
-import { TsTag } from '@/features/ui/ui/ts-tag'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
 import { tapLight, tapSelection } from '@/features/ui/util/haptics'
-import { withoutDemoPrefix } from '@/features/ui/util/poster-look'
 import { TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-/**
- * One event the token was held at, as a row: the poster, the name, and how many held it and when. It shrinks a little
- * while pressed and opens the room if you are in it, and its numbers if not. A demo room has the DEMO tag, so its name
- * drops the "DEMO ·" in front.
- */
+/** One event the token was held at: how many held it, when, and their share of the room. */
 function EventRow({ last, room }: { last: boolean; room: TokenDetailResponse['rooms'][number] }) {
-  const open = useOpenEventRoom(room.id)
-  const title = room.demo ? withoutDemoPrefix(room.name) : room.name
   const share = roomSharePct(room)
   const subtitle = `${tokenRoomLine(room.holders, shortDate(room.recordedAt))}${share !== null ? ` · ${share}% of the room` : ''}`
-  return (
-    <TsPressScale accessibilityLabel={`${title}. ${subtitle}`} accessibilityRole="button" onPress={open} scale={0.98}>
-      <TsRow
-        chevron
-        last={last}
-        leading={<TsRoomPoster name={room.name} roomId={room.id} size={48} />}
-        subtitle={subtitle}
-        title={title}
-        trailing={room.demo ? <TsTag label="DEMO" tone="outline" /> : null}
-      />
-    </TsPressScale>
-  )
+  return <EventRoomRow last={last} room={room} subtitle={subtitle} />
 }
 
 /** The shape of the page, so nothing jumps when the token arrives. */

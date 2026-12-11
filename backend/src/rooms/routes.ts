@@ -68,7 +68,7 @@ function parseBbox(raw: string): [number, number, number, number] | null {
   const parts = raw.split(',')
   if (parts.length !== 4 || parts.some((part) => part.trim() === '')) return null
   const [minLng, minLat, maxLng, maxLat] = parts.map(Number)
-  // ponytail: a box across the antimeridian (minLng > maxLng) is rejected; split it into two queries to support it.
+  // A box across the antimeridian (minLng > maxLng) is rejected.
   if (!isLng(minLng) || !isLng(maxLng) || !isLat(minLat) || !isLat(maxLat)) return null
   if (minLng >= maxLng || minLat >= maxLat) return null
   return [minLng, minLat, maxLng, maxLat]

@@ -4,10 +4,10 @@ import { useState } from 'react'
 import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import Svg, { Path } from 'react-native-svg'
 
 import { ApiError } from '@/features/auth/data-access/api-fetch'
 import { useSession } from '@/features/auth/data-access/session-provider'
+import { SignedPct } from '@/features/holdings/ui/signed-pct'
 import { ShareSheet } from '@/features/card/ui/share-sheet'
 import { recapShareText } from '@/features/card/util/share-text'
 import { useBackOrHome } from '@/features/core/data-access/use-back-or-home'
@@ -18,7 +18,7 @@ import { CoverButton, useStatusScrim } from '@/features/profile/ui/profile-heade
 import { useRecap } from '@/features/recap/data-access/use-recap'
 import { RecapShareCard, recapLogoCount, recapShareSummary } from '@/features/recap/ui/recap-share-card'
 import { formatDuration } from '@/features/recap/util/format-duration'
-import { formatSignedPct } from '@/features/rooms/util/format-stat'
+import { formatRoomPnl } from '@/features/rooms/util/format-stat'
 import { useOpenToken } from '@/features/token/data-access/use-open-token'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
@@ -154,27 +154,12 @@ function TokenRow({ last, token }: { last: boolean; token: RecapResponse['topTok
   )
 }
 
-/** Room PnL as one big number: a triangle and the percent in green or red; plain when flat. */
+/** Room PnL as one big number, written as the room's Bag tab writes it. */
 function RoomVsMarket({ pct }: { pct: number }) {
-  const text = formatSignedPct(pct, 1)
-  const up = text.startsWith('+')
-  const flat = !up && !text.startsWith('-')
-  const color = flat ? TS.text : up ? TS.up : TS.down
+  const text = formatRoomPnl(pct)
   return (
     <View accessibilityLabel={`Room PnL: ${text}`} accessible style={{ paddingHorizontal: TS_GUTTER }}>
-      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
-        {flat ? null : (
-          <Svg height={20} viewBox="0 0 8 8" width={20}>
-            <Path d={up ? 'M0 7h8L4 1z' : 'M0 1h8L4 7z'} fill={color} />
-          </Svg>
-        )}
-        <TsText
-          className="font-display-extrabold"
-          style={{ color, fontSize: 44, letterSpacing: -1.54, lineHeight: 48 }}
-        >
-          {text.replace(/^[+-]/, '')}
-        </TsText>
-      </View>
+      <SignedPct size={44} text={text} />
       <TsText className="text-ts-text-2" style={{ lineHeight: 20, marginTop: 4 }}>
         The room&apos;s bag against the market
       </TsText>

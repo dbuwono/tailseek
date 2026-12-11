@@ -65,7 +65,7 @@ const fixed = (label: string) => createHash('sha256').update(`tailseek-demo-seed
 const fixedId = (label: string) => fixed(label).toString('hex', 0, 16)
 const ROOM_IDS = ROOMS.map((_, i) => fixedId(`room:${i}`))
 
-/** ponytail: a flat projection, exact enough within 2 km away from the poles. */
+/** A flat projection: exact enough within 2 km, away from the poles. */
 const offset = (p: LatLng, dxM: number, dyM: number): LatLng => ({
   lat: p.lat + dyM / METERS_PER_DEGREE,
   lng: p.lng + dxM / (METERS_PER_DEGREE * Math.cos((p.lat * Math.PI) / 180)),
@@ -171,7 +171,7 @@ export async function seedDemo(
 
 const PROFILES = 'select id from profiles where demo'
 const ADDRESSES = 'select address from profiles where demo'
-/** ponytail: fixed hex IDs, so inlining them is safe. */
+/** Inlined into SQL: safe because the IDs are fixed hex. */
 const SEEDED = ROOM_IDS.map((id) => `'${id}'`).join(', ')
 
 /**

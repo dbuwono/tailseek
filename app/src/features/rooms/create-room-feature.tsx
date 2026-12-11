@@ -20,7 +20,7 @@ import { TsText } from '@/features/ui/ui/ts-text'
 import { tapLight, tapSelection, tapSuccess } from '@/features/ui/util/haptics'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-// ponytail: options, not a slider, because there is no slider dependency; add one if 50 to 500 m needs finer steps.
+// Fixed options, because the app has no slider dependency.
 const RADII = [ROOM_LIMITS.minRadiusM, 100, 200, 300, ROOM_LIMITS.maxRadiusM]
 
 type RadiusPickerProps = { disabled: boolean; onChange: (r: number) => void; value: number }

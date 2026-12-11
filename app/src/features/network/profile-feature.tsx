@@ -259,7 +259,7 @@ export function PersonProfileFeature() {
   const firstMet = shortDate(handshakes[handshakes.length - 1]?.at ?? '')
   return (
     <TsScreen bottom={false} top={false}>
-      <ScrollView {...scroll} contentContainerStyle={{ paddingBottom: tabBarSpace }}>
+      <ScrollView {...scroll} contentContainerStyle={{ paddingBottom: inNetwork ? 24 : tabBarSpace }}>
         <ProfileHeader
           address={profile.address}
           aside={
@@ -319,24 +319,24 @@ export function PersonProfileFeature() {
           ) : null}
         </ProfileHeader>
         {inNetwork ? (
-          <View style={{ paddingHorizontal: TS_GUTTER, paddingTop: 16 }}>
-            <TsButton
-              icon="chat"
-              label="Message"
-              onPress={() => {
-                tapLight()
-                openChat(profile.address)
-              }}
-            />
-          </View>
-        ) : null}
-        {inNetwork ? (
           <NetworkSections profile={profile} />
         ) : (
           <TsEmptyLine style={TAB_EMPTY} text="Shake hands to see more." />
         )}
       </ScrollView>
       {scrim}
+      {inNetwork ? (
+        <View style={{ paddingBottom: tabBarSpace, paddingHorizontal: TS_GUTTER, paddingTop: 12 }}>
+          <TsButton
+            icon="chat"
+            label="Message"
+            onPress={() => {
+              tapLight()
+              openChat(profile.address)
+            }}
+          />
+        </View>
+      ) : null}
     </TsScreen>
   )
 }

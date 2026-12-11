@@ -132,7 +132,7 @@ export function ShareBigNumber({ label, tone, value }: { label: string; tone?: '
           }}
           weight="display"
         >
-          {tone ? value.replace(/^[+-]/, '') : value}
+          {tone ? value.replace(/^[+−]/, '') : value}
         </ShareText>
       </View>
     </View>

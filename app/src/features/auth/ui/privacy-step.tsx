@@ -91,10 +91,6 @@ export function PrivacyStep({ disabled, onChange, preset, profile, shown }: Priv
       <View style={{ marginTop: 24 }}>
         <PresetChooser disabled={disabled} onChange={onChange} preset={preset} />
       </View>
-
-      <TsText className="text-center" style={{ marginTop: 14 }} variant="meta">
-        We&apos;ll remember this choice.
-      </TsText>
     </View>
   )
 }

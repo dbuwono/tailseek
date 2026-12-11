@@ -1,12 +1,13 @@
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useCallback } from 'react'
-import { Pressable, View } from 'react-native'
+import { View } from 'react-native'
 
 import { useNetwork } from '@/features/network/data-access/use-network'
 import { NetworkRow } from '@/features/network/ui/network-row'
 import { TsSectionHeader } from '@/features/ui/ui/ts-section-header'
+import { TsSectionLink } from '@/features/ui/ui/ts-section-link'
 import { TsText } from '@/features/ui/ui/ts-text'
-import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
+import { TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 const SHOWN = 3
 
@@ -37,22 +38,9 @@ export function NetworkPanel() {
           <TsSectionHeader secondary={people.length > 0 ? String(people.length) : undefined} title="Network" />
         </View>
         {people.length > SHOWN ? (
-          <Pressable
-            accessibilityLabel="See all of your network"
-            accessibilityRole="button"
-            onPress={() => router.push('/me/network')}
-            style={({ pressed }) => ({
-              justifyContent: 'flex-end',
-              minHeight: 44,
-              opacity: pressed ? 0.7 : 1,
-              paddingBottom: 10,
-              paddingHorizontal: TS_GUTTER,
-            })}
-          >
-            <TsText className="font-inter-medium" style={{ color: TS.accent, lineHeight: 20 }}>
-              See all
-            </TsText>
-          </Pressable>
+          <View style={{ paddingBottom: 10, paddingHorizontal: TS_GUTTER }}>
+            <TsSectionLink accessibilityLabel="See all of your network" onPress={() => router.push('/me/network')} />
+          </View>
         ) : null}
       </View>
       {note ? (

@@ -39,9 +39,7 @@ const SWEEP = FRAME / 2 - 30
  * sheet was just dismissed is ignored for a moment, because the camera may still point at its QR. Back from the system
  * settings after granting the camera, it looks again. The camera view stays dark under a dimmed mask with a clear
  * window; a QR that is not a room turns the pill under the window red for two seconds. The ask for the camera is a
- * light screen.
- *
- * ponytail: the QR base is the API origin; when O2 (host and domain) lands it may differ, so give it its own setting.
+ * light screen. The QR base is the API origin.
  */
 export function ScanFeature() {
   const onBack = useBackOrHome()

@@ -16,10 +16,8 @@ const ROOM_TTL_MS = 12 * 3_600_000
  * Takes one fresh high-accuracy fix and creates the room there. The fix is not logged and not in a query key; it goes
  * to the server only as the room centre, and into the in-memory shared fix. The room is kept on this phone, then the
  * QR screen replaces this one. If you go back while the request runs, the room is still saved, but the screen must not
- * jump after it is gone.
- * ponytail: the centre is where you stand; moving it on a map comes later.
- * ponytail: `closesAt` is the phone's clock at send time plus 12 h, so never later than the server's; the create response
- * carries no closesAt, and a skewed phone clock can prune the entry early. Add closesAt to the response to be exact.
+ * jump after it is gone. `closesAt` is the phone's clock at send time plus 12 h, because the create response carries
+ * none: it is never later than the server's.
  */
 export function useCreateRoom() {
   const { authFetch } = useSession()

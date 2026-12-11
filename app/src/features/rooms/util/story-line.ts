@@ -1,6 +1,6 @@
 import type { Aggregates } from '@tailseek/sdk'
 
-import { formatSignedPct } from './format-stat.ts'
+import { formatRoomPnl } from './format-stat.ts'
 
 /** The mean hold of the Shared Bag in days, each token weighted by its holders; null when no token has a hold. */
 function avgHoldDays(sharedBag: Aggregates['sharedBag']): number | null {
@@ -22,7 +22,7 @@ function formatHold(value: number): string {
 }
 
 /**
- * The line under the room name ("Avg hold 4 mo · room PnL +12%"), from the room numbers alone. A part without
+ * The line under the room name ("Avg hold 4 mo · room PnL +12.4%"), from the room numbers alone. A part without
  * a value is left out. Null below 3 members or when no part has a value.
  */
 export function storyLine(aggregates: Pick<Aggregates, 'memberCount' | 'roomPnlPct' | 'sharedBag'>): string | null {
@@ -31,7 +31,7 @@ export function storyLine(aggregates: Pick<Aggregates, 'memberCount' | 'roomPnlP
   const hold = avgHoldDays(aggregates.sharedBag)
   if (hold !== null) parts.push(`Avg hold ${formatHold(hold)}`)
   if (aggregates.roomPnlPct !== null) {
-    parts.push(`room PnL ${formatSignedPct(aggregates.roomPnlPct, 0).replace('-', '−')}`)
+    parts.push(`room PnL ${formatRoomPnl(aggregates.roomPnlPct)}`)
   }
   if (parts.length === 0) return null
   const line = parts.join(' · ')

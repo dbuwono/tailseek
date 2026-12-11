@@ -24,7 +24,7 @@ const NARRATIVES: [RegExp, string][] = [
   [/gaming|metaverse|play|game/i, 'Gaming'],
   [/nft/i, 'NFT'],
   [/staking|defi|dex|lending|yield|amm|perp|decentralized exchange|derivatives/i, 'DeFi'],
-  // ponytail: ecosystem tags are too broad to classify tokens as Layer 1.
+  // Ecosystem tags are too broad to mark a token as Layer 1.
   [/layer 1|\bl1\b|smart contract/i, 'Layer 1'],
 ]
 const curated = (category: string) => NARRATIVES.find(([re]) => re.test(category))?.[1] ?? OTHER

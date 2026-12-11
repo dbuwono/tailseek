@@ -8,6 +8,13 @@ export function formatSignedPct(value: number | null, digits: number): string {
   return `${n > 0 ? '+' : ''}${n === 0 ? (0).toFixed(digits) : text}%`
 }
 
+/** Room PnL, written one way everywhere: signed, one decimal, a true minus ("+12.4%", "−3.0%", "0.0%"). */
+export const formatRoomPnl = (value: number) => formatSignedPct(value, 1).replace('-', '−')
+
+/** Up, down or flat by the sign a signed percent shows, so a "0.0%" is never coloured. */
+export const signedTone = (text: string): 'down' | 'flat' | 'up' =>
+  text.startsWith('+') ? 'up' : /^[-−]/.test(text) ? 'down' : 'flat'
+
 /** A number as a rounded whole, or a dash for null. */
 export function formatWhole(value: number | null): string {
   return value === null ? DASH : String(Math.round(value))
