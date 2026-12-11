@@ -101,6 +101,7 @@ export function useSession() {
     setDeleting,
     setSession,
     signOut: async () => {
+      if (live) void apiFetch('/auth/session', { method: 'DELETE', token: live.token }).catch(() => undefined)
       await forgetPushToken()
       setSession(null)
       await disconnect()

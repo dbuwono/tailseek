@@ -9,7 +9,7 @@ import { clientIp, createRateLimiter } from '../limits'
 import { narrativeDna } from '../metrics/metrics'
 import { createQuests } from '../quests/quests'
 import { parsePrivacyUpdate, signInProfile, toProfile, updatePrivacy } from './profiles'
-import { createSession, requireSession, type AuthEnv } from './sessions'
+import { bearerToken, createSession, endSession, requireSession, type AuthEnv } from './sessions'
 import { isExpired, issueSignIn, takeSignIn, verifySiws } from './siws'
 
 const SIGNATURE_BYTES = 64
@@ -89,6 +89,12 @@ export function authRoutes(deps: Deps) {
     metrics.start(profile.address, (wallet) => live.setMetrics(profile.id, wallet))
     const token = await createSession(db, profile.id, now())
     return c.json({ token, profile: toProfile(profile) } satisfies VerifyResponse)
+  })
+
+  app.delete('/auth/session', async (c) => {
+    const token = bearerToken(c)
+    if (token) await endSession(db, token)
+    return c.body(null, 204)
   })
 
   /** A session lasts a day, so /me reads the chain again after an hour: a Genesis Token or name gained (or a failed read at sign-in) shows without signing in again. */

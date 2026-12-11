@@ -128,6 +128,14 @@ test('one address makes at most 30 new profiles an hour; a known wallet and anot
   expect((await fromIp(await makeWallet(), '8.8.8.8')).status).toBe(200)
 })
 
+test('DELETE /auth/session ends the session at once; without a token it is a no-op', async () => {
+  const t = setup()
+  const { token } = await t.signIn(await makeWallet())
+  expect((await t.send('DELETE', '/auth/session', undefined, { authorization: `Bearer ${token}` })).status).toBe(204)
+  expect(await errorOf(await t.me(token))).toEqual([401, 'unauthorized'])
+  expect((await t.send('DELETE', '/auth/session')).status).toBe(204)
+})
+
 test('the database keeps only the SHA-256 of the session token', async () => {
   const t = setup()
   const { token } = await t.signIn(await makeWallet())

@@ -28,6 +28,11 @@ export async function createSession(db: Sql, profileId: string, now: number): Pr
   return token
 }
 
+/** Sign-out ends the session on the server too, so a copy of the token stops working at once, not after 24 hours. */
+export async function endSession(db: Sql, token: string) {
+  await db`delete from sessions where token_hash = ${hash(token)}`
+}
+
 /**
  * The session token of a request: the bearer header, else the `token` query value. Only the WebSocket upgrade and
  * the rate limit key read the query value, because a browser WebSocket cannot set a header.
