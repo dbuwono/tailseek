@@ -102,7 +102,7 @@ export function RoomQrFeature() {
     <TsScreen>
       <TsHeader onBack={leave} />
       <ScrollView
-        contentContainerStyle={{ paddingBottom: tabBarSpace, paddingHorizontal: TS_GUTTER, paddingTop: 12 }}
+        contentContainerStyle={{ paddingBottom: 24, paddingHorizontal: TS_GUTTER, paddingTop: 12 }}
         style={{ flex: 1 }}
       >
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
@@ -153,15 +153,12 @@ export function RoomQrFeature() {
             {hosted.url}
           </TsText>
         </View>
-        <TsText
-          accessibilityLiveRegion="polite"
-          className="text-center"
-          style={{ color: TS.down, marginTop: 12 }}
-          variant="meta"
-        >
+      </ScrollView>
+      <View style={{ paddingBottom: tabBarSpace, paddingHorizontal: TS_GUTTER, paddingTop: 12 }}>
+        <TsText accessibilityLiveRegion="polite" className="text-center" style={{ color: TS.down }} variant="meta">
           {close.isError ? "Couldn't end the room. Try again." : ''}
         </TsText>
-        <View style={{ gap: 10, marginTop: 12 }}>
+        <View style={{ gap: 10, marginTop: 8 }}>
           <TsButton
             disabled={busy}
             label="Join your room"
@@ -189,7 +186,7 @@ export function RoomQrFeature() {
             </TsText>
           </Pressable>
         </View>
-      </ScrollView>
+      </View>
       {joining ? (
         <PresetSheet
           onBusy={setJoinBusy}
