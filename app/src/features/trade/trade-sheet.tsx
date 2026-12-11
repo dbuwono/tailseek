@@ -9,7 +9,7 @@ import { quoteLabel } from '@/features/holdings/util/quote'
 import { usePayQuote } from '@/features/trade/data-access/use-pay-quote'
 import { usePayWallet } from '@/features/trade/data-access/use-pay-wallet'
 import {
-  BUY_USD,
+  buyChips,
   buyBlock,
   formatSol,
   formatUnits,
@@ -18,6 +18,7 @@ import {
   impactLine,
   jupiterPage,
   lamportsToUsd,
+  maxBuyUsd,
   parseUsd,
   percentOf,
   SELL_PCT,
@@ -91,6 +92,18 @@ export function TradeSheet({
   const usd = useDebounced(parseUsd(usdText), 350)
 
   const w = wallet.data
+  const maxUsd = w?.solUsd ? maxBuyUsd(w.lamports, w.solUsd) : null
+  const chips = maxUsd === null ? [] : buyChips(maxUsd)
+  // Until they type, the default amount drops to what the wallet can pay, so the sheet never opens on "Not enough SOL".
+  const [typed, setTyped] = useState(false)
+  const [fitted, setFitted] = useState(false)
+  if (!fitted && maxUsd !== null) {
+    setFitted(true)
+    const start = parseUsd(usdText)
+    if (!typed && start !== null && start > maxUsd && chips.length > 0) {
+      setUsdText(String(chips.at(-2)?.usd ?? chips[0]!.usd))
+    }
+  }
   const amount = !w
     ? null
     : side === 'sell'
@@ -226,7 +239,10 @@ export function TradeSheet({
                 cursorColor={TS.accent}
                 keyboardType="decimal-pad"
                 maxLength={7}
-                onChangeText={(text) => setUsdText(text.replace(/[^\d.]/g, ''))}
+                onChangeText={(text) => {
+                  setTyped(true)
+                  setUsdText(text.replace(/[^\d.]/g, ''))
+                }}
                 placeholder="0"
                 placeholderTextColor={TS.text3}
                 selectionColor={TS.accentSoft}
@@ -250,12 +266,15 @@ export function TradeSheet({
           )}
           <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center' }}>
             {side === 'buy'
-              ? BUY_USD.map((chip) => (
+              ? chips.map((chip) => (
                   <TsChip
-                    active={parseUsd(usdText) === chip}
-                    key={chip}
-                    label={`$${chip}`}
-                    onPress={() => setUsdText(String(chip))}
+                    active={parseUsd(usdText) === chip.usd}
+                    key={chip.label}
+                    label={chip.label}
+                    onPress={() => {
+                      setTyped(true)
+                      setUsdText(String(chip.usd))
+                    }}
                   />
                 ))
               : SELL_PCT.map((chip) => (

@@ -3,6 +3,8 @@ import { test } from 'node:test'
 
 import {
   buyBlock,
+  buyChips,
+  maxBuyUsd,
   formatSol,
   formatUnits,
   impactBlock,
@@ -64,4 +66,23 @@ test('a price impact above 5 % disables the trade with the server reason', () =>
   assert.equal(impactBlock(4.9), null)
   assert.equal(impactBlock(5), null)
   assert.equal(impactBlock(5.1), 'Price impact is too high for this amount. Try less.')
+})
+
+test('buy chips are the largest presets the wallet can pay, then Max; a wallet below the minimum gets none', () => {
+  // 0.0556 SOL at $58: 0.0456 SOL spendable after the reserve
+  assert.equal(maxBuyUsd(55_600_000n, 58), 2.64)
+  assert.deepEqual(buyChips(2.64), [
+    { label: '$1', usd: 1 },
+    { label: 'Max', usd: 2.64 },
+  ])
+  assert.deepEqual(
+    buyChips(400).map((chip) => chip.label),
+    ['$25', '$50', '$100', 'Max'],
+  )
+  assert.equal(maxBuyUsd(10_500_000n, 58), 0)
+  assert.deepEqual(buyChips(0), [])
+})
+
+test('Max never passes the per-trade cap', () => {
+  assert.equal(maxBuyUsd(100_000_000_000n, 100), 1000)
 })

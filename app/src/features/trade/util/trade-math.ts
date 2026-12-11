@@ -12,7 +12,8 @@ export const BUY_RESERVE_LAMPORTS = 10_000_000n
 /** A sell needs this much SOL for its fee and the short-lived wrapped SOL account. */
 export const SELL_FEE_LAMPORTS = 3_000_000n
 
-export const BUY_USD = [10, 25, 50, 100] as const
+const BUY_USD = [1, 5, 10, 25, 50, 100] as const
+const BUY_CHIPS = 3
 export const SELL_PCT = [25, 50, 100] as const
 
 /** Dollars typed into the sheet, or null: "25", "$25.50", "1,000". */
@@ -52,6 +53,21 @@ export const formatUsd = (usd: number) =>
 
 /** The dollar value of `lamports` at `solUsd`. */
 export const lamportsToUsd = (lamports: bigint, solUsd: number) => (Number(lamports) / LAMPORTS_PER_SOL) * solUsd
+
+/** The most a buy can spend in dollars (balance less the reserve, within the trade cap), rounded down to cents. */
+export function maxBuyUsd(balance: bigint, solUsd: number): number {
+  const spendable = balance - BUY_RESERVE_LAMPORTS
+  const lamports = spendable < TRADE_MAX_LAMPORTS ? spendable : TRADE_MAX_LAMPORTS
+  if (lamports < TRADE_MIN_LAMPORTS) return 0
+  return Math.floor(lamportsToUsd(lamports, solUsd) * 100) / 100
+}
+
+/** The largest presets the wallet can pay, then Max; a wallet below the minimum gets no chips. */
+export function buyChips(maxUsd: number): { label: string; usd: number }[] {
+  if (maxUsd <= 0) return []
+  const fits = BUY_USD.filter((usd) => usd < maxUsd).slice(-BUY_CHIPS)
+  return [...fits.map((usd) => ({ label: `$${usd}`, usd })), { label: 'Max', usd: maxUsd }]
+}
 
 /** Why a buy of `lamports` cannot go ahead with `balance`, or null when it can. */
 export function buyBlock(lamports: bigint | null, balance: bigint): string | null {
