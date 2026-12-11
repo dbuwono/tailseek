@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import type { MeResponse, Profile } from '@tailseek/sdk'
+import type { MeResponse } from '@tailseek/sdk'
 import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { RefreshControl, ScrollView, View } from 'react-native'
@@ -21,6 +21,7 @@ import { useNetwork } from '@/features/network/data-access/use-network'
 import { NetworkPanel } from '@/features/network/ui/network-panel'
 import { CoverButton, ProfileHeader, useStatusScrim } from '@/features/profile/ui/profile-header'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
+import { PRESET_LINES, PRESET_NAMES } from '@/features/ui/ui/preset-chooser'
 import { PresetIcon } from '@/features/ui/ui/preset-icon'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsCard } from '@/features/ui/ui/ts-card'
@@ -32,14 +33,6 @@ import { TsText } from '@/features/ui/ui/ts-text'
 import { TsToast } from '@/features/ui/ui/ts-toast'
 import { tapLight } from '@/features/ui/util/haptics'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
-
-const PRESET_LINES: Record<Profile['preset'], string> = {
-  ghost: 'Counted in totals only.',
-  open: 'Tokens, .skr name, meet point.',
-  social: 'Tokens and tiers.',
-}
-
-const capital = (s: string) => s[0].toUpperCase() + s.slice(1)
 
 /**
  * The Me tab: who you are, your messages, what you share, your card, your network and your badges. Share card sends the card as an
@@ -117,7 +110,7 @@ export function ProfileFeature() {
           stats={
             people
               ? [
-                  { label: people.length === 1 ? 'Connection' : 'Connections', value: people.length },
+                  { label: people.length === 1 ? 'connection' : 'connections', value: people.length },
                   { label: handshakes === 1 ? 'handshake' : 'handshakes', value: handshakes },
                 ]
               : []
@@ -133,7 +126,7 @@ export function ProfileFeature() {
         <TsCard style={{ marginHorizontal: TS_GUTTER, marginTop: 12, paddingHorizontal: 14 }}>
           <PresetIcon preset={profile.preset} size={20} tile={36} />
           <View style={{ flex: 1 }}>
-            <TsText variant="rowTitle">{`Privacy · ${capital(profile.preset)}`}</TsText>
+            <TsText variant="rowTitle">{`Privacy · ${PRESET_NAMES[profile.preset]}`}</TsText>
             <TsText variant="meta">
               {`${PRESET_LINES[profile.preset]} ${hidden === 0 ? 'No tokens hidden.' : `${hidden} ${hidden === 1 ? 'token' : 'tokens'} hidden.`}`}
             </TsText>

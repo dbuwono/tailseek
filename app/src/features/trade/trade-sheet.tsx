@@ -18,6 +18,7 @@ import { APP_CLUSTER, APP_IS_MAINNET, explorerUrl } from '@/features/cluster/dat
 import { createSolanaClient } from '@/features/cluster/data-access/create-solana-client'
 import { useWallet } from '@/features/core/data-access/use-wallet'
 import { quoteLabel } from '@/features/holdings/util/quote'
+import { jupiterSwapUrl } from '@/features/token/util/token-view'
 import { usePayQuote } from '@/features/trade/data-access/use-pay-quote'
 import { usePayWallet } from '@/features/trade/data-access/use-pay-wallet'
 import { TradeMoment } from '@/features/trade/ui/trade-moment'
@@ -30,7 +31,6 @@ import {
   formatUsd,
   impactBlock,
   impactLine,
-  jupiterPage,
   lamportsToUsd,
   maxBuyUsd,
   minOut,
@@ -227,7 +227,8 @@ export function TradeSheet({
     tapLight()
     setNotice(null)
     if (!APP_IS_MAINNET || !account) {
-      await Linking.openURL(jupiterPage(side, mint)).catch(() => undefined)
+      const page = jupiterSwapUrl(mint, side)
+      if (page) await Linking.openURL(page).catch(() => undefined)
       return
     }
     if (held.has(mint)) return setPhase('waiting')

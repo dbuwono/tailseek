@@ -31,22 +31,27 @@ export function createCache(db: Sql, now: () => number) {
 
   /**
    * The keys that miss go to `loadMissing` in one call, and the keys it returns are stored. A key that it leaves out
-   * is not cached, and its promise rejects.
+   * is not cached. A failed load keeps the cached hits and is returned as `failure`, the reason for the misses.
    */
   async function readOrLoadMany<T>(
     keys: string[],
     ttlMs: number,
     loadMissing: (keys: string[]) => Promise<Map<string, T>>,
-  ): Promise<Map<string, T>> {
+  ): Promise<{ failure?: unknown; found: Map<string, T> }> {
     const rows = await db<{ key: string; data: T }[]>`
       select key, data from token_cache where key = any(${db.array(keys, 'text')}) and expires_at > ${iso(now())}`
     const found = new Map(rows.map((row) => [row.key, row.data]))
     const missing = keys.filter((key) => !found.has(key))
-    if (missing.length === 0) return found
-    const loaded = await loadMissing(missing)
+    if (missing.length === 0) return { found }
+    let loaded: Map<string, T>
+    try {
+      loaded = await loadMissing(missing)
+    } catch (failure) {
+      return { failure, found }
+    }
     await store([...loaded], ttlMs)
     for (const [key, value] of loaded) found.set(key, value)
-    return found
+    return { found }
   }
 
   const cache = <T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> =>
@@ -55,7 +60,7 @@ export function createCache(db: Sql, now: () => number) {
   /**
    * Many keys in one read and one load of the misses, such as the quotes of a card. Each key is claimed at once, so
    * a key already in flight from another caller is shared, not loaded twice. Each value is the cached or loaded value,
-   * or the reason it is missing.
+   * or the reason it is missing: a failed load rejects only the keys that missed the cache.
    */
   cache.many = <T>(
     keys: string[],
@@ -64,11 +69,15 @@ export function createCache(db: Sql, now: () => number) {
   ): Promise<PromiseSettledResult<T>[]> => {
     const shared = inflight as Map<string, Promise<T>>
     const mine = [...new Set(keys.filter((key) => !shared.has(key)))]
-    const batch = mine.length > 0 ? readOrLoadMany(mine, ttlMs, loadMissing) : Promise.resolve(new Map<string, T>())
-    for (const key of mine)
-      once(shared, key, () =>
-        batch.then((found) => (found.has(key) ? found.get(key)! : Promise.reject(new Error(`no value for ${key}`)))),
-      )
+    if (mine.length > 0) {
+      const batch = readOrLoadMany(mine, ttlMs, loadMissing)
+      for (const key of mine)
+        once(shared, key, async () => {
+          const { failure, found } = await batch
+          if (found.has(key)) return found.get(key)!
+          throw failure ?? new Error(`no value for ${key}`)
+        })
+    }
     return Promise.allSettled(keys.map((key) => shared.get(key)!))
   }
 

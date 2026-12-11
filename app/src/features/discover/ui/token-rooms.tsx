@@ -3,6 +3,7 @@ import { ScrollView, View } from 'react-native'
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated'
 
 import { PeekRow } from '@/features/discover/ui/nearest-peek'
+import { TsEmptyLine } from '@/features/ui/ui/ts-empty-line'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
 import { TS_GUTTER } from '@/features/ui/util/ts-colors'
@@ -36,9 +37,7 @@ export function TokenRooms({ distances, insideIds, logo, onJoin, onOpen, rooms, 
         </TsText>
       </View>
       {rooms.length === 0 ? (
-        <TsText style={{ paddingHorizontal: TS_GUTTER }} variant="meta">
-          None on the map yet.
-        </TsText>
+        <TsEmptyLine text="None on the map yet." />
       ) : (
         <ScrollView contentContainerStyle={{ gap: GAP }} style={{ flexGrow: 0, maxHeight: LIST_MAX }}>
           {rooms.map((room) => (

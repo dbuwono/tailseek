@@ -14,7 +14,7 @@ import { useBackOrHome } from '@/features/core/data-access/use-back-or-home'
 import { ellipsify } from '@/features/core/util/ellipsify'
 import { useOpenProfile } from '@/features/network/data-access/use-open-profile'
 import { shortDate } from '@/features/network/util/met-line'
-import { CoverButton } from '@/features/profile/ui/profile-header'
+import { CoverButton, useStatusScrim } from '@/features/profile/ui/profile-header'
 import { useRecap } from '@/features/recap/data-access/use-recap'
 import { RecapShareCard, recapLogoCount, recapShareSummary } from '@/features/recap/ui/recap-share-card'
 import { formatDuration } from '@/features/recap/util/format-duration'
@@ -25,6 +25,7 @@ import { TsAvatar } from '@/features/ui/ui/ts-avatar'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsChange } from '@/features/ui/ui/ts-change'
 import { TsCoingeckoAttribution } from '@/features/ui/ui/ts-coingecko-attribution'
+import { TsEmptyLine } from '@/features/ui/ui/ts-empty-line'
 import { TsHeader } from '@/features/ui/ui/ts-header'
 import { TsIcon } from '@/features/ui/ui/ts-icon'
 import { TsIconExtra } from '@/features/ui/ui/ts-icon-extra'
@@ -187,6 +188,8 @@ function Recap({ onBack, recap }: { onBack: () => void; recap: RecapResponse }) 
   const tabBarSpace = useTabBarSpace()
   const { width } = useWindowDimensions()
   const [sharing, setSharing] = useState(false)
+  // The poster reaches the status bar after the back button's row.
+  const { scrim, ...scroll } = useStatusScrim(56)
   const tokens = topTokens.slice(0, 3)
   const { bg } = posterLook(room.id, room.name)
   const date = shortDate(room.createdAt)
@@ -196,7 +199,7 @@ function Recap({ onBack, recap }: { onBack: () => void; recap: RecapResponse }) 
   }
   return (
     <>
-      <ScrollView contentContainerStyle={{ paddingBottom: 24 }} style={{ flex: 1 }}>
+      <ScrollView {...scroll} contentContainerStyle={{ paddingBottom: 24 }} style={{ flex: 1 }}>
         {/* The one decorative moment: the top of the page takes a light tint of the poster's ground. */}
         <View
           style={{
@@ -208,19 +211,9 @@ function Recap({ onBack, recap }: { onBack: () => void; recap: RecapResponse }) 
             top: 0,
           }}
         />
-        <View
-          style={{
-            flexDirection: 'row',
-            justifyContent: 'space-between',
-            paddingHorizontal: TS_GUTTER,
-            paddingTop: insets.top + 12,
-          }}
-        >
+        <View style={{ alignItems: 'flex-start', paddingHorizontal: TS_GUTTER, paddingTop: insets.top + 12 }}>
           <CoverButton accessibilityLabel="Back" onPress={onBack}>
             <TsIcon name="back" size={18} strokeWidth={2} />
-          </CoverButton>
-          <CoverButton accessibilityLabel="Share the recap" onPress={share}>
-            <TsIconExtra name="share" size={18} />
           </CoverButton>
         </View>
         <Animated.View entering={FadeIn.duration(220)}>
@@ -300,12 +293,11 @@ function Recap({ onBack, recap }: { onBack: () => void; recap: RecapResponse }) 
           {you.met.length > 0 ? (
             you.met.map((p, i) => <PersonRow key={p.address} last={i === you.met.length - 1} person={p} />)
           ) : (
-            <TsText className="text-ts-text-2" style={{ paddingHorizontal: TS_GUTTER }}>
-              You didn&apos;t shake hands here.
-            </TsText>
+            <TsEmptyLine text="You didn't shake hands here." />
           )}
         </Animated.View>
       </ScrollView>
+      {scrim}
       <View style={{ paddingBottom: tabBarSpace, paddingHorizontal: TS_GUTTER, paddingTop: 12 }}>
         <TsButton accessibilityLabel="Share the recap" label="Share recap" onPress={share} />
       </View>

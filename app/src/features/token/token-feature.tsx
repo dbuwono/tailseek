@@ -184,7 +184,7 @@ export function TokenFeature() {
           <TsCoingeckoAttribution />
         </View>
       </ScrollView>
-      {buy ? <TokenBuyBar mint={mint} quote={data.quote} symbol={symbol} /> : null}
+      {buy ? <TokenBuyBar mint={mint} quote={data.quote} symbol={data.symbol} /> : null}
     </TsScreen>
   )
 }

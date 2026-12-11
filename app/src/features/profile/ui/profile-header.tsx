@@ -46,14 +46,15 @@ export function CoverButton({
 }
 
 /**
- * Keeps content below the status bar after the cover band scrolls away. Put `scrim` after the ScrollView.
+ * Keeps content below the status bar once the top of the page has scrolled `after` dp away (the cover band by
+ * default). Put `scrim` after the ScrollView.
  */
-export function useStatusScrim() {
+export function useStatusScrim(after = 116) {
   const insets = useSafeAreaInsets()
   const [on, setOn] = useState(false)
   const onScroll = useCallback(
-    (e: NativeSyntheticEvent<NativeScrollEvent>) => setOn(e.nativeEvent.contentOffset.y > 116),
-    [],
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => setOn(e.nativeEvent.contentOffset.y > after),
+    [after],
   )
   const scrim = on ? (
     <View
@@ -77,7 +78,7 @@ type ProfileHeaderProps = {
   left?: ReactNode
   name: string
   right?: ReactNode
-  /** Label and count pairs on one line: "12 Connections  14 Handshakes". */
+  /** Label and count pairs on one line: "12 connections  14 handshakes". */
   stats: readonly { label: string; value: number }[]
   /** The grey line under the name: the address, or the verified state. */
   subtitle?: string | null

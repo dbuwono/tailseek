@@ -4,6 +4,7 @@ import { View } from 'react-native'
 import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated'
 
 import { formatPrice } from '@/features/holdings/util/quote'
+import { tradeLabel } from '@/features/token/util/token-view'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsButton } from '@/features/ui/ui/ts-button'
 import { TsChange } from '@/features/ui/ui/ts-change'
@@ -13,7 +14,7 @@ import { TradeSheet } from '@/features/trade/trade-sheet'
 import { tapLight } from '@/features/ui/util/haptics'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
-type TokenBuyBarProps = { mint: string; quote: TokenQuote | null; symbol: string }
+type TokenBuyBarProps = { mint: string; quote: TokenQuote | null; symbol: string | null }
 
 /** Sell stays in place but disabled without a balance of the token, so the bar never changes shape. */
 export function TokenBuyBar({ mint, quote, symbol }: TokenBuyBarProps) {
@@ -49,10 +50,15 @@ export function TokenBuyBar({ mint, quote, symbol }: TokenBuyBarProps) {
         ) : null}
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <View style={{ flex: 1 }}>
-            <TsButton label={`Buy ${symbol}`} onPress={() => open('buy')} />
+            <TsButton label={tradeLabel('buy', symbol)} onPress={() => open('buy')} />
           </View>
           <View style={{ flex: 1 }}>
-            <TsButton disabled={!holds} label={`Sell ${symbol}`} onPress={() => open('sell')} variant="secondary" />
+            <TsButton
+              disabled={!holds}
+              label={tradeLabel('sell', symbol)}
+              onPress={() => open('sell')}
+              variant="secondary"
+            />
           </View>
         </View>
       </Animated.View>
@@ -64,7 +70,7 @@ export function TokenBuyBar({ mint, quote, symbol }: TokenBuyBarProps) {
           onClose={() => setSide(null)}
           priceUsd={quote?.priceUsd}
           side={side}
-          symbol={symbol}
+          symbol={symbol || 'Unknown token'}
         />
       ) : null}
     </>
