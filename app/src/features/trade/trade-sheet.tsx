@@ -1,13 +1,25 @@
-import { payLink, TRADE_MAX_LAMPORTS, TRADE_MIN_LAMPORTS, type TradeSide } from '@tailseek/sdk/trade'
+import { getBase58Decoder, getBase64Encoder, getTransactionDecoder, type Signature } from '@solana/kit'
+import {
+  type PayQuoteResponse,
+  type PayTxResponse,
+  TRADE_MAX_LAMPORTS,
+  TRADE_MIN_LAMPORTS,
+  type TradeSide,
+} from '@tailseek/sdk/trade'
 import { useQueryClient } from '@tanstack/react-query'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { AppState, Linking, TextInput, View } from 'react-native'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { Linking, Pressable, TextInput, View } from 'react-native'
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated'
 
-import { API_URL, ApiError } from '@/features/auth/data-access/api-fetch'
+import { ApiError } from '@/features/auth/data-access/api-fetch'
+import { useSession } from '@/features/auth/data-access/session-provider'
+import { APP_CLUSTER, APP_IS_MAINNET, explorerUrl } from '@/features/cluster/data-access/cluster-store'
+import { createSolanaClient } from '@/features/cluster/data-access/create-solana-client'
+import { useWallet } from '@/features/core/data-access/use-wallet'
 import { quoteLabel } from '@/features/holdings/util/quote'
 import { usePayQuote } from '@/features/trade/data-access/use-pay-quote'
 import { usePayWallet } from '@/features/trade/data-access/use-pay-wallet'
+import { confirmSent, QUOTE_MAX_AGE_MS, tradeFailure } from '@/features/trade/util/trade-send'
 import {
   buyChips,
   buyBlock,
@@ -30,7 +42,7 @@ import { TsChip } from '@/features/ui/ui/ts-chip'
 import { TsSheet } from '@/features/ui/ui/ts-sheet'
 import { TsText } from '@/features/ui/ui/ts-text'
 import { TsTokenLogo } from '@/features/ui/ui/ts-token-logo'
-import { tapLight, tapSuccess } from '@/features/ui/util/haptics'
+import { tapLight, tapSuccess, tapWarning } from '@/features/ui/util/haptics'
 import { TS } from '@/features/ui/util/ts-colors'
 
 export type TradeSheetProps = {
@@ -43,10 +55,13 @@ export type TradeSheetProps = {
   onClose: () => void
 }
 
-type Phase = 'form' | 'waiting' | 'unseen' | 'done'
+type Phase = 'form' | 'sent' | 'waiting' | 'unseen' | 'done'
 
 const POLL_MS = 3_000
 const POLL_TRIES = 10
+/** A close that can also come after the send gets this many balance reads before it counts as a cancel. */
+const CANCEL_CHECKS = 3
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const BIG = { fontSize: 44, letterSpacing: -1.5, lineHeight: 52 } as const
 const fade = FadeIn.duration(200).reduceMotion(ReduceMotion.System)
 
@@ -70,8 +85,10 @@ function Live({ children, text }: { children: ReactNode; text: string }) {
 
 /**
  * Buy a token with SOL, or sell it for SOL, through Jupiter. The person picks dollars (buy) or a share of what they
- * hold (sell) and sees a live estimate; the button opens their wallet on a Solana Pay link, so the wallet signs and
- * sends a swap our server built for that exact amount. Back in the app it watches the balance until the swap lands.
+ * hold (sell) and sees a live estimate; the button asks our server for the swap of that exact amount for their own
+ * address and hands it, unchanged, to the connected wallet to sign and send, which returns to the app. The sheet then
+ * confirms the signature onchain, or watches the balance when it cannot tell. A devnet build has no mainnet wallet
+ * session, so it opens Jupiter's page instead.
  */
 export function TradeSheet({
   change24hPct = null,
@@ -83,8 +100,13 @@ export function TradeSheet({
   symbol,
 }: TradeSheetProps) {
   const queryClient = useQueryClient()
+  const { authFetch } = useSession()
+  const { account, getTransactionSigner } = useWallet()
   const wallet = usePayWallet(mint)
   const { refetch } = wallet
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [signature, setSignature] = useState<string | null>(null)
   const [usdText, setUsdText] = useState('25')
   const [pct, setPct] = useState<number>(50)
   const [phase, setPhase] = useState<Phase>('form')
@@ -132,50 +154,142 @@ export function TradeSheet({
     : null
   const out = quote.data && !quote.isPlaceholderData ? BigInt(quote.data.outAmount) : null
   const tooFar = out !== null && quote.data ? impactBlock(quote.data.priceImpactPct) : null
-  const ready = !!w && settled && !block && !quoteError && !tooFar && out !== null
+  const ready = !!w && settled && !block && !quoteError && !tooFar && out !== null && !busy
 
-  // After the wallet: poll the balance until it moves, then refresh what the rest of the app shows.
+  const landed = useCallback(() => {
+    tapSuccess()
+    void queryClient.invalidateQueries({ queryKey: ['pay-wallet'] })
+    void queryClient.invalidateQueries({ queryKey: ['holdings'] })
+    setPhase('done')
+  }, [queryClient])
+
+  function failed(line: string) {
+    tapWarning()
+    setNotice(line)
+    setPhase('form')
+  }
+
+  // When the signature cannot be confirmed: poll the balance until it moves.
   useEffect(() => {
     if (phase !== 'waiting') return
     let left = POLL_TRIES
-    let timer: ReturnType<typeof setInterval> | undefined
     const check = async () => {
       const { data } = await refetch()
       if (data && data.amount !== before.current) {
         clearInterval(timer)
-        tapSuccess()
-        void queryClient.invalidateQueries({ queryKey: ['holdings'] })
-        setPhase('done')
+        landed()
       } else if (--left <= 0) {
         clearInterval(timer)
         setPhase('unseen')
       }
     }
-    const start = () => {
-      clearInterval(timer)
-      left = POLL_TRIES
-      timer = setInterval(() => void check(), POLL_MS)
+    const timer = setInterval(() => void check(), POLL_MS)
+    return () => clearInterval(timer)
+  }, [landed, phase, refetch])
+
+  /** Whether the token balance moved within a few reads: a send the wallet's error did not report. */
+  async function balanceMoved() {
+    for (let i = 0; i < CANCEL_CHECKS; i++) {
+      await wait(2_000)
+      const { data } = await refetch()
+      if (data && data.amount !== before.current) return true
     }
-    start()
-    const sub = AppState.addEventListener('change', (state) => (state === 'active' ? start() : clearInterval(timer)))
-    return () => {
-      sub.remove()
-      clearInterval(timer)
+    return false
+  }
+
+  async function walletFailed(error: unknown) {
+    const failure = tradeFailure(error)
+    if (failure === 'cancelled') return setNotice('Cancelled. Nothing was sent.')
+    if (failure === 'not_sent') return failed('Wallet did not send it. Try again.')
+    if (failure === 'expired') {
+      void quote.refetch()
+      return failed('Took too long. Try again.')
     }
-  }, [phase, queryClient, refetch])
+    if (failure === 'check') return setPhase('waiting')
+    setNotice('Checking your wallet…')
+    if (await balanceMoved()) return landed()
+    setNotice('Cancelled. Nothing was sent.')
+  }
 
   async function trade() {
-    if (!w || amount === null) return
+    if (!w || amount === null || busy) return
     tapLight()
+    setNotice(null)
+    if (!APP_IS_MAINNET || !account) {
+      await Linking.openURL(jupiterPage(side, mint)).catch(() => undefined)
+      return
+    }
+    setBusy(true)
+    setSignature(null)
     before.current = w.amount
     try {
-      await Linking.openURL(payLink(API_URL, side, mint, amount))
-    } catch {
-      // no app takes solana: links here, so Jupiter's page signs through the phone's wallet instead
-      await Linking.openURL(jupiterPage(side, mint)).catch(() => undefined)
+      if (Date.now() - quote.dataUpdatedAt > QUOTE_MAX_AGE_MS) {
+        const fresh = await quote.refetch()
+        // the new numbers show first; the person taps again on them
+        if (fresh.isError || !fresh.data || impactBlock(fresh.data.priceImpactPct)) return
+      }
+      const client = createSolanaClient(APP_CLUSTER)
+      const [tx, slot] = await Promise.all([
+        authFetch<PayTxResponse>('/pay/tx', { body: { side, mint, amount: String(amount) } }),
+        client.rpc.getSlot({ commitment: 'confirmed' }).send(),
+      ])
+      const { inAmount, outAmount, priceImpactPct } = tx
+      // the lines show the quote this swap was built from, the one the wallet signs
+      queryClient.setQueryData<PayQuoteResponse>(['pay-quote', side, mint, String(amount)], {
+        inAmount,
+        outAmount,
+        priceImpactPct,
+      })
+      const transaction = getTransactionDecoder().decode(getBase64Encoder().encode(tx.transaction))
+      let sent: Signature
+      try {
+        const [bytes] = await getTransactionSigner(account.address, slot).signAndSendTransactions([transaction])
+        if (!bytes) throw new Error('The wallet returned no signature.')
+        sent = getBase58Decoder().decode(bytes) as Signature
+      } catch (error) {
+        await walletFailed(error)
+        return
+      }
+      setSignature(sent)
+      setPhase('sent')
+      try {
+        const outcome = await confirmSent({
+          blockHeight: () => client.rpc.getBlockHeight({ commitment: 'confirmed' }).send(),
+          lastValidBlockHeight: BigInt(tx.lastValidBlockHeight),
+          status: async () => (await client.rpc.getSignatureStatuses([sent]).send()).value[0] ?? null,
+          wait,
+        })
+        if (outcome === 'confirmed') landed()
+        else if (outcome === 'failed') failed('Swap failed. Only the network fee was spent.')
+        else {
+          void quote.refetch()
+          failed('Took too long. Try again.')
+        }
+      } catch {
+        setPhase('waiting')
+      }
+    } catch (error) {
+      // the server or the RPC failed before the wallet opened, so nothing was sent
+      failed(
+        error instanceof ApiError && error.code !== 'network' ? error.message : 'Solana did not answer. Try again.',
+      )
+    } finally {
+      setBusy(false)
     }
-    setPhase('waiting')
   }
+
+  const explorer = signature ? (
+    <Pressable
+      accessibilityLabel="View on explorer"
+      accessibilityRole="link"
+      onPress={() => void Linking.openURL(explorerUrl(signature))}
+      style={{ justifyContent: 'center', minHeight: 44 }}
+    >
+      <TsText className="font-inter-medium" style={{ color: TS.accent, fontSize: 14 }}>
+        View on explorer
+      </TsText>
+    </Pressable>
+  ) : null
 
   const verb = side === 'buy' ? 'Buy' : 'Sell'
   return (
@@ -186,10 +300,15 @@ export function TradeSheet({
       subtitle={quoteLabel({ change24hPct, priceUsd }) ?? undefined}
       title={`${verb} ${symbol}`}
     >
-      {phase === 'done' ? (
-        <Animated.View entering={fade} key="done" style={{ alignItems: 'center', gap: 6, paddingVertical: 16 }}>
-          <TsText variant="heading">Swap sent</TsText>
-          <TsText className="text-ts-text-2">Your balance is updated.</TsText>
+      {phase === 'done' || phase === 'sent' ? (
+        <Animated.View entering={fade} key={phase} style={{ alignItems: 'center', gap: 6, paddingVertical: 16 }}>
+          <TsText accessibilityLiveRegion="polite" variant="heading">
+            {phase === 'done' ? 'Swap done' : 'Swap sent'}
+          </TsText>
+          <TsText className="text-ts-text-2">
+            {phase === 'done' ? 'Your balance is updated.' : 'Confirming onchain…'}
+          </TsText>
+          {explorer}
           <View style={{ alignSelf: 'stretch', marginTop: 16 }}>
             <TsButton label="Done" onPress={onClose} />
           </View>
@@ -197,11 +316,12 @@ export function TradeSheet({
       ) : phase !== 'form' ? (
         <Animated.View entering={fade} key={phase} style={{ alignItems: 'center', gap: 6, paddingVertical: 16 }}>
           <TsText accessibilityLiveRegion="polite" variant="rowTitle">
-            {phase === 'waiting' ? 'Finish in your wallet' : 'No swap seen yet'}
+            {phase === 'waiting' ? 'Checking for the swap' : 'No swap seen yet'}
           </TsText>
           <TsText className="text-center text-ts-text-2">
-            {phase === 'waiting' ? 'This updates once the swap lands.' : 'If you signed, it can take a moment.'}
+            {phase === 'waiting' ? 'This updates once it lands.' : 'If you approved, it can take a moment.'}
           </TsText>
+          {explorer}
           <View style={{ alignSelf: 'stretch', flexDirection: 'row', gap: 8, marginTop: 16 }}>
             <View style={{ flex: 1 }}>
               <TsButton
@@ -320,7 +440,11 @@ export function TradeSheet({
               onPress={wallet.isError ? () => void refetch() : () => void trade()}
             />
             <TsText accessibilityLiveRegion="polite" className="text-center" variant="meta">
-              {block ?? quoteError ?? tooFar ?? 'Opens your wallet to sign.'}
+              {block ??
+                quoteError ??
+                tooFar ??
+                (busy ? (notice ?? 'Approve in your wallet.') : notice) ??
+                (APP_IS_MAINNET ? 'Your wallet opens to approve.' : 'Opens Jupiter to swap.')}
             </TsText>
           </View>
         </Animated.View>

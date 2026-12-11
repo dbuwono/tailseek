@@ -28,10 +28,17 @@ export class SimulationError extends Error {
   override name = 'SimulationError'
 }
 
+/** The unsigned swap, base64, and the last block height its blockhash lands by. */
+export type JupiterSwap = { transaction: string; lastValidBlockHeight: bigint }
+
+/**
+ * `legacy` asks for a legacy transaction and a route that fits one: the Solana Pay reference wallet code cannot
+ * rebuild a v0 message with lookup tables. A quote and its swap must agree on it.
+ */
 export type Jupiter = {
-  quote(inputMint: string, outputMint: string, amount: bigint): Promise<JupiterQuote>
-  /** The unsigned swap for `account`, base64. */
-  swap(quote: JupiterQuote, account: string): Promise<string>
+  quote(inputMint: string, outputMint: string, amount: bigint, legacy: boolean): Promise<JupiterQuote>
+  /** The unsigned swap for `account`. */
+  swap(quote: JupiterQuote, account: string, legacy: boolean): Promise<JupiterSwap>
 }
 
 type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
@@ -70,15 +77,14 @@ export function createJupiter({ apiKey, fetch = globalThis.fetch }: { apiKey: st
   }
 
   return {
-    async quote(inputMint, outputMint, amount) {
+    async quote(inputMint, outputMint, amount, legacy) {
       const query = new URLSearchParams({
         inputMint,
         outputMint,
         amount: String(amount),
         slippageBps: String(SLIPPAGE_BPS),
         restrictIntermediateTokens: 'true',
-        // legacy, not v0: the Solana Pay reference wallet code cannot rebuild a v0 message with lookup tables
-        asLegacyTransaction: 'true',
+        ...(legacy && { asLegacyTransaction: 'true' }),
       })
       const quote = await call(`/quote?${query}`)
       const { inAmount, outAmount, priceImpactPct } = quote
@@ -94,7 +100,7 @@ export function createJupiter({ apiKey, fetch = globalThis.fetch }: { apiKey: st
       return quote as JupiterQuote
     },
 
-    async swap(quote, account) {
+    async swap(quote, account, legacy) {
       const body = await call('/swap', {
         method: 'POST',
         body: JSON.stringify({
@@ -102,15 +108,18 @@ export function createJupiter({ apiKey, fetch = globalThis.fetch }: { apiKey: st
           userPublicKey: account,
           wrapAndUnwrapSol: true,
           dynamicComputeUnitLimit: true,
-          asLegacyTransaction: true,
+          asLegacyTransaction: legacy,
           prioritizationFeeLamports: {
             priorityLevelWithMaxLamports: { priorityLevel: 'high', maxLamports: MAX_PRIORITY_LAMPORTS },
           },
         }),
       })
       if (body.simulationError) throw new SimulationError('the swap simulation failed')
-      if (typeof body.swapTransaction !== 'string') throw new JupiterError('a swap without a transaction')
-      return body.swapTransaction
+      const { swapTransaction, lastValidBlockHeight } = body
+      if (typeof swapTransaction !== 'string') throw new JupiterError('a swap without a transaction')
+      if (!Number.isSafeInteger(lastValidBlockHeight) || (lastValidBlockHeight as number) <= 0)
+        throw new JupiterError('a swap without a block height')
+      return { transaction: swapTransaction, lastValidBlockHeight: BigInt(lastValidBlockHeight as number) }
     },
   }
 }
