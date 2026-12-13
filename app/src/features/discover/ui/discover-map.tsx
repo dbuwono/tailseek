@@ -35,8 +35,6 @@ const HALO = 32
 const PIN_PAD = 20
 const TILE = 52
 const BBOX_DEBOUNCE_MS = 300
-/** About 20 km across on a phone: a whole city, with its rooms as separate pins. */
-const CITY_ZOOM = 11.5
 
 type Props = {
   padding: { bottom: number; top: number }
@@ -327,8 +325,7 @@ export function DiscoverMap({
     if (!place || !ready || !loaded) return
     const edge = { bottom: padding.bottom, left: 32, right: 32, top: padding.top }
     const duration = reduce ? 0 : 1200
-    if (place.bounds) camera.current?.fitBounds(place.bounds, { duration, padding: edge })
-    else camera.current?.flyTo({ center: [place.lng, place.lat], duration, padding: edge, zoom: CITY_ZOOM })
+    camera.current?.flyTo({ center: [place.lng, place.lat], duration, padding: edge, zoom: place.zoom })
     // Padding is read once per search: a sheet resizing later must not move the camera again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place, ready, loaded, reduce])

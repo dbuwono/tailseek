@@ -13,12 +13,12 @@ import { TS, TS_GLASS_SHADOW } from '@/features/ui/util/ts-colors'
 const ENTER = FadeInDown.springify().damping(18).stiffness(220).reduceMotion(ReduceMotion.System)
 const LAYOUT = LinearTransition.springify().damping(18).stiffness(220).reduceMotion(ReduceMotion.System)
 
-type Props = { near: { lat: number; lng: number } | null; onClose: () => void; onPick: (place: Place) => void }
+type Props = { onClose: () => void; onPick: (place: Place) => void }
 
 /** Search any city and fly the map there, like a maps app, so rooms elsewhere can be browsed before a trip. */
-export function PlaceSearch({ near, onClose, onPick }: Props) {
+export function PlaceSearch({ onClose, onPick }: Props) {
   const [query, setQuery] = useState('')
-  const search = usePlaceSearch(query, near)
+  const search = usePlaceSearch(query)
   const places = search.data ?? []
   const typed = query.trim().length >= 2
 
@@ -42,7 +42,7 @@ export function PlaceSearch({ near, onClose, onPick }: Props) {
       : 'No place by that name.'
 
   return (
-    <Animated.View entering={ENTER} layout={LAYOUT} style={{ gap: 8 }}>
+    <Animated.View entering={ENTER} style={{ gap: 8 }}>
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
         <View
           style={{

@@ -1,59 +1,58 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { parsePlaces, placeSearchUrl } from './parse-places.ts'
+import { CITY_ZOOM, parsePlaces, placeSearchUrl } from './parse-places.ts'
 
-const feature = (properties: Record<string, unknown>, coordinates: unknown = [106.8272, -6.1754]) => ({
-  geometry: { coordinates, type: 'Point' },
-  properties,
-  type: 'Feature',
-})
+const result = (fields: Record<string, unknown>) => ({ latitude: -6.215, longitude: 106.845, ...fields })
 
-test('reads a city as a point and a country as bounds, west-south-east-north', () => {
+test('reads a city, an island and a country, each with a zoom that frames it', () => {
   const places = parsePlaces({
-    features: [
-      feature({
+    results: [
+      result({ admin1: 'Jakarta Special Capital Region', country: 'Indonesia', feature_code: 'PPLC', name: 'Jakarta' }),
+      result({
+        admin1: 'Bali',
         country: 'Indonesia',
-        extent: [106.31, -4.99, 106.97, -6.37],
-        name: 'Jakarta',
-        state: 'Java',
-        type: 'city',
+        feature_code: 'ISL',
+        latitude: -8.33,
+        longitude: 115,
+        name: 'Bali',
       }),
-      feature({ country: 'Indonesia', extent: [95, 6, 141, -11], name: 'Indonesia', type: 'country' }, [113.9, -0.8]),
+      result({ country: 'Singapore', feature_code: 'PCLI', latitude: 1.37, longitude: 103.8, name: 'Singapore' }),
     ],
   })
   assert.deepEqual(places, [
     {
-      bounds: null,
-      detail: 'Java, Indonesia',
-      id: 'Jakarta|Java, Indonesia',
-      lat: -6.1754,
-      lng: 106.8272,
+      detail: 'Jakarta Special Capital Region, Indonesia',
+      id: 'Jakarta|Jakarta Special Capital Region, Indonesia',
+      lat: -6.215,
+      lng: 106.845,
       name: 'Jakarta',
+      zoom: CITY_ZOOM,
     },
-    { bounds: [95, -11, 141, 6], detail: '', id: 'Indonesia|', lat: -0.8, lng: 113.9, name: 'Indonesia' },
+    { detail: 'Indonesia', id: 'Bali|Indonesia', lat: -8.33, lng: 115, name: 'Bali', zoom: 8 },
+    { detail: '', id: 'Singapore|', lat: 1.37, lng: 103.8, name: 'Singapore', zoom: 4.5 },
   ])
 })
 
-test('skips broken features and duplicates instead of throwing', () => {
+test('skips broken results and duplicates instead of throwing', () => {
   assert.deepEqual(parsePlaces(null), [])
-  assert.deepEqual(parsePlaces({ features: 'nope' }), [])
+  assert.deepEqual(parsePlaces({ generationtime_ms: 0.4 }), [])
   const places = parsePlaces({
-    features: [
+    results: [
       null,
-      feature({ name: '' }),
-      feature({ name: 'Bali' }, ['x', 1]),
-      feature({ country: 'Indonesia', name: 'Bali', type: 'state' }, [115.1, -8.4]),
-      feature({ country: 'Indonesia', name: 'Bali', type: 'state' }, [115.2, -8.5]),
+      result({ name: '' }),
+      result({ latitude: 'x', name: 'Canggu' }),
+      result({ admin1: 'Bali', country: 'Indonesia', name: 'Canggu' }),
+      result({ admin1: 'Bali', country: 'Indonesia', latitude: -8.65, name: 'Canggu' }),
     ],
   })
   assert.equal(places.length, 1)
-  assert.equal(places[0]!.bounds, null)
+  assert.equal(places[0]!.zoom, CITY_ZOOM)
 })
 
-test('the bias is rounded to about 10 km and the query is encoded', () => {
-  const url = placeSearchUrl(' São Paulo ', { lat: -6.27812, lng: 106.63144 })
-  assert.ok(url.startsWith('https://photon.komoot.io/api/?q=S%C3%A3o%20Paulo&limit=5'))
-  assert.ok(url.endsWith('&lat=-6.3&lon=106.6'))
-  assert.ok(!placeSearchUrl('Bali', null).includes('lat='))
+test('the query is trimmed and encoded', () => {
+  assert.equal(
+    placeSearchUrl(' São Paulo '),
+    'https://geocoding-api.open-meteo.com/v1/search?name=S%C3%A3o%20Paulo&count=5&language=en&format=json',
+  )
 })

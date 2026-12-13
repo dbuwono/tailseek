@@ -222,8 +222,6 @@ export function DiscoverFeature() {
     if (openId) router.push(`/watch/${openId}`)
   }
   const allow = loc.ask
-  // Bias results toward what is on screen; the snapped bbox keeps the exact position private.
-  const near = bbox ? { lat: (bbox[1] + bbox[3]) / 2, lng: (bbox[0] + bbox[2]) / 2 } : null
   const closeSearch = useCallback(() => setSearching(false), [])
   const leavePlace = () => {
     tapLight()
@@ -271,7 +269,6 @@ export function DiscoverFeature() {
       >
         {searching ? (
           <PlaceSearch
-            near={near}
             onClose={closeSearch}
             onPick={(picked) => {
               setOpenId(null)

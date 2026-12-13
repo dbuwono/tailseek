@@ -6,7 +6,7 @@ import { parsePlaces, placeSearchUrl, type Place } from '@/features/discover/uti
 const DEBOUNCE_MS = 300
 
 /** Wait for a typing pause so each word costs one request, not one per letter. */
-export function usePlaceSearch(query: string, near: { lat: number; lng: number } | null) {
+export function usePlaceSearch(query: string) {
   const typed = query.trim()
   const [q, setQ] = useState(typed)
   useEffect(() => {
@@ -16,11 +16,11 @@ export function usePlaceSearch(query: string, near: { lat: number; lng: number }
   const search = useQuery({
     enabled: q.length >= 2,
     queryFn: async ({ signal }): Promise<Place[]> => {
-      const res = await fetch(placeSearchUrl(q, near), { signal })
+      const res = await fetch(placeSearchUrl(q), { signal })
       if (!res.ok) throw new Error(`place search ${res.status}`)
       return parsePlaces(await res.json())
     },
-    queryKey: ['places', q.toLowerCase(), near?.lat.toFixed(1), near?.lng.toFixed(1)],
+    queryKey: ['places', q.toLowerCase()],
     retry: 1,
     staleTime: Infinity,
   })
