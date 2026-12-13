@@ -12,7 +12,22 @@ import { seatCrew } from './demo'
 const OPEN_MS = 7 * 86_400_000
 const METERS_PER_DEGREE = 111_320
 
-const ROOMS = [
+/** `at` pins a room in another city so city search has something to find; the rest sit around DEMO_SEED. */
+type Spec = {
+  name: string
+  description: string
+  dxM: number
+  dyM: number
+  radiusM: number
+  crew: string[]
+  at?: LatLng
+}
+
+const JAKARTA = { lat: -6.2253, lng: 106.8082 }
+const BALI = { lat: -8.6478, lng: 115.1385 }
+const SINGAPORE = { lat: 1.2834, lng: 103.8607 }
+
+const ROOMS: Spec[] = [
   {
     name: 'DEMO · Solana Builders Breakfast',
     description: 'Coffee, nasi uduk and quick demos before the day starts. Bring what you shipped this week.',
@@ -44,6 +59,60 @@ const ROOMS = [
     dyM: -1300,
     radiusM: 150,
     crew: ['dewa', 'gilang', 'nara', 'mira'],
+  },
+  {
+    name: 'DEMO · SCBD After-Work Mixer',
+    description: 'Drinks after work in SCBD. Traders, builders and the odd VC, comparing what they hold.',
+    dxM: 0,
+    dyM: 0,
+    radiusM: 200,
+    crew: ['ayu', 'kai', 'tara', 'budi'],
+    at: JAKARTA,
+  },
+  {
+    name: 'DEMO · Kemang Builders Night',
+    description: 'Laptops out in Kemang. Ship something small, show it at nine.',
+    dxM: 600,
+    dyM: -4000,
+    radiusM: 150,
+    crew: ['raka', 'sari', 'ayu', 'mira'],
+    at: JAKARTA,
+  },
+  {
+    name: 'DEMO · Canggu Nomad Builders',
+    description: 'Remote builders in Canggu. Coworking by day, token talk at sunset.',
+    dxM: 0,
+    dyM: 0,
+    radiusM: 250,
+    crew: ['mira', 'dewa', 'nara', 'ayu'],
+    at: BALI,
+  },
+  {
+    name: 'DEMO · Seminyak Sunset Meetup',
+    description: 'Beach chairs, Seekers and a sunset. Bring your best trade of the year.',
+    dxM: 3200,
+    dyM: -4800,
+    radiusM: 200,
+    crew: ['budi', 'tara', 'kai', 'nara'],
+    at: BALI,
+  },
+  {
+    name: 'DEMO · Marina Bay Builders Brunch',
+    description: 'Brunch by the bay for founders in town. Short demos, long coffee.',
+    dxM: 0,
+    dyM: 0,
+    radiusM: 200,
+    crew: ['nara', 'raka', 'mira', 'sari'],
+    at: SINGAPORE,
+  },
+  {
+    name: 'DEMO · Tanjong Pagar Supper Club',
+    description: 'Late supper after the conference. Who held through the dip, and who sold?',
+    dxM: -1600,
+    dyM: -800,
+    radiusM: 150,
+    crew: ['gilang', 'ayu', 'dewa', 'kai'],
+    at: SINGAPORE,
   },
 ]
 
@@ -80,7 +149,7 @@ async function upsertRooms(tx: Tx, point: LatLng, at: string, closesAt: string):
         on conflict (address) do update set skr_name = excluded.skr_name returning *`
       crew.push(row!)
     }
-    const { lat, lng } = offset(point, spec.dxM, spec.dyM)
+    const { lat, lng } = offset(spec.at ?? point, spec.dxM, spec.dyM)
     const room = { id: ROOM_IDS[i]!, lat, lng, radius_m: spec.radiusM }
     await tx`
       insert into rooms (id, host_profile_id, name, description, lat, lng, radius_m, is_public, created_at, closes_at, demo)

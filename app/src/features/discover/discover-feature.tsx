@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router'
-import { useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { Linking, Pressable, StyleSheet, View } from 'react-native'
 import Animated, { FadeInDown, LinearTransition, ReduceMotion, ZoomIn } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -10,6 +10,7 @@ import { useIrlIndex } from '@/features/discover/data-access/use-irl-index'
 import { useTopTokens } from '@/features/discover/data-access/use-top-tokens'
 import { DiscoverMap } from '@/features/discover/ui/discover-map'
 import { NearestPeek } from '@/features/discover/ui/nearest-peek'
+import { PlaceSearch } from '@/features/discover/ui/place-search'
 import { PRESET_SHEET_HEIGHT, PresetSheet } from '@/features/discover/ui/preset-sheet'
 import { RoomSheet, roomSheetHeight } from '@/features/discover/ui/room-sheet'
 import { TokenRooms } from '@/features/discover/ui/token-rooms'
@@ -17,6 +18,7 @@ import { UNKNOWN_ACCURACY_M } from '@/features/discover/util/fix-accuracy'
 import { MAP } from '@/features/discover/util/light-style'
 import { indexPill } from '@/features/discover/util/irl-index'
 import type { Bbox } from '@/features/discover/util/map-bbox'
+import type { Place } from '@/features/discover/util/parse-places'
 import { pickRoom } from '@/features/discover/util/pick-room'
 import { useTabBarSpace } from '@/features/ui/data-access/use-tab-bar-space'
 import { TsBlip } from '@/features/ui/ui/ts-blip'
@@ -171,6 +173,8 @@ export function DiscoverFeature() {
   const [mapOffline, setMapOffline] = useState(false)
   const [filtered, setFiltered] = useState(false)
   const [panelHeight, setPanelHeight] = useState<number | null>(null)
+  const [searching, setSearching] = useState(false)
+  const [place, setPlace] = useState<Place | null>(null)
   const [confirm, confirmSheet] = useTsConfirm()
   const showCredits = () =>
     void confirm({
@@ -218,6 +222,14 @@ export function DiscoverFeature() {
     if (openId) router.push(`/watch/${openId}`)
   }
   const allow = loc.ask
+  // Bias results toward what is on screen; the snapped bbox keeps the exact position private.
+  const near = bbox ? { lat: (bbox[1] + bbox[3]) / 2, lng: (bbox[0] + bbox[2]) / 2 } : null
+  const closeSearch = useCallback(() => setSearching(false), [])
+  const leavePlace = () => {
+    tapLight()
+    setPlace(null)
+    setRecenter((n) => n + 1)
+  }
   const noPermission = loc.status === 'needs' || loc.status === 'blocked'
 
   return (
@@ -232,6 +244,7 @@ export function DiscoverFeature() {
           onFailed={setMapOffline}
           onSelect={select}
           openId={openId}
+          place={place}
           padding={{ bottom: (panelHeight ?? tabBarSpace + PANEL) + PANEL_GAP, top: insets.top + HEADER + 16 }}
           recenter={recenter}
           rooms={list}
@@ -256,107 +269,147 @@ export function DiscoverFeature() {
         pointerEvents="box-none"
         style={{ gap: 8, left: TS_GUTTER, position: 'absolute', right: 16, top: insets.top + 12 }}
       >
-        <View
-          pointerEvents="box-none"
-          style={{ alignItems: 'flex-start', flexDirection: 'row', justifyContent: 'space-between' }}
-        >
-          <View pointerEvents="box-none" style={{ gap: 8 }}>
-            <View pointerEvents="box-none" style={{ gap: 12 }}>
-              <View pointerEvents="none">
-                <TsText accessibilityRole="header" variant="title">
-                  Discover
-                </TsText>
+        {searching ? (
+          <PlaceSearch
+            near={near}
+            onClose={closeSearch}
+            onPick={(picked) => {
+              setOpenId(null)
+              setJoining(false)
+              setPlace(picked)
+              setSearching(false)
+            }}
+          />
+        ) : (
+          <>
+            <View
+              pointerEvents="box-none"
+              style={{ alignItems: 'flex-start', flexDirection: 'row', justifyContent: 'space-between' }}
+            >
+              <View pointerEvents="box-none" style={{ gap: 8 }}>
+                <View pointerEvents="box-none" style={{ gap: 12 }}>
+                  <View pointerEvents="none">
+                    <TsText accessibilityRole="header" variant="title">
+                      Discover
+                    </TsText>
+                  </View>
+                  {rooms.isSuccess ? (
+                    <TsPressScale
+                      accessibilityHint="Opens the live rooms"
+                      accessibilityLabel={liveLabel}
+                      accessibilityRole="button"
+                      onPress={() => {
+                        tapSelection()
+                        router.push('/rooms')
+                      }}
+                      style={{ alignSelf: 'flex-start' }}
+                    >
+                      <Pill dot>
+                        <PillText>{liveLabel}</PillText>
+                        <TsIcon color={TS.text3} name="chevron" size={16} strokeWidth={2} />
+                      </Pill>
+                    </TsPressScale>
+                  ) : null}
+                </View>
+                {topToken?.symbol ? (
+                  <IndexPill
+                    logo={topLogo}
+                    on={filtered}
+                    onIndex={() => router.push('/index-week')}
+                    onToggle={() => setFiltered((on) => !on)}
+                    symbol={topToken.symbol}
+                  />
+                ) : null}
               </View>
-              {rooms.isSuccess ? (
-                <TsPressScale
-                  accessibilityHint="Opens the live rooms"
-                  accessibilityLabel={liveLabel}
+              <View style={{ alignItems: 'flex-end', gap: 8 }}>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <TsRoundButton
+                    icon="search"
+                    label="Search a city"
+                    onPress={() => {
+                      tapLight()
+                      setSearching(true)
+                    }}
+                  />
+                  <TsRoundButton
+                    icon="plus"
+                    label="Create a room"
+                    onPress={() => {
+                      tapLight()
+                      router.push('/create')
+                    }}
+                  />
+                </View>
+                {/* Up here no sheet covers it: the map credit must show whenever the map does. */}
+                <Pressable
+                  accessibilityLabel="Map credits"
                   accessibilityRole="button"
-                  onPress={() => {
-                    tapSelection()
-                    router.push('/rooms')
+                  hitSlop={{ bottom: 14, left: 12, right: 8, top: 10 }}
+                  onPress={showCredits}
+                  style={{
+                    backgroundColor: TS.glass,
+                    borderColor: TS.line,
+                    borderRadius: 10,
+                    borderWidth: 1,
+                    height: 20,
+                    justifyContent: 'center',
+                    paddingHorizontal: 8,
                   }}
-                  style={{ alignSelf: 'flex-start' }}
                 >
-                  <Pill dot>
-                    <PillText>{liveLabel}</PillText>
-                    <TsIcon color={TS.text3} name="chevron" size={16} strokeWidth={2} />
-                  </Pill>
-                </TsPressScale>
-              ) : null}
+                  <TsText className="font-inter-medium text-ts-text-2" style={{ fontSize: 10, lineHeight: 14 }}>
+                    © OpenStreetMap
+                  </TsText>
+                </Pressable>
+              </View>
             </View>
-            {topToken?.symbol ? (
-              <IndexPill
-                logo={topLogo}
-                on={filtered}
-                onIndex={() => router.push('/index-week')}
-                onToggle={() => setFiltered((on) => !on)}
-                symbol={topToken.symbol}
-              />
+            {place ? (
+              <Pill>
+                <TsLineIcon color={TS.accent} name="pin" size={16} strokeWidth={2} />
+                <PillText>{place.name}</PillText>
+                <Pressable
+                  accessibilityLabel={`Back from ${place.name}`}
+                  accessibilityRole="button"
+                  hitSlop={12}
+                  onPress={leavePlace}
+                  style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+                >
+                  <TsLineIcon color={TS.text3} name="close" size={14} strokeWidth={2} />
+                </Pressable>
+              </Pill>
             ) : null}
-          </View>
-          <View style={{ alignItems: 'flex-end', gap: 8 }}>
-            <TsRoundButton
-              icon="plus"
-              label="Create a room"
-              onPress={() => {
-                tapLight()
-                router.push('/create')
-              }}
-            />
-            {/* Up here no sheet covers it: the map credit must show whenever the map does. */}
-            <Pressable
-              accessibilityLabel="Map credits"
-              accessibilityRole="button"
-              hitSlop={{ bottom: 14, left: 12, right: 8, top: 10 }}
-              onPress={showCredits}
-              style={{
-                backgroundColor: TS.glass,
-                borderColor: TS.line,
-                borderRadius: 10,
-                borderWidth: 1,
-                height: 20,
-                justifyContent: 'center',
-                paddingHorizontal: 8,
-              }}
-            >
-              <TsText className="font-inter-medium text-ts-text-2" style={{ fontSize: 10, lineHeight: 14 }}>
-                © OpenStreetMap
-              </TsText>
-            </Pressable>
-          </View>
-        </View>
-        {truncated ? (
-          <Pill>
-            <PillText>Zoom in for more rooms</PillText>
-          </Pill>
-        ) : null}
-        {loc.status === 'asking' ? (
-          <Pill>
-            <PillText>Finding you…</PillText>
-          </Pill>
-        ) : null}
-        {loc.status === 'error' ? (
-          <Pill>
-            <PillText>{"Couldn't find you."}</PillText>
-            <Pressable
-              accessibilityLabel="Retry"
-              accessibilityRole="button"
-              hitSlop={12}
-              onPress={loc.refresh}
-              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-            >
-              <TsText className="font-inter-semibold text-ts-accent" style={{ fontSize: 14, lineHeight: 20 }}>
-                Retry
-              </TsText>
-            </Pressable>
-          </Pill>
-        ) : null}
-        {mapOffline ? (
-          <Pill>
-            <PillText>Map offline · Explore still works</PillText>
-          </Pill>
-        ) : null}
+            {truncated ? (
+              <Pill>
+                <PillText>Zoom in for more rooms</PillText>
+              </Pill>
+            ) : null}
+            {loc.status === 'asking' ? (
+              <Pill>
+                <PillText>Finding you…</PillText>
+              </Pill>
+            ) : null}
+            {loc.status === 'error' ? (
+              <Pill>
+                <PillText>{"Couldn't find you."}</PillText>
+                <Pressable
+                  accessibilityLabel="Retry"
+                  accessibilityRole="button"
+                  hitSlop={12}
+                  onPress={loc.refresh}
+                  style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+                >
+                  <TsText className="font-inter-semibold text-ts-accent" style={{ fontSize: 14, lineHeight: 20 }}>
+                    Retry
+                  </TsText>
+                </Pressable>
+              </Pill>
+            ) : null}
+            {mapOffline ? (
+              <Pill>
+                <PillText>Map offline · Explore still works</PillText>
+              </Pill>
+            ) : null}
+          </>
+        )}
       </View>
 
       {open && joining ? (
@@ -394,6 +447,7 @@ export function DiscoverFeature() {
                 label="Recenter"
                 onPress={() => {
                   tapLight()
+                  setPlace(null)
                   setRecenter((n) => n + 1)
                 }}
               />

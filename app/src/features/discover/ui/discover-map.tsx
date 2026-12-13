@@ -15,6 +15,7 @@ import { Animated, StyleSheet, View } from 'react-native'
 
 import { circlePolygon } from '@/features/discover/util/circle-polygon'
 import { lightStyle, MAP } from '@/features/discover/util/light-style'
+import type { Place } from '@/features/discover/util/parse-places'
 import { toBbox, type Bbox } from '@/features/discover/util/map-bbox'
 import { useLoop } from '@/features/pixel/data-access/use-loop'
 import { useReduceMotion } from '@/features/pixel/data-access/use-reduce-motion'
@@ -34,6 +35,8 @@ const HALO = 32
 const PIN_PAD = 20
 const TILE = 52
 const BBOX_DEBOUNCE_MS = 300
+/** About 20 km across on a phone: a whole city, with its rooms as separate pins. */
+const CITY_ZOOM = 11.5
 
 type Props = {
   padding: { bottom: number; top: number }
@@ -50,6 +53,8 @@ type Props = {
   onClose: () => void
   onSelect: (roomId: string) => void
   openId: string | null
+  /** A searched place holds the camera there, so the next location fix does not pull the map back home. */
+  place: Place | null
   sheetHeight: number
 }
 
@@ -227,6 +232,7 @@ export function DiscoverMap({
   onSelect,
   openId,
   padding,
+  place,
   recenter,
   rooms,
   selected,
@@ -248,9 +254,11 @@ export function DiscoverMap({
   const firstFit = useRef(true)
   const reduce = useReduceMotion()
   const [cover] = useState(() => new Animated.Value(1))
+  // A searched place shows the map even before the first location fix lands.
+  const shown = placed || !!place
   useEffect(() => {
-    if (placed) Animated.timing(cover, { duration: reduce ? 0 : 240, toValue: 0, useNativeDriver: true }).start()
-  }, [placed, cover, reduce])
+    if (shown) Animated.timing(cover, { duration: reduce ? 0 : 240, toValue: 0, useNativeDriver: true }).start()
+  }, [shown, cover, reduce])
   const boundsTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(boundsTimer.current), [])
   const regionChanged = (bounds: readonly number[]) => {
@@ -288,16 +296,16 @@ export function DiscoverMap({
   const focusRooms = focus ? rooms.filter((room) => room.topToken?.mint === focus.mint) : []
   // A token filter fits its rooms, so every highlighted pin shows above the panel.
   const bounds = focusRooms.length > 0 ? viewBounds(null, null, focusRooms) : viewBounds(fix, selected, rooms)
-  const latest = useRef({ bounds, rooms, sheetHeight, top: padding.top })
+  const latest = useRef({ bounds, place, rooms, sheetHeight, top: padding.top })
   useEffect(() => {
-    latest.current = { bounds, rooms, sheetHeight, top: padding.top }
+    latest.current = { bounds, place, rooms, sheetHeight, top: padding.top }
   })
   const fitKey = [
     fix ? `${fix.lat},${fix.lng}` : rooms.length > 0 ? 'rooms' : '',
     focusRooms.length > 0 ? focus?.mint : '',
   ].join('|')
   useEffect(() => {
-    if (!ready || !loaded || !latest.current.bounds) return
+    if (!ready || !loaded || !latest.current.bounds || latest.current.place) return
     // Avoid animating from the default world view.
     camera.current?.fitBounds(latest.current.bounds, {
       duration: firstFit.current ? 0 : 600,
@@ -314,6 +322,16 @@ export function DiscoverMap({
     setPlaced(true)
     loadDefaultView()
   }, [loaded, waitForFix])
+
+  useEffect(() => {
+    if (!place || !ready || !loaded) return
+    const edge = { bottom: padding.bottom, left: 32, right: 32, top: padding.top }
+    const duration = reduce ? 0 : 1200
+    if (place.bounds) camera.current?.fitBounds(place.bounds, { duration, padding: edge })
+    else camera.current?.flyTo({ center: [place.lng, place.lat], duration, padding: edge, zoom: CITY_ZOOM })
+    // Padding is read once per search: a sheet resizing later must not move the camera again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [place, ready, loaded, reduce])
 
   useEffect(() => {
     const { rooms: current, sheetHeight: bottom, top } = latest.current

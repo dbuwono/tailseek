@@ -96,7 +96,7 @@ test('the seed is idempotent: a second run and a restart add no row, seat every 
   const counts = async () =>
     Object.fromEntries(await Promise.all(COUNTED.map(async (table) => [table, await count(t.deps.db, table)] as const)))
   const first = await counts()
-  expect(first).toEqual({ profiles: 17, rooms: 4, room_visits: 19, waves: 4, handshakes: 4, badges: 4 })
+  expect(first).toEqual({ profiles: 41, rooms: 10, room_visits: 43, waves: 4, handshakes: 4, badges: 4 })
   const rooms = await t.deps.db<
     {
       id: string
@@ -109,12 +109,18 @@ test('the seed is idempotent: a second run and a restart add no row, seat every 
       closes_at: Date
     }[]
   >`select * from rooms`
-  expect(new Set(rooms.map((room) => room.name)).size).toBe(4)
+  expect(new Set(rooms.map((room) => room.name)).size).toBe(10)
+  // The first four sit around DEMO_SEED; the rest are pinned in Jakarta, Bali and Singapore for city search.
+  expect(
+    rooms
+      .filter((room) => distanceM(POINT, room) < 2_000)
+      .map((room) => room.id)
+      .toSorted(),
+  ).toEqual(ids.slice(0, 4).toSorted())
   for (const room of rooms) {
     expect(room).toMatchObject({ is_public: true, demo: true, closes_at: new Date(START + 7 * DAY) })
     expect(room.name).toStartWith('DEMO · ')
     expect(room.description?.length).toBeGreaterThan(20)
-    expect(distanceM(POINT, room)).toBeLessThan(2_000)
     expect(t.deps.live.count(room.id)).toBe(4)
   }
   expect((await count(t.deps.db, 'profiles')) - 1).toBe(
@@ -147,7 +153,7 @@ test('without a profile for DEMO_SEED_FOR the seed makes the rooms only, and say
   } finally {
     warn.mockRestore()
   }
-  expect(await count(t.deps.db, 'rooms')).toBe(4)
+  expect(await count(t.deps.db, 'rooms')).toBe(10)
   expect(await count(t.deps.db, 'handshakes')).toBe(0)
 })
 
@@ -167,8 +173,19 @@ test('the crew flag shows the seeded rooms and their top tokens, flagged, and le
     tops.push(`${bag[0]!.symbol} ${bag[0]!.holders}`)
     expect(bag.filter((token) => token.holders >= 3).length).toBeGreaterThanOrEqual(2)
   }
-  expect(tops).toEqual(['BONK 4', 'WIF 4', 'BONK 3', 'POPCAT 3'])
-  const bbox = `?bbox=${POINT.lng - 0.05},${POINT.lat - 0.05},${POINT.lng + 0.05},${POINT.lat + 0.05}`
+  expect(tops).toEqual([
+    'BONK 4',
+    'WIF 4',
+    'BONK 3',
+    'POPCAT 3',
+    'BONK 3',
+    'WIF 4',
+    'POPCAT 3',
+    'BONK 4',
+    'BONK 3',
+    'POPCAT 3',
+  ])
+  const bbox = `?bbox=${POINT.lng - 0.02},${POINT.lat - 0.02},${POINT.lng + 0.02},${POINT.lat + 0.02}`
   const realRoom = {
     id: real,
     name: 'Solana meetup',
@@ -180,19 +197,23 @@ test('the crew flag shows the seeded rooms and their top tokens, flagged, and le
     topToken: null,
   }
 
-  for (const path of ['/rooms/public', `/rooms/public${bbox}`]) {
+  // The bbox around DEMO_SEED holds only the four rooms seeded there; the city rooms sit outside it.
+  for (const [path, seeded] of [
+    ['/rooms/public', ids],
+    [`/rooms/public${bbox}`, ids.slice(0, 4)],
+  ] as const) {
     const { rooms } = await t.get(path)
-    expect(rooms).toHaveLength(5)
+    expect(rooms).toHaveLength(seeded.length + 1)
     expect(rooms).toContainEqual(realRoom)
     expect(rooms.map((room: { id: string }) => room.id)).not.toContain(unverified)
     for (const room of rooms.filter((room: { id: string }) => room.id !== real))
       expect(room).toMatchObject({ demo: true, memberCount: 4 })
     const topOf = (id: string) => rooms.find((room: { id: string }) => room.id === id).topToken.symbol
-    expect(ids.map(topOf)).toEqual(['BONK', 'WIF', 'BONK', 'POPCAT'])
+    expect(seeded.map(topOf)).toEqual(tops.slice(0, seeded.length).map((top) => top.split(' ')[0]))
   }
   const top = await t.get('/explore/top-tokens')
   expect(top.demo).toBe(true)
-  expect(top.tokens[0]).toMatchObject({ symbol: 'BONK', events: 3, holders: 10 })
+  expect(top.tokens[0]).toMatchObject({ symbol: 'BONK', events: 7, holders: 23 })
   expect(top.tokens.map((token: { symbol: string }) => token.symbol).sort()).toEqual(
     ['BONK', 'JTO', 'JUP', 'POPCAT', 'PYTH', 'WIF'].sort(),
   )
@@ -303,16 +324,16 @@ test('the wipe deletes every demo row and its links, and leaves every real row, 
     insert into dm_threads (profile_low, profile_high) values (${dLow}, ${dHigh}) returning id`
   await db`insert into dm_messages (thread_id, sender_id, client_id, body, created_at)
            values (${demoThread!.id}, ${a.id}, 'c1', 'gm', ${now}), (${demoThread!.id}, ${demo!.id}, 'demo-1', 'gm!', ${now})`
-  expect(await count(db, 'room_snapshots')).toBe(6)
+  expect(await count(db, 'room_snapshots')).toBe(12)
 
   const wiped = await wipeDemo(t.deps.write)
   expect(wiped).toMatchObject({
-    profiles: 17,
-    rooms: 4,
+    profiles: 41,
+    rooms: 10,
     handshakes: 5,
     waves: 5,
-    room_visits: 20,
-    room_snapshots: 4,
+    room_visits: 44,
+    room_snapshots: 10,
     badges: 4,
     quest_credits: 2,
     blocks: 1,
