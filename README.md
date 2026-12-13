@@ -55,8 +55,9 @@ CoinGecko. Nobody can type one in.
   card.
 - **Token pages with buy and sell.** Price chart, market data and the rooms that hold the token, all from CoinGecko
   and the rooms themselves. Buy or sell for SOL without leaving the app: the connected wallet signs the swap in place.
-- **Beyond one room.** The map pins each public room with its top token. The weekly IRL Index ranks the tokens held at
-  public events against last week. Watch a public room from anywhere, and get a recap with room PnL, top tokens and
+- **Beyond one room.** The map pins each public room with its top token. Search any city and the map flies there, so
+  you can see its rooms before you travel. The weekly IRL Index ranks the tokens held at public events against last
+  week. Watch a public room from anywhere, and get a recap with room PnL, top tokens and
   who you met when it closes. Rooms carry quests, a handshake leaderboard and badges.
 
 ## How CoinGecko API is used
