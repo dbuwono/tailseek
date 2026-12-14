@@ -38,7 +38,7 @@ export const isExpired = (input: SignInInput, now: number) => iso(now) > input.e
 
 /** Use the stored address for signature verification so a different wallet cannot complete sign-in. */
 export async function verifySiws(input: SignInInput, output: SignInOutputBody, now: number): Promise<boolean> {
-  const signedMessage = Uint8Array.from(output.signedMessage)
+  const signedMessage = decodeBase64Text(Uint8Array.from(output.signedMessage))
   const signature = Uint8Array.from(output.signature)
   const exact = verifySignIn(input, {
     account: {
@@ -59,6 +59,14 @@ export async function verifySiws(input: SignInInput, output: SignInOutputBody, n
       : `accepted: differed=${check.differed.join(',') || 'none'} signatureStripped=${check.stripped}`
   console.warn(`siws exact check failed, ${outcome}`)
   return !('reject' in check)
+}
+
+const BASE64_TEXT = /^[A-Za-z0-9+/_-]+={0,2}$/
+
+/** App builds before the base64url fix pass MWA's sign-in fallback text on undecoded; a SIWS message is never base64. */
+function decodeBase64Text(bytes: Uint8Array): Uint8Array {
+  const text = new TextDecoder().decode(bytes)
+  return BASE64_TEXT.test(text) ? new Uint8Array(Buffer.from(text, 'base64')) : bytes
 }
 
 type Parsed = NonNullable<ReturnType<typeof parseSignInMessage>>

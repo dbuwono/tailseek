@@ -129,3 +129,12 @@ test('rejects the fixed signature that a small-order key would accept for any me
   const signedMessage = [...new TextEncoder().encode(createSignInMessageText(input))]
   expect(await verifySiws(input, { signature, signedMessage }, NOW)).toBe(false)
 })
+
+test("accepts the MWA fallback's base64url message that older app builds send undecoded", async () => {
+  const { wallet, input } = await signedBy()
+  const { signature, signedMessage } = await wallet.sign(input)
+  const base64url = Buffer.from(signedMessage).toString('base64url')
+  const sent = { signature, signedMessage: [...new TextEncoder().encode(base64url)] }
+  expect(await verifySiws(input, sent, NOW)).toBe(true)
+  expect(warn).not.toHaveBeenCalled()
+})
