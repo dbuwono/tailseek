@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { sharedTokenChips, sharedTokenItems, sharedTokens, sharedTokensLabel } from './shared-tokens.ts'
+import {
+  sharedTokenChips,
+  sharedTokenItems,
+  sharedTokens,
+  sharedTokensLabel,
+  sharedWithMember,
+} from './shared-tokens.ts'
 
 const mine = (token: string, symbol: string, isStable = false) => ({ holdDays: null, isStable, symbol, token })
 
@@ -48,4 +54,19 @@ test('shared items carry the logo of the member quote, or null without one', () 
     { imageUrl: null, symbol: 'BONK' },
     { imageUrl: 'https://img/jup.png', symbol: 'JUP' },
   ])
+})
+
+test("the meeting shows what the viewer shares with that one member, with the viewer's logos", () => {
+  const own = [mine('m-pengu', 'PENGU'), mine('m-fart', 'FARTCOIN')]
+  const quotes = [{ imageUrl: 'pengu.png', token: 'm-pengu' }]
+  const members = [
+    { address: 'a', holdings: [{ token: 'm-fart' }] },
+    { address: 'b', holdings: [{ token: 'm-pengu' }, { token: 'm-fart' }] },
+  ]
+  assert.deepEqual(sharedWithMember(own, quotes, members, 'b'), [
+    { imageUrl: 'pengu.png', symbol: 'PENGU' },
+    { imageUrl: null, symbol: 'FARTCOIN' },
+  ])
+  assert.deepEqual(sharedWithMember(own, quotes, members, 'gone'), [])
+  assert.deepEqual(sharedWithMember(undefined, quotes, members, 'b'), [])
 })

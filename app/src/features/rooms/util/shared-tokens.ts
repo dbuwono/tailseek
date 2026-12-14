@@ -1,4 +1,4 @@
-import type { PickerHolding, TokenMetrics, TokenQuote } from '@tailseek/sdk'
+import type { PickerHolding, TokenMetrics, TokenQuote, VisibleMember } from '@tailseek/sdk'
 
 const SHOWN = 3
 
@@ -36,6 +36,17 @@ export function sharedTokenItems(
     items.push({ imageUrl: quotes.find((q) => q.token === h.token)?.imageUrl ?? null, symbol })
   }
   return items
+}
+
+/** Take logos from the viewer's own quotes: every shared token is one the viewer holds. */
+export function sharedWithMember(
+  mine: readonly PickerHolding[] | undefined,
+  quotes: readonly Pick<TokenQuote, 'imageUrl' | 'token'>[] | undefined,
+  members: readonly Pick<VisibleMember, 'address' | 'holdings'>[],
+  address: string,
+): { imageUrl: string | null; symbol: string }[] {
+  const member = members.find((m) => m.address === address)
+  return mine && member ? sharedTokenItems(mine, member.holdings, quotes ?? []) : []
 }
 
 export function sharedTokenChips(symbols: readonly string[]): { more: number; shown: string[] } {
