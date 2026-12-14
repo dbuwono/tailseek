@@ -13,7 +13,7 @@ A Solana Seeker app for crypto meetups, built for the CoinGecko × Superteam hac
 [![CoinGecko API](https://img.shields.io/badge/CoinGecko-API-8DC63F)](https://www.coingecko.com/en/api)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-blue)](LICENSE)
 
-**[Download the APK](https://github.com/Monk-Factory/tailseek/releases/latest/download/tailseek.apk)** · Android 7.0+,
+**[Download the APK](https://github.com/dbuwono/tailseek/releases/latest/download/tailseek.apk)** · Android 7.0+,
 arm64 and armv7
 
 **Demo video:** _link to be added_

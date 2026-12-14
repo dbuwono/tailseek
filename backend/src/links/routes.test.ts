@@ -31,9 +31,9 @@ test('a room link page opens the app, falls back to the APK, and is locked down'
   expect(response.status).toBe(200)
   const html = await response.text()
   expect(html).toContain(
-    `href="intent://r/${ROOM}#Intent;scheme=tailseek;package=io.monklabs.tailseek;S.browser_fallback_url=https%3A%2F%2Fgithub.com%2FMonk-Factory%2Ftailseek%2Freleases%2Flatest%2Fdownload%2Ftailseek.apk;end"`,
+    `href="intent://r/${ROOM}#Intent;scheme=tailseek;package=io.monklabs.tailseek;S.browser_fallback_url=https%3A%2F%2Fgithub.com%2Fdbuwono%2Ftailseek%2Freleases%2Flatest%2Fdownload%2Ftailseek.apk;end"`,
   )
-  expect(html).toContain('href="https://github.com/Monk-Factory/tailseek/releases/latest/download/tailseek.apk"')
+  expect(html).toContain('href="https://github.com/dbuwono/tailseek/releases/latest/download/tailseek.apk"')
   expect(response.headers.get('content-security-policy')).toStartWith(
     "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'",
   )
