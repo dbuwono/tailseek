@@ -17,6 +17,8 @@ const SCRIM = 'rgba(10,11,13,0.45)'
 type TsSheetProps = {
   children: ReactNode
   closeDisabled?: boolean
+  /** Actions pinned under the scrolling content, so a tall sheet never hides them behind the gesture bar. */
+  footer?: ReactNode
   /** Centre the leading art, title and subtitle for a moment worth celebrating. */
   hero?: boolean
   leading?: ReactNode
@@ -77,6 +79,7 @@ function SheetClose({ disabled, floating, onClose }: { disabled?: boolean; float
 export function TsSheet({
   children,
   closeDisabled,
+  footer,
   hero,
   leading,
   modal,
@@ -104,7 +107,12 @@ export function TsSheet({
         <View style={{ backgroundColor: TS.fill2, borderRadius: 3, height: 5, width: 36 }} />
       </View>
       <ScrollView
-        contentContainerStyle={{ gap: 16, paddingBottom: 16 + below, paddingHorizontal: TS_GUTTER, paddingTop: 8 }}
+        contentContainerStyle={{
+          gap: 16,
+          paddingBottom: footer ? 8 : 16 + below,
+          paddingHorizontal: TS_GUTTER,
+          paddingTop: 8,
+        }}
         keyboardShouldPersistTaps="handled"
         style={{ flexShrink: 1 }}
       >
@@ -148,6 +156,9 @@ export function TsSheet({
         )}
         {children}
       </ScrollView>
+      {footer ? (
+        <View style={{ gap: 8, paddingBottom: 16 + below, paddingHorizontal: TS_GUTTER, paddingTop: 8 }}>{footer}</View>
+      ) : null}
     </View>
   )
 
@@ -162,7 +173,7 @@ export function TsSheet({
             onPress={onClose}
             style={{ backgroundColor: SCRIM, flex: 1 }}
           />
-          <View style={{ backgroundColor: SCRIM, maxHeight: '75%' }}>{panel}</View>
+          <View style={{ backgroundColor: SCRIM, maxHeight: '90%' }}>{panel}</View>
         </KeyboardAvoidingView>
       </Modal>
     )

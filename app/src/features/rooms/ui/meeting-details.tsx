@@ -18,7 +18,7 @@ import { SharedTokens, type TokenPillItem } from '@/features/holdings/ui/shared-
 import { useHandshake } from '@/features/rooms/data-access/use-handshake'
 import { useSession } from '@/features/auth/data-access/session-provider'
 import type { Meeting } from '@/features/rooms/data-access/use-room-waves'
-import { HandshakeAction } from '@/features/rooms/ui/handshake-action'
+import { HandshakeButtons, HandshakeStatus } from '@/features/rooms/ui/handshake-action'
 import { memberName } from '@/features/rooms/util/member-name'
 import { TsAvatar } from '@/features/ui/ui/ts-avatar'
 import { TsIcon } from '@/features/ui/ui/ts-icon'
@@ -214,9 +214,10 @@ export function MeetingModal({ meeting, onClose, roomName, shared = [] }: ModalP
       hero
       leading={<MeetHero accepted={status === null} me={me} them={contact} />}
       modal
+      footer={<HandshakeButtons address={contact.address} onClose={onClose} waveId={waveId} />}
       onClose={onClose}
       subtitle={`At ${withoutDemoPrefix(roomName)}`}
-      title={`You and ${name} can meet`}
+      title={status === 'complete' ? `You met ${name}` : `You and ${name} can meet`}
     >
       {status === 'complete' ? null : (
         <>
@@ -224,7 +225,7 @@ export function MeetingModal({ meeting, onClose, roomName, shared = [] }: ModalP
           <MeetSteps meetPoint={contact.meetPoint} />
         </>
       )}
-      <HandshakeAction address={contact.address} name={name} onClose={onClose} roomName={roomName} waveId={waveId} />
+      <HandshakeStatus name={name} quiet waveId={waveId} />
     </TsSheet>
   )
 }
