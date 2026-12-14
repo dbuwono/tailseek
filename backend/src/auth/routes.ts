@@ -70,7 +70,8 @@ export function authRoutes(deps: Deps) {
     const stored = await takeSignIn(db, nonce)
     if (!stored) return fail(c, 401, 'nonce_used', 'This sign-in request is used or unknown. Start again.')
     if (isExpired(stored, now())) return fail(c, 401, 'nonce_expired', 'This sign-in request is older than 5 minutes.')
-    if (!verifySiws(stored, output)) return fail(c, 401, 'bad_signature', 'The signature does not match.')
+    if (!(await verifySiws(stored, output, now())))
+      return fail(c, 401, 'bad_signature', 'The signature does not match.')
     const [known] = await db`select 1 from profiles where address = ${stored.address}`
     if (!known && !allowNewProfile(clientIp(c)))
       return fail(c, 429, 'rate_limited', 'Too many new accounts from this network. Try again later.')
