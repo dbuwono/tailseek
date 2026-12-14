@@ -104,7 +104,7 @@ export function TokenFeature() {
             {symbol}
           </TsText>
         </View>
-        <TokenPriceChart mint={mint} quote={data.quote} />
+        <TokenPriceChart market={info} mint={mint} quote={data.quote} />
         {market.isPending ? (
           <View style={{ paddingTop: 20 }}>
             <TokenMarketSkeleton />
