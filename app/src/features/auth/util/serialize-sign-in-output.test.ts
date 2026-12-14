@@ -31,3 +31,10 @@ test('Seeker Connect hands over decoded bytes with its address: they pass throug
     signedMessage: Array.from(enc(message)),
   })
 })
+
+test("unpadded base64url text (MWA's sign-in fallback) is decoded to the real bytes", () => {
+  const unpadded = `${message} `
+  assert.notEqual(Buffer.from(unpadded).toString('base64url').length % 4, 0)
+  const body = serializeSignInOutput({ signature, signedMessage: enc(Buffer.from(unpadded).toString('base64url')) })
+  assert.equal(Buffer.from(body.signedMessage).toString(), unpadded)
+})
