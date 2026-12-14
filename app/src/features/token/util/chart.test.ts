@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { areaPath, chartXY, linePath, nearestIndex, scrubDate, seriesChangePct } from './chart.ts'
+import { areaPath, chartXY, headlineChangePct, linePath, nearestIndex, scrubDate, seriesChangePct } from './chart.ts'
 
 const POINTS = [
   [0, 10],
@@ -64,4 +64,13 @@ test('the scrub date is as fine as its range', () => {
   assert.equal(scrubDate(at, '7d'), '12 Nov, 14:05')
   assert.equal(scrubDate(at, '30d'), '12 Nov, 14:05')
   assert.equal(scrubDate(at, '1y'), '12 Nov 2026')
+})
+
+test('the headline change is the market figure for its range, and the line elsewhere', () => {
+  const market = { change24hPct: -1.1, change7dPct: -7.8, change30dPct: null }
+  assert.equal(headlineChangePct('24h', market, POINTS), -1.1)
+  assert.equal(headlineChangePct('7d', market, POINTS), -7.8)
+  assert.equal(headlineChangePct('30d', market, POINTS), 50)
+  assert.equal(headlineChangePct('1y', market, POINTS), 50)
+  assert.equal(headlineChangePct('24h', null, POINTS), 50)
 })

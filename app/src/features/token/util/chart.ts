@@ -1,4 +1,4 @@
-import type { ChartRange } from '@tailseek/sdk'
+import type { ChartRange, TokenMarket } from '@tailseek/sdk'
 
 export type ChartPoint = readonly [number, number]
 
@@ -55,6 +55,20 @@ export function seriesChangePct(points: readonly ChartPoint[], index = points.le
   const first = points[0]?.[1]
   const at = points[index]?.[1]
   return points.length < 2 || !first || at === undefined ? null : ((at - first) / first) * 100
+}
+
+const MARKET_CHANGE = { '24h': 'change24hPct', '7d': 'change7dPct', '30d': 'change30dPct' } as const
+
+type RangeChanges = Pick<TokenMarket, (typeof MARKET_CHANGE)[keyof typeof MARKET_CHANGE]>
+
+/** The market's own figure for a range it reports, so the headline matches the market tiles; else the line's. */
+export function headlineChangePct(
+  range: ChartRange,
+  market: RangeChanges | null,
+  points: readonly ChartPoint[],
+): number | null {
+  const field = range === '1y' ? null : MARKET_CHANGE[range]
+  return (field ? market?.[field] : null) ?? seriesChangePct(points)
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']

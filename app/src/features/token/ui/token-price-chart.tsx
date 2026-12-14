@@ -1,4 +1,4 @@
-import { CHART_RANGES, type ChartRange, type TokenQuote } from '@tailseek/sdk'
+import { CHART_RANGES, type ChartRange, type TokenMarket, type TokenQuote } from '@tailseek/sdk'
 import { useEffect, useMemo, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
@@ -11,6 +11,7 @@ import {
   areaPath,
   CHART_RANGE_LABELS,
   chartXY,
+  headlineChangePct,
   linePath,
   nearestIndex,
   scrubDate,
@@ -30,7 +31,15 @@ const LABEL_WIDTH = 168
 const TICKS = 30
 const TONE = { coral: TS.down, green: TS.up, plain: TS.text2 } as const
 /** The SVG is built once per series: a scrub moves plain views over it and never redraws it. */
-export function TokenPriceChart({ mint, quote }: { mint: string; quote: TokenQuote | null }) {
+export function TokenPriceChart({
+  market,
+  mint,
+  quote,
+}: {
+  market: TokenMarket | null
+  mint: string
+  quote: TokenQuote | null
+}) {
   const [range, setRange] = useState<ChartRange>('24h')
   const [width, setWidth] = useState(0)
   const [at, setAt] = useState<number | null>(null)
@@ -38,7 +47,8 @@ export function TokenPriceChart({ mint, quote }: { mint: string; quote: TokenQuo
   const points = useMemo(() => chart.data?.points ?? [], [chart.data])
   const shown = chart.data?.range ?? range
   const { xs, ys } = useMemo(() => chartXY(points, width, HEIGHT, DOT), [points, width])
-  const color = TONE[quoteTone(seriesChangePct(points))]
+  const headline = headlineChangePct(shown, market, points)
+  const color = TONE[quoteTone(headline)]
 
   const drawing = useMemo(() => {
     if (points.length < 2 || width === 0) return null
@@ -78,7 +88,7 @@ export function TokenPriceChart({ mint, quote }: { mint: string; quote: TokenQuo
   }, [tick])
   const last = points.at(-1)?.[1]
   const priceUsd = held !== null ? points[held][1] : (quote?.priceUsd ?? last ?? null)
-  const seriesPct = seriesChangePct(points, held ?? undefined)
+  const seriesPct = held !== null ? seriesChangePct(points, held) : headline
   const changePct = seriesPct ?? quote?.change24hPct ?? null
   const [whole, decimals] = priceUsd != null ? formatPrice(priceUsd).split('.') : []
   const when =
