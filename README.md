@@ -22,10 +22,10 @@ arm64 and armv7
 
 <table>
   <tr>
-    <td align="center"><img src=".github/screenshots/discover.png" alt="Discover map with token pins" width="200" /><br /><sub>Rooms on the map</sub></td>
-    <td align="center"><img src=".github/screenshots/room.png" alt="Room radar with token badges" width="200" /><br /><sub>Who is in the room</sub></td>
-    <td align="center"><img src=".github/screenshots/card.png" alt="Member card" width="200" /><br /><sub>A member's card</sub></td>
-    <td align="center"><img src=".github/screenshots/token.png" alt="Token page" width="200" /><br /><sub>Token page, buy and sell</sub></td>
+    <td align="center"><img src=".github/screenshots/discover.png" alt="Discover map of London with six live rooms and their token pins" width="200" /><br /><sub>Rooms on the map</sub></td>
+    <td align="center"><img src=".github/screenshots/room.png" alt="Room radar at Solana Builders Breakfast, people ringed by the tokens they share" width="200" /><br /><sub>Who is in the room</sub></td>
+    <td align="center"><img src=".github/screenshots/card.png" alt="Member card with three tokens in common: PENGU, FARTCOIN and USELESS" width="200" /><br /><sub>A member's card</sub></td>
+    <td align="center"><img src=".github/screenshots/token.png" alt="TRUMP token page with its chart and who holds it in Tailseek rooms" width="200" /><br /><sub>Token page, buy and sell</sub></td>
   </tr>
 </table>
 
