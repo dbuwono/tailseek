@@ -6,9 +6,9 @@ export type PosterMotif = (typeof POSTER_MOTIFS)[number]
 export type PosterLook = { bg: string; ink: string; mark: string; motif: PosterMotif }
 
 export const POSTER_CAST: readonly (PosterLook & { name: string })[] = [
-  { bg: '#2B1463', ink: '#FFFFFF', mark: '#19D3A2', motif: 'circle', name: 'solana jakarta' },
-  { bg: '#FFD60A', ink: '#0A0B0D', mark: '#0A0B0D', motif: 'stripes', name: 'superteam id demo day' },
-  { bg: '#0A0B0D', ink: '#FFFFFF', mark: '#5FE0C2', motif: 'arcs', name: 'seeker night senopati' },
+  { bg: '#2B1463', ink: '#FFFFFF', mark: '#19D3A2', motif: 'circle', name: 'solana meetup' },
+  { bg: '#FFD60A', ink: '#0A0B0D', mark: '#0A0B0D', motif: 'stripes', name: 'superteam demo day' },
+  { bg: '#0A0B0D', ink: '#FFFFFF', mark: '#5FE0C2', motif: 'arcs', name: 'seeker night' },
 ]
 
 export const POSTER_WAYS = [

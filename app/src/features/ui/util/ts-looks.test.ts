@@ -100,24 +100,24 @@ test('poster look: the same room gives the same poster, from the palette', () =>
 })
 
 test('poster look: a cast room has its own poster, by name in any case, whatever the ID', () => {
-  const jakarta = { bg: '#2B1463', ink: '#FFFFFF', mark: '#19D3A2', motif: 'circle' }
+  const meetup = { bg: '#2B1463', ink: '#FFFFFF', mark: '#19D3A2', motif: 'circle' }
   for (const id of ids.slice(0, 20)) {
-    assert.deepEqual(posterLook(id, 'Solana Jakarta: SCBD'), jakarta)
-    assert.deepEqual(posterLook(id, '  SOLANA JAKARTA'), jakarta)
+    assert.deepEqual(posterLook(id, 'Solana Meetup: Shoreditch'), meetup)
+    assert.deepEqual(posterLook(id, '  SOLANA MEETUP'), meetup)
   }
-  assert.deepEqual(posterLook('x', 'Superteam ID Demo Day'), {
+  assert.deepEqual(posterLook('x', 'Superteam Demo Day'), {
     bg: '#FFD60A',
     ink: '#0A0B0D',
     mark: '#0A0B0D',
     motif: 'stripes',
   })
-  assert.deepEqual(posterLook('x', 'seeker night senopati'), {
+  assert.deepEqual(posterLook('x', 'seeker night soho'), {
     bg: '#0A0B0D',
     ink: '#FFFFFF',
     mark: '#5FE0C2',
     motif: 'arcs',
   })
-  assert.deepEqual(posterLook('x', 'Jakarta Solana'), posterLook('x'))
+  assert.deepEqual(posterLook('x', 'Meetup Solana'), posterLook('x'))
 })
 
 test('poster look: no hashed ground repeats a cast ground', () => {
@@ -126,9 +126,9 @@ test('poster look: no hashed ground repeats a cast ground', () => {
 })
 
 test('poster lines: the short name, one word a line', () => {
-  assert.deepEqual(posterLines('Solana Jakarta: SCBD'), ['Solana', 'Jakarta'])
-  assert.deepEqual(posterLines('Superteam ID Demo Day'), ['Superteam', 'ID', 'Demo'])
-  assert.deepEqual(posterLines('Seeker Night - Senopati'), ['Seeker', 'Night'])
+  assert.deepEqual(posterLines('Solana Meetup: Shoreditch'), ['Solana', 'Meetup'])
+  assert.deepEqual(posterLines('Superteam Demo Day Lisbon'), ['Superteam', 'Demo', 'Day'])
+  assert.deepEqual(posterLines('Seeker Night - Soho'), ['Seeker', 'Night'])
   assert.deepEqual(posterLines('  '), [])
   assert.deepEqual(posterLines('DEMO · DeFi Night Market'), ['DeFi', 'Night', 'Market'])
 })
@@ -137,13 +137,13 @@ test('poster look: eight grounds, and eight sample rooms land on at least six of
   assert.equal(new Set(POSTER_WAYS.map((w) => w.bg)).size, 8)
   const rooms = [
     'DeFi Coffee',
-    'Memecoin Meetup Blok M',
-    'Superteam Kuningan',
-    'Validators PIK',
+    'NFT Night Shoreditch',
+    'Validators Lisbon',
+    'Validators Berlin',
     'Builders Brunch',
-    'NFT Night Kemang',
+    'NFT Night Brooklyn',
     'Jupiter Catdet',
-    'Bonk Bandung',
+    'Seeker Sunday',
   ]
   assert.ok(new Set(rooms.map((room) => posterLook(room).bg)).size >= 6)
 })
@@ -151,7 +151,7 @@ test('poster look: eight grounds, and eight sample rooms land on at least six of
 test('poster text: the size steps down until the widest word fits, and never grows past a quarter', () => {
   for (const size of [64, 72, 88, 350]) {
     const inner = size * (1 - 2 * POSTER_PAD)
-    for (const name of ['Memecoin Meetup Blok M', 'Superteam Kuningan', 'Solana Jakarta: SCBD', 'WWWWWWWWWWWW mm']) {
+    for (const name of ['Memecoin Meetup Soho', 'Superteam Lisbon', 'Solana Meetup: Shoreditch', 'WWWWWWWWWWWW mm']) {
       const lines = posterLines(name)
       const fontSize = posterFontSize(lines, size)
       assert.ok(lines.length <= 3)
