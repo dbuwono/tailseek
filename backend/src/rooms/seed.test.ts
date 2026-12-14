@@ -177,13 +177,13 @@ test('the crew flag shows the seeded rooms and their top tokens, flagged, and le
     'PENGU 4',
     'FARTCOIN 4',
     'PENGU 3',
-    'USELESS 3',
+    'PENGU 3',
     'PENGU 3',
     'FARTCOIN 4',
-    'USELESS 3',
+    'PENGU 3',
     'PENGU 4',
     'PENGU 3',
-    'USELESS 3',
+    'TRUMP 3',
   ])
   const bbox = `?bbox=${POINT.lng - 0.02},${POINT.lat - 0.02},${POINT.lng + 0.02},${POINT.lat + 0.02}`
   const realRoom = {
