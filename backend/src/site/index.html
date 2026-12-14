@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tailseek</title>
+    <meta
+      name="claude:search"
+      content="The Tailseek download page: one animated section with the app's logo, a headline and a button that downloads the Android beta. A phone on a drifting wall of colourful meetup posters cycles through three real app screens: a wave on the room radar, a meet sheet and a sealed handshake. It works like an app landing page or download page."
+    />
+    <meta
+      name="description"
+      content="Live meetup rooms on a map. See what the room holds, wave at people who hold what you hold, and shake hands onchain. Beta for Android."
+    />
+    <meta property="og:title" content="Tailseek" />
+    <meta property="og:description" content="See what the room holds. Beta for Android." />
+    <link rel="icon" href="icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Plus+Jakarta+Sans:wght@800&display=swap"
+    />
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f6f7f6;
+        --ink: #0a0b0d;
+        --ink2: #59625e;
+        --fill: #edf0ee;
+        --accent: #0b7a65;
+        --ease: cubic-bezier(0.22, 1, 0.36, 1);
+        --display: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      html,
+      body {
+        margin: 0;
+      }
+      body {
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          16px/1.55 Inter,
+          system-ui,
+          -apple-system,
+          sans-serif;
+        overflow-x: clip;
+      }
+      img {
+        max-width: 100%;
+      }
+      main {
+        min-height: 100svh;
+        max-width: 1240px;
+        margin: 0 auto;
+        padding: clamp(20px, 4vw, 48px) max(5vw, 16px);
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+        gap: clamp(28px, 5vw, 72px);
+        align-items: center;
+      }
+      .copy {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 22px;
+      }
+      .lockup {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font: 800 28px/1 var(--display);
+        letter-spacing: -0.03em;
+      }
+      h1 {
+        margin: 0;
+        font: 800 clamp(42px, 6.2vw, 72px)/1.02 var(--display);
+        letter-spacing: -0.035em;
+      }
+      .lede {
+        margin: 0;
+        max-width: 28em;
+        font-size: 20px;
+        line-height: 1.5;
+        color: var(--ink2);
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 14px 22px;
+      }
+      .cta {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 54px;
+        padding: 0 26px;
+        border-radius: 999px;
+        background: var(--ink);
+        color: #fff;
+        font-weight: 600;
+        font-size: 16px;
+        text-decoration: none;
+        transition: transform 0.25s var(--ease);
+      }
+      .cta:hover {
+        transform: scale(1.03);
+      }
+      .cta:active {
+        transform: scale(0.97);
+      }
+      a:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 3px;
+      }
+      .more {
+        color: var(--ink);
+        font-weight: 600;
+        text-underline-offset: 4px;
+      }
+      .note {
+        margin: -8px 0 0;
+        font-size: 14px;
+        color: var(--ink2);
+      }
+      .credits {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 22px;
+        margin-top: 10px;
+        font-size: 14px;
+        color: var(--ink2);
+      }
+      .credits span {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .credits img {
+        height: 18px;
+        width: auto;
+        display: block;
+      }
+      .stage {
+        position: relative;
+        min-height: min(700px, 86svh);
+        border-radius: 32px;
+        background: var(--fill);
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 22px;
+        padding: 40px 16px;
+      }
+      .wall {
+        position: absolute;
+        inset: -80px;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+        transform: rotate(-9deg);
+      }
+      .col {
+        animation: drift 48s linear infinite;
+      }
+      .col:nth-child(even) {
+        animation-direction: reverse;
+        animation-duration: 56s;
+      }
+      .p {
+        position: relative;
+        aspect-ratio: 1;
+        margin-bottom: 16px;
+        border-radius: 18px;
+        overflow: hidden;
+      }
+      .p svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .p b {
+        position: absolute;
+        left: 11%;
+        right: 11%;
+        bottom: 11%;
+        font: 800 clamp(15px, 1.5vw, 21px)/0.98 var(--display);
+        letter-spacing: -0.03em;
+        white-space: pre-line;
+      }
+      .phone {
+        position: relative;
+        z-index: 1;
+        width: clamp(220px, 21vw, 268px);
+        padding: 9px;
+        border-radius: 44px;
+        background: #121314;
+        box-shadow:
+          0 28px 56px rgba(10, 11, 13, 0.2),
+          0 2px 6px rgba(10, 11, 13, 0.14);
+        animation: float 7s ease-in-out infinite;
+      }
+      .phone::after {
+        content: '';
+        position: absolute;
+        top: 19px;
+        left: 50%;
+        width: 9px;
+        height: 9px;
+        margin-left: -4.5px;
+        border-radius: 50%;
+        background: #121314;
+      }
+      .screen {
+        position: relative;
+        aspect-ratio: 1200/2670;
+        border-radius: 35px;
+        overflow: hidden;
+        background: #fff;
+      }
+      .screen img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        opacity: 0;
+        animation: show 9s infinite;
+      }
+      .screen img:nth-child(2),
+      .steps span:nth-child(2) {
+        animation-delay: 3s;
+      }
+      .screen img:nth-child(3),
+      .steps span:nth-child(3) {
+        animation-delay: 6s;
+      }
+      .steps {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        gap: 4px;
+        padding: 5px;
+        border-radius: 999px;
+        background: #fff;
+        box-shadow:
+          0 1px 2px rgba(10, 11, 13, 0.04),
+          0 4px 12px rgba(10, 11, 13, 0.06);
+      }
+      .steps span {
+        padding: 7px 14px;
+        border-radius: 999px;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--ink2);
+        animation: step 9s infinite;
+      }
+      .rise {
+        opacity: 0;
+        transform: translateY(18px);
+        animation: rise 0.9s var(--ease) forwards;
+        animation-delay: var(--d, 0s);
+      }
+      @keyframes rise {
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      @keyframes drift {
+        to {
+          transform: translateY(-50%);
+        }
+      }
+      @keyframes float {
+        50% {
+          transform: translateY(-10px);
+        }
+      }
+      @keyframes show {
+        0% {
+          opacity: 0;
+        }
+        4%,
+        33% {
+          opacity: 1;
+        }
+        37%,
+        100% {
+          opacity: 0;
+        }
+      }
+      @keyframes step {
+        0%,
+        33% {
+          background: var(--ink);
+          color: #fff;
+        }
+        37%,
+        100% {
+          background: transparent;
+          color: var(--ink2);
+        }
+      }
+      @media (max-width: 860px) {
+        main {
+          grid-template-columns: minmax(0, 1fr);
+          min-height: 0;
+        }
+        .stage {
+          min-height: 600px;
+        }
+        .wall {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .wall .col:nth-child(4) {
+          display: none;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+        .rise {
+          opacity: 1;
+          transform: none;
+        }
+        .screen img:first-child {
+          opacity: 1;
+        }
+        .steps span:first-child {
+          background: var(--ink);
+          color: #fff;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <section class="copy">
+        <div class="lockup rise" aria-label="Tailseek">
+          <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true">
+            <path
+              d="M16 3.75A12.25 12.25 0 1 0 28.25 16M16 21.75A5.75 5.75 0 1 0 10.25 16"
+              fill="none"
+              stroke="#0A0B0D"
+              stroke-linecap="round"
+              stroke-width="3.5"
+            />
+            <circle cx="24.66" cy="7.34" r="2.5" fill="#0B7A65" />
+          </svg>
+          <span aria-hidden="true">tailseek</span>
+        </div>
+        <h1 class="rise" style="--d: 0.16s">See what the room holds.</h1>
+        <p class="lede rise" style="--d: 0.24s">
+          Live meetup rooms on a map. Wave at people who hold what you hold, then shake hands onchain when you meet.
+        </p>
+        <div class="actions rise" style="--d: 0.32s">
+          <a class="cta" href="https://github.com/dbuwono/tailseek/releases/latest/download/tailseek.apk">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14" />
+            </svg>
+            Download the beta
+          </a>
+          <a class="more" href="https://github.com/dbuwono/tailseek/releases/latest">Release notes</a>
+        </div>
+        <p class="note rise" style="--d: 0.36s">Free APK for Android. Expect a few rough edges.</p>
+        <div class="credits rise" style="--d: 0.44s">
+          <span>Built for <img src="l/seeker-logo.svg" alt="Seeker" /></span>
+          <span>Data by <img src="l/coingecko-lockup.svg" alt="CoinGecko" /></span>
+        </div>
+      </section>
+      <section class="stage rise" style="--d: 0.2s" aria-label="Tailseek on a phone">
+        <div class="wall" aria-hidden="true">
+          <div class="col"></div>
+          <div class="col"></div>
+          <div class="col"></div>
+          <div class="col"></div>
+        </div>
+        <div class="phone">
+          <div class="screen">
+            <img src="l/wave.jpg" alt="A room radar where someone who holds SOL waves at you" />
+            <img src="l/meet.jpg" alt="Wave accepted: you and that person can meet, and you both hold SOL" />
+            <img src="l/met.jpg" alt="You met: plus one handshake, sealed onchain" />
+          </div>
+        </div>
+        <div class="steps" aria-hidden="true"><span>Wave</span><span>Meet</span><span>Shake hands</span></div>
+      </section>
+    </main>
+    <script>
+      {
+        // The app's own room-poster colourways and motifs (poster-look.ts).
+        const ways = [
+          ['#27801B', '#fff', '#C9F5B8'],
+          ['#D6246E', '#fff', '#FFD6E5'],
+          ['#2F6FE0', '#fff', '#FFD60A'],
+          ['#F76707', '#fff', '#0A0B0D'],
+          ['#2D4A1E', '#fff', '#B7DB95'],
+          ['#9B1B4B', '#fff', '#FFB3C7'],
+          ['#0B7FA6', '#fff', '#0A0B0D'],
+          ['#14213D', '#fff', '#FCA311'],
+          ['#2B1463', '#fff', '#19D3A2'],
+          ['#FFD60A', '#0A0B0D', '#0A0B0D'],
+          ['#0A0B0D', '#fff', '#5FE0C2'],
+        ]
+        const motif = (m, c) =>
+          [
+            `<circle cx="44" cy="12" r="16" fill="${c}"/>`,
+            [10, 18, 26]
+              .map((r) => `<circle cx="56" cy="0" r="${r}" fill="none" stroke="${c}" stroke-width="3"/>`)
+              .join(''),
+            `<path d="M30 7h26v3H30zM30 12h26v3H30zM30 17h26v3H30z" fill="${c}"/>`,
+            [8, 16, 24]
+              .map((y) => [32, 40, 48].map((x) => `<circle cx="${x}" cy="${y}" r="2" fill="${c}"/>`).join(''))
+              .join(''),
+          ][m]
+        const names = [
+          'Founders\nCoffee',
+          'Hack\nNight',
+          'Solana\nMeetup',
+          'Morning\nRun',
+          'Demo\nDay',
+          'Builders\nBreakfast',
+          'Rooftop\nSocial',
+          'Pitch\nNight',
+          'Seeker\nNight',
+          'Dev\nMeetup',
+          'Token\nTalk',
+          'NFT\nBrunch',
+          'Wallet\nClinic',
+          'Alpha\nHour',
+          'Book\nClub',
+          'Block\nParty',
+        ]
+        const poster = (name, i) => {
+          const [bg, ink, mark] = ways[(i * 5) % ways.length]
+          return `<div class="p" style="background:${bg};color:${ink}"><svg viewBox="0 0 56 56">${motif(i % 4, mark)}</svg><b>${name}</b></div>`
+        }
+        document.querySelectorAll('.col').forEach((col, c) => {
+          const set = names
+            .slice(c * 4, c * 4 + 4)
+            .map((n, j) => poster(n, c * 4 + j))
+            .join('')
+          col.innerHTML = set + set
+        })
+      }
+    </script>
+  </body>
+</html>

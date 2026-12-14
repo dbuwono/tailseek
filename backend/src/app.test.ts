@@ -36,15 +36,26 @@ test('health answers 503 only when the server is stuck; a database that refuses 
   expect([stuck.status, await stuck.json()]).toEqual([503, { ok: false, database: 'stuck' }])
 })
 
-test('the root is a page about the app and the icon the wallet shows is a png', async () => {
+test('the root is the download page, and the icon the wallet shows and the page images are served', async () => {
   const app = makeApp()
   const page = await app.request('/')
   expect(page.status).toBe(200)
-  expect(await page.text()).toContain('Tailseek')
-  const icon = await app.request('/icon.png')
-  expect(icon.status).toBe(200)
-  expect(icon.headers.get('content-type')).toBe('image/png')
-  expect((await icon.arrayBuffer()).byteLength).toBeGreaterThan(1000)
+  const html = await page.text()
+  expect(html).toContain('<title>Tailseek</title>')
+  expect(html).toContain('https://github.com/dbuwono/tailseek/releases/latest/download/tailseek.apk')
+  for (const [path, type] of [
+    ['/icon.png', 'image/png'],
+    ['/l/wave.jpg', 'image/jpeg'],
+    ['/l/meet.jpg', 'image/jpeg'],
+    ['/l/met.jpg', 'image/jpeg'],
+    ['/l/seeker-logo.svg', 'image/svg+xml'],
+    ['/l/coingecko-lockup.svg', 'image/svg+xml'],
+  ]) {
+    const res = await app.request(path)
+    expect([path, res.status, res.headers.get('content-type')]).toEqual([path, 200, type])
+    expect((await res.arrayBuffer()).byteLength).toBeGreaterThan(1000)
+  }
+  expect((await app.request('/l/../routes.ts')).status).toBe(404)
 })
 
 test('120 requests from one IP in one minute pass and the 121st gets 429 rate_limited', async () => {
