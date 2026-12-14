@@ -671,7 +671,7 @@ test('a pending wave pushes the target once with the sender and the room; a repe
   await t.wave(roomId, a, b)
   expect(t.pushes).toEqual([{ kind: 'wave', to: b.id, from: { address: a.address, skrName: null }, roomId }])
   await t.wave(roomId, skr, a)
-  expect(t.pushes[1]).toEqual({ kind: 'wave', to: a.id, from: { address: skr.address, skrName: 'kai.skr' }, roomId })
+  expect(t.pushes[1]).toEqual({ kind: 'wave', to: a.id, from: { address: skr.address, skrName: null }, roomId })
   const blocked = await t.user()
   await t.join(roomId, blocked)
   await block(t, blocked, a)
@@ -681,6 +681,24 @@ test('a pending wave pushes the target once with the sender and the room; a repe
   await t.wave(roomId, a, blocked)
   await t.wave(roomId, ghost, b)
   expect(t.pushes).toHaveLength(2)
+})
+
+test('a wave push names the sender only as the room shows them: Open to a verified target, else the address', async () => {
+  const t = setup()
+  const { roomId } = await pair(t)
+  const open = await t.user({ skrName: 'kai.skr' })
+  await t.join(roomId, open, 'open')
+  const verified = await t.user({ verified: true })
+  const unverified = await t.user()
+  await t.join(roomId, verified)
+  await t.join(roomId, unverified)
+  t.pushes.length = 0
+  await t.wave(roomId, open, verified)
+  await t.wave(roomId, open, unverified)
+  expect(t.pushes.map(({ to, from }) => [to, from.skrName])).toEqual([
+    [verified.id, 'kai.skr'],
+    [unverified.id, null],
+  ])
 })
 
 test('an accept pushes the wave sender once; an auto-approve pushes the target as approved, not accepted', async () => {
