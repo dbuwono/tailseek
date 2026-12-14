@@ -2,7 +2,7 @@
   "expo": {
     "android": {
       "allowBackup": false,
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "backgroundColor": "#0B7A65",
         "backgroundImage": "./assets/images/android-icon-background.png",
@@ -75,6 +75,6 @@
     "scheme": "tailseek",
     "slug": "tailseek",
     "userInterfaceStyle": "light",
-    "version": "0.1.1"
+    "version": "0.1.2"
   }
 }
