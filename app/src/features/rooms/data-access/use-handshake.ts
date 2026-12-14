@@ -57,7 +57,7 @@ async function lookupMemo(
 /** Reuse a pending signature so a timeout or restart cannot create a duplicate handshake. */
 export function useHandshake(waveId: string) {
   const client = useQueryClient()
-  const { authFetch, session } = useSession()
+  const { authFetch, session, token } = useSession()
   const address = session?.address
   const wallet = useWallet()
   const key = handshakeKey(waveId)
@@ -76,7 +76,7 @@ export function useHandshake(waveId: string) {
   const signMemo = async (memo: string): Promise<string> => {
     const account = wallet.account
     if (!account) throw new Error('No wallet account.')
-    const chain = createSolanaClient(APP_CLUSTER)
+    const chain = createSolanaClient(APP_CLUSTER, token)
     const check = async () => {
       const lastValidBlockHeight = pendingSends.get(memo)
       const blockHeight = lastValidBlockHeight === undefined ? undefined : await chain.rpc.getBlockHeight().send()

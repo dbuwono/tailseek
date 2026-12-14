@@ -35,7 +35,8 @@ export async function executeWalletSignAndSendTransaction({
   const {
     context: { slot: minContextSlot },
     value: latestBlockhash,
-  } = await client.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send()
+    // finalized, because a wallet's RPC may not know a blockhash that is only confirmed yet
+  } = await client.rpc.getLatestBlockhash({ commitment: 'finalized' }).send()
   const transactionSigner = getTransactionSigner(account.address, minContextSlot)
   const message = pipe(
     createTransactionMessage({ version: 0 }),
