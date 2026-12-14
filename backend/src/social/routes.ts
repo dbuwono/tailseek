@@ -124,6 +124,12 @@ export function socialRoutes(deps: Deps) {
     }, DEMO_ACCEPT_MS)
   }
 
+  /** A pending wave names the sender as the target's room view does, so a push cannot reveal a hidden .skr name. */
+  const seenBy = (roomId: string, viewerId: string, address: string) => ({
+    address,
+    skrName: live.view(roomId, viewerId, address).member?.skrName ?? null,
+  })
+
   const myWave = async (q: Sql, c: Context<AuthEnv>) =>
     (
       await q<WaveRow[]>`
@@ -195,7 +201,7 @@ export function socialRoutes(deps: Deps) {
     })
     if (out instanceof Response) return out
     deliver(out.notes)
-    if (out.waved) push.wave(out.waved, named(me), roomId)
+    if (out.waved) push.wave(out.waved, seenBy(roomId, out.waved, me.address), roomId)
     if (out.approved) push.waveApproved(out.approved, named(me), roomId)
     if (out.accepted) push.waveAccepted(out.accepted, named(me), roomId)
     if (out.demo) acceptLater(out.demo)
