@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 
 const PACKAGE = 'io.monklabs.tailseek'
 const CERT_SHA256 = '4C:7F:7D:D2:77:FD:C2:1D:51:9B:D4:88:17:BE:3D:65:0D:75:D1:F6:A7:43:3C:7B:82:14:23:65:41:CA:D5:E8'
-const APK_URL = 'https://github.com/Monk-Factory/tailseek/releases/latest/download/tailseek.apk'
+const APK_URL = 'https://github.com/dbuwono/tailseek/releases/latest/download/tailseek.apk'
 /** Validate the ID before reflecting it into the room link page. */
 const ROOM_ID = /^[0-9a-f]{32}$/
 
