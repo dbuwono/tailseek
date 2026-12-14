@@ -74,7 +74,7 @@ const recap = (over: Partial<RecapResponse> = {}): RecapResponse => ({
     description: null,
     id: 'room-1',
     isPublic: true,
-    name: 'Solana Jakarta',
+    name: 'Solana Meetup',
   },
   roomPnlPct: 12.5,
   topHandshaker: { address: 'AAAA1111', demo: false, handshakes: 5, skrName: 'ann.skr' },
@@ -94,18 +94,18 @@ const recap = (over: Partial<RecapResponse> = {}): RecapResponse => ({
 test('recap text: counts, top token and the attribution', () => {
   assert.equal(
     recapShareText(recap()),
-    'Solana Jakarta on Tailseek: 24 people, 9 handshakes. Top token: JUP. Data by CoinGecko.',
+    'Solana Meetup on Tailseek: 24 people, 9 handshakes. Top token: JUP. Data by CoinGecko.',
   )
   assert.equal(
     recapShareText(recap({ handshakes: 1, peakMembers: 1 })).split('.')[0],
-    'Solana Jakarta on Tailseek: 1 person, 1 handshake',
+    'Solana Meetup on Tailseek: 1 person, 1 handshake',
   )
 })
 
 test('recap text: no people count without a snapshot, no token part without a top token', () => {
   assert.equal(
     recapShareText(recap({ handshakes: 0, peakMembers: 0, topTokens: [] })),
-    'Solana Jakarta on Tailseek: 0 handshakes.',
+    'Solana Meetup on Tailseek: 0 handshakes.',
   )
 })
 

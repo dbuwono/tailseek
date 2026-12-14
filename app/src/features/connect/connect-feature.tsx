@@ -15,13 +15,13 @@ import { tapLight } from '@/features/ui/util/haptics'
 import { TS, TS_CARD_SHADOW, TS_GUTTER } from '@/features/ui/util/ts-colors'
 
 // Example people in the hero: fixed seeds, so it looks the same every launch.
-const FACES = ['rina.skr', 'budi.skr', 'dimas.skr']
+const FACES = ['alex.skr', 'priya.skr', 'kenji.skr']
 
 function Hero({ size }: { size: number }) {
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ alignItems: 'center' }}>
       <View style={{ borderRadius: 24, boxShadow: TS_CARD_SHADOW }}>
-        <TsRoomPoster name="Solana Jakarta" radius={24} roomId="welcome" size={size} />
+        <TsRoomPoster name="Solana Meetup" radius={24} roomId="welcome" size={size} />
       </View>
       <View
         style={{

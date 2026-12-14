@@ -16,8 +16,8 @@ test('short date: day and month, the year only when it is not this year', () => 
 })
 
 test('met line uses the newest handshake, which comes first', () => {
-  const handshakes = [shake('Solana Jakarta', at(2026, 11, 12)), shake('Breakpoint', at(2026, 5, 1))]
-  assert.equal(metLine({ handshakes, metAt: at(2026, 5, 1) }, now), 'Met at Solana Jakarta · 12 Dec')
+  const handshakes = [shake('Solana Meetup', at(2026, 11, 12)), shake('Breakpoint', at(2026, 5, 1))]
+  assert.equal(metLine({ handshakes, metAt: at(2026, 5, 1) }, now), 'Met at Solana Meetup · 12 Dec')
 })
 
 test('met line without a handshake or a date still reads', () => {
@@ -28,8 +28,8 @@ test('met line without a handshake or a date still reads', () => {
 
 test('short met line: the room and the date, the date alone, or "Met"', () => {
   assert.equal(
-    metShort({ handshakes: [shake('Solana Jakarta', at(2026, 11, 12))], metAt: at(2026, 10, 1) }, now),
-    'Solana Jakarta · 12 Dec',
+    metShort({ handshakes: [shake('Solana Meetup', at(2026, 11, 12))], metAt: at(2026, 10, 1) }, now),
+    'Solana Meetup · 12 Dec',
   )
   assert.equal(metShort({ handshakes: [], metAt: at(2026, 10, 1) }, now), '1 Nov')
   assert.equal(metShort({ handshakes: [], metAt: 'nope' }, now), 'Met')

@@ -18,7 +18,7 @@ const holding = (holdDays: number, symbol = 'JUP'): FeedItem => ({
   symbol,
   token: 'mint',
 })
-const event = (met: number): FeedItem => ({ ...base, kind: 'event', met, roomId: 'r', roomName: 'Solana Jakarta' })
+const event = (met: number): FeedItem => ({ ...base, kind: 'event', met, roomId: 'r', roomName: 'Solana Meetup' })
 
 test('holding sentence: the symbol, and no hold time (the row shows when)', () => {
   assert.equal(feedSentence(holding(3)), 'started holding JUP')
@@ -26,8 +26,8 @@ test('holding sentence: the symbol, and no hold time (the row shows when)', () =
 })
 
 test('event sentence leaves out a zero met count', () => {
-  assert.equal(feedSentence(event(4)), 'was at Solana Jakarta · met 4')
-  assert.equal(feedSentence(event(0)), 'was at Solana Jakarta')
+  assert.equal(feedSentence(event(4)), 'was at Solana Meetup · met 4')
+  assert.equal(feedSentence(event(0)), 'was at Solana Meetup')
 })
 
 test('badge sentence uses the badge name of the card', () => {
@@ -57,13 +57,13 @@ test('event line: met count and when, each left out when empty', () => {
 
 test('post label: who, what, when, and the price of a token', () => {
   const now = new Date('2026-12-10T03:00:00.000Z')
-  assert.equal(feedPostLabel(event(4), now), 'a was at Solana Jakarta · met 4. 3h')
-  const rina = { address: 'So1anaAddre55So1anaAddre55', demo: false, skrName: 'rina.skr', verified: true }
+  assert.equal(feedPostLabel(event(4), now), 'a was at Solana Meetup · met 4. 3h')
+  const priya = { address: 'So1anaAddre55So1anaAddre55', demo: false, skrName: 'priya.skr', verified: true }
   assert.equal(
     feedPostLabel(
       {
         ...base,
-        actor: rina,
+        actor: priya,
         holdDays: 3,
         kind: 'holding',
         quote: { change24hPct: 3.2, imageUrl: null, priceUsd: 0.84, symbol: 'JUP', token: 'mint' },
@@ -72,13 +72,13 @@ test('post label: who, what, when, and the price of a token', () => {
       },
       now,
     ),
-    'rina.skr, verified Seeker, started holding JUP. 3h. $0.840 · +3.2%',
+    'priya.skr, verified Seeker, started holding JUP. 3h. $0.840 · +3.2%',
   )
   assert.equal(
     feedPostLabel(
       {
         ...base,
-        actor: { ...rina, demo: true, skrName: null, verified: false },
+        actor: { ...priya, demo: true, skrName: null, verified: false },
         badge: 'diamond-hands',
         kind: 'badge',
       },
@@ -86,7 +86,7 @@ test('post label: who, what, when, and the price of a token', () => {
     ),
     'So1a…re55 (demo) earned Diamond hands. 3h',
   )
-  assert.equal(feedPostLabel({ ...event(0), at: 'garbage' }, now), 'a was at Solana Jakarta')
+  assert.equal(feedPostLabel({ ...event(0), at: 'garbage' }, now), 'a was at Solana Meetup')
 })
 
 test('time ago: now, minutes, hours, days, then the short date', () => {
