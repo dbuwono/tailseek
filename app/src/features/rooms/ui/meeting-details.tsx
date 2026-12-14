@@ -91,7 +91,7 @@ const AVATAR = 76
 const HALO = 120
 
 /** Pull both faces together over a slow ping so the match reads as a moment, not a form. */
-function MeetHero({ me, them }: { me?: string; them: Contact }) {
+function MeetHero({ accepted, me, them }: { accepted: boolean; me?: string; them: Contact }) {
   const reduce = useReducedMotion()
   const ping = useSharedValue(0)
   useEffect(() => {
@@ -138,9 +138,11 @@ function MeetHero({ me, them }: { me?: string; them: Contact }) {
           <TsIcon color={TS.surface} name="handshake" size={18} />
         </Animated.View>
       </View>
-      <Animated.View entering={ZoomIn.delay(380).springify().damping(12)}>
-        <TsTag label="Wave accepted" tone="up" />
-      </Animated.View>
+      {accepted ? (
+        <Animated.View entering={ZoomIn.delay(380).springify().damping(12)}>
+          <TsTag label="Wave accepted" tone="up" />
+        </Animated.View>
+      ) : null}
     </View>
   )
 }
@@ -210,7 +212,7 @@ export function MeetingModal({ meeting, onClose, roomName, shared = [] }: ModalP
   return (
     <TsSheet
       hero
-      leading={<MeetHero me={me} them={contact} />}
+      leading={<MeetHero accepted={status === null} me={me} them={contact} />}
       modal
       onClose={onClose}
       subtitle={`At ${withoutDemoPrefix(roomName)}`}
