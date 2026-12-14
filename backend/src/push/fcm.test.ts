@@ -97,12 +97,14 @@ test('wave, accepted wave and handshake pushes carry fixed text, the room and th
   const t = await setup()
   await t.phones('bob', phone('bob'))
   await testDb.db`insert into rooms (id, host_profile_id, name, radius_m, is_public, created_at, closes_at)
-    values ('r1', 'bob', 'A very long meetup name that does not fit', 50, false, 'now', 'now')`
+    values ('r1', 'bob', 'A very long meetup name that does not fit', 50, false, 'now', 'now'),
+      ('r2', 'bob', 'DEMO · Solana Builders Breakfast', 50, false, 'now', 'now')`
   const from = { address: SENDER, skrName: 'kai.skr' }
   t.push.wave('bob', from, 'r1')
   t.push.waveAccepted('bob', from, 'r1')
   t.push.handshake('bob', from, 'r1')
   t.push.wave('bob', from, 'gone')
+  t.push.wave('bob', from, 'r2')
   await t.tasks.settle()
   const rows = t.sent.map(({ message }) => message as { notification: { title: string; body: string }; data: unknown })
   const by = (type: string) => rows.filter((row) => (row.data as { t: string }).t === type)
@@ -111,7 +113,8 @@ test('wave, accepted wave and handshake pushes carry fixed text, the room and th
       .map((row) => row.notification.body)
       .sort(),
   ).toEqual([
-    'Waved at you in A very long meetup name that…. Wave back within 10 min.',
+    'Waved at you in A very long meetup name that… Wave back within 10 min.',
+    'Waved at you in Solana Builders Breakfast. Wave back within 10 min.',
     'Waved at you nearby. Wave back within 10 min.',
   ])
   expect(by('wave_accepted')[0]!.notification).toEqual({

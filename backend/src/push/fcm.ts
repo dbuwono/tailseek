@@ -152,10 +152,11 @@ export function createPush({
 
   const waveBody = (next: string) => async (roomId: string) => {
     const [room] = await db<{ name: string }[]>`select name from rooms where id = ${roomId}`
-    const name = room?.name.trim()
+    // the demo tag reads as noise on a lock screen and pushes the real name past the cut
+    const name = room?.name.trim().replace(/^demo\s*·\s*/i, '')
     if (!name) return `Waved at you nearby. ${next}`
     const short = name.length > MAX_ROOM_NAME ? `${name.slice(0, MAX_ROOM_NAME - 1).trimEnd()}…` : name
-    return `Waved at you in ${short}. ${next}`
+    return `Waved at you in ${short}${short.endsWith('…') ? '' : '.'} ${next}`
   }
 
   return {
