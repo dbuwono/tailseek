@@ -243,6 +243,16 @@ test('SOL categories are read even when a day-old info row with none is cached',
   expect(dna.map((slice) => slice.category)).toContain('Layer 1')
 })
 
+test('My card leaves out a switched-off token, from the holdings and from the narrative DNA', async () => {
+  const t = await setup(FULL)
+  await t.deps.metrics.load(OWNER)
+  await t.deps.db`update profiles set hidden_tokens = ${[BONK]} where id = 'p1'`
+  const card = await t.get('/me/card')
+  expect(tokens(card)).not.toContain(BONK)
+  expect(tokens(card)).toContain(WSOL)
+  expect((card.narrativeDna as { category: string }[]).map((slice) => slice.category)).not.toContain('Meme')
+})
+
 test('GET /me/holdings answers from one balances call while the trade scan still runs', async () => {
   let release = () => {}
   const t = await setup(FULL, { hold: new Promise<void>((resolve) => (release = resolve)) })

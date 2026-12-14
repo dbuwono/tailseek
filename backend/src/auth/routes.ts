@@ -153,14 +153,16 @@ export function authRoutes(deps: Deps) {
     await metrics.recheck(address)
     const { status, metrics: card } = await metrics.read(address)
     if (status === 'pending') metrics.start(address, (wallet) => live.setMetrics(c.var.profile.id, wallet))
-    const holdings = card?.holdings ?? []
+    // The share card is built from this, so a switched-off token must not reach it.
+    const hidden = new Set(c.var.profile.hidden_tokens)
+    const holdings = (card?.holdings ?? []).filter(({ token }) => !hidden.has(token))
     const quotes =
       holdings.length > 0 ? await metrics.quotes(holdings.map(({ token, symbol }) => ({ token, symbol }))) : []
     const badges = await quests.badges(c.var.profile.id, status, holdings)
     return c.json({
       holdings,
       quotes,
-      narrativeDna: narrativeDna(card?.dna ?? []),
+      narrativeDna: narrativeDna((card?.dna ?? []).filter(({ token }) => !hidden.has(token))),
       badges,
       metricsStatus: status,
     } satisfies Card)
