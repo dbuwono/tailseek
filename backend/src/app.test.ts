@@ -43,8 +43,10 @@ test('the root is the download page, and the icon the wallet shows and the page 
   const html = await page.text()
   expect(html).toContain('<title>Tailseek</title>')
   expect(html).toContain('https://github.com/dbuwono/tailseek/releases/latest/download/tailseek.apk')
+  expect(html).toContain('<meta property="og:image" content="https://tailseek.xyz/og.png" />')
   for (const [path, type] of [
     ['/icon.png', 'image/png'],
+    ['/og.png', 'image/png'],
     ['/l/wave.jpg', 'image/jpeg'],
     ['/l/meet.jpg', 'image/jpeg'],
     ['/l/met.jpg', 'image/jpeg'],

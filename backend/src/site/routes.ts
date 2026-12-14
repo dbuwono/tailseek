@@ -8,6 +8,7 @@ const PAGE = await file('./index.html').text()
 // An allowlist, so no request path ever reaches the file system.
 const ASSETS: Record<string, string> = {
   'icon.png': 'image/png',
+  'og.png': 'image/png',
   'l/wave.jpg': 'image/jpeg',
   'l/meet.jpg': 'image/jpeg',
   'l/met.jpg': 'image/jpeg',
