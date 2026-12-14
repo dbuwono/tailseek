@@ -16,6 +16,8 @@ const PAGE = `<!doctype html>
   img { width: 96px; height: 96px; border-radius: 22px; }
   h1 { margin: 20px 0 4px; font-size: 32px; letter-spacing: -0.03em; }
   p { margin: 0; color: #59625E; }
+  a { display: inline-block; margin-top: 24px; padding: 12px 22px; border-radius: 999px; background: #0A0B0D; color: #fff;
+    font-weight: 600; text-decoration: none; }
 </style>
 </head>
 <body>
@@ -23,6 +25,7 @@ const PAGE = `<!doctype html>
   <img src="/icon.png" alt="">
   <h1>Tailseek</h1>
   <p>Find your people, IRL. A Solana Seeker app.</p>
+  <a href="https://github.com/dbuwono/tailseek/releases/latest">Download for Android</a>
 </main>
 </body>
 </html>`
