@@ -20,7 +20,13 @@ const METHODS = new Set([
 const TIMEOUT_MS = 10_000
 
 /** Keep the RPC URL out of failures because it can contain a credential. */
-export function createRpcRelay({ rpcUrl, fetch = globalThis.fetch }: { rpcUrl: string; fetch?: typeof globalThis.fetch }): RpcRelay {
+export function createRpcRelay({
+  rpcUrl,
+  fetch = globalThis.fetch,
+}: {
+  rpcUrl: string
+  fetch?: typeof globalThis.fetch
+}): RpcRelay {
   return (body) =>
     fetch(rpcUrl, {
       method: 'POST',

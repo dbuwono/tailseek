@@ -88,11 +88,7 @@ export function createApp(deps: Deps) {
   app.use(async (c, next) => {
     if (c.req.url.includes('%00')) return fail(c, 400, 'bad_request', 'The URL holds a NUL character.')
     const key = await clientKey(c, deps.db, deps.now())
-    if (
-      !allow(key) ||
-      (JUPITER_PATHS.has(c.req.path) && !allowPay(key)) ||
-      (c.req.path === '/rpc' && !allowRpc(key))
-    )
+    if (!allow(key) || (JUPITER_PATHS.has(c.req.path) && !allowPay(key)) || (c.req.path === '/rpc' && !allowRpc(key)))
       return fail(c, 429, 'rate_limited', 'Too many requests. Wait one minute.')
     await next()
   })
