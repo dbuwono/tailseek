@@ -23,18 +23,18 @@ type Spec = {
   at?: LatLng
 }
 
-const JAKARTA = { lat: -6.2253, lng: 106.8082 }
-const BALI = { lat: -8.6478, lng: 115.1385 }
+const LONDON = { lat: 51.5155, lng: -0.0922 }
+const LISBON = { lat: 38.7139, lng: -9.1394 }
 const SINGAPORE = { lat: 1.2834, lng: 103.8607 }
 
 const ROOMS: Spec[] = [
   {
     name: 'DEMO · Solana Builders Breakfast',
-    description: 'Coffee, nasi uduk and quick demos before the day starts. Bring what you shipped this week.',
+    description: 'Coffee, pastries and quick demos before the day starts. Bring what you shipped this week.',
     dxM: 0,
     dyM: 0,
     radiusM: 300,
-    crew: ['kai', 'dewa', 'raka', 'mira'],
+    crew: ['kai', 'leo', 'ravi', 'mira'],
   },
   {
     name: 'DEMO · Seeker Owners Meetup',
@@ -42,7 +42,7 @@ const ROOMS: Spec[] = [
     dxM: 900,
     dyM: 600,
     radiusM: 150,
-    crew: ['sari', 'ayu', 'budi', 'raka'],
+    crew: ['zoe', 'hana', 'sam', 'ravi'],
   },
   {
     name: 'DEMO · DeFi Night Market',
@@ -50,7 +50,7 @@ const ROOMS: Spec[] = [
     dxM: -700,
     dyM: 1100,
     radiusM: 150,
-    crew: ['nara', 'tara', 'kai', 'gilang'],
+    crew: ['nara', 'tara', 'kai', 'omar'],
   },
   {
     name: 'DEMO · Hacker House Mixer',
@@ -58,43 +58,43 @@ const ROOMS: Spec[] = [
     dxM: 400,
     dyM: -1300,
     radiusM: 150,
-    crew: ['dewa', 'gilang', 'nara', 'mira'],
+    crew: ['leo', 'omar', 'nara', 'mira'],
   },
   {
-    name: 'DEMO · SCBD After-Work Mixer',
-    description: 'Drinks after work in SCBD. Traders, builders and the odd VC, comparing what they hold.',
+    name: 'DEMO · After-Work Mixer',
+    description: 'Drinks after work in the City. Traders, builders and the odd VC, comparing what they hold.',
     dxM: 0,
     dyM: 0,
     radiusM: 200,
-    crew: ['ayu', 'kai', 'tara', 'budi'],
-    at: JAKARTA,
+    crew: ['hana', 'kai', 'tara', 'sam'],
+    at: LONDON,
   },
   {
-    name: 'DEMO · Kemang Builders Night',
-    description: 'Laptops out in Kemang. Ship something small, show it at nine.',
-    dxM: 600,
-    dyM: -4000,
+    name: 'DEMO · Shoreditch Builders Night',
+    description: 'Laptops out in Shoreditch. Ship something small, show it at nine.',
+    dxM: 700,
+    dyM: 1300,
     radiusM: 150,
-    crew: ['raka', 'sari', 'ayu', 'mira'],
-    at: JAKARTA,
+    crew: ['ravi', 'zoe', 'hana', 'mira'],
+    at: LONDON,
   },
   {
-    name: 'DEMO · Canggu Nomad Builders',
-    description: 'Remote builders in Canggu. Coworking by day, token talk at sunset.',
+    name: 'DEMO · Lisbon Nomad Builders',
+    description: 'Remote builders in Lisbon. Coworking by day, token talk at sunset.',
     dxM: 0,
     dyM: 0,
     radiusM: 250,
-    crew: ['mira', 'dewa', 'nara', 'ayu'],
-    at: BALI,
+    crew: ['mira', 'leo', 'nara', 'hana'],
+    at: LISBON,
   },
   {
-    name: 'DEMO · Seminyak Sunset Meetup',
-    description: 'Beach chairs, Seekers and a sunset. Bring your best trade of the year.',
-    dxM: 3200,
-    dyM: -4800,
+    name: 'DEMO · Rooftop Sunset Meetup',
+    description: 'Rooftop chairs, Seekers and a sunset. Bring your best trade of the year.',
+    dxM: -1500,
+    dyM: 300,
     radiusM: 200,
-    crew: ['budi', 'tara', 'kai', 'nara'],
-    at: BALI,
+    crew: ['sam', 'tara', 'kai', 'nara'],
+    at: LISBON,
   },
   {
     name: 'DEMO · Marina Bay Builders Brunch',
@@ -102,7 +102,7 @@ const ROOMS: Spec[] = [
     dxM: 0,
     dyM: 0,
     radiusM: 200,
-    crew: ['nara', 'raka', 'mira', 'sari'],
+    crew: ['nara', 'ravi', 'mira', 'zoe'],
     at: SINGAPORE,
   },
   {
@@ -111,17 +111,27 @@ const ROOMS: Spec[] = [
     dxM: -1600,
     dyM: -800,
     radiusM: 150,
-    crew: ['gilang', 'ayu', 'dewa', 'kai'],
+    crew: ['omar', 'hana', 'leo', 'kai'],
     at: SINGAPORE,
   },
 ]
 
+/** Renamed demo people keep the label their address came from, so a restart renames the same records in place. */
+const FIRST_LABEL: Record<string, string> = {
+  leo: 'dewa',
+  sam: 'budi',
+  omar: 'gilang',
+  zoe: 'sari',
+  hana: 'ayu',
+  ravi: 'raka',
+}
+
 /** Leave the first room unconnected so a live demo can still show a first wave there. */
 const MET: [room: number, name: string][] = [
-  [1, 'sari'],
-  [1, 'ayu'],
+  [1, 'zoe'],
+  [1, 'hana'],
   [2, 'tara'],
-  [3, 'gilang'],
+  [3, 'omar'],
 ]
 
 /** Derive demo IDs from fixed labels so a restart can find the same records. */
@@ -144,7 +154,7 @@ async function upsertRooms(tx: Tx, point: LatLng, at: string, closesAt: string):
     for (const name of spec.crew) {
       const [row] = await tx<ProfileRow[]>`
         insert into profiles (id, address, skr_name, preset, demo, created_at)
-        values (${crypto.randomUUID()}, ${getAddressDecoder().decode(fixed(`person:${i}:${name}`))}, ${`${name}.demo`},
+        values (${crypto.randomUUID()}, ${getAddressDecoder().decode(fixed(`person:${i}:${FIRST_LABEL[name] ?? name}`))}, ${`${name}.demo`},
                 'open', true, ${at})
         on conflict (address) do update set skr_name = excluded.skr_name returning *`
       crew.push(row!)
