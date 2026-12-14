@@ -14,6 +14,7 @@ import { createPriceStream } from './pulse/stream'
 import { createLive } from './rooms/live'
 import { seedDemo } from './rooms/seed'
 import { createMemoCheck } from './social/memo'
+import { createRpcRelay } from './rpc/routes'
 import { createTasks } from './tasks'
 import { createHub } from './ws/hub'
 
@@ -38,10 +39,11 @@ const chain = createChain(mainnet)
 const pay = { jupiter: createJupiter({ apiKey: env.jupiterApiKey }), wallet: createWalletReader(mainnet) }
 const metrics = createMetrics({ db, write, coingecko, now: Date.now, tasks })
 const memos = createMemoCheck({ rpcUrl: env.memoRpcUrl })
+const rpc = createRpcRelay({ rpcUrl: env.memoRpcUrl })
 const later = (run: () => Promise<void>, ms: number) => tasks.later('timer', ms, run)
 const fcm = await loadFcm(env.fcm)
 const push = createPush({ sender: fcm, db, write, tasks, now: Date.now })
-const app = createApp({ env, db, write, tasks, now: Date.now, chain, metrics, hub, live, memos, later, push, pay })
+const app = createApp({ env, db, write, tasks, now: Date.now, chain, metrics, hub, live, memos, later, push, pay, rpc })
 if (env.demoSeed)
   await seedDemo({ db, write, live, metrics, now: Date.now }, env.demoSeed, env.demoSeedFor).catch((error: unknown) =>
     console.error(`demo seed failed: ${error instanceof Error ? error.message : 'unknown'}`),

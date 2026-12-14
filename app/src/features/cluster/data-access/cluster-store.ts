@@ -1,9 +1,10 @@
 import { createSolanaDevnet, createSolanaMainnet } from '@wallet-ui/react-native-kit'
 
+import { API_URL } from '@/features/auth/data-access/api-fetch'
 import { clusterName, clusterRpcUrl, explorerTxUrl } from '@/features/cluster/util/app-cluster'
 
 const name = clusterName(process.env.EXPO_PUBLIC_SOLANA_CLUSTER)
-const url = clusterRpcUrl(name, process.env.EXPO_PUBLIC_SOLANA_RPC_URL)
+const url = clusterRpcUrl(API_URL, process.env.EXPO_PUBLIC_SOLANA_RPC_URL)
 
 export const APP_CLUSTER = name === 'mainnet' ? createSolanaMainnet(url) : createSolanaDevnet(url)
 

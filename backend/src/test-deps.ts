@@ -30,6 +30,7 @@ export function makeDeps({ coingecko, ...patch }: Partial<Deps> & { now: () => n
     }),
     chain: { readIdentity: async () => ({ sgtMint: null, skrName: null }) },
     memos: async () => 'not_found',
+    rpc: async () => new Response('{}', { status: 500 }),
     push: { dm() {}, wave() {}, waveApproved() {}, waveAccepted() {}, handshake() {} },
     pay: {
       jupiter: createJupiter({ apiKey: null, fetch: async () => new Response('{}', { status: 500 }) }),

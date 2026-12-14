@@ -96,7 +96,7 @@ export function TradeSheet({
   symbol,
 }: TradeSheetProps) {
   const queryClient = useQueryClient()
-  const { authFetch } = useSession()
+  const { authFetch, token } = useSession()
   const { account, getTransactionSigner } = useWallet()
   const wallet = usePayWallet(mint)
   const { refetch } = wallet
@@ -180,7 +180,7 @@ export function TradeSheet({
 
   useEffect(() => {
     if (phase !== 'waiting') return
-    const client = createSolanaClient(APP_CLUSTER)
+    const client = createSolanaClient(APP_CLUSTER, token)
     let live = true
     void (async () => {
       while (live) {
@@ -202,7 +202,7 @@ export function TradeSheet({
     return () => {
       live = false
     }
-  }, [failed, landed, mint, phase, refetch])
+  }, [failed, landed, mint, phase, refetch, token])
 
   function walletFailed(error: unknown) {
     const failure = tradeFailure(error)
@@ -231,7 +231,7 @@ export function TradeSheet({
         const fresh = await quote.refetch()
         if (fresh.isError || !fresh.data || impactBlock(fresh.data.priceImpactPct)) return
       }
-      const client = createSolanaClient(APP_CLUSTER)
+      const client = createSolanaClient(APP_CLUSTER, token)
       const [tx, slot, balance] = await Promise.all([
         authFetch<PayTxResponse>('/pay/tx', {
           body: { side, mint, amount: String(amount), minOut: String(floor) },

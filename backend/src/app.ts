@@ -22,6 +22,7 @@ import { questRoutes } from './quests/routes'
 import { demoRoutes } from './rooms/demo'
 import { recapRoutes } from './rooms/recap'
 import { roomRoutes } from './rooms/routes'
+import { rpcRoutes, type RpcRelay } from './rpc/routes'
 import { safetyRoutes } from './safety/routes'
 import { networkRoutes } from './network/routes'
 import { payRoutes, type Pay } from './pay/routes'
@@ -46,6 +47,7 @@ export type Deps = {
   memos: MemoCheck
   push: Push
   pay: Pay
+  rpc: RpcRelay
   /** Inject the timer so tests can control when demo waves run. */
   later: (run: () => Promise<void>, ms: number) => void
 }
@@ -57,6 +59,7 @@ type Server = {
 
 const RATE_LIMIT = 120
 const PAY_RATE_LIMIT = 15
+const RPC_RATE_LIMIT = 60
 const JUPITER_PATHS = new Set(['/pay/quote', '/pay/tx'])
 const BODY_LIMIT_BYTES = 16 * 1024
 /** `/health` waits this long for the database, below the 4-second timeout of the image health check. */
@@ -75,6 +78,7 @@ export function createApp(deps: Deps) {
   const app = new Hono<{ Bindings: Server }>()
   const allow = createRateLimiter(deps.now, RATE_LIMIT)
   const allowPay = createRateLimiter(deps.now, PAY_RATE_LIMIT)
+  const allowRpc = createRateLimiter(deps.now, RPC_RATE_LIMIT)
 
   app.use(async (c, next) => {
     const started = performance.now()
@@ -84,7 +88,7 @@ export function createApp(deps: Deps) {
   app.use(async (c, next) => {
     if (c.req.url.includes('%00')) return fail(c, 400, 'bad_request', 'The URL holds a NUL character.')
     const key = await clientKey(c, deps.db, deps.now())
-    if (!allow(key) || (JUPITER_PATHS.has(c.req.path) && !allowPay(key)))
+    if (!allow(key) || (JUPITER_PATHS.has(c.req.path) && !allowPay(key)) || (c.req.path === '/rpc' && !allowRpc(key)))
       return fail(c, 429, 'rate_limited', 'Too many requests. Wait one minute.')
     await next()
   })
@@ -119,6 +123,7 @@ export function createApp(deps: Deps) {
   app.route('/', dmRoutes(deps))
   app.route('/', pushRoutes(deps))
   app.route('/', payRoutes(deps))
+  app.route('/', rpcRoutes(deps))
 
   app.get('/ws', async (c) => {
     const token = sessionToken(c)
