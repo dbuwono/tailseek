@@ -174,16 +174,16 @@ test('the crew flag shows the seeded rooms and their top tokens, flagged, and le
     expect(bag.filter((token) => token.holders >= 3).length).toBeGreaterThanOrEqual(2)
   }
   expect(tops).toEqual([
-    'BONK 4',
-    'WIF 4',
-    'BONK 3',
-    'POPCAT 3',
-    'BONK 3',
-    'WIF 4',
-    'POPCAT 3',
-    'BONK 4',
-    'BONK 3',
-    'POPCAT 3',
+    'PENGU 4',
+    'FARTCOIN 4',
+    'PENGU 3',
+    'PENGU 3',
+    'PENGU 3',
+    'FARTCOIN 4',
+    'PENGU 3',
+    'PENGU 4',
+    'PENGU 3',
+    'TRUMP 3',
   ])
   const bbox = `?bbox=${POINT.lng - 0.02},${POINT.lat - 0.02},${POINT.lng + 0.02},${POINT.lat + 0.02}`
   const realRoom = {
@@ -213,9 +213,9 @@ test('the crew flag shows the seeded rooms and their top tokens, flagged, and le
   }
   const top = await t.get('/explore/top-tokens')
   expect(top.demo).toBe(true)
-  expect(top.tokens[0]).toMatchObject({ symbol: 'BONK', events: 7, holders: 23 })
+  expect(top.tokens[0]).toMatchObject({ symbol: 'PENGU', events: 7, holders: 23 })
   expect(top.tokens.map((token: { symbol: string }) => token.symbol).sort()).toEqual(
-    ['BONK', 'JTO', 'JUP', 'POPCAT', 'PYTH', 'WIF'].sort(),
+    ['PENGU', 'BIRB', 'TRUMP', 'USELESS', 'PIPPIN', 'FARTCOIN'].sort(),
   )
   expect((await t.app.request(`/rooms/${ids[0]}/public`)).status).toBe(200)
 

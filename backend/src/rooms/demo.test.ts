@@ -13,7 +13,7 @@ import { makeDeps } from '../test-deps'
 const START = Date.parse('2026-12-09T10:00:00Z')
 const CENTER = { lat: -6.2, lng: 106.8166 }
 const GOOD_FIX = { lat: -6.19991, lng: 106.8166, accuracyM: 10, mocked: false }
-const BONK = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'
+const PENGU = '2zMMhcVQEXDtdE6vsFS7S7D5oUodfJHE8vd1gnBouauv'
 const SIG = '5'.repeat(87)
 
 function setup(on = true) {
@@ -272,7 +272,7 @@ test('the crew shows in the room with demo: true and fixed holdings, without any
   )
   const card = await t.get(`/rooms/${roomId}/members/${members[0]}`, me)
   expect(card.demo).toBe(true)
-  expect(card.holdings.map((holding: { token: string }) => holding.token)).toContain(BONK)
+  expect(card.holdings.map((holding: { token: string }) => holding.token)).toContain(PENGU)
   expect(t.urls.filter((url) => members.some((address) => url.includes(address)))).toEqual([])
 })
 
@@ -286,7 +286,7 @@ test('the crew stays through the stale sweep, never pins, and leaves when the ro
   await t.join(roomId, me)
   expect(t.messages(me, 'pin')).toEqual([])
   await t.sweep()
-  expect(t.deps.live.aggregates(roomId).sharedBag.map((token) => token.token)).toContain(BONK)
+  expect(t.deps.live.aggregates(roomId).sharedBag.map((token) => token.token)).toContain(PENGU)
   await t.send('POST', `/rooms/${roomId}/close`, undefined, me.token)
   expect(t.deps.live.count(roomId)).toBe(0)
 })
@@ -374,7 +374,7 @@ test('a demo person carries demo: true in the network, feed, recap and profile',
   const profile = await t.get(`/profiles/${members[0]}`, me)
   expect(profile).toMatchObject({ address: members[0], demo: true, inNetwork: true })
   expect(profile.card.metricsStatus).toBe('ready')
-  expect(profile.card.holdings.map((holding: { token: string }) => holding.token)).toContain(BONK)
+  expect(profile.card.holdings.map((holding: { token: string }) => holding.token)).toContain(PENGU)
 })
 
 test('a demo person carries demo: true in the contact, the leaderboard and the top handshaker', async () => {
