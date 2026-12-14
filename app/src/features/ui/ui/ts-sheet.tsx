@@ -17,6 +17,8 @@ const SCRIM = 'rgba(10,11,13,0.45)'
 type TsSheetProps = {
   children: ReactNode
   closeDisabled?: boolean
+  /** Centre the leading art, title and subtitle for a moment worth celebrating. */
+  hero?: boolean
   leading?: ReactNode
   onHeaderPress?: () => void
   /** Mount a non-modal sheet inside TsScreen so map gestures can still dismiss it. */
@@ -45,9 +47,37 @@ function HeaderTap({ children, onPress }: { children: ReactNode; onPress?: () =>
   )
 }
 
+function SheetClose({ disabled, floating, onClose }: { disabled?: boolean; floating?: boolean; onClose: () => void }) {
+  return (
+    <Pressable
+      accessibilityLabel="Close"
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      hitSlop={8}
+      onPress={onClose}
+      style={({ pressed }) => ({
+        alignItems: 'center',
+        backgroundColor: TS.fill,
+        borderRadius: 14,
+        height: 28,
+        justifyContent: 'center',
+        opacity: disabled ? 0.4 : pressed ? 0.7 : 1,
+        position: floating ? 'absolute' : 'relative',
+        right: 0,
+        top: 0,
+        width: 28,
+      })}
+    >
+      <TsIcon color={TS.text2} name="close" size={16} strokeWidth={2} />
+    </Pressable>
+  )
+}
+
 export function TsSheet({
   children,
   closeDisabled,
+  hero,
   leading,
   modal,
   onClose,
@@ -78,43 +108,44 @@ export function TsSheet({
         keyboardShouldPersistTaps="handled"
         style={{ flexShrink: 1 }}
       >
-        <View style={{ alignItems: 'flex-start', flexDirection: 'row', gap: 12 }}>
-          <HeaderTap onPress={onHeaderPress}>
-            {leading}
-            <View style={{ flex: 1, gap: 4 }}>
-              <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
-                <TsText accessibilityRole="header" numberOfLines={2} style={{ flexShrink: 1 }} variant="heading">
+        {hero ? (
+          <View>
+            <View style={{ alignItems: 'center', gap: 14, paddingHorizontal: 32 }}>
+              {leading}
+              <View style={{ alignItems: 'center', gap: 4 }}>
+                <TsText accessibilityRole="header" className="text-center" numberOfLines={2} variant="heading">
                   {title}
                 </TsText>
-                {titleAfter}
+                {subtitle ? (
+                  <TsText className="text-center text-ts-text-2" numberOfLines={2}>
+                    {subtitle}
+                  </TsText>
+                ) : null}
               </View>
-              {subtitle ? (
-                <TsText className="text-ts-text-2" numberOfLines={2}>
-                  {subtitle}
-                </TsText>
-              ) : null}
             </View>
-          </HeaderTap>
-          <Pressable
-            accessibilityLabel="Close"
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !!closeDisabled }}
-            disabled={closeDisabled}
-            hitSlop={8}
-            onPress={onClose}
-            style={({ pressed }) => ({
-              alignItems: 'center',
-              backgroundColor: TS.fill,
-              borderRadius: 14,
-              height: 28,
-              justifyContent: 'center',
-              opacity: closeDisabled ? 0.4 : pressed ? 0.7 : 1,
-              width: 28,
-            })}
-          >
-            <TsIcon color={TS.text2} name="close" size={16} strokeWidth={2} />
-          </Pressable>
-        </View>
+            <SheetClose disabled={closeDisabled} floating onClose={onClose} />
+          </View>
+        ) : (
+          <View style={{ alignItems: 'flex-start', flexDirection: 'row', gap: 12 }}>
+            <HeaderTap onPress={onHeaderPress}>
+              {leading}
+              <View style={{ flex: 1, gap: 4 }}>
+                <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+                  <TsText accessibilityRole="header" numberOfLines={2} style={{ flexShrink: 1 }} variant="heading">
+                    {title}
+                  </TsText>
+                  {titleAfter}
+                </View>
+                {subtitle ? (
+                  <TsText className="text-ts-text-2" numberOfLines={2}>
+                    {subtitle}
+                  </TsText>
+                ) : null}
+              </View>
+            </HeaderTap>
+            <SheetClose disabled={closeDisabled} onClose={onClose} />
+          </View>
+        )}
         {children}
       </ScrollView>
     </View>

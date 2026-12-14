@@ -29,21 +29,16 @@ export function HandshakeAction({ address, name, onClose, roomName, waveId }: Pr
   const openChat = useOpenChat()
   const [sealedBefore] = useState(status === 'complete')
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ gap: 10 }}>
       {status === null ? (
-        <>
-          <TsButton
-            disabled={running}
-            label={running ? (signature ? 'Confirming…' : 'Signing…') : 'Handshake'}
-            onPress={() => {
-              tapLight()
-              start()
-            }}
-          />
-          <TsText className="text-center" variant="meta">
-            Sign one memo. It goes onchain as proof you met.
-          </TsText>
-        </>
+        <TsButton
+          disabled={running}
+          label={running ? (signature ? 'Confirming…' : 'Signing…') : 'Handshake'}
+          onPress={() => {
+            tapLight()
+            start()
+          }}
+        />
       ) : null}
       {status === 'waiting' ? (
         <View style={{ backgroundColor: TS.fill, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14 }}>

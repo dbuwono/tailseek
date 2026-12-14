@@ -46,6 +46,7 @@ import { TsText } from '@/features/ui/ui/ts-text'
 import { TsToast } from '@/features/ui/ui/ts-toast'
 import { TS, TS_GUTTER } from '@/features/ui/util/ts-colors'
 import { withoutDemoPrefix } from '@/features/ui/util/poster-look'
+import { sharedWithMember } from '@/features/rooms/util/shared-tokens'
 
 const TABS = [
   { label: 'People', value: 'people' },
@@ -173,7 +174,8 @@ export function RoomFeature() {
   }, [waiting, attempt])
   const [tab, setTab] = useState<'people' | 'quests' | 'stats'>('people')
   const bagLogos = useRoomLogos(id, tab === 'stats' ? state.aggregates.sharedBag.map((t) => t.token) : [])
-  const mine = useMyHoldings({ staleTime: 60_000 }).data?.holdings
+  const held = useMyHoldings({ staleTime: 60_000 }).data
+  const mine = held?.holdings
   const demoCrewOn = useDemoCrewOn()
   const crew = useAddDemoCrew(id)
   const top = waves.incoming[0]?.waveId
@@ -357,7 +359,12 @@ export function RoomFeature() {
         />
       ) : null}
       {waves.meeting ? (
-        <MeetingModal meeting={waves.meeting} onClose={waves.dismissMeeting} roomName={room.name} />
+        <MeetingModal
+          meeting={waves.meeting}
+          onClose={waves.dismissMeeting}
+          roomName={room.name}
+          shared={sharedWithMember(mine, held?.quotes, members, waves.meeting.contact.address)}
+        />
       ) : null}
       {badge.toast ? <TsToast text={badge.toast.text} title={badge.toast.title} tone="success" /> : null}
       {confirmSheet}
